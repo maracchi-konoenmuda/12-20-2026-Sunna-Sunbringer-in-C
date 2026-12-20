@@ -9,10 +9,15 @@ static const struct {
     const char *name;
     Key key;
 } kNamedKeys[] = {{"Escape", KEY_ESCAPE}, {"Enter", KEY_ENTER}, {"Up", KEY_UP}, {"Down", KEY_DOWN}, {"PageUp", KEY_PAGE_UP},
-    {"PageDown", KEY_PAGE_DOWN}, {"F11", KEY_F11},
+    {"PageDown", KEY_PAGE_DOWN}, {"F1", KEY_F1}, {"F2", KEY_F2}, {"F3", KEY_F3}, {"F4", KEY_F4},
+    {"F11", KEY_F11}, {"F12", KEY_F12},
     {"Space", ' '}, {"Backspace", KEY_BACKSPACE}, {"Comma", ','}, {"Period", '.'}, {"Minus", '-'}, {"Equals", '='}, {"End", KEY_END}};
 
 static const char *const kStages[STAGES] = {[STAGE_DREAM_WORLD] = "dream world", [STAGE_ULTIMATE] = "ultimate background"};
+
+static const int64_t kTold = 8 * 1000000;  // microseconds for which the owner is told of a picture
+
+static const char *const kViews[VIEWS] = {"stage", "whole body", "upper body", "face", "back"};
 
 Key key_named(const char *name)
 {
@@ -22,6 +27,16 @@ Key key_named(const char *name)
         if (!strcmp(name, kNamedKeys[i].name))
             return kNamedKeys[i].key;
     return KEY_NONE;
+}
+
+const char *key_name(Key key, char letter[2])
+{
+    for (size_t i = 0; i < sizeof kNamedKeys / sizeof *kNamedKeys; i++)
+        if (key == kNamedKeys[i].key)
+            return kNamedKeys[i].name;
+    letter[0] = (char)key;
+    letter[1] = 0;
+    return letter;
 }
 
 // ---- The buttons ----
@@ -43,6 +58,11 @@ static void add_controls(Viewer *viewer)
     add_clips(viewer, "Dance", CLIP_DANCE, "12");
     add_clips(viewer, "Mood  \u00b7  hold to go on", CLIP_MOOD, "3456789");
     add_clips(viewer, "Face, with any clip", CLIP_EXPRESSION, "RTYUIOP");
+    controls_add(controls, "Camera", "Whole body", KEY_F1, DO_SEE_WHOLE, nullptr);
+    controls_add(controls, "Camera", "Upper body", KEY_F2, DO_SEE_UPPER, nullptr);
+    controls_add(controls, "Camera", "Face", KEY_F3, DO_SEE_FACE, nullptr);
+    controls_add(controls, "Camera", "Back", KEY_F4, DO_SEE_BACK, nullptr);
+    controls_add(controls, "Camera", "Save picture", KEY_F12, DO_PICTURE, nullptr);
     if (gaze_is_possible(&viewer->character))
         controls_add(controls, nullptr, "Look at camera", 'G', DO_LOOK, nullptr);
     if (viewer_has_stage(viewer, STAGE_ULTIMATE))
@@ -50,6 +70,11 @@ static void add_controls(Viewer *viewer)
     controls_add(controls, nullptr, "All clips", 'L', DO_LIST, nullptr);
     controls_add(controls, nullptr, "Hide", 'H', DO_HIDE, nullptr);
 }
+
+static View view_of(Deed deed) { return VIEW_WHOLE + (View)(deed - DO_SEE_WHOLE); }
+
+// Whether it is about the camera alone: then who holds something goes on holding it.
+static bool leaves_them_be(const Control *control) { return control->deed >= DO_SEE_WHOLE && control->deed <= DO_PICTURE; }
 
 // Whether what a button does is so now.
 static bool is_on(const Viewer *viewer, const Control *control)
@@ -69,6 +94,13 @@ static bool is_on(const Viewer *viewer, const Control *control)
         return viewer->seen->gaze.on;
     case DO_STAGE:
         return viewer->stage != STAGE_DREAM_WORLD;
+    case DO_SEE_WHOLE:
+    case DO_SEE_UPPER:
+    case DO_SEE_FACE:
+    case DO_SEE_BACK:
+        return viewer->camera.view == view_of(control->deed) && !viewer->camera.moved;
+    case DO_PICTURE:
+        return viewer->time < viewer->told_until;  // while the owner is told what came of it
     case DO_LIST:
         return viewer->list.open;
     case DO_HIDE:
@@ -150,25 +182,44 @@ static void take_up_choices(Viewer *viewer)
         playing_wear(&viewer->playing, expression);
 }
 
-// ---- What the owner does ----
+// ---- The camera ----
 
-// How whoever is on the stage is now, which is recorded.
-static void take_live(Viewer *viewer)
+static Framing framing(const Viewer *viewer, View view)
 {
-    playing_take(&viewer->playing, &viewer->pose);
-    viewer->seen = &viewer->playing;
-    replay_record(&viewer->replay, &viewer->playing, &viewer->pose);
+    float shape = viewer->height ? (float)viewer->width / (float)viewer->height : 1;
+    return frames_take(&viewer->frames, &viewer->pose, view, shape);
 }
+
+// Sees to it that the camera is where it is to be.
+static void look(Viewer *viewer)
+{
+    Camera camera = viewer->camera;
+    // Further back it may have to be higher above the ground, and there it may have to be still further back.
+    for (int i = 0; viewer->pose.places && i < 16; i++) {
+        float distance = outside_distance(
+            &viewer->outside, &viewer->pose, camera_target(&camera), camera_towards(&camera), camera.distance);
+        if (distance <= camera.distance)
+            break;
+        camera_keep_away(&camera, distance);
+    }
+    viewer->sight = (Sight){camera_eye(&camera), camera_target(&camera), camera_height_of_view()};
+    viewer->distance = camera.distance;
+}
+
+// ---- What the owner does ----
 
 // Has whoever is on the stage be seen as they are at this time, or as they were at the one that is looked back at.
 static void follow_clip(Viewer *viewer)
 {
     if (!viewer->pose.places)
         return;
+    viewer->seen = &viewer->playing;
     if (viewer->replay.looking)
         viewer->seen = recording_take(&viewer->replay.recording, viewer->replay.at, &viewer->pose);
     else
-        take_live(viewer);
+        playing_take(&viewer->playing, &viewer->pose);
+    outside_moved(&viewer->outside);
+    look(viewer);
     repaint(viewer);
 }
 
@@ -182,7 +233,7 @@ static void go_live(Viewer *viewer)
 // So much of their time passes. They follow the camera with their eyes only then: what is looked back at stays as it was, wherever it is now.
 static void go_on(Viewer *viewer, int64_t microseconds)
 {
-    playing_look(&viewer->playing, viewer->playing.gaze.on, camera_eye(&viewer->camera));
+    playing_look(&viewer->playing, viewer->playing.gaze.on, viewer->sight.position);
     playing_wait(&viewer->playing, microseconds);
 }
 
@@ -192,7 +243,8 @@ static void step(Viewer *viewer, bool on)
     if (!further)
         return;
     go_on(viewer, further);
-    take_live(viewer);
+    playing_take(&viewer->playing, &viewer->pose);
+    replay_record(&viewer->replay, &viewer->playing, &viewer->pose);
 }
 
 static void press_bar(Viewer *viewer, BarPart part)
@@ -281,10 +333,22 @@ static void do_deed(Viewer *viewer, const Control *control)
         break;
     case DO_LOOK:  // never remembered: off is how they begin
         go_live(viewer);
-        playing_look(&viewer->playing, !viewer->playing.gaze.on, camera_eye(&viewer->camera));
+        playing_look(&viewer->playing, !viewer->playing.gaze.on, viewer->sight.position);
         break;
     case DO_STAGE:
         go_to_next_stage(viewer);
+        break;
+    case DO_SEE_WHOLE:
+    case DO_SEE_UPPER:
+    case DO_SEE_FACE:
+    case DO_SEE_BACK: {
+        View view = view_of(control->deed);
+        Framing now = framing(viewer, view);
+        camera_pick(&viewer->camera, view, &now);
+        break;
+    }
+    case DO_PICTURE:
+        viewer->picture_asked = true;
         break;
     case DO_LIST:
         show_list(viewer, !viewer->list.open || viewer->hidden);
@@ -336,7 +400,7 @@ void viewer_press(Viewer *viewer, Key key)
         press_escape(viewer);
     } else if (!(viewer_is_typing(viewer) && key_writes(key)) && !press_for_time(viewer, key)) {
         const Control *control = controls_by_key(&viewer->controls, key);
-        if (control || (viewer->list.area.right && key == KEY_ENTER)) {
+        if ((control && !leaves_them_be(control)) || (viewer->list.area.right && key == KEY_ENTER)) {
             viewer_let_go(viewer);  // two things are not held at once
             viewer->held = key;
         }
@@ -351,6 +415,14 @@ void viewer_press(Viewer *viewer, Key key)
 void viewer_release(Viewer *viewer, Key key)
 {
     if (key && key == viewer->held)
+        viewer_let_go(viewer);
+}
+
+// With a drag nothing of them was held, and what a key holds goes on.
+void viewer_lift(Viewer *viewer)
+{
+    viewer->scrubbing = false;
+    if (viewer->touching)
         viewer_let_go(viewer);
 }
 
@@ -394,15 +466,16 @@ bool viewer_touch(Viewer *viewer, int x, int y)
         viewer->list.typing = false;
     viewer->list.changed = true;
     BarPart part = replay_bar_at(&viewer->bar, x, y);
-    if (part) {
-        viewer_let_go(viewer);
+    if (part) {  // it lets go of nothing that a key holds
         press_bar(viewer, part);
         follow_clip(viewer);
         return true;
     }
     if (in_list || control) {
-        viewer_let_go(viewer);
-        viewer->touching = true;
+        if (in_list || !leaves_them_be(control)) {
+            viewer_let_go(viewer);
+            viewer->touching = true;
+        }
         if (in_list)
             pick(viewer, clip_list_touch(&viewer->list, x, y), true);
         else
@@ -418,18 +491,21 @@ static bool bring_on_stage(Viewer *viewer)
 {
     const Character *character = &viewer->character;
     if (!playing_create(character, &viewer->playing) || !replay_create(character, &viewer->replay) ||
-        !clip_list_create(character, &viewer->list) || !pose_create(character, &viewer->pose))
+        !clip_list_create(character, &viewer->list) || !pose_create(character, &viewer->pose) ||
+        !frames_create(character, &viewer->frames) || !outside_create(character, &viewer->outside))
         return false;
     backdrop_load(viewer->game_data.file, &viewer->backdrop, &viewer->no_backdrop);
     add_controls(viewer);
     take_up_choices(viewer);
     follow_clip(viewer);
+    replay_record(&viewer->replay, &viewer->playing, &viewer->pose);
     return true;
 }
 
 void viewer_create(Viewer *viewer, const char *assets, const char *character, const char *choices)
 {
     *viewer = (Viewer){.camera = camera_create(), .seen = &viewer->playing, .game_data = game_data_find(assets, character), .mouse_x = -1, .mouse_y = -1};
+    look(viewer);
     choices_read(choices, &viewer->choices);
     Reason why = {};
     if (!viewer->game_data.found)
@@ -451,22 +527,67 @@ void viewer_free(Viewer *viewer)
     replay_bar_free(&viewer->bar);
     clip_list_free(&viewer->list);
     picture_free(&viewer->notice);
+    picture_free(&viewer->card);
     backdrop_free(&viewer->backdrop);
     replay_free(&viewer->replay);
     playing_free(&viewer->playing);
     pose_free(&viewer->pose);
+    outside_free(&viewer->outside);
     character_free(&viewer->character);
+}
+
+static void pass_time(Viewer *viewer, int64_t microseconds)
+{
+    viewer->time += microseconds;
+    if (!viewer->pose.places)
+        return;
+    int64_t passed = replay_pass(&viewer->replay, microseconds);
+    if (!viewer->replay.looking)
+        go_on(viewer, passed);
+    follow_clip(viewer);
+    if (viewer->camera.view != VIEW_STAGE) {
+        Framing now = framing(viewer, viewer->camera.view);
+        camera_wait(&viewer->camera, microseconds, &now);
+        look(viewer);
+    }
 }
 
 void viewer_wait(Viewer *viewer, int64_t microseconds)
 {
-    viewer->time += microseconds;
-    if (viewer->pose.places) {
-        int64_t passed = replay_pass(&viewer->replay, microseconds);
-        if (!viewer->replay.looking)
-            go_on(viewer, passed);
+    int64_t glides = camera_glides(&viewer->camera);
+    if (glides && glides < microseconds) {  // where it comes to goes by how they are at that moment, not at some later one
+        pass_time(viewer, glides);
+        microseconds -= glides;
     }
-    follow_clip(viewer);
+    pass_time(viewer, microseconds);
+    if (viewer->pose.places && !viewer->replay.looking)  // one moment for each picture, as it is seen
+        replay_record(&viewer->replay, &viewer->playing, &viewer->pose);
+}
+
+// The stage between the buttons and the list, from the left to the right, or all of it if that is too narrow.
+static Area room_for_card(const Viewer *viewer)
+{
+    const Area *buttons = &viewer->controls.area, *list = &viewer->list.area;
+    Area room = {controls_are_seen(&viewer->controls) ? buttons->right : 0, 0, list->right ? list->left : viewer->width, viewer->height};
+    return (float)(room.right - room.left) < 240 * viewer->scale ? (Area){0, 0, viewer->width, viewer->height} : room;
+}
+
+static void write_card(Viewer *viewer)
+{
+    Area room = room_for_card(viewer);
+    const char *title = viewer->picture_saved ? "The picture is saved" : "No picture was saved";
+    picture_free(&viewer->card);
+    viewer->card = notice_write(title, viewer->about_picture.text, room.right - room.left, viewer->scale);
+    viewer->card_version++;
+}
+
+void viewer_tell_of_picture(Viewer *viewer, bool saved, const char *about)
+{
+    viewer->picture_saved = saved;
+    refuse(&viewer->about_picture, "%s", about);
+    viewer->told_until = viewer->time + kTold;
+    write_card(viewer);
+    repaint(viewer);
 }
 
 Moment viewer_moment(const Viewer *viewer) { return playing_moment(viewer->seen); }
@@ -482,6 +603,8 @@ void viewer_resize(Viewer *viewer, int width, int height, float scale)
         lay_out(viewer);
         repaint(viewer);
     }
+    if (viewer->time < viewer->told_until)
+        write_card(viewer);
     if (!viewer->game_data.found) {
         const char *title = *viewer->game_data.file ? "The game data cannot be used" : "There is no game data yet";
         picture_free(&viewer->notice);
@@ -509,6 +632,8 @@ void viewer_drag(Viewer *viewer, Button button, float right, float down)
         camera_raise(&viewer->camera, down / height);
         break;
     }
+    look(viewer);
+    repaint(viewer);
 }
 
 void viewer_scroll(Viewer *viewer, float notches)
@@ -517,7 +642,10 @@ void viewer_scroll(Viewer *viewer, float notches)
         clip_list_scroll(&viewer->list, notches);
         repaint(viewer);
     } else {
+        viewer->camera.distance = viewer->distance;  // from where it is, not from where it could not come to
         camera_come_closer(&viewer->camera, notches);
+        look(viewer);
+        repaint(viewer);
     }
 }
 
@@ -531,14 +659,14 @@ Frame viewer_frame(const Viewer *viewer)
 {
     const Picture *notice = &viewer->notice;
     int left = (viewer->width - notice->width) / 2, top = (viewer->height - notice->height) / 2;
+    const Picture *card = &viewer->card;
+    Area room = room_for_card(viewer);
+    int beside = (room.left + room.right - card->width) / 2, above = (int)(16 * viewer->scale);
+    Area told = {beside, above, beside + card->width, above + card->height};
     return (Frame){
         .width = viewer->width,
         .height = viewer->height,
-        .sight = {
-            .position = camera_eye(&viewer->camera),
-            .target = camera_target(&viewer->camera),
-            .height_of_view = camera_height_of_view(),
-        },
+        .sight = viewer->sight,
         .figure = {
             .character = viewer->pose.places ? &viewer->character : nullptr,
             .places = viewer->pose.places,
@@ -552,6 +680,7 @@ Frame viewer_frame(const Viewer *viewer)
             overlay_of(&viewer->list.picture, viewer->list.version, viewer->list.area),
             overlay_of(&viewer->bar.picture, viewer->bar.version, viewer->bar.area),
             overlay_of(notice, viewer->notice_version, (Area){left, top, left + notice->width, top + notice->height}),
+            overlay_of(card, viewer->card_version, viewer->time < viewer->told_until ? told : (Area){}),
         },
     };
 }
@@ -625,7 +754,8 @@ static void report_controls(const Viewer *viewer, FILE *out)
         const Control *control = &viewer->controls.all[i];
         fprintf(out, "button %s%s%s: ", control->group ? control->group : "", control->group ? " - " : "", control->label.text);
         report_area(control->area, out);
-        fprintf(out, ", key %c, %s\n", control->key ? control->key : '-', control->on ? "on" : "off");
+        char letter[2];
+        fprintf(out, ", key %s, %s\n", control->key ? key_name(control->key, letter) : "-", control->on ? "on" : "off");
     }
     const ClipList *list = &viewer->list;
     fprintf(out, "list: %s%s\n", list->area.right ? "open" : "shut", viewer_is_typing(viewer) ? ", typing" : "");
@@ -667,9 +797,12 @@ void viewer_report(const Viewer *viewer, FILE *out)
     fprintf(out, "time: %lld.%03lld s\n", (long long)(milliseconds / 1000), (long long)(milliseconds % 1000));
     fprintf(out, "picture size: %d x %d\n", viewer->width, viewer->height);
     fprintf(out, "full screen: %s\n", viewer->full_screen ? "yes" : "no");
-    Vector eye = camera_eye(&viewer->camera), target = camera_target(&viewer->camera);
+    Vector eye = viewer->sight.position, target = viewer->sight.target;
     fprintf(out, "camera: %.3f %.3f %.3f\n", eye.x, eye.y, eye.z);
     fprintf(out, "camera looks at: %.3f %.3f %.3f\n", target.x, target.y, target.z);
+    fprintf(out, "view: %s\n", viewer->camera.moved ? "the owner's own" : kViews[viewer->camera.view]);
+    if (*viewer->about_picture.text)
+        fprintf(out, "%s: %s\n", viewer->picture_saved ? "saved picture" : "no picture saved", viewer->about_picture.text);
     fprintf(out, "stage: %s\n", kStages[viewer->stage]);
     fprintf(out, "ultimate background: %s%s\n", viewer->backdrop.file ? "found" : *viewer->no_backdrop.text ? "refused: " : "missing",
         viewer->no_backdrop.text);

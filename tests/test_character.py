@@ -241,7 +241,7 @@ class Camera(OnStage):
                 eye, target = ([float(x) for x in report[name].split()] for name in ("camera", "camera looks at"))
                 self.assertGreaterEqual(eye[1], 0.049)
                 distance = sum((a - b) ** 2 for a, b in zip(eye, target)) ** 0.5
-                self.assertTrue(0.59 < distance < 12.01, distance)
+                self.assertTrue(0.09 < distance < 12.01, distance)  # how near it comes to them: test_camera.py
 
     def test_a_drag_means_the_same_at_every_size_of_the_window(self):
         places = set()

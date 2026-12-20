@@ -188,6 +188,10 @@ class LookingBack(Time):
             self.assertEqual(self.her(self.report("again.txt")), live[39], "she is where she was left")
             self.assertNotEqual(self.her(self.report("now.txt")), live[39], "and looks at the camera again")
 
+    def test_a_camera_that_glides_adds_no_picture(self):
+        """Within the wait it comes to where it goes: her time then passes in two parts, but is seen once."""
+        self.assertIn(" 3 pictures", self.after("press F3\nwait 4\npress F1\nwait 4\n")["recorded"])
+
     def test_asked_to_look_at_the_camera_she_is_live_again(self):
         now = self.after("wait 0.5\nwait 0.5\npress Comma\npress G\n", who=test_gaze.somebody())
         self.assertEqual((now["seen"], now["looks at the camera"], now["their time"]), ("live", "yes", "1.000000 s"))
@@ -245,6 +249,12 @@ class TheBar(Time):
                     self.assertNotEqual(by_key, self.shown(lived + before + away + then, *options))
         slowest = self.shown("press Minus\npress Minus\npress Minus\n" + self.click("speed", bar))
         self.assertEqual(slowest["speed"], "1")
+
+    def test_it_lets_go_of_no_mood_that_a_key_holds(self):
+        bar = self.bar(self.shown(""))
+        for options in ((), ("--window",)):
+            held = self.shown("hold 3\nwait 1\n" + self.click("track", bar) + self.click("live", bar) + "wait 4\n", *options)
+            self.assertEqual((held["seen"], held["clip"]), ("live", "glad, loop"))
 
     def test_it_is_dragged_to_any_moment(self):
         left, top, right, bottom = self.bar(self.shown(""))["track"][0]

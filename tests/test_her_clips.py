@@ -65,6 +65,26 @@ class HerClips(HiddenRun):
                         self.assertLess(max(abs(a - b) for a, b in zip(box, before[part])), 0.025, f"{file.stem} {name} {part}")
                 before = parts
 
+    def test_the_camera_stays_outside_however_she_moves(self):
+        """As near as the wheel brings it, from twelve sides and from above and below, all through both dances: it is nowhere nearer to a
+        bone than it may come to what is round that."""
+        for file in FILES:
+            script, names = "", []
+            for dance in "12":
+                script += f"press 0\nwait 1\npress {dance}\nwait 1\n"
+                for i in range(120):
+                    names.append(f"near {dance} {i}.txt")
+                    script += f"press F{i % 4 + 1}\nwait 0.7\ndrag {i * 60} {(i // 4 % 5 - 1) * 40}\nscroll 200\nwait {i % 7 / 10}\nreport {names[-1]}\n"
+            self.after(script, file.stem)
+            for name in names:
+                report = self.report(name)
+                camera, at = ([float(x) for x in report[what].split()] for what in ("camera", "camera looks at"))
+                nearest = min((math.dist(camera, [float(x) for x in about.split()]), bone) for bone, about in report.items()
+                              if bone.startswith("bone ") and "Weapon" not in bone)  # those may have nothing on them that is seen
+                self.assertGreater(nearest[0], 0.05, f"{file.stem} {name} {nearest[1]}")
+                self.assertGreater(camera[1], 0.04)
+                self.assertLess(math.dist(camera, at), 1.5, f"{file.stem} {name}")
+
     def film(self, called, seconds):
         names = [f"{called}{i}.txt" for i in range(round(seconds * 240))]
         self.names = getattr(self, "names", []) + names
