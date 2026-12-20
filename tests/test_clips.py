@@ -54,7 +54,6 @@ class AsKeyed(Clips):
             with self.subTest(seconds=seconds):
                 self.assert_place(self.place(f"press 1\nwait {seconds}\n"), (0, height, 0))
 
-
     def test_a_turn_goes_the_short_way_round_however_it_is_written_down(self):
         """The same turn times -1 is the same turn: between two frames she must not whirl round by way of the other side."""
         eighth = (0, 0, math.sin(math.pi / 8), math.cos(math.pi / 8))
@@ -70,6 +69,11 @@ class AsKeyed(Clips):
                       clips=[clip("stand", STAND, [track(SCALE, 0, (2, 2, 2), (4, 4, 4), (2, 2, 2))], 3, rate=1)])
         self.assert_place(self.place("wait 0.5\n", "hip", body), (0, 0.7, 0))
         self.assert_place(self.place("wait 0.5\n", "hand", body), (1.5, 0.7, 0))
+
+    def test_who_is_taken_beyond_all_numbers_is_not_said_to_fill_anything(self):
+        chain = [bone("0", -1)] + [bone(str(i), i - 1, (1, 0, 0), scale=(1000, 1000, 1000)) for i in range(1, 17)]
+        body = dancer(bones=chain, parts=[part("body", *box((0, 0, 0), (1, 1, 1)), joints=[joint(16)])], clips=[])
+        self.assertNotIn("fills", self.after("", body))
 
 
 class ByKey(Clips):

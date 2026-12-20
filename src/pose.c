@@ -121,5 +121,5 @@ bool pose_box(const Character *character, const Pose *pose, uint32_t number, Box
         }
     }
     free(vertices);
-    return true;
+    return box->low.x <= box->high.x && isfinite(box->high.x - box->low.x + box->high.y - box->low.y + box->high.z - box->low.z);
 }

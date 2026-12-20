@@ -167,7 +167,10 @@ It is built in steps, and the first thing the owner sees is Sunna in her default
 - **Effects.** The game's own compiled effect programs run as they are; those packed for Robin are in the format Direct3D 11 takes.
 - **Clips are sacred.** They play as keyed, at their own speed. Swing is laid over them and stays small; so is looking at the camera, which is off until the owner turns it on with its button. The dances are not retimed.
 - **Bone names in clips.** A clip names a bone by the CRC32 of its path, which for Sunna begins with the skeleton's root node. This was tried: 322 of 328 animated parts of both dances find their bone, and
-  all 46 face shapes theirs. The remaining 6 are to be accounted for.
+  all 46 face shapes theirs. The remaining 6, the same in both dances
+  and the idle clip, are: the root node `Bone_Root` itself, which Blender does not hold as a bone and which never moves; `Root`, `Skn_L_Clavicle_B` and `Skn_R_Clavicle_B`, on which nothing hangs;
+  and `Summer_Face` and `Summer_Eyebrow`, the parts themselves, which go by their bones and shapes alone.
+- **Shapes in clips.** Many are keyed below 0 and some above the whole. They are held between the two, as the game's own player settings say (`legacyClampBlendShapeWeights` is on).
 - **Left out on purpose.** Wandering, fidgets, moods of their own and reactions to clicks.
 - **Extraction replaces files only when it has succeeded.** The tools write beside the old file and rename at the end, so a failed run leaves the last good data.
 - **The repository.** Public, with code and tools only. A check refuses a commit that holds game data.

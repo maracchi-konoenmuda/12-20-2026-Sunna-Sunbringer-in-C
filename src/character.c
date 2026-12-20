@@ -11,9 +11,11 @@ static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHea
 static_assert(sizeof(Vertex) == 52 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 84);
 static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 84 && sizeof(TrackHead) == 12);
 
-enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, LARGEST_TEXTURE = 16384 };
+enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096 };
+enum { LARGEST_TEXTURE = 16384 };
 static const float kFarthest = 1000;  // metres; also the most that anything is scaled by
-static const float kFastest = 1000;  // frames a second
+static const float kFastest = 1000;     // frames a second
+static const float kShortest = 0.001f;  // seconds
 
 // What of the file has been read, and what it says is wrong.
 typedef struct Reader {
@@ -262,7 +264,7 @@ static bool read_clips(Character *character, Reader *reader)
             return false;
         if (!good_name(&head->name) || (head->use != CLIP_STAND && head->use != CLIP_DANCE))
             return refuse(reader->why, "clip %u makes no sense.", i);
-        if (!head->frames || !(head->rate > 0 && head->rate <= kFastest) || !(head->length > 0) ||
+        if (!head->frames || !(head->rate > 0 && head->rate <= kFastest) || !(head->length >= kShortest) ||
             !((double)head->length * head->rate < head->frames))
             return refuse(reader->why, "clip %s has not as many frames as it is long.", head->name.text);
         if (head->tracks > reader->left / sizeof(TrackHead))

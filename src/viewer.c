@@ -62,7 +62,7 @@ void viewer_free(Viewer *viewer)
     character_free(&viewer->character);
 }
 
-void viewer_wait(Viewer *viewer, int64_t microseconds) 
+void viewer_wait(Viewer *viewer, int64_t microseconds)
 {
     viewer->time += microseconds;
     follow_clip(viewer);
@@ -161,10 +161,10 @@ static void report_parts(const Character *character, bool shown, FILE *out)
     fputc('\n', out);
 }
 
-static void report_box(const char *what, const char *of, const Box *box, FILE *out)
+static void report_box(const Box *box, FILE *out)
 {
-    fprintf(out, "%s%s: %.4f %.4f %.4f to %.4f %.4f %.4f\n", of, what, box->low.x, box->low.y, box->low.z, box->high.x,
-        box->high.y, box->high.z);
+    fprintf(out, "fills: %.4f %.4f %.4f to %.4f %.4f %.4f\n", box->low.x, box->low.y, box->low.z, box->high.x, box->high.y,
+        box->high.z);
 }
 
 static void report_boxes(const Character *character, const Pose *pose, FILE *out)
@@ -175,11 +175,11 @@ static void report_boxes(const Character *character, const Pose *pose, FILE *out
         if (pose_box(character, pose, i, &box)) {
             all = any ? box_round(&all, &box) : box;
             any = true;
-            fprintf(out, "part ");
-            report_box(" fills", character->parts[i].head->name.text, &box, out);
+            fprintf(out, "part %s ", character->parts[i].head->name.text);
+            report_box(&box, out);
         }
     if (any)
-        report_box("fills", "", &all, out);
+        report_box(&all, out);
 }
 
 static void report_character(const Character *character, const Moment *now, const Pose *pose, FILE *out)

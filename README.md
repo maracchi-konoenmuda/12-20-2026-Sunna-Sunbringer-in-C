@@ -62,8 +62,8 @@ tools\extract_character.cmd Summer Sunna
 ```
 
 This writes `assets\characters\Sunna.character` (52 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
-What is in such a file is written down in `src\character.h`. The tool
-also names what the clips move that is left out, as nothing hangs on it. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
+What is in such a file is written down in `src\character.h`.
+The tool also names what the clips move that is left out, as nothing hangs on it. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
 
 A check holds back commits, merges and pushes with game data in them, or files made from it: the hooks in `.githooks` run
 `tools/check_commit.py`, which lets only small text files of our own kinds through, and none that look like data written out.

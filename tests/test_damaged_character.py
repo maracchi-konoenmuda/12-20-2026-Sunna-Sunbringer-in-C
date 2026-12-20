@@ -115,6 +115,7 @@ class Damaged(HiddenRun):
             "a clip without a name": dict(clips=[clip("", STAND, [], 2)]),
             "a clip without a frame": dict(clips=[clip("c", STAND, [], 0, length=1)]),
             "a clip of no length": dict(clips=[clip("c", STAND, [], 2, length=0)]),
+            "a clip of next to no length": dict(clips=[clip("c", STAND, [], 2, length=1e-30)]),
             "a clip without end": dict(clips=[clip("c", STAND, [], 2, length=INFINITE)]),
             "a clip longer than its frames": dict(clips=[clip("c", STAND, [], 2, length=0.2)]),
             "a clip that stands still": dict(clips=[clip("c", STAND, [], 2, rate=0, length=1)]),
@@ -191,8 +192,9 @@ class ThoseThatAreHere(HiddenRun):
                 self.assertGreater(bottom - top, 60)
 
     def test_their_dances_go_round_without_a_jump(self):
-        """From just before the end to just after the beginning nothing goes as far as a millimetre; from frame to frame it is centimetres."""
-        danced = 0
+        """From just before the end to just after the beginning nothing goes as far as a millimetre, where from frame to frame it is
+        centimetres, and no shape changes by a hundredth."""
+        lengths = {}
         for file in sorted((ROOT / "assets" / "characters").glob("*.character")):
             for key in "12":
                 self.see(file.stem, f"press {key}\nreport begin.txt\n")
@@ -202,11 +204,15 @@ class ThoseThatAreHere(HiddenRun):
                     continue
                 before, after = self.report("before.txt"), self.report("after.txt")
                 self.assertTrue(after["moment"].endswith("round 2"), after["moment"])
+                lengths.setdefault(file.stem, []).append(length)
                 for bone in (name for name in before if name.startswith("bone ")):
                     here, there = ([float(x) for x in report[bone].split()] for report in (before, after))
                     self.assertLess(math.dist(here, there), 0.001, f"{file.stem} {key} {bone}")
-                danced += 1
-        if not danced:
+                for shape in (name for name in before if name.startswith("shape ")):
+                    self.assertAlmostEqual(float(before[shape]), float(after[shape]), delta=0.01, msg=f"{file.stem} {key} {shape}")
+        if (ROOT / "assets" / "characters" / "Sunna.character").exists():
+            self.assertEqual(lengths.get("Sunna"), [12.3, 13.5], "the game has two dances for her, of these lengths")
+        if not lengths:
             self.skipTest("there is no game data with dances here")
 
     def see(self, character, script):

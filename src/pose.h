@@ -19,6 +19,7 @@ typedef struct Box {
     Vector low, high;
 } Box;
 
-// The smallest box that holds all that is seen of a part. False if that is nothing.
+// The smallest box that holds all that is seen of a part. False if that is nothing or nowhere, or there
+// is no memory to find out.
 bool pose_box(const Character *character, const Pose *pose, uint32_t part, Box *box);
 Box box_round(const Box *a, const Box *b);  // the smallest that holds both
