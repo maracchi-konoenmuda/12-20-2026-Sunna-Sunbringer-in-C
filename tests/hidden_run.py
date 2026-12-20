@@ -1,4 +1,4 @@
-"""Runs the viewer without its window, by a script of what the owner would do, and reads what it gives back."""
+"""Runs the viewer with nothing to be seen on the screen, by a script of what the owner would do, and reads what it gives back."""
 
 import pathlib
 import struct

@@ -49,10 +49,12 @@ It cannot tell words or code copied out of the game from ours: that stays with w
 .\build.cmd test NAME
 ```
 
-The second runs only the tests with NAME in their names, and lists them. Every test of the viewer runs it as it is, without its window, with a
+The second runs only the tests with NAME in their names, and lists them. Every test of the viewer runs it as it is, hidden, with a
 script of what the owner would do, and looks at the picture and the report it gives back. They draw on the processor alone, so no graphics
 card is needed. GitHub runs them too, after each push
-(`.github/workflows/tests.yml`). The window itself has no part in them: after a change to `window.c`, open the viewer, resize it, and go full screen and back.
+(`.github/workflows/tests.yml`). Those in `tests/test_window.py` open the viewer's real window, which is never shown: nothing appears on your screen while they run.
+What only a shown window does they do not see. After a change to `window.c`, open the viewer and drag its edge, maximize it, go full screen
+and back, and move it to a screen with other scaling, if you have one.
 
 You can do the same by hand (`start /wait`, since a prompt does not wait for a program with a window):
 
@@ -60,7 +62,7 @@ You can do the same by hand (`start /wait`, since a prompt does not wait for a p
 cmd /c start /wait build\sunna_viewer.exe --script steps.txt
 ```
 
-`src/script.h` lists what a script can say. Such a one saves the stage as it is after one second:
+With `--window` after the script's name it goes through the real window, not shown. `src/script.h` lists what a script can say. Such a one saves the stage as it is after one second:
 
 ```
 resize 1280 720

@@ -1,17 +1,22 @@
-// Runs the viewer without its window, by a script of what the owner does. One thing on each line:
+// Runs the viewer by a script of what the owner does, with nothing to be seen on the screen. One thing on each line:
 //
 //     # a comment
-//     resize 1280 720        the window's size, which is 1280 x 720 to begin with
+//     resize 1280 720        the window's size, which is 1280 x 720 to begin with; not while it is full screen
 //     wait 2.5               seconds
 //     press F11              a key, by its name in viewer.c
+//     send 0x7A              any key, by the number Windows has for it; only to the real window
 //     picture NAME.png       saves what is to be seen at this moment
 //     report NAME.txt        writes down what is so at this moment
 //
 // No clock and no screen has a part in it, so the same script gives the same each time; on another graphics card a pixel may differ
 // by a little, but not on the processor alone. Full screen is as on a screen of 1920 x 1080.
+//
+// In the window, all this goes by way of the viewer's real window (window.h), which is never shown, and the report has a few lines
+// more about it. It has a smallest size, as for the owner.
+// Full screen is then as large as the screen there is, as a program that knows nothing of scaling sees it.
 #pragma once
 
 #include "viewer.h"
 
 // Reads all of the script before doing any of it.
-bool script_run(const char *path, Viewer *viewer, bool on_processor, Reason *why);
+bool script_run(const char *path, Viewer *viewer, bool in_window, bool on_processor, Reason *why);

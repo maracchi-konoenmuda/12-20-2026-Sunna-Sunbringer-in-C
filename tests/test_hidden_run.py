@@ -51,7 +51,7 @@ class PictureAndReport(HiddenRun):
 
 
 class SizeAndFullScreen(HiddenRun):
-    """What the owner sees at each size. The window itself (window.c) has no part in a hidden run: README.md, "Test"."""
+    """What the owner sees at each size. The window itself is tried in test_window.py."""
 
     @staticmethod
     def is_ring(red, green, blue):
@@ -94,7 +94,7 @@ class Refusals(HiddenRun):
 
     def test_a_line_it_does_not_understand_is_named_and_nothing_is_done(self):
         for wrong in ("dance", "press Nothing", "wait", "wait -1", "wait nan", "wait 1 2", "resize 0 100",
-                      "resize 100", "resize 99999 100", "picture", "report"):
+                      "resize 100", "resize 99999 100", "picture", "report", "send", "send F11", "send 0", "send 0x7A 1", "send 256"):
             with self.subTest(wrong=wrong):
                 self.refused(f"report done.txt\n{wrong}\n", "line 2", wrong)
                 self.assertFalse((self.folder / "done.txt").exists())
@@ -102,6 +102,9 @@ class Refusals(HiddenRun):
     def test_a_picture_or_report_that_cannot_be_saved(self):
         self.refused("picture nowhere/stage.png\n", "nowhere/stage.png")
         self.refused("report nowhere/report.txt\n", "nowhere/report.txt")
+
+    def test_a_key_code_without_a_window_to_send_it_to(self):
+        self.refused("send 0x7A\n", "--window")
 
     def test_an_option_it_does_not_know(self):
         self.assertIn("--sing", self.run_viewer("", "--sing").stderr)

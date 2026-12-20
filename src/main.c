@@ -1,6 +1,7 @@
 // The viewer:
 //     sunna_viewer                     opens its window
 //     sunna_viewer --script FILE       runs hidden and does what the script says (script.h)
+//         --window                     does it in the real window, which is not shown
 // Either may have:
 //     --processor                      draw on the processor alone, without the graphics card
 //     --assets FOLDER                  take the game data from there, not from the project's folder "assets"
@@ -14,6 +15,7 @@
 typedef struct Options {
     const char *script;  // null for the window
     const char *assets;  // null for the project's own
+    bool in_window;      // of a script
     bool on_processor;
 } Options;
 
@@ -30,10 +32,15 @@ static bool read_options(int count, char **arguments, Options *options, Reason *
             *value = arguments[i];
         } else if (!strcmp(option, "--processor")) {
             options->on_processor = true;
+        } else if (!strcmp(option, "--window")) {
+            options->in_window = true;
         } else {
-            return refuse(why, "The viewer has no option %s. It has --script FILE, --processor and --assets FOLDER.", option);
+            return refuse(why, "The viewer has no option %s. It has --script FILE, --window, --processor and --assets FOLDER.",
+                option);
         }
     }
+    if (options->in_window && !options->script)
+        return refuse(why, "--window goes with --script FILE. Without a script the viewer opens its window anyway.");
     return true;
 }
 
@@ -55,11 +62,11 @@ static void tell(const Options *options, const Reason *why)
 int main(int count, char **arguments)
 {
     Options options = {};
-    Reason why;
+    Reason why = {};
     bool good = read_options(count, arguments, &options, &why);
     if (good) {
         Viewer viewer = viewer_create(options.assets);
-        good = options.script ? script_run(options.script, &viewer, options.on_processor, &why)
+        good = options.script ? script_run(options.script, &viewer, options.in_window, options.on_processor, &why)
                               : window_run(&viewer, options.on_processor, &why);
         viewer_free(&viewer);
     }

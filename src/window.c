@@ -2,19 +2,21 @@
 
 #include <windows.h>
 
+#include <stdlib.h>
 #include <windowsx.h>
 
-typedef struct Window {
+struct Window {
     HWND handle;
     Viewer *viewer;
     Drawing *drawing;
+    bool by_script;             // then it is never shown, and the script says how time passes
     bool full_screen;           // as the window is now; the viewer has what the owner asked for
     WINDOWPLACEMENT placement;  // where it was before it went full screen
     bool seen;
     bool failed;
     Reason *why;  // if it failed
     LARGE_INTEGER frequency, last;
-} Window;
+};
 
 static const DWORD kStyle = WS_OVERLAPPEDWINDOW;
 
@@ -25,10 +27,12 @@ static void fit_viewer(Window *window, int width, int height)
 
 static void draw(Window *window)
 {
-    LARGE_INTEGER now;
-    QueryPerformanceCounter(&now);
-    viewer_wait(window->viewer, (now.QuadPart - window->last.QuadPart) * 1000000 / window->frequency.QuadPart);
-    window->last = now;
+    if (!window->by_script) {
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
+        viewer_wait(window->viewer, (now.QuadPart - window->last.QuadPart) * 1000000 / window->frequency.QuadPart);
+        window->last = now;
+    }
 
     Frame frame = viewer_frame(window->viewer);
     if (!drawing_draw(window->drawing, &frame, window->why) ||
@@ -38,6 +42,20 @@ static void draw(Window *window)
     }
 }
 
+static RECT screen_of(HWND handle)
+{
+    MONITORINFO monitor = {.cbSize = sizeof monitor};
+    GetMonitorInfoW(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), &monitor);
+    return monitor.rcMonitor;
+}
+
+// Changes how the window looks, and leaves it shown or not as it is.
+static void set_style(HWND handle, DWORD style)
+{
+    LONG_PTR shown = GetWindowLongPtrW(handle, GWL_STYLE) & WS_VISIBLE;
+    SetWindowLongPtrW(handle, GWL_STYLE, (LONG_PTR)style | shown);
+}
+
 static void follow_full_screen(Window *window)
 {
     if (window->full_screen == window->viewer->full_screen)
@@ -45,30 +63,31 @@ static void follow_full_screen(Window *window)
     window->full_screen = window->viewer->full_screen;
     HWND handle = window->handle;
     if (window->full_screen) {
-        MONITORINFO monitor = {.cbSize = sizeof monitor};
         GetWindowPlacement(handle, &window->placement);
-        GetMonitorInfoW(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST), &monitor);
-        RECT screen = monitor.rcMonitor;
-        SetWindowLongPtrW(handle, GWL_STYLE, (LONG_PTR)(WS_POPUP | WS_VISIBLE));
+        if (!IsWindowVisible(handle))
+            window->placement.showCmd = SW_HIDE;  // or putting it back would show it
+        RECT screen = screen_of(handle);
+        set_style(handle, WS_POPUP);
         SetWindowPos(handle, HWND_TOP, screen.left, screen.top, screen.right - screen.left, screen.bottom - screen.top,
-            SWP_FRAMECHANGED);
+            SWP_FRAMECHANGED | SWP_NOACTIVATE);
     } else {
-        SetWindowLongPtrW(handle, GWL_STYLE, (LONG_PTR)(kStyle | WS_VISIBLE));
+        set_style(handle, kStyle);
         SetWindowPlacement(handle, &window->placement);
-        SetWindowPos(handle, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+        SetWindowPos(handle, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     }
 }
 
+static const struct {
+    unsigned code;  // as Windows has it
+    Key key;
+} kKeys[] = {{VK_ESCAPE, KEY_ESCAPE}, {VK_F11, KEY_F11}};
+
 static Key key_of(WPARAM code)
 {
-    switch (code) {
-    case VK_ESCAPE:
-        return KEY_ESCAPE;
-    case VK_F11:
-        return KEY_F11;
-    default:
-        return KEY_NONE;
-    }
+    for (size_t i = 0; i < sizeof kKeys / sizeof *kKeys; i++)
+        if (kKeys[i].code == code)
+            return kKeys[i].key;
+    return KEY_NONE;
 }
 
 static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l)
@@ -80,7 +99,7 @@ static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l
     case WM_SIZE:
         if (w != SIZE_MINIMIZED && !window->failed) {
             fit_viewer(window, GET_X_LPARAM(l), GET_Y_LPARAM(l));
-            draw(window);  // at once: while the owner drags the edge, the loop in run_loop does not run
+            draw(window);  // at once: while the owner drags the edge, the loop in window_run does not run
         }
         return 0;
     case WM_KEYDOWN:
@@ -91,7 +110,10 @@ static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l
         return 0;
     case WM_GETMINMAXINFO: {
         int dpi = (int)GetDpiForWindow(handle);
-        ((MINMAXINFO *)l)->ptMinTrackSize = (POINT){MulDiv(480, dpi, 96), MulDiv(360, dpi, 96)};
+        MINMAXINFO *limits = (MINMAXINFO *)l;
+        limits->ptMinTrackSize = (POINT){MulDiv(480, dpi, 96), MulDiv(360, dpi, 96)};
+        if (window->by_script)
+            limits->ptMaxTrackSize = (POINT){16384, 16384};  // otherwise no larger than the screen there happens to be
         return 0;
     }
     case WM_DPICHANGED: {
@@ -115,7 +137,7 @@ static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l
 }
 
 // Opens it in the middle of the screen, not shown yet.
-static HWND open_window(void)
+static HWND create_window(void)
 {
     HINSTANCE program = GetModuleHandleW(nullptr);
     WNDCLASSEXW kind = {
@@ -137,16 +159,76 @@ static HWND open_window(void)
         nullptr, nullptr, program, nullptr);
 }
 
-static void run_loop(Window *window)
+// Does what has come in. False if the window was closed, or drawing failed.
+static bool do_messages(Window *window)
 {
-    for (;;) {
-        MSG message;
-        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
-            if (message.message == WM_QUIT)
-                return;
-            TranslateMessage(&message);
-            DispatchMessageW(&message);
-        }
+    MSG message;
+    while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+        if (message.message == WM_QUIT)
+            return window->failed ? false : refuse(window->why, "The window was closed.");
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+    }
+    return !window->failed;
+}
+
+Window *window_open(Viewer *viewer, bool by_script, bool on_processor, Reason *why)
+{
+    // Windows then takes every screen for one of 96 dots to the inch, so that the same script gives the same on all.
+    if (by_script)
+        SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+    HWND handle = create_window();
+    if (!handle) {
+        refuse(why, "The window could not be opened (error %lu).", GetLastError());
+        return nullptr;
+    }
+    Window *window = calloc(1, sizeof *window);
+    Drawing *drawing = window ? drawing_create(handle, on_processor, why) : nullptr;
+    if (!drawing) {
+        if (!window)
+            refuse(why, "There is no memory for the window.");
+        free(window);
+        DestroyWindow(handle);
+        return nullptr;
+    }
+    *window = (Window){
+        .handle = handle,
+        .viewer = viewer,
+        .drawing = drawing,
+        .by_script = by_script,
+        .placement.length = sizeof(WINDOWPLACEMENT),
+        .seen = true,
+        .why = why,
+    };
+    QueryPerformanceFrequency(&window->frequency);
+    QueryPerformanceCounter(&window->last);
+    SetWindowLongPtrW(handle, GWLP_USERDATA, (LONG_PTR)window);
+
+    RECT inside;
+    GetClientRect(handle, &inside);
+    fit_viewer(window, inside.right, inside.bottom);
+    return window;
+}
+
+void window_close(Window *window)
+{
+    if (!window)
+        return;
+    drawing_free(window->drawing);
+    if (IsWindow(window->handle)) {  // the owner has not closed it
+        SetWindowLongPtrW(window->handle, GWLP_USERDATA, 0);
+        DestroyWindow(window->handle);
+    }
+    free(window);
+}
+
+bool window_run(Viewer *viewer, bool on_processor, Reason *why)
+{
+    Window *window = window_open(viewer, false, on_processor, why);
+    if (!window)
+        return false;
+    ShowWindow(window->handle, SW_SHOWDEFAULT);
+    while (do_messages(window))
         if (IsIconic(window->handle)) {
             WaitMessage();
         } else {
@@ -154,36 +236,49 @@ static void run_loop(Window *window)
             if (!window->seen)  // nothing makes it wait for the screen then
                 MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
         }
-    }
+    bool good = !window->failed;
+    window_close(window);
+    return good;
 }
 
-bool window_run(Viewer *viewer, bool on_processor, Reason *why)
+bool window_resize(Window *window, int width, int height)
 {
-    HWND handle = open_window();
-    if (!handle)
-        return refuse(why, "The window could not be opened (error %lu).", GetLastError());
-
-    Window window = {
-        .handle = handle, .viewer = viewer, .placement.length = sizeof(WINDOWPLACEMENT), .seen = true, .why = why};
-    QueryPerformanceFrequency(&window.frequency);
-    QueryPerformanceCounter(&window.last);
-    window.drawing = drawing_create(handle, on_processor, why);
-    if (!window.drawing) {
-        DestroyWindow(handle);
-        return false;
-    }
-    SetWindowLongPtrW(handle, GWLP_USERDATA, (LONG_PTR)&window);
-
+    RECT around = {0, 0, width, height};
+    AdjustWindowRectExForDpi(&around, kStyle, FALSE, 0, GetDpiForWindow(window->handle));
+    SetWindowPos(window->handle, nullptr, 0, 0, around.right - around.left, around.bottom - around.top,
+        SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     RECT inside;
-    GetClientRect(handle, &inside);
-    fit_viewer(&window, inside.right, inside.bottom);
-    ShowWindow(handle, SW_SHOWDEFAULT);
-    run_loop(&window);
+    GetClientRect(window->handle, &inside);
+    if (inside.right != width || inside.bottom != height)
+        return refuse(window->why, "The window does not take a size of %d x %d: it is %ld x %ld.", width, height,
+            inside.right, inside.bottom);
+    return do_messages(window);
+}
 
-    drawing_free(window.drawing);
-    if (IsWindow(handle)) {  // still there if drawing failed
-        SetWindowLongPtrW(handle, GWLP_USERDATA, 0);
-        DestroyWindow(handle);
-    }
-    return !window.failed;
+bool window_send(Window *window, unsigned code)
+{
+    PostMessageW(window->handle, WM_KEYDOWN, code, 1);
+    return do_messages(window);
+}
+
+bool window_press(Window *window, Key key)
+{
+    for (size_t i = 0; i < sizeof kKeys / sizeof *kKeys; i++)
+        if (kKeys[i].key == key)
+            return window_send(window, kKeys[i].code);
+    return true;
+}
+
+Drawing *window_drawing(Window *window) { return window->drawing; }
+
+void window_report(const Window *window, FILE *out)
+{
+    RECT inside, around, screen = screen_of(window->handle);
+    GetWindowRect(window->handle, &around);
+    GetClientRect(window->handle, &inside);
+    fprintf(out, "window size: %ld x %ld\n", inside.right, inside.bottom);
+    fprintf(out, "window place: %ld, %ld\n", around.left, around.top);
+    MapWindowPoints(window->handle, nullptr, (POINT *)&inside, 2);  // what is inside its frame, as it lies on the screen
+    fprintf(out, "window fills its screen: %s\n", EqualRect(&inside, &screen) ? "yes" : "no");
+    fprintf(out, "window shown: %s\n", IsWindowVisible(window->handle) ? "yes" : "no");
 }

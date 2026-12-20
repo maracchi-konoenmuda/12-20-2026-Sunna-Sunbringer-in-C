@@ -1,6 +1,20 @@
-// The viewer in a window of its own, for as long as the owner keeps it open.
+// The viewer in a window of its own.
 #pragma once
 
 #include "viewer.h"
 
+// For as long as the owner keeps it open.
 bool window_run(Viewer *viewer, bool on_processor, Reason *why);
+
+// The same window, done with by a script instead of by the owner: it is never shown, and no clock runs. Where these fail they
+// leave the reason in the why given to window_open, which has to last as long as the window.
+typedef struct Window Window;
+
+Window *window_open(Viewer *viewer, bool by_script, bool on_processor, Reason *why);  // null if that fails
+void window_close(Window *window);
+
+bool window_resize(Window *window, int width, int height);  // what is inside its frame
+bool window_press(Window *window, Key key);
+bool window_send(Window *window, unsigned code);  // a key by the number Windows has for it, as if it was pressed
+Drawing *window_drawing(Window *window);
+void window_report(const Window *window, FILE *out);  // what Windows says of it, "name: value" on each line
