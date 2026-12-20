@@ -25,12 +25,6 @@ static const Quaternion kNoTurn = {0, 0, 0, 1};
 static float dot(Vector a, Vector b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 static float length_of(Vector a) { return sqrtf(dot(a, a)); }
 
-static Quaternion whole(Quaternion a)
-{
-    float length = sqrtf(a.x * a.x + a.y * a.y + a.z * a.z + a.w * a.w);
-    return length > 1e-12f ? (Quaternion){a.x / length, a.y / length, a.z / length, a.w / length} : kNoTurn;
-}
-
 static Vector direction_of(Vector a, Vector otherwise)
 {
     float length = length_of(a);

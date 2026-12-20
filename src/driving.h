@@ -1,0 +1,90 @@
+// Drives somebody over the stage by their own clips, as a game does: they set off, go, stop and turn the way they are asked to, seen from
+// above. Which clip may follow which, and at which pose, is in their data (character.h, DrivingHead). Between two clips nothing jumps:
+// what was seen and the next clip does not have is left over, and goes away in a moment.
+//
+// The way a clip goes and turns them is taken off its poses and added up in a place on the stage instead, as the game does it. It all goes
+// by how much time has passed, in whatever portions; the caller passes steps of one length, so that it is the same at any rate of
+// pictures. All that is worked out from one step to the next is in DrivingState, one piece of memory without pointers: copied, it is a
+// moment that can be gone on from again.
+#pragma once
+
+#include "feet.h"
+#include "swing.h"
+
+// Somewhere on the stage, and which way they face there: in radians from the front, seen from above to the right.
+typedef struct Spot {
+    float x, z, turned;
+} Spot;
+
+// Which way somebody is asked to go, and how fast.
+typedef struct Asked {
+    bool goes;  // or else to stop
+    float way;  // as Spot has it
+    Pace pace;
+} Asked;
+
+// How far a bone is from where the clip has it: a turn is an axis as long as its angle.
+typedef struct Apart {
+    Vector position, turn, scale;
+} Apart;
+
+typedef struct LeftOver {
+    Apart by, changing;  // and how fast that was changing, to the second
+} LeftOver;
+
+typedef struct DrivingState {
+    Asked asked;
+    float let_go;     // seconds since they were no longer asked to go
+    uint32_t now;     // which of the driven clips they are in,
+    float seconds;    // and how far into it
+    int64_t round;    // how many times it has begun
+    float quick;      // how fast it is played
+    Spot spot;
+    Vector carried;   // how fast their hips go meanwhile, as they turn about a foot, in metres to the second
+    float turning;    // how fast they come round by what is asked, in radians to the second
+    uint32_t wish;    // of the crossing they have chosen; 0 for none
+    int32_t at;       // the pose to leave the clip at, counted on into its next round
+    uint32_t to, entry;
+    float since, fade;  // seconds since the last crossing, and for how long something of it is left over
+    bool in_passing;    // they were in the midst of something else as they were first asked
+    int32_t stands_on;  // the foot they stand on meanwhile, -1 for none: it is led, as bones that turn back one by one keep no foot in its place
+    Vector foot, foot_changing;  // what is left over of that
+    Feet feet;
+    LeftOver left[];  // of each bone; and then so many as hold two numbers for each shape
+} DrivingState;
+
+// What is the same all the time.
+typedef struct Driving {
+    Character character;  // a copy; what it points to is the character's own
+    struct Gait *gaits;   // what is known of each driven clip
+    float speeds[PACES];  // metres a second
+    Pose now, before, here, there;  // to work with
+} Driving;
+
+bool driving_create(const Character *character, Driving *driving);  // false if there is no memory for it
+void driving_free(Driving *driving);
+size_t driving_state_size(const Character *character);  // in bytes
+bool driving_can(const Character *character);           // whether they can be driven at all
+
+// Begins, at that spot: they are in that pose, and were in the other so many seconds ago, both neither turned nor moved.
+void driving_begin(Driving *driving, Spot spot, const Pose *now, const Pose *near, float apart, DrivingState *state);
+
+void driving_ask(DrivingState *state, Asked asked);
+
+// In how many seconds they are to go over into another clip, as things are now. Whoever lets something swing on them lets go of it before,
+// and takes it up after.
+float driving_due_in(const Driving *driving, DrivingState *state);
+void driving_cross(Driving *driving, const Swing *swing, const Pose *seen, DrivingState *state);
+
+// So much time passes: no more than one step, nor than there is until they are to go over.
+void driving_pass(Driving *driving, float seconds, DrivingState *state);
+
+// Whether they only stand, nothing is asked, and nothing is left over.
+bool driving_is_over(const Driving *driving, const DrivingState *state);
+
+const Clip *driving_clip(const Driving *driving, const DrivingState *state);
+bool driving_has_down(const Driving *driving, const DrivingState *state, int side);  // whether it has their left foot (0) or right (1) down
+Moment driving_moment(const Driving *driving, const DrivingState *state);
+
+// How they are on the stage, or were a moment ago, when their feet are where they are now; all of the pose but its places.
+void driving_take(Driving *driving, const DrivingState *state, float ago, Pose *pose);

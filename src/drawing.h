@@ -33,6 +33,8 @@ typedef struct Frame {
     Sight sight;
     Figure figure;
     const Texture *backdrop;  // behind them instead of the plain stage; null for that. Stays as it is for as long as anything is drawn
+    Vector middle;  // of the stage, on its ground: there is its ring
+    float marks;    // how strong the marks on the ground are, which stay where they are: from 0 to 1
     bool without_glow;
     Overlay overlays[MOST_OVERLAYS];  // each over those before it
 } Frame;

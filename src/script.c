@@ -11,7 +11,7 @@ enum { SMALLEST_SIDE = 64, LARGEST_SIDE = 8192 };  // that a script can ask for,
 enum { LONGEST_DRAG = 10000, MOST_NOTCHES = 200 };
 
 typedef struct Step {
-    enum { WAIT, PRESS, HOLD, LET_GO, TYPE, SEND, POINT, CLICK, TOUCH, DRAG, SCROLL, RESIZE, SAVE_PICTURE, SAVE_REPORT } kind;
+    enum { WAIT, PRESS, HOLD, LET_GO, TYPE, SEND, POINT, CLICK, TOUCH, DRAG, SCROLL, LOOK, LOOK_AWAY, RESIZE, SAVE_PICTURE, SAVE_REPORT, WATCH } kind;
     int64_t microseconds;
     Key key;
     unsigned code;  // of a key, as Windows has it
@@ -54,7 +54,22 @@ static bool read_step(const char *line, Step *step)
     }
     if (!strcmp(verb, "let")) {
         step->kind = LET_GO;
+        if (sscanf(rest, "go %31s%n", key, &end) == 1 && !rest[end])
+            return (step->key = key_named(key)) != KEY_NONE;
         return !strcmp(rest, "go");
+    }
+    if (!strcmp(verb, "look")) {
+        step->kind = strcmp(rest, "away") ? LOOK : LOOK_AWAY;
+        return step->kind == LOOK_AWAY || (sscanf(rest, "%6d %6d%n", &step->right, &step->down, &end) == 2 && !rest[end]);
+    }
+    if (!strcmp(verb, "watch")) {
+        double seconds;
+        step->kind = WATCH;
+        if (sscanf(rest, "%lf %n", &seconds, &end) != 1 || !(seconds >= 0 && seconds <= 86400))
+            return false;
+        step->microseconds = llround(seconds * 1e6);
+        strcpy(step->name, rest + end);
+        return *step->name;
     }
     if (!strcmp(verb, "type")) {
         step->kind = TYPE;
@@ -187,6 +202,25 @@ static bool touch(Run *run, int x, int y)
     return true;
 }
 
+static bool let_go_of(Run *run, Key key)
+{
+    if (run->held == key)
+        run->held = KEY_NONE;
+    if (run->window)
+        return window_release(run->window, key);
+    viewer_release(run->viewer, key);
+    return true;
+}
+
+static bool look_away(Run *run)
+{
+    run->held = KEY_NONE;
+    if (run->window)
+        return window_look_away(run->window);
+    viewer_look_away(run->viewer);
+    return true;
+}
+
 static bool let_go(Run *run)
 {
     Key held = run->held;
@@ -248,6 +282,23 @@ static bool save_report(Run *run, const char *path)
     return true;
 }
 
+static bool watch(Run *run, int64_t microseconds, const char *path)
+{
+    FILE *file = fopen(path, "ab");
+    if (!file)
+        return refuse(run->why, "What is watched cannot be written: %s", path);
+    for (int64_t gone = 0, i = 1; gone < microseconds; i++) {
+        int64_t until = i * 1000000 / 60 < microseconds ? i * 1000000 / 60 : microseconds;
+        viewer_wait(run->viewer, until - gone);
+        viewer_watch(run->viewer, file);
+        gone = until;
+    }
+    bool written = !ferror(file);
+    if (fclose(file) || !written)
+        return refuse(run->why, "What is watched cannot be written: %s", path);
+    return true;
+}
+
 static bool do_step(Run *run, const Step *step)
 {
     switch (step->kind) {
@@ -259,7 +310,14 @@ static bool do_step(Run *run, const Step *step)
     case HOLD:
         return hold(run, step->key);
     case LET_GO:
-        return let_go(run);
+        return step->key ? let_go_of(run, step->key) : let_go(run);
+    case LOOK:
+        viewer_look(run->viewer, (float)step->right, (float)step->down);
+        return true;
+    case LOOK_AWAY:
+        return look_away(run);
+    case WATCH:
+        return watch(run, step->microseconds, step->name);
     case TYPE:
         return type(run, step->name);
     case POINT:

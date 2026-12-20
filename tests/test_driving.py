@@ -1,0 +1,246 @@
+"""Driving somebody by keys and mouse, with a made-up character who glides over the stage like a statue: 1 m/s at a walk, 4 at a run and
+8 at a sprint. She sets off at a run within half a second, and stops within another."""
+
+import math
+import unittest
+
+import made_up
+from hidden_run import HiddenRun
+from made_up import (DANCE, EXPRESSION, OTHER, POSITION, ROTATION, SHAPE, STAND, TURN, WAY, bone, box, character, clip, joint, part, shape,
+                     track)
+
+TO_STAND, TO_WALK, TO_RUN, TO_SPRINT, TO_TURN_BACK = 1, 2, 4, 8, 16
+STANDS, SETS_OFF, GOES, STOPS, TURNS_BACK = range(5)
+DOWN = 3  # both feet
+
+
+def going(name, ways, kind_use=OTHER, turns=None, goes_round=0):
+    """A clip of so many tenths of a second, at each of which she has got so far ahead."""
+    tracks = [track(POSITION, 0, *[(0, 0, way) for way in ways]), track(WAY, 0, *[(0, 0, way) for way in ways])]
+    if turns:
+        keys = [(0, math.sin(math.radians(turn) / 2), 0, math.cos(math.radians(turn) / 2)) for turn in turns]
+        tracks += [track(ROTATION, 0, *keys), track(TURN, 0, *keys)]
+    return clip(name, kind_use, tracks, len(ways), goes_round=goes_round)
+
+
+def walker(driven=True, **more):
+    legs = []
+    for side in (-0.1, 0.1):
+        first = 2 + len(legs)
+        legs += [bone(f"thigh {side}", 1, (side, 0, 0)), bone(f"calf {side}", first, (0, -0.4, 0)), bone(f"foot {side}", first + 1, (0, -0.39, 0)),
+                 bone(f"ball {side}", first + 2, (0, -0.1, 0.1))]
+    still = [track(POSITION, 0, (0, 0, 0))]
+    clips = [
+        clip("stand", STAND, still, 21),
+        going("run, start", [0, 0.1, 0.3, 0.6, 1, 1.4]), going("run", [0, 0.4, 0.8, 1.2, 1.6, 2], goes_round=1), going("run, end", [0, 0.3, 0.5, 0.6, 0.6, 0.6]),
+        going("walk", [0, 0.1, 0.2, 0.3, 0.4, 0.5], goes_round=1), going("sprint", [0, 0.8, 1.6, 2.4, 3.2, 4], goes_round=1),
+        going("turn back", [0, 0.3, 0.4, 0.3, 0, -0.4], turns=[0, 0, 90, 180, 180, 180]),
+        clip("dance", DANCE, [track(POSITION, 1, (0, 0.8, 0), (0, 1, 0), (0, 0.8, 0))], 3),
+        clip("face", EXPRESSION, [track(SHAPE, 0, (0.6,))], 2),
+    ]
+    all_driven = [made_up.driven(0, STANDS, 0, -1, 0, [DOWN] * 20), made_up.driven(1, SETS_OFF, 1, 2, 0, [0] * 6), made_up.driven(2, GOES, 1, -1, 0, [0] * 5),
+                  made_up.driven(3, STOPS, 1, 0, 0, [0] * 3 + [DOWN] * 3), made_up.driven(4, GOES, 0, -1, 0, [0] * 5), made_up.driven(5, GOES, 2, -1, 0, [0] * 5),
+                  made_up.driven(6, TURNS_BACK, 1, 2, 0, [0] * 6)]
+    poses = [20, 6, 5, 6, 5, 5, 6]
+    leads = {0: [(TO_RUN, 1), (TO_WALK, 4), (TO_SPRINT, 5)], 1: [(TO_STAND, 3)], 2: [(TO_STAND, 3), (TO_WALK, 4), (TO_SPRINT, 5), (TO_TURN_BACK, 6)],
+             3: [(TO_RUN, 1), (TO_WALK, 4), (TO_SPRINT, 5)], 4: [(TO_STAND, 3), (TO_RUN, 2), (TO_SPRINT, 5)], 5: [(TO_STAND, 3), (TO_RUN, 2), (TO_WALK, 4)], 6: []}
+    crossings = [made_up.crossing(here, at, when, to) for here in leads for at in range(poses[here]) for when, to in leads[here]]
+    driving = made_up.driving([[2, 3, 4, 5], [6, 7, 8, 9]], all_driven, crossings) if driven else bytes(100)
+    body = made_up.box((-0.15, -0.8, -0.1), (0.15, 0.8, 0.1))
+    return character(**{"bones": [bone("root"), bone("hips", 0, (0, 0.8, 0)), *legs], "textures": [made_up.plain(90, 60, 200, 255)], "clips": clips,
+                        "shapes": [shape("smile", [(0, (0, 0.1, 0))])], "parts": [part("body", *body, joints=[joint(1)])], "driving": driving, **more})
+
+
+class Driving(HiddenRun):
+    def after(self, script, size="480 360", **more):
+        self.do(f"resize {size}\n{script}report now.txt\n", **{"character": walker(), **more})
+        return self.report("now.txt")
+
+    @staticmethod
+    def place(report):
+        return [float(x) for x in report["place"].split()]
+
+    def looks_at(self, report):
+        x, _, z = map(float, report["camera looks at"].split())
+        return x, z
+
+
+class ByKeys(Driving):
+    def test_she_goes_the_way_the_keys_say_as_the_camera_sees_her(self):
+        """In the picture she has got to that side of the middle, or looks smaller for being further away, or larger. The camera comes after her."""
+        def seen(held):
+            self.after("".join(f"hold {key}\n" for key in held) + "wait 0.7\npicture now.png\n")
+            left, top, right, bottom = self.picture("now.png").box_of(lambda r, g, b: b > 120 and r < 150 and g < 110)
+            return (left + right) / 2 - 240, bottom - top
+
+        _, standing = seen("")
+        for held, side, size in (("W", 0, -1), ("S", 0, 1), ("A", -1, 0), ("D", 1, 0), ("WD", 1, -1), ("SA", -1, 1), ("WS", 0, 0), ("WAD", 0, -1)):
+            with self.subTest(keys=held):
+                off, tall = seen(held)
+                self.assertTrue(abs(off) < 3 if side == 0 else off * side > 8, off)
+                self.assertTrue(abs(tall - standing) <= 4 if size == 0 else (tall - standing) * size > 4, (tall, standing))
+
+    def test_she_walks_runs_and_sprints(self):
+        for held, name, speed in (("hold Ctrl\n", "walk", 1), ("", "run", 4), ("hold Shift\n", "sprint", 8), ("hold Ctrl\nhold Shift\n", "sprint", 8)):
+            before = self.place(self.after(held + "hold S\nwait 2\n"))
+            report = self.after(held + "hold S\nwait 2.5\n")
+            self.assertEqual((report["clip"], report["driven"]), (name, "yes"))
+            self.assertAlmostEqual(math.dist(before, self.place(report)) / 0.5, speed, delta=0.02)
+
+    def test_she_sets_off_stops_and_turns_back_by_her_own_clips(self):
+        names = []
+        for script in ("hold S\nwait 0.1\n", "hold S\nwait 1.5\n", "hold S\nwait 1.5\nlet go S\nwait 0.2\n", "hold S\nwait 1.5\nlet go S\nhold W\nwait 0.2\n"):
+            names.append(self.after(script)["clip"])
+        self.assertEqual(names, ["run, start", "run", "run, end", "turn back"])
+        report = self.after("hold S\nwait 1.5\nlet go S\nhold W\nwait 2\n")
+        self.assertAlmostEqual(abs(float(report["facing"].split()[0])), 180, delta=0.2)
+
+    def test_let_go_she_stands_in_her_idle_clip_and_stays_there(self):
+        stopped = self.after("hold D\nwait 1.5\nlet go D\nwait 2.5\n")
+        self.assertEqual((stopped["clip"], stopped["driven"]), ("stand", "no"))
+        later = self.after("hold D\nwait 1.5\nlet go D\nwait 2.5\nwait 60\n")
+        self.assertEqual((later["clip"], later["place"], later["facing"]), ("stand", stopped["place"], stopped["facing"]))
+        self.assertGreater(math.hypot(*self.place(later)), 4)
+
+    def test_a_key_changed_for_another_is_no_stop(self):
+        report = self.after("hold S\nwait 1.5\nlet go S\nwait 0.04\nhold D\nwait 0.1\n")
+        self.assertEqual(report["clip"], "run")
+
+    def test_it_is_the_same_however_often_she_is_looked_at(self):
+        at_once = self.after("hold S\nwait 1.03\nlet go S\nhold A\nwait 1.1\n")
+        often = self.after("hold S\n" + "wait 0.0103\n" * 100 + "let go S\nhold A\n" + "wait 0.0055\n" * 200)
+        for a, b in zip(self.place(at_once), self.place(often)):
+            self.assertAlmostEqual(a, b, delta=0.0015)
+        self.assertEqual(at_once["clip"], often["clip"])
+
+    def test_what_is_picked_last_is_done_where_she_is(self):
+        running = self.place(self.after("hold D\nwait 1.5\n"))
+        dancing = self.after("hold D\nwait 1.5\npress 1\nwait 1\n")
+        self.assertEqual((dancing["clip"], dancing["driven"]), ("dance", "no"))
+        self.assertLess(math.dist(running, self.place(dancing)), 0.01)
+        self.assertEqual(self.after("hold D\nwait 1.5\npress 1\nwait 1\nhold S\nwait 0.1\n")["clip"], "run, start")
+        standing = self.after("hold D\nwait 1.5\npress 0\nwait 1\n")
+        self.assertEqual((standing["clip"], standing["driven"], standing["facing"]), ("stand", "no", "0.0 degrees"))
+
+    def test_her_expression_stays_on_her_way(self):
+        report = self.after("hold D\nwait 1\npress R\nwait 1\n")
+        self.assertEqual((report["driven"], report["shape body smile"]), ("yes", "0.6000"))
+
+    def test_what_is_typed_does_not_drive_her(self):
+        self.assertEqual(self.after("press L\nhold W\nwait 1\n")["driven"], "no")
+
+    def test_who_goes_to_another_window_lets_go(self):
+        report = self.after("press Tab\nhold D\nhold Shift\nwait 1\nlook away\nwait 3\n")
+        self.assertEqual((report["clip"], report["driven"], report["mouse"]), ("stand", "no", "free"))
+
+    def test_who_cannot_be_driven_stays(self):
+        report = self.after("hold W\nwait 1\n", character=walker(driven=False))
+        self.assertEqual((report["place"], report["driven"]), ("0.0000 0.0000", "no"))
+        self.assertFalse([name for name in report if "Drive" in name])
+
+
+class ByButtons(Driving):
+    def test_each_way_has_a_button_that_is_held(self):
+        report = self.after("", size="1280 720", buttons=True)
+        names = {name.split(" - ")[-1]: value for name, value in report.items() if name.startswith("button Drive")}
+        self.assertEqual(sorted(names), ["Ahead", "Back", "Left", "Look round", "Right"])
+        left, top, *_ = map(int, names["Right"].split(",")[0].split())
+        held = self.after(f"touch {left + 5} {top + 5}\nwait 1\n", size="1280 720", buttons=True)
+        self.assertEqual(held["driven"], "yes")
+        self.assertTrue(next(value for name, value in held.items() if name.endswith("- Right")).endswith("on"))
+        let_go = self.after(f"touch {left + 5} {top + 5}\nwait 1\nlet go\nwait 2.5\n", size="1280 720", buttons=True)
+        self.assertEqual(let_go["driven"], "no")
+
+
+class ByMouse(Driving):
+    def test_it_looks_round_only_while_it_is_taken(self):
+        before, free = self.after(""), self.after("look 900 0\n")
+        self.assertEqual((free["mouse"], free["camera"]), ("free", before["camera"]))
+        taken = self.after("press Tab\nlook 1800 0\n")  # a quarter of the way round: to the right
+        self.assertEqual(taken["mouse"], "taken to look round")
+        x, _, z = (float(a) - float(b) for a, b in zip(taken["camera looks at"].split(), taken["camera"].split()))
+        was_x, _, was_z = (float(a) - float(b) for a, b in zip(before["camera looks at"].split(), before["camera"].split()))
+        self.assertAlmostEqual(x * was_x + z * was_z, 0, delta=0.02)
+        self.assertGreater(x * was_z - z * was_x, 0)  # in a space whose y is up and which is left-handed, that is to the right
+
+    def test_one_key_gives_the_cursor_back(self):
+        for key in ("Tab", "Escape"):
+            self.assertEqual(self.after(f"press Tab\npress {key}\n")["mouse"], "free")
+
+    def test_ahead_is_where_it_looks(self):
+        """She runs ahead, and the owner looks a quarter to the right: so does she go."""
+        report = self.after("press Tab\nhold W\nwait 1.5\nlook 1800 0\nwait 1\n")
+        self.assertAlmostEqual(float(report["facing"].split()[0]), -90, delta=0.5)
+
+
+class WhereSheIs(Driving):
+    def test_the_camera_follows_her_and_comes_to_rest_with_her(self):
+        on_her_way = self.after("hold D\nwait 2\n")
+        self.assertLess(math.dist(self.looks_at(on_her_way), self.place(on_her_way)), 0.7)
+        stopped = self.after("hold D\nwait 2\nlet go D\nwait 3\n")
+        self.assertLess(math.dist(self.looks_at(stopped), self.place(stopped)), 0.002)
+
+    def picture_after(self, script, **more):
+        self.after(script + "picture now.png\n", **more)
+        return self.picture("now.png")
+
+    def test_the_ring_and_her_shadow_go_with_her(self):
+        """Once she has stopped, and faces the front again, she stands in the picture just as before, and so do the ring and her shadow;
+        only the tiles are others."""
+        script = "hold Shift\nhold D\nwait 2\nlet go D\nwait 3\npress 0\nwait 2\n"
+        before, after = self.picture_after(""), self.picture_after(script)
+        self.assertGreater(abs(self.place(self.report("now.txt"))[0]), 10)
+        inside = [(x, y) for y in range(280, 320, 4) for x in range(160, 320, 4)]  # on the disc within the ring, where her shadow lies
+        off = [max(abs(a - b) for a, b in zip(before.pixel(*at), after.pixel(*at))) for at in inside]
+        self.assertLess(max(off), 12)
+        self.assertGreater(max(max(before.pixel(*at)) - min(before.pixel(*at)) for at in inside), 20, "there is no shadow to be seen")
+
+    def test_marks_on_the_ground_are_seen_while_she_is_driven_and_only_then(self):
+        """Looked at from above, on either stage. On the plain one they are lilac dots, darker than anything that lies there."""
+        dark = made_up.stage(made_up.plain(30, 20, 60, 255))
+        for stage, press, is_mark in ((None, "", lambda r, g, b: r < 205 and g < 182 and b > 235), (dark, "press B\n", lambda r, g, b: min(r, g, b) > 150)):
+            def marks(script):
+                """How many pixels of one there are beyond the ring and what stands in it."""
+                picture = self.picture_after(f"{press}drag 0 120\nscroll -6\n{script}", stage=stage)
+                return sum(is_mark(*picture.pixel(x, y)) for y in range(360) for x in range(480) if abs(x - 240) > 110)
+
+            with self.subTest(stage=press or "plain"):
+                self.assertEqual(marks("wait 1\n"), 0)
+                self.assertGreater(marks("hold D\nwait 1\n"), 15)
+                self.assertEqual(marks("hold D\nwait 1\nlet go D\nwait 3\n"), 0)
+                self.assertEqual(marks("hold D\nwait 1\npress 1\nwait 1\n"), 0)
+
+    def test_the_marks_stay_where_they_are(self):
+        """She gets on by less than a metre: the dots come back by as much in the picture. Those before the ring are looked at from above."""
+        def row(script):
+            picture = self.picture_after("drag 0 170\nscroll -3\nhold D\n" + script)
+            return [x for x in range(480) if any(picture.pixel(x, y)[0] < 205 and picture.pixel(x, y)[1] < 182 for y in range(300, 355))]
+
+        one, other = row("wait 2\n"), row("wait 2.0625\n")
+        moved = self.place(self.report("now.txt"))
+        self.assertTrue(one and other and moved)
+        self.assertNotEqual(one, other)
+
+
+class DamagedDriving(Driving):
+    def test_what_makes_no_sense_is_refused(self):
+        legs = [[2, 3, 4, 5], [6, 7, 8, 9]]
+        stand = made_up.driven(0, STANDS, 0, -1, 0, [DOWN] * 20)
+        for what, driving in {
+            "a leg that does not hang together": made_up.driving([[2, 4, 3, 5], [6, 7, 8, 9]], [stand], []),
+            "a clip that is not there": made_up.driving(legs, [stand, made_up.driven(99, GOES, 1, -1, 0, [0] * 5)], []),
+            "nobody stands": made_up.driving(legs, [made_up.driven(2, GOES, 1, -1, 0, [0] * 5)], []),
+            "more poses than frames": made_up.driving(legs, [made_up.driven(0, STANDS, 0, -1, 0, [DOWN] * 99)], []),
+            "nothing follows": made_up.driving(legs, [stand, made_up.driven(1, SETS_OFF, 1, -1, 0, [0] * 6)], []),
+            "followed by a pose that is not there": made_up.driving(legs, [stand, made_up.driven(1, SETS_OFF, 1, 0, 20, [0] * 6)], []),
+            "a crossing to nowhere": made_up.driving(legs, [stand], [made_up.crossing(0, 0, TO_RUN, 1)]),
+            "crossings out of their order": made_up.driving(legs, [stand], [made_up.crossing(0, 3, TO_RUN, 0), made_up.crossing(0, 2, TO_RUN, 0)]),
+            "a number that cannot be": made_up.driving(legs, [stand], [], quickly=(0, 1, 1, 1)),
+            "the file ends in it": made_up.driving(legs, [stand], [])[:-8],
+        }.items():
+            with self.subTest(what=what):
+                self.assertEqual(self.after("", character=walker(driving=driving))["game data"], "refused")
+
+
+if __name__ == "__main__":
+    unittest.main()

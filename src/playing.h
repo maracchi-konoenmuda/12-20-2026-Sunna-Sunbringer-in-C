@@ -7,6 +7,7 @@
 // gesture goes round: at least once, and until they are let go.
 #pragma once
 
+#include "driving.h"
 #include "expression.h"
 #include "passage.h"
 #include "swing.h"
@@ -19,11 +20,15 @@ typedef struct Playing {
     int64_t began;    // and this
     bool held;        // a gesture that is to go on until it is let go
     bool leaves;      // what goes round is left for what follows it once its first round is over
-    float facing;     // which way they are turned, in radians from the front, seen from above to the right
+    Spot spot;        // where they stand, and which way they face
     Passage passage;
     Expression expression;
     Swing swing;        // what hangs on them,
     SwingState *swung;  // and how it does
+    bool is_driven;        // instead of all that: then their clip is the one they are driven by,
+    Driving driving;
+    DrivingState *drives;  // and this is how, at the last step of SWING_STEP,
+    DrivingState *shown;   // and now
     Pose now, near, next, after, seen;  // to work with
 } Playing;
 
@@ -31,6 +36,10 @@ bool playing_create(const Character *character, Playing *playing);  // standing,
 void playing_free(Playing *playing);
 
 void playing_wait(Playing *playing, int64_t microseconds);
+
+// Has them go that way over the stage, by their own clips, for as long as it is asked: it is asked again whenever it is to be otherwise.
+// Asked to stop they come to stand, and stay where they are. Whatever else is picked is played there.
+void playing_drive(Playing *playing, Asked asked);
 
 // Plays a clip from its beginning; null changes nothing. One that is for the face alone is laid over what they do, or taken off if it
 // is the one they wear. A gesture that is held goes on until it is let go.
@@ -40,4 +49,5 @@ void playing_stand(Playing *playing);  // facing the front again; a gesture ends
 void playing_wear(Playing *playing, const Clip *expression);  // null for the face of their clip
 
 Moment playing_moment(const Playing *playing);  // during the passage to a clip it is at its beginning
+bool playing_has_down(const Playing *playing, int side);  // whether the clip they are driven by has that foot down now, and leaves it there
 void playing_take(Playing *playing, Pose *pose);  // how they are now

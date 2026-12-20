@@ -12,6 +12,9 @@ enum {
     KEY_PAGE_UP,
     KEY_PAGE_DOWN,
     KEY_F11,
+    KEY_SHIFT,
+    KEY_CONTROL,
+    KEY_TAB,
 };
 
 // Whether it writes something, and so belongs to a text while one is being typed.

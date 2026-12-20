@@ -48,11 +48,30 @@ static inline Quaternion both(Quaternion a, Quaternion b)
         a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
     };
 }
+static inline Quaternion whole(Quaternion a)  // of length 1 again
+{
+    float length = sqrtf(a.x * a.x + a.y * a.y + a.z * a.z + a.w * a.w);
+    return length > 1e-12f ? (Quaternion){a.x / length, a.y / length, a.z / length, a.w / length} : (Quaternion){.w = 1};
+}
+static inline Quaternion turn_about_up(float radians) { return (Quaternion){.y = sinf(radians / 2), .w = cosf(radians / 2)}; }  // to the right
 static inline Quaternion back(Quaternion a) { return (Quaternion){-a.x, -a.y, -a.z, a.w}; }
 static inline Vector turned(Quaternion by, Vector a)
 {
     Vector axis = {by.x, by.y, by.z}, across = scaled(cross(axis, a), 2);
     return sum(sum(a, scaled(across, by.w)), cross(axis, across));
+}
+
+// A turn as its axis, as long as its angle in radians, the short way round; and the turn that such an axis stands for.
+static inline Vector axis_of(Quaternion a)
+{
+    float sign = a.w < 0 ? -1 : 1, across = sqrtf(a.x * a.x + a.y * a.y + a.z * a.z);
+    float by = across < 1e-9f ? 2 : 2 * atan2f(across, sign * a.w) / across;
+    return scaled((Vector){a.x, a.y, a.z}, sign * by);
+}
+static inline Quaternion turn_of(Vector axis)
+{
+    float angle = sqrtf(along(axis, axis)), by = angle > 1e-9f ? sinf(angle / 2) / angle : 0.5f;
+    return (Quaternion){axis.x * by, axis.y * by, axis.z * by, cosf(angle / 2)};
 }
 
 // What first does second and then first.

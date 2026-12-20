@@ -14,6 +14,8 @@ typedef enum Deed {
     DO_STAGE,  // the next stage there is
     DO_LIST,  // opens the list of clips, or shuts it
     DO_HIDE,  // the buttons, or shows them again
+    DO_GO,    // the way of the control's key, for as long as it is held
+    DO_LOOK,  // round with the mouse, which is taken for it, or given back
 } Deed;
 
 typedef struct Control {

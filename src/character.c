@@ -11,8 +11,9 @@ static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHea
 static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 84);
 static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 476 && sizeof(TrackHead) == 12);
 static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 88 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36);
+static_assert(sizeof(DrivingHead) == 100 && sizeof(DrivenHead) == 24 && sizeof(Crossing) == 28);
 
-enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024 };
+enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256 };
 enum { LARGEST_TEXTURE = 16384 };
 static const float kFarthest = 1000;  // metres; also the most that anything is scaled by
 static const float kFastest = 1000;     // frames a second
@@ -420,6 +421,76 @@ static bool read_cloths(Character *character, Reader *reader)
     return true;
 }
 
+// Each bone of a leg hangs on the one before it.
+static bool good_legs(const Character *character, const DrivingHead *head)
+{
+    for (int side = 0; side < 2; side++)
+        for (int i = 0; i < 4; i++) {
+            uint32_t bone = head->legs[side][i];
+            if (bone >= character->bone_count || character->bones[bone].parent != (i ? (int32_t)head->legs[side][i - 1] : character->bones[bone].parent))
+                return false;
+        }
+    int32_t on = character->bones[head->legs[0][0]].parent;
+    return on >= 0 && on == character->bones[head->legs[1][0]].parent;
+}
+
+static bool good_driving(const DrivingHead *head)
+{
+    const float *numbers = head->quickly;
+    for (size_t i = 0; i < 2 * (1 + PACES) + 5; i++)
+        if (!(numbers[i] >= 0.001f && numbers[i] <= kFarthest))
+            return false;
+    return within(&head->lowest_ball, 2, kFarthest);
+}
+
+static bool read_driven(Character *character, uint32_t number, Reader *reader)
+{
+    Driven *driven = &character->driven[number];
+    const DrivenHead *head = driven->head = take(reader, 1, sizeof *head, "how they are driven");
+    if (!head || !(driven->marks = take(reader, head->poses, sizeof *driven->marks, "how they are driven")))
+        return false;
+    if (head->clip >= character->clip_count || !head->poses || head->kind > DRIVEN_TURNS_ROUND || head->pace >= PACES ||
+        (head->kind == DRIVEN_STANDS) != (number == 0))
+        return refuse(reader->why, "driven clip %u makes no sense.", number);
+    const ClipHead *clip = character->clips[head->clip].head;
+    bool round = clip->goes_round;
+    if (head->poses > clip->frames || (number == 0 && clip->use != CLIP_STAND) ||
+        (round ? head->then != -1 : head->then < 0 || (uint32_t)head->then >= character->driving->clips))
+        return refuse(reader->why, "driven clip %s cannot be as it says.", clip->name.text);
+    return true;
+}
+
+static bool read_driving(Character *character, Reader *reader)
+{
+    const DrivingHead *head = character->driving = take(reader, 1, sizeof *head, "how they are driven");
+    if (!head)
+        return false;
+    if (!head->clips && !head->crossings)
+        return true;
+    if (!head->clips || head->clips > MOST_DRIVEN || !good_legs(character, head) || !good_driving(head))
+        return refuse(reader->why, "how they are driven makes no sense.");
+    if (!(character->driven = calloc(head->clips, sizeof *character->driven)))
+        return refuse(reader->why, "there is no memory for it.");
+    for (uint32_t i = 0; i < head->clips; i++)
+        if (!read_driven(character, i, reader))
+            return false;
+    for (uint32_t i = 0; i < head->clips; i++) {
+        const DrivenHead *driven = character->driven[i].head;
+        if (driven->then >= 0 && driven->entry >= character->driven[driven->then].head->poses)
+            return refuse(reader->why, "driven clip %u is followed by what is not there.", i);
+    }
+    if (!(character->crossings = take(reader, head->crossings, sizeof *character->crossings, "how they are driven")))
+        return false;
+    for (uint32_t i = 0; i < head->crossings; i++) {
+        const Crossing *crossing = &character->crossings[i], *before = i ? crossing - 1 : crossing;
+        if (crossing->from >= head->clips || crossing->to >= head->clips || crossing->at >= character->driven[crossing->from].head->poses ||
+            crossing->entry >= character->driven[crossing->to].head->poses || !within(&crossing->unlike, 1, kFarthest) ||
+            crossing->from < before->from || (crossing->from == before->from && crossing->at < before->at))
+            return refuse(reader->why, "crossing %u leads nowhere.", i);
+    }
+    return true;
+}
+
 bool section_is_seen(const Part *part, const Section *section)
 {
     return part->head->shown && section->count && section->material != NO_MATERIAL;
@@ -495,7 +566,8 @@ static bool read_character(Character *character, Reader *reader)
         !check_bones(character, reader->why) || !read_textures(character, reader) ||
         !(character->materials = take(reader, character->material_count, sizeof *character->materials, "the materials")) ||
         !check_materials(character, reader->why) || !read_parts(character, reader) ||
-        !read_shapes(character, reader) || !read_clips(character, reader) || !read_cloths(character, reader))
+        !read_shapes(character, reader) || !read_clips(character, reader) || !read_cloths(character, reader) ||
+        !read_driving(character, reader))
         return false;
     if (reader->left)
         return refuse(reader->why, "there is more in it than belongs there.");
@@ -580,6 +652,7 @@ void character_free(Character *character)
         free(character->clips[i].tracks);
     free(character->clips);
     free(character->cloths);
+    free(character->driven);
     free(character->shapes);
     free(character->textures);
     free(character->parts);

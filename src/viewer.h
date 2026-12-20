@@ -10,6 +10,7 @@
 #include "drawing.h"
 #include "game_data.h"
 #include "playing.h"
+#include "steering.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -49,6 +50,9 @@ typedef struct Viewer {
     int mouse_x, mouse_y;  // in the picture; -1 for nowhere
     Key held;              // the key that holds what it has begun
     bool touching;         // the mouse does so
+    Steering steering;     // the keys that drive whoever is there
+    bool takes_mouse;      // the owner looks round with it: whoever runs the viewer hides it, and says how far it goes
+    float marks;           // how strong those on the ground are now, from 0 to 1
 
     Picture notice;  // what the owner is to read, if anything
     unsigned notice_version;
@@ -79,14 +83,20 @@ Key key_named(const char *name);  // KEY_NONE if there is none of that name
 // to be pressed there: then a drag may begin.
 void viewer_point(Viewer *viewer, int x, int y);
 bool viewer_touch(Viewer *viewer, int x, int y);
-void viewer_let_go(Viewer *viewer);  // of whatever is held, by key or mouse
+void viewer_let_go(Viewer *viewer);  // of whatever is held, by key or mouse, but for what drives them
+void viewer_look_away(Viewer *viewer);  // the owner has gone to another window: all is let go, and the mouse given back
 
 // The mouse: moved by so many pixels, right and down, while a button is held; and its wheel, forwards and back.
 void viewer_drag(Viewer *viewer, Button button, float right, float down);
 void viewer_scroll(Viewer *viewer, float notches);
+void viewer_look(Viewer *viewer, float right, float down);  // it has gone so many of its own counts while it is taken
 
 // Where in their clip whoever is on the stage is now. Sound that is to go with a clip goes by this.
 Moment viewer_moment(const Viewer *viewer);
 
 Frame viewer_frame(const Viewer *viewer);             // what is to be seen now
 void viewer_report(const Viewer *viewer, FILE *out);  // what is so now, "name: value" on each line
+
+// One line of where whoever is there is: seconds; clip, seconds into it; place (x, z), the way they face in degrees; and for the left and the
+// right foot the place of its ball (x, y, z), the height of its ankle, and whether the clip has it down and staying (1 or 0); their hips.
+void viewer_watch(const Viewer *viewer, FILE *out);

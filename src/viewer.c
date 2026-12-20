@@ -9,7 +9,10 @@ static const struct {
     const char *name;
     Key key;
 } kNamedKeys[] = {{"Escape", KEY_ESCAPE}, {"Enter", KEY_ENTER}, {"Up", KEY_UP}, {"Down", KEY_DOWN}, {"PageUp", KEY_PAGE_UP},
-    {"PageDown", KEY_PAGE_DOWN}, {"F11", KEY_F11}};
+    {"PageDown", KEY_PAGE_DOWN}, {"F11", KEY_F11}, {"Shift", KEY_SHIFT}, {"Ctrl", KEY_CONTROL}, {"Tab", KEY_TAB}};
+
+static const float kMarksCome = 0.3f;          // seconds in which the marks on the ground come, and go
+static const float kRoundPerCount = 0.05f / 180;  // half turns for each count of the mouse: at 800 an inch all the way round in 9 inches
 
 static const char *const kStages[STAGES] = {[STAGE_DREAM_WORLD] = "dream world", [STAGE_ULTIMATE] = "ultimate background"};
 
@@ -23,6 +26,14 @@ Key key_named(const char *name)
     return KEY_NONE;
 }
 
+static const char *name_of(Key key)
+{
+    for (size_t i = 0; i < sizeof kNamedKeys / sizeof *kNamedKeys; i++)
+        if (kNamedKeys[i].key == key)
+            return kNamedKeys[i].name;
+    return "-";
+}
+
 // ---- The buttons ----
 
 // One for each clip of that use that has a button, with one of these keys after the other.
@@ -34,7 +45,6 @@ static void add_clips(Viewer *viewer, const char *group, ClipUse use, const char
             controls_add(&viewer->controls, group, clip->head->button.text, *keys ? *keys++ : KEY_NONE, DO_PLAY, clip);
 }
 
-// W, A, S and D are for driving her and stay free.
 static void add_controls(Viewer *viewer)
 {
     Controls *controls = &viewer->controls;
@@ -42,6 +52,14 @@ static void add_controls(Viewer *viewer)
     add_clips(viewer, "Dance", CLIP_DANCE, "12");
     add_clips(viewer, "Mood  \u00b7  hold to go on", CLIP_MOOD, "3456789");
     add_clips(viewer, "Face, with any clip", CLIP_EXPRESSION, "RTYUIOP");
+    if (driving_can(&viewer->character)) {
+        const char *group = "Drive  \u00b7  Shift sprint, Ctrl walk";
+        controls_add(controls, group, "Ahead", 'W', DO_GO, nullptr);
+        controls_add(controls, group, "Left", 'A', DO_GO, nullptr);
+        controls_add(controls, group, "Back", 'S', DO_GO, nullptr);
+        controls_add(controls, group, "Right", 'D', DO_GO, nullptr);
+        controls_add(controls, group, "Look round", KEY_TAB, DO_LOOK, nullptr);
+    }
     if (viewer_has_stage(viewer, STAGE_ULTIMATE))
         controls_add(controls, nullptr, "Ultimate stage", 'B', DO_STAGE, nullptr);
     controls_add(controls, nullptr, "All clips", 'L', DO_LIST, nullptr);
@@ -54,7 +72,7 @@ static bool is_on(const Viewer *viewer, const Control *control)
     const Clip *now = viewer->playing.clip;
     switch (control->deed) {
     case DO_STAND:
-        return now && now->head->use == CLIP_STAND;
+        return now && now->head->use == CLIP_STAND && !viewer->playing.is_driven;
     case DO_PLAY:
         if (control->clip == viewer->playing.expression.clip)
             return true;
@@ -68,6 +86,10 @@ static bool is_on(const Viewer *viewer, const Control *control)
         return viewer->list.open;
     case DO_HIDE:
         return false;
+    case DO_GO:
+        return steering_goes(&viewer->steering, control->key);
+    case DO_LOOK:
+        return viewer->takes_mouse;
     }
     return false;
 }
@@ -152,10 +174,18 @@ static void follow_clip(Viewer *viewer)
     repaint(viewer);
 }
 
+// Has them go where the keys say, as the owner sees them now.
+static void steer(Viewer *viewer)
+{
+    if (viewer->pose.places && viewer->steering.counts)
+        playing_drive(&viewer->playing, steering_asks(&viewer->steering, camera_looks(&viewer->camera)));
+}
+
 static void pick(Viewer *viewer, const Clip *clip, bool held)
 {
     if (!clip)
         return;
+    viewer->steering.counts = viewer->steering.counts && clip->head->use == CLIP_EXPRESSION;  // what is asked for last is done
     char name[CHOICE_SIZE];
     name_choice(viewer, "last clip", name);
     playing_pick(&viewer->playing, clip, held);
@@ -185,6 +215,7 @@ static void do_deed(Viewer *viewer, const Control *control)
 {
     switch (control->deed) {
     case DO_STAND:
+        viewer->steering.counts = false;
         playing_stand(&viewer->playing);
         break;
     case DO_PLAY:
@@ -201,12 +232,22 @@ static void do_deed(Viewer *viewer, const Control *control)
         viewer->list.typing = false;
         lay_out(viewer);
         break;
+    case DO_GO:
+        viewer->steering.touched = control->key;
+        viewer->steering.counts = true;
+        steer(viewer);
+        break;
+    case DO_LOOK:
+        viewer->takes_mouse = !viewer->takes_mouse;
+        break;
     }
 }
 
 static void press_escape(Viewer *viewer)
 {
-    if (viewer_is_typing(viewer) && *viewer->list.search)
+    if (viewer->takes_mouse)
+        viewer->takes_mouse = false;
+    else if (viewer_is_typing(viewer) && *viewer->list.search)
         clip_list_search(&viewer->list, "");
     else if (viewer->list.area.right)
         show_list(viewer, false);
@@ -235,12 +276,20 @@ static bool press_in_list(Viewer *viewer, Key key)
     }
 }
 
+// Takes a key that drives them; false if it is none, or there is nobody to be driven.
+static bool press_to_drive(Viewer *viewer, Key key)
+{
+    return viewer->pose.places && driving_can(&viewer->character) && steering_press(&viewer->steering, key);
+}
+
 void viewer_press(Viewer *viewer, Key key)
 {
     if (key == KEY_F11) {
         viewer->full_screen = !viewer->full_screen;
     } else if (key == KEY_ESCAPE) {
         press_escape(viewer);
+    } else if (!(viewer_is_typing(viewer) && key_writes(key)) && press_to_drive(viewer, key)) {
+        steer(viewer);
     } else if (!(viewer_is_typing(viewer) && key_writes(key))) {
         const Control *control = controls_by_key(&viewer->controls, key);
         if (control || (viewer->list.area.right && key == KEY_ENTER)) {
@@ -257,6 +306,10 @@ void viewer_press(Viewer *viewer, Key key)
 
 void viewer_release(Viewer *viewer, Key key)
 {
+    if (steering_release(&viewer->steering, key)) {
+        steer(viewer);
+        follow_clip(viewer);
+    }
     if (key && key == viewer->held)
         viewer_let_go(viewer);
 }
@@ -265,8 +318,20 @@ void viewer_let_go(Viewer *viewer)
 {
     viewer->held = KEY_NONE;
     viewer->touching = false;
+    if (viewer->steering.touched) {
+        viewer->steering.touched = KEY_NONE;
+        steer(viewer);
+    }
     if (viewer->pose.places)
         playing_let_go(&viewer->playing);
+}
+
+void viewer_look_away(Viewer *viewer)
+{
+    viewer->takes_mouse = false;
+    viewer->steering.down = 0;
+    steer(viewer);
+    viewer_let_go(viewer);
 }
 
 bool viewer_is_typing(const Viewer *viewer) { return viewer->list.typing && viewer->list.area.right; }
@@ -351,11 +416,20 @@ void viewer_free(Viewer *viewer)
     character_free(&viewer->character);
 }
 
+// The place on the ground of whoever is on the stage.
+static Vector stands_at(const Viewer *viewer) { return (Vector){viewer->playing.spot.x, 0, viewer->playing.spot.z}; }
+
 void viewer_wait(Viewer *viewer, int64_t microseconds)
 {
+    float seconds = (float)microseconds / 1e6f;
     viewer->time += microseconds;
-    if (viewer->pose.places)
+    if (viewer->pose.places) {
+        steer(viewer);
         playing_wait(&viewer->playing, microseconds);
+        camera_follow(&viewer->camera, stands_at(viewer), seconds);
+        float marks = viewer->playing.is_driven ? 1 : 0;
+        viewer->marks = fminf(fmaxf(marks, viewer->marks - seconds / kMarksCome), viewer->marks + seconds / kMarksCome);
+    }
     follow_clip(viewer);
 }
 
@@ -401,6 +475,12 @@ void viewer_drag(Viewer *viewer, Button button, float right, float down)
     }
 }
 
+void viewer_look(Viewer *viewer, float right, float down)
+{
+    if (viewer->takes_mouse)
+        camera_orbit(&viewer->camera, right * kRoundPerCount, down * kRoundPerCount);
+}
+
 void viewer_scroll(Viewer *viewer, float notches)
 {
     if (area_holds(viewer->list.area, viewer->mouse_x, viewer->mouse_y)) {
@@ -434,6 +514,8 @@ Frame viewer_frame(const Viewer *viewer)
             .places = viewer->pose.places,
             .shapes = viewer->pose.shapes,
         },
+        .middle = stands_at(viewer),
+        .marks = viewer->marks,
         .without_glow = viewer->without_glow,
         .backdrop = viewer->stage == STAGE_ULTIMATE ? &viewer->backdrop.texture : nullptr,
         .overlays = {
@@ -488,7 +570,9 @@ static void report_playing(const Playing *playing, const Moment *now, FILE *out)
     if (playing->time < playing->began)
         fprintf(out, "passing into it: %.6f of %.6f s\n", (double)(playing->time - playing->picked) / 1e6,
             (double)(playing->began - playing->picked) / 1e6);
-    fprintf(out, "facing: %.1f degrees\n", playing->facing * 180 / 3.14159265f);
+    fprintf(out, "facing: %.1f degrees\n", playing->spot.turned * 180 / 3.14159265f);
+    fprintf(out, "place: %.4f %.4f\n", playing->spot.x, playing->spot.z);
+    fprintf(out, "driven: %s\n", playing->is_driven ? "yes" : "no");
     fprintf(out, "expression: %s\n", playing->expression.clip ? playing->expression.clip->head->name.text : "that of the clip");
 }
 
@@ -501,7 +585,11 @@ static void report_controls(const Viewer *viewer, FILE *out)
         const Control *control = &viewer->controls.all[i];
         fprintf(out, "button %s%s%s: ", control->group ? control->group : "", control->group ? " - " : "", control->label.text);
         report_area(control->area, out);
-        fprintf(out, ", key %c, %s\n", control->key ? control->key : '-', control->on ? "on" : "off");
+        if (key_writes(control->key) || !control->key)
+            fprintf(out, ", key %c, ", control->key ? control->key : '-');
+        else
+            fprintf(out, ", key %s, ", name_of(control->key));
+        fprintf(out, "%s\n", control->on ? "on" : "off");
     }
     const ClipList *list = &viewer->list;
     fprintf(out, "list: %s%s\n", list->area.right ? "open" : "shut", viewer_is_typing(viewer) ? ", typing" : "");
@@ -546,6 +634,7 @@ void viewer_report(const Viewer *viewer, FILE *out)
     Vector eye = camera_eye(&viewer->camera), target = camera_target(&viewer->camera);
     fprintf(out, "camera: %.3f %.3f %.3f\n", eye.x, eye.y, eye.z);
     fprintf(out, "camera looks at: %.3f %.3f %.3f\n", target.x, target.y, target.z);
+    fprintf(out, "mouse: %s\n", viewer->takes_mouse ? "taken to look round" : "free");
     fprintf(out, "stage: %s\n", kStages[viewer->stage]);
     fprintf(out, "ultimate background: %s%s\n", viewer->backdrop.file ? "found" : *viewer->no_backdrop.text ? "refused: " : "missing",
         viewer->no_backdrop.text);
@@ -564,4 +653,23 @@ void viewer_report(const Viewer *viewer, FILE *out)
         report_character(&viewer->character, &viewer->pose, out);
         swing_report(&viewer->playing.swing, viewer->playing.clip, &viewer->pose, out);
     }
+}
+
+void viewer_watch(const Viewer *viewer, FILE *out)
+{
+    const Character *character = &viewer->character;
+    if (!viewer->pose.places || !driving_can(character))
+        return;
+    Moment now = viewer_moment(viewer);
+    const Spot *spot = &viewer->playing.spot;
+    fprintf(out, "%.4f %s %.4f %.5f %.5f %.3f", (double)viewer->time / 1e6, now.clip->head->name.text, now.seconds, spot->x, spot->z,
+        spot->turned * 180 / 3.14159265f);
+    for (int side = 0; side < 2; side++) {
+        const uint32_t *leg = character->driving->legs[side];
+        const Matrix *ball = &viewer->pose.places[leg[3]], *ankle = &viewer->pose.places[leg[2]];
+        fprintf(out, " %.5f %.5f %.5f %.5f %d", ball->row[0][3], ball->row[1][3], ball->row[2][3], ankle->row[1][3],
+            playing_has_down(&viewer->playing, side));
+    }
+    const Matrix *hips = &viewer->pose.places[character->bones[character->driving->legs[0][0]].parent];
+    fprintf(out, " %.5f %.5f %.5f\n", hips->row[0][3], hips->row[1][3], hips->row[2][3]);
 }

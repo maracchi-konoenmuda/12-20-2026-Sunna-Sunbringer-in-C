@@ -13,6 +13,7 @@
 //     clips: ClipHead, and its tracks: TrackHead and its keys
 //     Felt
 //     cloths: ClothHead, ClothPoint..., ClothBody...
+//     DrivingHead, driven clips: DrivenHead and its marks, Crossing...
 // Who changes any of it raises CHARACTER_VERSION, and follows in tools/extract_character/Program.cs and tests/made_up.py.
 #pragma once
 
@@ -22,7 +23,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 5, NAME_SIZE = 64, WORDS_SIZE = 128, NO_MATERIAL = UINT32_MAX, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 6, NAME_SIZE = 64, WORDS_SIZE = 128, NO_MATERIAL = UINT32_MAX, NO_BONE = UINT32_MAX };
 
 // How a texture's bytes are to be read, by the numbers Direct3D has for it (DXGI_FORMAT). What is AS_SEEN is sRGB, not light.
 typedef enum TextureFormat {
@@ -277,6 +278,73 @@ typedef struct Cloth {
     const ClothBody *bodies;
 } Cloth;
 
+// How fast somebody who is driven is asked to go.
+typedef enum Pace {
+    PACE_WALK = 0,
+    PACE_RUN = 1,
+    PACE_SPRINT = 2,
+    PACES = 3,
+} Pace;
+
+// How somebody is driven by keys, by clips of their own; tools/extract_character/Driving.cs finds it all. Angles are radians, lengths
+// metres, times seconds.
+typedef struct DrivingHead {
+    uint32_t clips, crossings;  // how many; without any clip they cannot be driven
+    uint32_t legs[2][4];        // the bones of the left and the right: thigh, calf, foot, ball of the foot, each on the one before
+    float quickly[1 + PACES];   // how quickly they come round while they stand or set off, and at each pace: the share of the way to a second,
+    float at_most[1 + PACES];   // and no faster than this
+    float astray;       // a foot that comes down so far from where the clip has it steps on,
+    float left_behind;  // and so does one that they have got so far past,
+    float left_far;     // or while the other does so already, so far;
+    float step_takes;   // for so long
+    float lets_go;      // in which a foot that is up gets most of the way to where the clip has it
+    float lowest_ball, lowest_ankle;  // how near the ground the clips have them
+} DrivingHead;
+
+typedef enum DrivenKind {
+    DRIVEN_STANDS = 0,       // the first of them, and only that one
+    DRIVEN_SETS_OFF = 1,
+    DRIVEN_GOES = 2,
+    DRIVEN_STOPS = 3,
+    DRIVEN_TURNS_BACK = 4,   // in their stride
+    DRIVEN_TURNS_ROUND = 5,  // where they stand
+} DrivenKind;
+
+// One of the clips they are driven by. Its marks are one for each pose, and say which feet are down there and stay: 1 for the left, 2 for
+// the right.
+typedef struct DrivenHead {
+    uint32_t clip;
+    uint32_t kind, pace;  // what they do in it, and which pace it belongs to
+    int32_t then;         // the driven clip that follows at its end, -1 for one that goes round,
+    uint32_t entry;       // and at which pose of that
+    uint32_t poses;       // of one that goes round, without its last, which is its first again
+} DrivenHead;
+
+typedef struct Driven {
+    const DrivenHead *head;
+    const uint32_t *marks;
+} Driven;
+
+// What they are to do next.
+typedef enum Wish {
+    WISH_STAND = 1,
+    WISH_WALK = 2,
+    WISH_RUN = 4,
+    WISH_SPRINT = 8,
+    WISH_TURN_BACK = 16,
+    WISH_TURN_LEFT = 32,
+    WISH_TURN_RIGHT = 64,
+} Wish;
+
+// A place where one of the driven clips can be left for another. They stand by the clip they leave, and by the pose they leave it at.
+typedef struct Crossing {
+    uint32_t from, at;   // which clip, which pose of it
+    uint32_t when;       // for which wishes
+    uint32_t to, entry;
+    uint32_t wait;       // how many poses before it they may choose it
+    float unlike;        // how far apart the two poses are: about centimetres
+} Crossing;
+
 typedef struct Character {
     void *file;  // all that is pointed to below lies in it
     const char *name;
@@ -289,6 +357,9 @@ typedef struct Character {
     Clip *clips;
     const Felt *felt;
     Cloth *cloths;
+    const DrivingHead *driving;
+    Driven *driven;
+    const Crossing *crossings;
 } Character;
 
 // What a file is to say of itself in its FileHead, and in words: "a character's".

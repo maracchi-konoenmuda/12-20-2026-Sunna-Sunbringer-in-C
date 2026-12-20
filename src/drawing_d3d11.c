@@ -68,6 +68,8 @@ typedef struct Constants {
     Vector to_light;
     float shadow_width;
     Matrix to_shadow, to_below;
+    Vector middle;
+    float marks;
 } Constants;
 static_assert(sizeof(Constants) % 16 == 0);
 
@@ -827,6 +829,8 @@ static Constants constants_of(const Frame *frame)
         .to_top = scaled(cross(forward, right), half_height),
         .to_light = kToLight,
         .shadow_width = 1,
+        .middle = frame->middle,
+        .marks = frame->marks,
     };
 }
 

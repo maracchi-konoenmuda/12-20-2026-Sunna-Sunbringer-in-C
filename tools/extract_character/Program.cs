@@ -2,7 +2,7 @@
 //
 // Nothing here is about any one character. The figure is the one the game's menus show, in the outfit of that name, and the game's
 // own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it. With it go all its clips
-// (Clips.cs), and what swings on it (Cloths.cs).
+// (Clips.cs), what swings on it (Cloths.cs), and how it is driven by keys (Driving.cs).
 //
 // Things in the game's bundles refer to one another by the file they lie in (its "cab") and a number. A bundle is read when
 // something first refers to what is in it.
@@ -19,7 +19,7 @@ using Newtonsoft.Json;
 
 static partial class ExtractCharacter
 {
-    const uint Version = 5;
+    const uint Version = 6;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 
@@ -504,6 +504,7 @@ static partial class ExtractCharacter
         foreach (var clip in clips) WriteClip(w, clip, clips);
         foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
         w.Write(cloths.ToArray());
+        WriteDriving(w, wanted, clips, bones);
         w.Flush();
         Replace(path, body.ToArray());
         Console.WriteLine($"{called}: {bones.Count} bones, {parts.Count} parts, {textures.Count} textures, {shapes.Count} shapes, {clips.Count} clips, {clothCount} cloths, {new FileInfo(path).Length / 1e6:F0} MB in {path}");

@@ -20,6 +20,8 @@ struct Window {
     int64_t told;  // microseconds since it was opened that the viewer has been told of
     POINT mouse;    // where it was last, while a button is held
     bool dragging;  // with a button that went down where nothing else was to be pressed
+    bool has_mouse;  // hidden, and kept in its middle
+    POINT mouse_was;  // before that, on the screen
     bool typed;     // the letter that Windows makes of the key that went down last is to be written
 };
 
@@ -92,11 +94,59 @@ static void follow_full_screen(Window *window)
     }
 }
 
+static void hear_of_mouse(DWORD how, HWND handle)
+{
+    RAWINPUTDEVICE mice = {.usUsagePage = 1, .usUsage = 2, .dwFlags = how, .hwndTarget = handle};  // every mouse there is
+    RegisterRawInputDevices(&mice, 1, sizeof mice);
+}
+
+// Has it stay in one place, so that no click ends up on what lies beside the window or over it.
+static void keep_mouse(const Window *window)
+{
+    RECT inside;
+    GetClientRect(window->handle, &inside);
+    POINT middle = {inside.right / 2, inside.bottom / 2};
+    ClientToScreen(window->handle, &middle);
+    ClipCursor(&(RECT){middle.x, middle.y, middle.x + 1, middle.y + 1});
+    SetCursorPos(middle.x, middle.y);
+}
+
+// Takes the mouse if the owner is to look round with it, and gives it back where it was. By a script the owner's own mouse is left alone.
+static void follow_taking(Window *window)
+{
+    if (window->by_script || window->has_mouse == window->viewer->takes_mouse)
+        return;
+    window->has_mouse = window->viewer->takes_mouse;
+    if (window->has_mouse) {
+        ReleaseCapture();
+        viewer_point(window->viewer, -1, -1);
+        GetCursorPos(&window->mouse_was);
+        ShowCursor(FALSE);
+        keep_mouse(window);
+        hear_of_mouse(0, window->handle);
+    } else {
+        hear_of_mouse(RIDEV_REMOVE, nullptr);
+        ClipCursor(nullptr);
+        SetCursorPos(window->mouse_was.x, window->mouse_was.y);
+        ShowCursor(TRUE);
+    }
+}
+
+// How far it has gone, in its own counts. One that says where on the screen it is instead, as over a remote desktop, is not heard.
+static void on_mouse_input(Window *window, HRAWINPUT input)
+{
+    RAWINPUT said;
+    UINT size = sizeof said;
+    if (window->has_mouse && GetRawInputData(input, RID_INPUT, &said, &size, sizeof(RAWINPUTHEADER)) != (UINT)-1 &&
+        said.header.dwType == RIM_TYPEMOUSE && !(said.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE))
+        viewer_look(window->viewer, (float)said.data.mouse.lLastX, (float)said.data.mouse.lLastY);
+}
+
 static const struct {
     unsigned code;  // as Windows has it
     Key key;
 } kKeys[] = {{VK_ESCAPE, KEY_ESCAPE}, {VK_RETURN, KEY_ENTER}, {VK_UP, KEY_UP}, {VK_DOWN, KEY_DOWN}, {VK_PRIOR, KEY_PAGE_UP},
-    {VK_NEXT, KEY_PAGE_DOWN}, {VK_F11, KEY_F11}};
+    {VK_NEXT, KEY_PAGE_DOWN}, {VK_F11, KEY_F11}, {VK_SHIFT, KEY_SHIFT}, {VK_CONTROL, KEY_CONTROL}, {VK_TAB, KEY_TAB}};
 
 static Key key_of(WPARAM code)
 {
@@ -127,6 +177,7 @@ static void on_key(Window *window, WPARAM code, bool again)
     window->typed = viewer_is_typing(window->viewer);
     viewer_press(window->viewer, key_of(code));
     follow_full_screen(window);
+    follow_taking(window);
 }
 
 // The left button has gone down, and takes hold of what is there, or of the camera.
@@ -135,6 +186,7 @@ static void on_left_button(Window *window, POINT at)
     SetCapture(window->handle);  // so that a drag goes on beyond the edge
     window->mouse = at;
     window->dragging = !viewer_touch(window->viewer, at.x, at.y);
+    follow_taking(window);
 }
 
 static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l)
@@ -146,6 +198,8 @@ static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l
     case WM_SIZE:
         if (w != SIZE_MINIMIZED && !window->failed) {
             fit_viewer(window, GET_X_LPARAM(l), GET_Y_LPARAM(l));
+            if (window->has_mouse)
+                keep_mouse(window);
             draw(window);  // at once: while the owner drags the edge, the loop in window_run does not run
         }
         return 0;
@@ -160,17 +214,27 @@ static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l
             viewer_type(window->viewer, (uint32_t)w);
         return 0;
     case WM_KILLFOCUS:
-        viewer_let_go(window->viewer);  // or it would be held for good: the key goes up in some other window
+        viewer_look_away(window->viewer);  // or a key would be held for good: it goes up in some other window
+        follow_taking(window);
         return 0;
+    case WM_INPUT:
+        on_mouse_input(window, (HRAWINPUT)l);
+        return DefWindowProcW(handle, message, w, l);
     case WM_LBUTTONDOWN:
+        if (window->has_mouse)
+            return 0;
         on_left_button(window, (POINT){GET_X_LPARAM(l), GET_Y_LPARAM(l)});
         return 0;
     case WM_RBUTTONDOWN:
+        if (window->has_mouse)
+            return 0;
         window->dragging = true;
         window->mouse = (POINT){GET_X_LPARAM(l), GET_Y_LPARAM(l)};
         SetCapture(handle);  // so that a drag goes on beyond the edge
         return 0;
     case WM_MOUSEMOVE:
+        if (window->has_mouse)
+            return 0;
         if (GetCapture() != handle) {
             viewer_point(window->viewer, GET_X_LPARAM(l), GET_Y_LPARAM(l));
             if (!window->by_script)  // the owner's own mouse is not over this one
@@ -299,6 +363,8 @@ void window_close(Window *window)
     if (!window)
         return;
     drawing_free(window->drawing);
+    window->viewer->takes_mouse = false;
+    follow_taking(window);
     if (IsWindow(window->handle)) {  // the owner has not closed it
         SetWindowLongPtrW(window->handle, GWLP_USERDATA, 0);
         DestroyWindow(window->handle);
@@ -386,6 +452,8 @@ bool window_drag(Window *window, Button button, int right, int down)
     PostMessageW(window->handle, WM_MOUSEMOVE, 0, MAKELPARAM(x, y));  // not held any more: nothing comes of it
     return do_messages(window);
 }
+
+bool window_look_away(Window *window) { return post(window, WM_KILLFOCUS, 0, 0); }
 
 bool window_scroll(Window *window, float notches)
 {

@@ -106,12 +106,31 @@ void pose_turn(const Character *character, float radians, Pose *pose)
 {
     if (!radians)  // then not even by what is rounded off
         return;
-    Quaternion by = {.y = sinf(radians / 2), .w = cosf(radians / 2)};
+    Quaternion by = turn_about_up(radians);
     for (uint32_t i = 0; i < character->bone_count; i++)
         if (character->bones[i].parent < 0) {
             pose->placed[i].position = turned(by, pose->placed[i].position);
             pose->placed[i].rotation = both(by, pose->placed[i].rotation);
         }
+}
+
+void pose_shift(const Character *character, Vector by, Pose *pose)
+{
+    for (uint32_t i = 0; i < character->bone_count; i++)
+        if (character->bones[i].parent < 0)
+            pose->placed[i].position = sum(pose->placed[i].position, by);
+}
+
+Placement pose_bone(const Character *character, const Pose *pose, uint32_t bone)
+{
+    Placement at = pose->placed[bone];
+    for (int32_t on = character->bones[bone].parent; on >= 0; on = character->bones[on].parent) {
+        const Placement *parent = &pose->placed[on];
+        Vector place = {at.position.x * parent->scale.x, at.position.y * parent->scale.y, at.position.z * parent->scale.z};
+        at.position = sum(parent->position, turned(parent->rotation, place));
+        at.rotation = both(parent->rotation, at.rotation);
+    }
+    return at;
 }
 
 void pose_place(const Character *character, Pose *pose)

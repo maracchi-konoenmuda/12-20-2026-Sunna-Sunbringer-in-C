@@ -16,6 +16,8 @@ cbuffer Constants : register(b0)
     float shadow_width; // metres, of either picture below, and as far as it looks
     float4 to_shadow[3];    // from the stage to what is seen from the light: across and up from -1 to 1, and how far from 0 to 1
     float4 to_below[3];     // and to what is seen from below the ground
+    float3 middle;          // of the stage, on the ground: it goes with the figure on it
+    float marks;            // how strong the marks on the ground are, from 0 to 1
 };
 
 float3 light_of(float3 colour)

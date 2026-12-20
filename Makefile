@@ -25,11 +25,11 @@ $(OUT)/drawing_d3d11.o: private CFLAGS += --embed-dir=$(OUT)
 $(OUT)/drawing_d3d11.o: $(SHADERS) $(FIGURE_SHADERS) $(GLOW_SHADERS)
 
 # full_vs.cso is the function full_vs, a vertex shader; stage_ps.cso is stage_ps, a pixel shader.
-$(SHADERS): src/drawing.hlsl
+$(SHADERS): src/drawing.hlsl src/marks.hlsl
 $(FIGURE_SHADERS): src/figure.hlsl
 $(GLOW_SHADERS): src/glow.hlsl
 $(SHADERS) $(FIGURE_SHADERS) $(GLOW_SHADERS): $(OUT)/%.cso: src/view.hlsl src/shadow.hlsl $(OUT)/compile_shader.exe
-	build\objects\compile_shader.exe $(filter-out src/view.hlsl src/shadow.hlsl,$(filter %.hlsl,$^)) $* $@
+	build\objects\compile_shader.exe $(filter-out src/view.hlsl src/shadow.hlsl src/marks.hlsl,$(filter %.hlsl,$^)) $* $@
 
 $(OUT)/compile_shader.exe: tools/compile_shader.c Makefile
 	$(CC) $(CFLAGS) $< -o $@ -ld3dcompiler_47

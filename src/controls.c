@@ -20,6 +20,14 @@ void controls_add(Controls *controls, const char *group, const char *label, Key 
     snprintf(control->label.text, NAME_SIZE, "%s", label);
 }
 
+// What stands on a button for its key.
+static const char *written(Key key, char letter[2])
+{
+    letter[0] = key_writes(key) ? (char)key : 0;
+    letter[1] = 0;
+    return key == KEY_TAB ? "Tab" : letter;
+}
+
 void controls_free(Controls *controls) { picture_free(&controls->picture); }
 
 static int scaled_to(int length, float scale) { return (int)lroundf((float)length * scale); }
@@ -28,7 +36,7 @@ static int width_of(const Control *control, float scale)
 {
     int width = 2 * scaled_to(SIDE, scale) + paper_measure(control->label.text, kLabelSize * scale, SEMIBOLD, 0, ONE_LINE).width;
     if (control->key)
-        width += scaled_to(KEY_GAP, scale) + paper_measure((char[2]){(char)control->key}, kKeySize * scale, REGULAR, 0, ONE_LINE).width;
+        width += scaled_to(KEY_GAP, scale) + paper_measure(written(control->key, (char[2]){}), kKeySize * scale, REGULAR, 0, ONE_LINE).width;
     return width;
 }
 
@@ -153,7 +161,7 @@ static void paint_control(const Controls *controls, int number, Paper *paper)
     area.left += scaled_to(SIDE, scale);
     paper_write(paper, area, control->label.text, kLabelSize * scale, SEMIBOLD, control->on ? kOnLetters : kLetters, ONE_LINE);
     if (control->key) {
-        char key[2] = {(char)control->key};
+        const char *key = written(control->key, (char[2]){});
         area.right -= scaled_to(SIDE, scale);
         area.left = area.right - paper_measure(key, kKeySize * scale, REGULAR, 0, ONE_LINE).width;
         area.right += scaled_to(2, scale);

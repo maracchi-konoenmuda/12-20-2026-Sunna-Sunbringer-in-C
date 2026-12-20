@@ -9,7 +9,7 @@ import zlib
 NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 5
+VERSION = 6
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK = range(7)  # what a track moves
@@ -143,14 +143,33 @@ def cloth(called, points, bodies=(), weight=0, carried=(0, 0), carried_turn=0):
     return name(called) + struct.pack("<2I4f", len(points), len(bodies), weight, *carried, carried_turn) + b"".join([*points, *bodies])
 
 
+def driven(which, kind, pace, then, entry, marks):
+    """A clip that somebody is driven by: its number, what they do in it and how fast; the driven clip that follows at its end, -1 for one that
+    goes round, and at which pose of it; and for each of its poses which feet are down: 1 the left, 2 the right, 3 both."""
+    return struct.pack(f"<3Ii2I{len(marks)}I", which, kind, pace, then, entry, len(marks), *marks)
+
+
+def crossing(of_driven, at, when, to, entry=0, wait=0, unlike=1):
+    """A place where one driven clip can be left for another, for those wishes."""
+    return struct.pack("<6If", of_driven, at, when, to, entry, wait, unlike)
+
+
+def driving(legs, clips, crossings, quickly=(12,) * 4, at_most=(8,) * 4, astray=0.05, left_behind=0.15, left_far=0.16, step_takes=0.16, lets_go=0.06,
+            lowest_ball=-1, lowest_ankle=-1):
+    """How somebody is driven: the bones of both legs, four each, the clips and where one can be left for another."""
+    return struct.pack("<10I15f", len(clips), len(crossings), *legs[0], *legs[1], *quickly, *at_most, astray, left_behind, left_far, step_takes,
+                       lets_go, lowest_ball, lowest_ankle) + b"".join([*clips, *crossings])
+
+
 def character(called="Somebody", bones=None, textures=None, materials=None, parts=(), shapes=(), clips=(), cloths=(),
-              felt=(NO_BONE, 0, 0)):
-    """What is felt of a bone's movement: which, and how many metres and radians of it within a thirtieth of a second."""
+              felt=(NO_BONE, 0, 0), driving=bytes(100)):
+    """What is felt of a bone's movement: which, and how many metres and radians of it within a thirtieth of a second. Left as it is, nobody
+    can be driven."""
     lists = [[bone("root")] if bones is None else bones, [plain(255, 255, 255, 255)] if textures is None else textures,
              [material(0)] if materials is None else materials, parts, shapes, clips, cloths]
     everything = [b"".join(some) for some in lists]
     everything.insert(-1, struct.pack("<I2f", *felt))
-    return sealed(name(called) + struct.pack("<7I", *map(len, lists)) + b"".join(everything))
+    return sealed(name(called) + struct.pack("<7I", *map(len, lists)) + b"".join(everything) + driving)
 
 
 def stage(picture, version=1):

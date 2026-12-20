@@ -23,5 +23,6 @@ bool window_let_go(Window *window, int x, int y);  // and up
 bool window_send(Window *window, unsigned code);  // a key by the number Windows has for it, as if it was pressed
 bool window_drag(Window *window, Button button, int right, int down);  // from the middle of it, by so many pixels
 bool window_scroll(Window *window, float notches);
+bool window_look_away(Window *window);  // the owner goes to another window
 Drawing *window_drawing(Window *window);
 void window_report(const Window *window, FILE *out);  // what Windows says of it, "name: value" on each line

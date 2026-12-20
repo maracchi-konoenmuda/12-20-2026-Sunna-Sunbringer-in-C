@@ -58,6 +58,8 @@ float outside_star(float2 at)
     return dot(place - tip, float2(-edge.y, edge.x)) * -1;
 }
 
+#include "marks.hlsl"
+
 // Pale tiles in white and mint, on some of which lies the outline of a heart or a star. They are there about her, and further off there is
 // but their hue, which fades into white.
 float3 tiles(float2 place, float from_middle, float2 pixel)
@@ -93,7 +95,7 @@ float4 stage_ps(Full input) : SV_Target
 
     // The place on the ground is worked out for every pixel, so that the width of a pixel there is known everywhere.
     float3 place = eye + eye.y / max(-ray.y, 1e-4) * ray;
-    float from_middle = length(place.xz);
+    float from_middle = length(place.xz - middle.xz);
     float pixel = max(fwidth(from_middle), 1e-5);
     float2 tile_pixel = fwidth(place.xz);
     if (ray.y < 0)
@@ -101,6 +103,8 @@ float4 stage_ps(Full input) : SV_Target
         float inside = covered(from_middle - kRingRadius + kRingHalfWidth, pixel);
         float ring = covered(from_middle - kRingRadius - kRingHalfWidth, pixel) - inside;
         colour = tiles(place.xz, from_middle, tile_pixel) * (1 - inside - ring) + kDisc * inside + kRing * ring;
+        Mark mark = mark_at(place.xz, from_middle, tile_pixel);
+        colour = lerp(colour, mark.star ? kRing : float3(0.780, 0.690, 0.965), mark.there);
         colour = shadowed_ground(colour, place);
     }
 
@@ -127,8 +131,9 @@ float4 backdrop_ps(Full input) : SV_Target
 
     float3 ray = forward + input.at.x * to_right + input.at.y * to_top;
     float3 place = eye + eye.y / max(-ray.y, 1e-4) * ray;
-    float from_middle = length(place.xz);
+    float from_middle = length(place.xz - middle.xz);
     float pixel = max(fwidth(from_middle), 1e-5);
+    float2 place_pixel = fwidth(place.xz);
     if (ray.y >= 0)
         return behind;
     float there = 1 - smoothstep(0.9, 2.6, from_middle);
@@ -136,8 +141,11 @@ float4 backdrop_ps(Full input) : SV_Target
     float3 ground = 0.85 * lerp(hue / max(max(hue.r, max(hue.g, hue.b)), 0.01), 1, kPool * there);
     float ring = covered(abs(from_middle - kRingRadius) - kRingHalfWidth, pixel);
     ground = lerp(ground, 1, 0.75 * ring);
+    Mark mark = mark_at(place.xz, from_middle, place_pixel);
+    ground = lerp(ground, 1, mark.there);
     ground = light_of(shadowed_ground(seen_of(ground), place));
-    return float4(lerp(behind.rgb, ground, there), lerp(behind.a, 1, there));
+    float3 seen = lerp(lerp(behind.rgb, 1, 0.8 * mark.there), ground, there);
+    return float4(seen, lerp(behind.a, 1, there));
 }
 
 // ---- What is laid over the picture ----
