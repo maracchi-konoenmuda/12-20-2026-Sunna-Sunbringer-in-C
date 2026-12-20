@@ -10,7 +10,8 @@ LIBS := -ld3d11 -ldxgi -ldxguid -luuid -lole32 -lwindowscodecs -lgdi32 -luser32
 
 OUT := build/objects
 OBJECTS := $(patsubst src/%.c,$(OUT)/%.o,$(wildcard src/*.c))
-SHADERS := $(OUT)/full_vs.cso $(OUT)/stage_ps.cso $(OUT)/figure_vs.cso $(OUT)/figure_ps.cso $(OUT)/overlay_ps.cso
+SHADERS := $(addprefix $(OUT)/,full_vs.cso stage_ps.cso overlay_ps.cso)
+FIGURE_SHADERS := $(addprefix $(OUT)/,figure_vs.cso painted_ps.cso drawn_ps.cso line_vs.cso line_ps.cso)
 
 build/sunna_viewer.exe: $(OBJECTS) $(OUT)/viewer_manifest.o
 	$(CC) -mwindows -Wl,--fatal-warnings $^ -o $@ $(LIBS)
@@ -20,11 +21,13 @@ $(OUT)/%.o: src/%.c Makefile
 
 # The compiled shaders are put into the program by #embed.
 $(OUT)/drawing_d3d11.o: private CFLAGS += --embed-dir=$(OUT)
-$(OUT)/drawing_d3d11.o: $(SHADERS)
+$(OUT)/drawing_d3d11.o: $(SHADERS) $(FIGURE_SHADERS)
 
-# full_vs.cso is the function full_vs of drawing.hlsl, a vertex shader; stage_ps.cso is stage_ps, a pixel shader.
-$(OUT)/%.cso: src/drawing.hlsl $(OUT)/compile_shader.exe
-	build\objects\compile_shader.exe $< $* $@
+# full_vs.cso is the function full_vs, a vertex shader; stage_ps.cso is stage_ps, a pixel shader.
+$(SHADERS): src/drawing.hlsl
+$(FIGURE_SHADERS): src/figure.hlsl
+$(SHADERS) $(FIGURE_SHADERS): $(OUT)/%.cso: src/view.hlsl $(OUT)/compile_shader.exe
+	build\objects\compile_shader.exe $(filter-out src/view.hlsl,$(filter %.hlsl,$^)) $* $@
 
 $(OUT)/compile_shader.exe: tools/compile_shader.c Makefile
 	$(CC) $(CFLAGS) $< -o $@ -ld3dcompiler_47

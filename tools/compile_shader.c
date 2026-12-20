@@ -23,7 +23,7 @@ int main(int count, char **arguments)
     const char *profile = length > 3 && !strcmp(function + length - 3, "_vs") ? "vs_5_0" : "ps_5_0";
 
     ID3DBlob *code = nullptr, *said = nullptr;
-    HRESULT result = D3DCompileFromFile(file, nullptr, nullptr, function, profile,
+    HRESULT result = D3DCompileFromFile(file, nullptr, D3D_COMPILE_STANDARD_FILE_INCLUDE, function, profile,
         D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_WARNINGS_ARE_ERRORS | D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &said);
     if (said)
         fprintf(stderr, "%s", (const char *)ID3D10Blob_GetBufferPointer(said));

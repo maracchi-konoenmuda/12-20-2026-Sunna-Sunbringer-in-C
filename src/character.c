@@ -7,8 +7,8 @@
 #include <string.h>
 
 // The file holds these as they are, so none may have gaps, and all begin at a multiple of 4.
-static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 108);
-static_assert(sizeof(Vertex) == 52 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 84);
+static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 820);
+static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 84);
 static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 84 && sizeof(TrackHead) == 12);
 
 enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096 };
@@ -89,10 +89,12 @@ static bool check_bones(const Character *character, Reason *why)
     return true;
 }
 
+bool is_packed(uint32_t format) { return format == TEXTURE_BC6H || format == TEXTURE_BC7 || format == TEXTURE_BC7_AS_SEEN; }
+
 // How many bytes a texture has by its size and format; 0 if it can be none.
 static uint64_t size_of_texture(const TextureHead *head)
 {
-    bool blocks = head->format == TEXTURE_BC7 || head->format == TEXTURE_BC7_AS_SEEN;  // 16 bytes for every 4 x 4
+    bool blocks = is_packed(head->format);
     if (!blocks && head->format != TEXTURE_RGBA && head->format != TEXTURE_RGBA_AS_SEEN)
         return 0;
     if (!head->width || !head->height || head->width > LARGEST_TEXTURE || head->height > LARGEST_TEXTURE ||
@@ -126,19 +128,57 @@ static bool read_textures(Character *character, Reader *reader)
     return true;
 }
 
+static bool no_such_texture(const Character *character, int32_t texture)
+{
+    return texture < -1 || (texture >= 0 && (uint32_t)texture >= character->texture_count);
+}
+
+static bool check_stuff(const Stuff *stuff)
+{
+    // All but the two choices are numbers.
+    return stuff->streaks <= 1 && stuff->matcap_blend <= 2 && within(stuff->half_shadow, 7, kFarthest) &&
+           within(stuff->highlight, 23, kFarthest);
+}
+
+static bool check_look(const Character *character, const Material *material, Reason *why)
+{
+    if (material->look != LOOK_AS_PAINTED && material->look != LOOK_DRAWN)
+        return refuse(why, "material %s is drawn in a way that is not known.", material->name.text);
+    if (material->look == LOOK_AS_PAINTED)
+        return true;
+    bool missing = material->texture < 0 || material->normals < 0 || material->made_of < 0 || material->finish < 0 ||
+                   no_such_texture(character, material->normals) || no_such_texture(character, material->made_of) ||
+                   no_such_texture(character, material->finish);
+    bool good = material->skin <= STUFFS && material->glows <= 1 && material->matcaps_painted <= 1 && within(&material->bumps, 6, kFarthest);
+    for (int i = 0; i < STUFFS; i++) {
+        missing = missing || no_such_texture(character, material->matcaps[i]);
+        good = good && check_stuff(&material->stuffs[i]);
+    }
+    if (missing)
+        return refuse(why, "material %s has a texture that is not there.", material->name.text);
+    return good || refuse(why, "material %s makes no sense.", material->name.text);
+}
+
 static bool check_materials(const Character *character, Reason *why)
 {
     for (uint32_t i = 0; i < character->material_count; i++) {
         const Material *material = &character->materials[i];
         if (!good_name(&material->name))
             return refuse(why, "material %u has no proper name.", i);
-        if (material->texture < -1 || (material->texture >= 0 && (uint32_t)material->texture >= character->texture_count))
+        if (no_such_texture(character, material->texture))
             return refuse(why, "material %s has a texture that is not there.", material->name.text);
         if (material->laid_over > 1 || material->both_sides > 1 || !within(material->colour, 4, kFarthest) ||
             !within(material->piece, 4, kFarthest))
             return refuse(why, "material %s makes no sense.", material->name.text);
+        if (!check_look(character, material, why))
+            return false;
     }
     return true;
+}
+
+static bool is_one_long(const float *way)
+{
+    return fabsf(way[0] * way[0] + way[1] * way[1] + way[2] * way[2] - 1) < 0.01f;
 }
 
 static bool check_vertices(const Part *part, Reason *why)
@@ -147,7 +187,8 @@ static bool check_vertices(const Part *part, Reason *why)
         const Vertex *vertex = &part->vertices[i];
         float all = 0;
         bool good = within(&vertex->position.x, 3, kFarthest) && within(vertex->uv, 2, kFarthest) &&
-                    within(vertex->back_uv, 2, kFarthest);
+                    within(vertex->back_uv, 2, kFarthest) && within(vertex->line_normal, 2, kFarthest) &&
+                    is_one_long(&vertex->normal.x) && is_one_long(vertex->tangent) && fabsf(vertex->tangent[3]) == 1;
         for (int k = 0; k < 4; k++) {
             good = good && vertex->joints[k] < part->head->joints && vertex->weights[k] >= 0;
             all += vertex->weights[k];
