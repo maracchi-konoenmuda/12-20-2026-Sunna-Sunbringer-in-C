@@ -17,6 +17,7 @@ static const float kOnePose = 2;       // so much alike they are one pose: what 
 // Seconds over which what is left over goes away. The game mixes two clips for a tenth to a fifth.
 static const float kFade = 0.15f, kFadeAtSpeed = 0.2f, kFadeInPassing = 0.3f;
 static const float kSettingOff = 0.3f;  // seconds into a clip for which they turn as from standing
+static const float kQuickest = 4;       // times as fast, or as slow, as it is made: no clip is played beyond that
 static const float kQuickens = 0.1f;    // seconds in which a clip gets most of the way to another speed
 static const float kMoment = 1 / 60.0f;  // by which it is found out how fast something goes
 static const float kCarries = 0.05f;    // seconds in which they get most of the way from turning about one foot to turning about the other
@@ -416,7 +417,7 @@ static Vector hips(const Character *character, const Pose *pose)
 static float quick_for(const Driving *driving, const DrivingState *state)
 {
     bool sprints = driving->gaits[state->now].driven->head->kind == DRIVEN_TURNS_BACK && state->asked.pace == PACE_SPRINT;
-    return sprints && driving->speeds[PACE_RUN] > 0 ? driving->speeds[PACE_SPRINT] / driving->speeds[PACE_RUN] : 1;
+    return sprints && driving->speeds[PACE_RUN] > 0 ? between(1 / kQuickest, driving->speeds[PACE_SPRINT] / driving->speeds[PACE_RUN], kQuickest) : 1;
 }
 
 void driving_cross(Driving *driving, const Swing *swing, const Pose *seen, DrivingState *state)

@@ -10,6 +10,7 @@ import unittest
 
 import made_up
 from hidden_run import ROOT, VIEWER, HiddenRun
+from test_driving import walker
 from made_up import (BLINK, DANCE, EXPRESSION, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SCALE, SHAPE, STAND, TURN, WAY, body, bone, box, character, clip,
                      clip_not_to_be_played, cloth, gaze, joint, material, part, plain, point, sealed, shape, stuff, texture, track, vertex)
 
@@ -47,6 +48,26 @@ def whole():
     cloths = [cloth("tail", [point(0), point(1, 0), point(2, 1), point(2, 2, (0.1, 0, 0))], [body(0, (0, 0, 0), 0.1, (0, 1, 0), 0.2)], weight=0.5),
               cloth("nothing", [])]
     return character("Somebody", bones, textures, materials, parts, shapes, clips, cloths, felt=(0, 0.25, 0.5), looks=gaze(0, 1, (2, 3)))
+
+
+DRIVING_SIZE = 4700  # about as much of the end of walker() says how she is driven
+DRIVE = """hold W
+hold Shift
+wait 1
+hold S
+let go W
+wait 1
+hold Ctrl
+let go Shift
+wait 1
+press F3
+wait 0.7
+press Space
+press Period
+press End
+let go S
+wait 2
+"""
 
 
 class Damaged(HiddenRun):
@@ -220,17 +241,20 @@ class Damaged(HiddenRun):
                     self.told(sealed(good[HEAD:at] + struct.pack("<I", number) + good[at + 4:]))
 
     def test_many_damaged_files_never_crash_it(self):
-        """Cut off, or with a few numbers changed; half of them with a checksum that fits, so that the damage gets past it."""
-        lots, good = random.Random(20261220), whole()
+        """Cut off, or with a few numbers changed; half of them with a checksum that fits, so that the damage gets past it. Every other two
+        are of somebody who is driven, with the damage mostly in what says how. None takes longer than the time that is set."""
+        lots, plain_one, driven_one = random.Random(20261220), whole(), walker()
         strange = [0, 1, 2, 3, 0x7F, 0xFFFF, 0x10000, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFE, 0xFFFFFFFF, 0x7F800000, 0x7FC00000]
         cases = []
         for number in range(int(os.environ.get("DAMAGED_FILES", "300"))):
+            good = driven_one if number % 4 < 2 else plain_one
+            driving = len(good) - DRIVING_SIZE if good is driven_one and lots.random() < 0.8 else HEAD
             body = bytearray(good)
             if number % 5 == 0:
                 del body[lots.randrange(len(body)):]
             for _ in range(lots.randint(1, 4)):
-                if len(body) > HEAD + 4:
-                    at = lots.randrange(HEAD, len(body) - 4) & ~3
+                if len(body) > driving + 4:
+                    at = lots.randrange(driving, len(body) - 4) & ~3
                     body[at:at + 4] = struct.pack("<I", lots.choice(strange) if lots.random() < 0.7 else lots.getrandbits(32))
             cases.append(sealed(bytes(body[HEAD:])) if number % 2 else bytes(body))
 
@@ -239,7 +263,7 @@ class Damaged(HiddenRun):
             (folder / "characters").mkdir(parents=True)
             (folder / "characters" / "somebody.character").write_bytes(cases[number])
             (folder / "script.txt").write_text("resize 480 360\npress 1\nwait 0.05\npress L\npicture seen.png\ntype a\npress Enter\nwait 2\npress Escape\n"
-                                              "press R\npress 3\nwait 0.05\npicture seen.png\nreport seen.txt\n")
+                                              "press R\npress 3\nwait 0.05\npicture seen.png\n" + DRIVE + "report seen.txt\n")
             done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", folder], cwd=folder,
                                   capture_output=True, text=True, encoding="utf-8", timeout=60)
             return number, done, dict(line.split(": ", 1) for line in (folder / "seen.txt").read_text("utf-8").splitlines()) \

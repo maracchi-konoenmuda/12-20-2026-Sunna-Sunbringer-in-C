@@ -282,6 +282,7 @@ class DamagedDriving(Driving):
     def test_what_makes_no_sense_is_refused(self):
         legs = [[2, 3, 4, 5], [6, 7, 8, 9]]
         stand = made_up.driven(0, STANDS, 0, -1, 0, [DOWN] * 20)
+        runs = [made_up.driven(clip, GOES, 1, -1, 0, [0] * 5) for clip in (2, 5)]
         for what, driving in {
             "a leg that does not hang together": made_up.driving([[2, 4, 3, 5], [6, 7, 8, 9]], [stand], []),
             "a clip that is not there": made_up.driving(legs, [stand, made_up.driven(99, GOES, 1, -1, 0, [0] * 5)], []),
@@ -291,11 +292,27 @@ class DamagedDriving(Driving):
             "followed by a pose that is not there": made_up.driving(legs, [stand, made_up.driven(1, SETS_OFF, 1, 0, 20, [0] * 6)], []),
             "a crossing to nowhere": made_up.driving(legs, [stand], [made_up.crossing(0, 0, TO_RUN, 1)]),
             "crossings out of their order": made_up.driving(legs, [stand], [made_up.crossing(0, 3, TO_RUN, 0), made_up.crossing(0, 2, TO_RUN, 0)]),
+            "more time than it has poses": made_up.driving(legs, [stand, made_up.driven(2, GOES, 1, -1, 0, [0] * 3)], []),
+            "two clips that lead to one another at once": made_up.driving(legs, [stand, *runs], [
+                made_up.crossing(1, 2, TO_RUN, 2, 3), made_up.crossing(2, 3, TO_RUN | TO_WALK, 1, 2)]),
+            "the same by way of turning": made_up.driving(legs, [stand, *runs], [
+                made_up.crossing(1, 2, TO_RUN, 2, 3), made_up.crossing(2, 3, TO_TURN_BACK, 1, 2)]),
+            "a clip that leads to itself": made_up.driving(legs, [stand, *runs], [made_up.crossing(1, 2, TO_RUN, 1, 2)]),
+            "a clip whose end leads to an end": made_up.driving(legs, [stand, made_up.driven(1, SETS_OFF, 1, 1, 5, [0] * 6)], []),
             "a number that cannot be": made_up.driving(legs, [stand], [], quickly=(0, 1, 1, 1)),
             "the file ends in it": made_up.driving(legs, [stand], [])[:-8],
         }.items():
             with self.subTest(what=what):
                 self.assertEqual(self.after("", character=walker(driving=driving))["game data"], "refused")
+
+    def test_clips_that_lead_to_one_another_in_turn_are_taken_if_time_passes_or_something_else_is_asked(self):
+        legs = [[2, 3, 4, 5], [6, 7, 8, 9]]
+        clips = [made_up.driven(0, STANDS, 0, -1, 0, [DOWN] * 20), *(made_up.driven(clip, GOES, 1, -1, 0, [0] * 5) for clip in (2, 5))]
+        for there, back_at, back in ((TO_RUN, 4, TO_RUN), (TO_RUN, 3, TO_SPRINT), (TO_RUN, 3, TO_WALK)):
+            crossings = [made_up.crossing(0, at, TO_RUN, 1) for at in range(20)] + [made_up.crossing(1, 2, there, 2, 3), made_up.crossing(2, back_at, back, 1, 2)]
+            with self.subTest(back_at=back_at, back=back):
+                report = self.after("hold S\nwait 2\nhold Shift\nwait 1\n", character=walker(driving=made_up.driving(legs, clips, crossings)))
+                self.assertEqual((report["game data"], report["driven"]), ("found", "yes"))
 
 
 if __name__ == "__main__":

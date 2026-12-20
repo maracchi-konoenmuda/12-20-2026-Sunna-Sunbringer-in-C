@@ -488,10 +488,70 @@ static bool read_driven(Character *character, uint32_t number, Reader *reader)
         return refuse(reader->why, "driven clip %u makes no sense.", number);
     const ClipHead *clip = character->clips[head->clip].head;
     bool round = clip->goes_round;
-    if (head->poses > clip->frames || (number == 0 && clip->use != CLIP_STAND) ||
+    // As many poses as it is long: one that goes round has none for its end, which is its beginning.
+    bool as_long = fabsf(clip->length * clip->rate - (float)(head->poses - !round)) <= 0.5f;
+    if (head->poses > clip->frames || !as_long || (number == 0 && clip->use != CLIP_STAND) ||
         (round ? head->then != -1 : head->then < 0 || (uint32_t)head->then >= character->driving->clips))
         return refuse(reader->why, "driven clip %s cannot be as it says.", clip->name.text);
     return true;
+}
+
+// Whether they could go over from one driven clip into another without end while no time passes: from where a crossing or the end of a clip
+// takes them another leads on at once, and so on back to the first. What they are to do does not change meanwhile, but for what it takes to
+// turn them that way.
+static bool goes_over_for_ever(const Character *character, uint32_t wishes, const uint32_t *first, uint32_t *ways, uint32_t *next)
+{
+    const DrivingHead *head = character->driving;
+    uint32_t poses = first[head->clips], open = 0, done = 0;
+    memset(ways, 0, poses * sizeof *ways);  // so many lead to each pose from one that has not been looked at
+    for (uint32_t i = 0; i < head->crossings; i++)
+        if (character->crossings[i].when & wishes)
+            ways[first[character->crossings[i].to] + character->crossings[i].entry]++;
+    for (uint32_t i = 0; i < head->clips; i++)
+        if (character->driven[i].head->then >= 0)
+            ways[first[character->driven[i].head->then] + character->driven[i].head->entry]++;
+    for (uint32_t i = 0; i < poses; i++)
+        if (!ways[i])
+            next[open++] = i;
+    for (; done < open; done++) {
+        uint32_t from = 0, to = head->clips, low = 0, high = head->crossings;
+        while (to - from > 1)  // which clip it is of
+            *(first[from + (to - from) / 2] <= next[done] ? &from : &to) = from + (to - from) / 2;
+        uint32_t at = next[done] - first[from];
+        while (low < high) {  // the first crossing from there
+            uint32_t middle = low + (high - low) / 2;
+            const Crossing *crossing = &character->crossings[middle];
+            if (crossing->from < from || (crossing->from == from && crossing->at < at))
+                low = middle + 1;
+            else
+                high = middle;
+        }
+        for (; low < head->crossings && character->crossings[low].from == from && character->crossings[low].at == at; low++) {
+            uint32_t there = first[character->crossings[low].to] + character->crossings[low].entry;
+            if (character->crossings[low].when & wishes && !--ways[there])
+                next[open++] = there;
+        }
+        const DrivenHead *clip = character->driven[from].head;
+        if (clip->then >= 0 && at == clip->poses - 1 && !--ways[first[clip->then] + clip->entry])
+            next[open++] = first[clip->then] + clip->entry;
+    }
+    return done < poses;
+}
+
+static bool check_crossings(const Character *character, Reason *why)
+{
+    static const uint32_t kTogether[] = {WISH_STAND, WISH_WALK | WISH_TURN_LEFT | WISH_TURN_RIGHT, WISH_RUN | WISH_TURN_BACK, WISH_SPRINT | WISH_TURN_BACK};
+    uint32_t clips = character->driving->clips, first[MOST_DRIVEN + 1] = {};  // the number of the first pose of each clip, among all
+    for (uint32_t i = 0; i < clips; i++)
+        first[i + 1] = first[i] + character->driven[i].head->poses;
+    uint32_t *ways = calloc(first[clips], 2 * sizeof *ways);
+    if (!ways)
+        return refuse(why, "there is no memory for it.");
+    bool good = true;
+    for (size_t i = 0; i < sizeof kTogether / sizeof *kTogether; i++)
+        good = good && !goes_over_for_ever(character, kTogether[i], first, ways, ways + first[clips]);
+    free(ways);
+    return good || refuse(why, "driven by it, they would go from clip to clip without end.");
 }
 
 static bool read_driving(Character *character, Reader *reader)
@@ -522,7 +582,7 @@ static bool read_driving(Character *character, Reader *reader)
             crossing->from < before->from || (crossing->from == before->from && crossing->at < before->at))
             return refuse(reader->why, "crossing %u leads nowhere.", i);
     }
-    return true;
+    return check_crossings(character, reader->why);
 }
 
 bool section_is_seen(const Part *part, const Section *section)

@@ -6,6 +6,10 @@
 // After so many steps all that swings has settled, whatever was before.
 enum { STEPS_TO_SETTLE = 10 * 1000000 / SWING_STEP };
 
+// So often they go over into another clip within one step, and no more. It is far more than anybody needs; but whatever their data may
+// say, the step ends.
+enum { MOST_CROSSINGS = 16 };
+
 static const float kUnderWay = 300000;  // microseconds until it shows in full that they are under way, or no longer
 static const int64_t kNear = 4000;  // microseconds by which it is found out how fast something goes
 
@@ -66,7 +70,8 @@ static void drive(Playing *playing, DrivingState *state, float seconds, bool to_
 {
     Driving *driving = &playing->driving;
     const Swing *swing = &playing->swing;
-    for (float due; (due = driving_due_in(driving, state)) < seconds;) {
+    float due;
+    for (int i = 0; i < MOST_CROSSINGS && (due = driving_due_in(driving, state)) < seconds; i++) {
         if (due > 0)
             driving_pass(driving, due, state);
         seconds -= due;
