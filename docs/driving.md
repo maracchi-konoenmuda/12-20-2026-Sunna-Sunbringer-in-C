@@ -1,7 +1,17 @@
 # How a character is driven
 
-W, A, S and D have her go that way as the owner sees her, by the town clips the game has for it. The design follows the 12-10 Robin Rebuild; every number
-is Sunna's own. They are in her data file; `tools/extract_character/Driving.cs` puts them there.
+W, A, S and D have her go that way as the owner sees her, by the town clips the game has for it. The design follows the 12-10 Robin Rebuild.
+
+**Whose the numbers are.** What goes by her body or her clips is Sunna's own and stands in her data file (`DrivingHead` in `src/character.h`);
+`tools/extract_character/Driving.cs` puts it there:
+
+- measured in her clips: which clip can be left where, which feet are down when, how near the ground her feet come, how fast she goes;
+- searched for her (`found`): how quickly she turns, and when a foot steps;
+- set for her by hand (`built`): how far a foot and her hips may give way, how high a step goes, how long she counts as setting off, and from
+  which angle on she turns by a clip of its own.
+
+What belongs to the method and to nobody's body stays in `src/driving.c` and `src/feet.c`: for how long what is left over fades, how soon a key
+let go counts, what a pose of waiting costs, the times in which something gets most of the way, and shares such as how straight a leg may be.
 
 ## Which clip follows which
 

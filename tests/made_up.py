@@ -10,7 +10,7 @@ NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
 SHADES_FACE = 0xFFFFFFFE  # instead of a material: what the shadow of the hair on the face has the form of
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 8
+VERSION = 9
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK = range(7)  # what a track moves
@@ -158,11 +158,14 @@ def crossing(of_driven, at, when, to, entry=0, wait=0, unlike=1):
     return struct.pack("<6If", of_driven, at, when, to, entry, wait, unlike)
 
 
+NOT_DRIVEN = bytes(152)
+
+
 def driving(legs, clips, crossings, quickly=(12,) * 4, at_most=(8,) * 4, astray=0.05, left_behind=0.15, left_far=0.16, step_takes=0.16, lets_go=0.06,
-            lowest_ball=-1, lowest_ankle=-1):
+            lowest_ball=-1, lowest_ankle=-1, body=(0.22, 0.8, 0.05, 0.09, 0.004, 0.04, 0.06, 0.05, 0.015, 0.1, 0.3, math.radians(135), math.radians(60))):
     """How somebody is driven: the bones of both legs, four each, the clips and where one can be left for another."""
-    return struct.pack("<10I15f", len(clips), len(crossings), *legs[0], *legs[1], *quickly, *at_most, astray, left_behind, left_far, step_takes,
-                       lets_go, lowest_ball, lowest_ankle) + b"".join([*clips, *crossings])
+    return struct.pack("<10I28f", len(clips), len(crossings), *legs[0], *legs[1], *quickly, *at_most, astray, left_behind, left_far, step_takes,
+                       lets_go, *body, lowest_ball, lowest_ankle) + b"".join([*clips, *crossings])
 
 
 def gaze(neck, head, eyes, neck_share=0.3, head_share=0.3, eyes_share=0.075, clamps=(0.5, 0.5, 0.5)):
@@ -175,7 +178,7 @@ NO_GAZE = gaze(NO_BONE, NO_BONE, (NO_BONE, NO_BONE), 0, 0, 0, (0, 0, 0))
 
 
 def character(called="Somebody", bones=None, textures=None, materials=None, parts=(), shapes=(), clips=(), cloths=(),
-              felt=(NO_BONE, 0, 0), looks=NO_GAZE, driving=bytes(100)):
+              felt=(NO_BONE, 0, 0), looks=NO_GAZE, driving=NOT_DRIVEN):
     """What is felt of a bone's movement: which, and how many metres and radians of it within a thirtieth of a second. Left as it is, nobody
     looks at anything or can be driven."""
     lists = [[bone("root")] if bones is None else bones, [plain(255, 255, 255, 255)] if textures is None else textures,

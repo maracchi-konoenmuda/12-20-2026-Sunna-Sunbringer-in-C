@@ -3,18 +3,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+// These are of the method, the same for everybody. What goes by somebody's body or clips is in their data (character.h, DrivingHead).
+
 // Between one key let go and the next pressed nobody means them to stop: seconds.
 static const float kLetsGo = 0.06f;
-
-// Asked to go further round than this, they turn back in their stride; or at a walk turn where they stand, before they set off.
-static const float kTurnsBack = 135 * kHalfRound / 180, kTurnsRound = 60 * kHalfRound / 180;
 
 static const float kWaitCosts = 0.5f;  // for each pose, against how unlike two poses are
 static const float kOnePose = 2;       // so much alike they are one pose: what is left over is not worth carrying on
 
 // Seconds over which what is left over goes away. The game mixes two clips for a tenth to a fifth.
 static const float kFade = 0.15f, kFadeAtSpeed = 0.2f, kFadeInPassing = 0.3f;
-static const float kSettingOff = 0.3f;  // seconds into a clip for which they turn as from standing
 static const float kQuickest = 4;       // times as fast, or as slow, as it is made: no clip is played beyond that
 static const float kQuickens = 0.1f;    // seconds in which a clip gets most of the way to another speed
 static const float kMoment = 1 / 60.0f;  // by which it is found out how fast something goes
@@ -329,15 +327,16 @@ static bool can(const Driving *driving, const DrivingState *state, uint32_t wish
 
 static uint32_t wish_of(const Driving *driving, const DrivingState *state)
 {
+    const DrivingHead *numbers = driving->character.driving;
     const Asked *asked = &state->asked;
     if (!asked->goes && state->let_go > kLetsGo)
         return WISH_STAND;
     float still = still_to_turn(driving, state);
     if (asked->pace == PACE_WALK) {
         uint32_t turn = still < 0 ? WISH_TURN_LEFT : WISH_TURN_RIGHT;
-        return fabsf(still) > kTurnsRound && can(driving, state, turn) ? turn : WISH_WALK;
+        return fabsf(still) > numbers->turns_round_from && can(driving, state, turn) ? turn : WISH_WALK;
     }
-    if (fabsf(still) > kTurnsBack && can(driving, state, WISH_TURN_BACK))
+    if (fabsf(still) > numbers->turns_back_from && can(driving, state, WISH_TURN_BACK))
         return WISH_TURN_BACK;
     return asked->pace == PACE_RUN ? WISH_RUN : WISH_SPRINT;
 }
@@ -514,7 +513,7 @@ static void come_round(Driving *driving, float seconds, DrivingState *state)
     }
     if (fabsf(off) < 1e-6f && fabsf(state->turning) < 1e-6f && along(state->carried, state->carried) < 1e-8f)
         return;
-    bool sets_off = head->kind == DRIVEN_SETS_OFF && state->seconds < kSettingOff;
+    bool sets_off = head->kind == DRIVEN_SETS_OFF && state->seconds < numbers->sets_off_for;
     bool comes_to_rest = head->kind == DRIVEN_STANDS || head->kind == DRIVEN_STOPS || head->kind == DRIVEN_TURNS_ROUND;
     int which = sets_off || comes_to_rest ? 0 : 1 + (int)head->pace;
     float quickly = numbers->quickly[which], at_most = numbers->at_most[which];

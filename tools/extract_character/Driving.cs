@@ -36,6 +36,23 @@ static partial class ExtractCharacter
         ["Summer"] = new(new[] { 26f, 18, 17.36f, 16 }, new[] { 11.5f, 8.8f, 11.4f, 10 }, .0546f, .115f, .128f, .15f, .0884f),
     };
 
+    // What goes by their body and their clips beyond that, and was set for them by hand.
+    sealed record Built(
+        float Furthest, float FurthestTurned,    // a foot is kept no further than that from where the clip has it, nor turned further
+        float NearTheGround,                     // below this a foot that comes down astray begins to step
+        float ComesDownIn,                       // so far above the lowest one that goes lower is slowed
+        float LowestStep, float HighestStep,     // how high a step goes
+        float Deepest,                           // by which the hips give way at most
+        float AstrayAtRest, float TurnedAtRest,  // at rest a foot steps that is further than this from where the clip has it
+        float SetsOffFor,                        // so long into a clip that sets off they turn as from standing
+        float TurnsBackFrom, float TurnsRoundFrom);  // degrees: asked to go further round than this, they do so by the clips for it
+
+    static readonly Built unbuilt = new(.22f, .8f, .09f, .004f, .04f, .06f, .05f, .015f, .1f, .3f, 135, 60);  // for who has none of their own yet
+    static readonly Dictionary<string, Built> built = new()
+    {
+        ["Summer"] = new(.22f, .8f, .09f, .004f, .04f, .06f, .05f, .015f, .1f, .3f, 135, 60),
+    };
+
     // One of the clips they are driven by: its name after the figure's, what they do in it and how fast, and what follows at its end.
     static readonly (string Name, int Kind, int Pace, string Then)[] driven =
     {
@@ -220,7 +237,7 @@ static partial class ExtractCharacter
 
     static void WriteNotDriven(BinaryWriter w)
     {
-        for (int i = 0; i < 2 + legs.Length + 15; i++) w.Write(0);
+        for (int i = 0; i < 2 + legs.Length + 28; i++) w.Write(0);
     }
 
     static void WriteDriving(BinaryWriter w, string wanted, List<Clip> all, List<Transform> bones)
@@ -258,12 +275,16 @@ static partial class ExtractCharacter
         float SpeedOf(string name) => Named(name).Round.Length() / Named(name).Clip.Length;
         var numbers = found.GetValueOrDefault(wanted, unsearched);
         if (!found.ContainsKey(wanted)) Console.WriteLine($"  the numbers of driving were not searched for {wanted} yet: tools/search_driving.py does it");
+        var body = built.GetValueOrDefault(wanted, unbuilt);
+        if (!built.ContainsKey(wanted)) Console.WriteLine($"  how far their feet and hips may go was not set for {wanted} yet: it is as for somebody of Sunna's size");
         w.Write(clips.Count);
         w.Write(crossings.Count);
         foreach (int bone in leg) w.Write(bone);
         WriteNumbers(w, numbers.TurnsQuickly);
         WriteNumbers(w, numbers.TurnsAtMost);
         WriteNumbers(w, numbers.Astray, numbers.LeftBehind, numbers.LeftFar, numbers.StepTakes, numbers.LetsGo);
+        WriteNumbers(w, body.Furthest, body.FurthestTurned, low, body.NearTheGround, body.ComesDownIn, body.LowestStep, body.HighestStep, body.Deepest,
+            body.AstrayAtRest, body.TurnedAtRest, body.SetsOffFor, body.TurnsBackFrom * MathF.PI / 180, body.TurnsRoundFrom * MathF.PI / 180);
         WriteNumbers(w, clips.Min(c => c.LowestBall), clips.Min(c => c.LowestAnkle));
         foreach (var clip in clips)
         {

@@ -24,7 +24,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 8, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 9, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
 // How a texture's bytes are to be read, by the numbers Direct3D has for it (DXGI_FORMAT). What is AS_SEEN is sRGB, not light.
@@ -318,6 +318,17 @@ typedef struct DrivingHead {
     float left_far;     // or while the other does so already, so far;
     float step_takes;   // for so long
     float lets_go;      // in which a foot that is up gets most of the way to where the clip has it
+    // What goes by their body. Of a foot and its leg:
+    float furthest, furthest_turned;  // a foot is kept no further than that from where the clip has it, nor turned further
+    float on_the_ground;    // no higher is the ball of one that stands,
+    float near_the_ground;  // and below this one that comes down astray begins to step
+    float comes_down_in;    // so far above the lowest one that goes lower is slowed
+    float lowest_step, highest_step;  // how high a step goes
+    float deepest;          // by which the hips give way at most
+    float astray_at_rest, turned_at_rest;  // at rest a foot steps that is further than this from where the clip has it
+    // And of their clips:
+    float sets_off_for;     // so long into one that sets off they turn as from standing
+    float turns_back_from, turns_round_from;  // asked to go further round than this, they do so by the clips for it: in their stride, or standing
     float lowest_ball, lowest_ankle;  // how near the ground the clips have them
 } DrivingHead;
 

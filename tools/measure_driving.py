@@ -58,8 +58,8 @@ class Data:
             at += 88 + 76 * points + 36 * bodies
         at += 40
         driven, crossings, *legs = struct.unpack_from("<10I", data, at)
-        self.legs, self.numbers = (legs[:4], legs[4:]), list(struct.unpack_from("<15f", data, at + 40))
-        at += 100
+        self.legs, self.numbers = (legs[:4], legs[4:]), list(struct.unpack_from("<28f", data, at + 40))
+        at += 152
         self.driven = []  # clip, kind, pace, then, entry, poses, marks
         for _ in range(driven):
             head = struct.unpack_from("<3Ii2I", data, at)
@@ -242,7 +242,7 @@ def legs_alone(data, numbers=None):
         clips.append(made_up.clip(clip["name"], clip["use"], tracks, clip["frames"], clip["rate"], clip["length"], clip["round"], plain=f"{i}"))
         driven.append(struct.pack(f"<3Ii2I{poses}I", i, kind, pace, then, entry, poses, *marks))
     legs = [number[bone] for side in data.legs for bone in side]
-    head = struct.pack("<10I15f", len(driven), len(data.crossings) // 28, *legs, *(numbers or data.numbers))
+    head = struct.pack("<10I28f", len(driven), len(data.crossings) // 28, *legs, *(numbers or data.numbers))
     speck = [made_up.part("speck", *made_up.box((-0.001, 0, -0.001), (0.001, 0.002, 0.001)))]
     return made_up.character("Legs", bones=bones, parts=speck, clips=clips, driving=head + b"".join(driven) + data.crossings)
 

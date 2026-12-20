@@ -45,7 +45,7 @@ def walker(driven=True, **more):
     leads = {0: [(TO_RUN, 1), (TO_WALK, 4), (TO_SPRINT, 5)], 1: [(TO_STAND, 3)], 2: [(TO_STAND, 3), (TO_WALK, 4), (TO_SPRINT, 5), (TO_TURN_BACK, 6)],
              3: [(TO_RUN, 1), (TO_WALK, 4), (TO_SPRINT, 5)], 4: [(TO_STAND, 3), (TO_RUN, 2), (TO_SPRINT, 5)], 5: [(TO_STAND, 3), (TO_RUN, 2), (TO_WALK, 4)], 6: []}
     crossings = [made_up.crossing(here, at, when, to) for here in leads for at in range(poses[here]) for when, to in leads[here]]
-    driving = made_up.driving([[2, 3, 4, 5], [6, 7, 8, 9]], all_driven, crossings) if driven else bytes(100)
+    driving = made_up.driving([[2, 3, 4, 5], [6, 7, 8, 9]], all_driven, crossings) if driven else made_up.NOT_DRIVEN
     body = made_up.box((-0.15, -0.8, -0.1), (0.15, 0.8, 0.1))
     return character(**{"bones": [bone("root"), bone("hips", 0, (0, 0.8, 0)), *legs], "textures": [made_up.plain(90, 60, 200, 255)], "clips": clips,
                         "shapes": [shape("smile", [(0, (0, 0.1, 0))])], "parts": [part("body", *body, joints=[joint(1)])], "driving": driving, **more})
@@ -302,6 +302,7 @@ class DamagedDriving(Driving):
             "a clip that leads to itself": made_up.driving(legs, [stand, *runs], [made_up.crossing(1, 2, TO_RUN, 1, 2)]),
             "a clip whose end leads to an end": made_up.driving(legs, [stand, made_up.driven(1, SETS_OFF, 1, 1, 5, [0] * 6)], []),
             "a number that cannot be": made_up.driving(legs, [stand], [], quickly=(0, 1, 1, 1)),
+            "one of her body that cannot be": made_up.driving(legs, [stand], [], body=(0.2, 0.8, 0.05, 0.09, 0.004, 0.04, 0.06, 0.05, 0.015, 0.1, 0.3, 2, 0)),
             "the file ends in it": made_up.driving(legs, [stand], [])[:-8],
         }.items():
             with self.subTest(what=what):

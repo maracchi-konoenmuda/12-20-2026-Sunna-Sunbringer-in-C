@@ -1,15 +1,9 @@
 #include "feet.h"
 
-static const float kFurthest = 0.22f;       // metres that a foot is kept from where the pose has it: then it comes along
-static const float kFurthestTurned = 0.8f;  // radians, the same for how it lies
-static const float kOnTheGround = 0.05f;    // metres: no higher is the ball of a foot that stands
-static const float kNearTheGround = 0.09f;  // and below this one that comes down astray begins to step
-static const float kComesDownIn = 0.004f;   // metres above the lowest in which a foot that goes lower is slowed
-static const float kStepsUp = 0.2f, kLowestStep = 0.04f, kHighestStep = 0.06f;  // how high a step goes, for each metre it goes
+// What goes by their body is in their data (character.h, DrivingHead).
+static const float kStepsUp = 0.2f;         // how high a step goes, for each metre it goes
 static const float kSettled = 0.6f;         // of a step, from which on it is settled where it ends
 static const float kSinks = 0.05f;          // seconds in which the hips get most of the way to giving way
-static const float kDeepest = 0.05f;        // metres by which they give way at most
-static const float kAstrayAtRest = 0.015f, kTurnedAtRest = 0.1f;
 static const float kStraight = 0.999f;      // of a leg's length: it reaches no further, as straight as in any clip
 
 // The joints of a leg on the stage, and how its bones are turned there.
@@ -85,7 +79,7 @@ Feet feet_begin(const Character *character, const Pose *pose)
     for (int side = 0; side < 2; side++) {
         Leg leg = leg_of(character, pose, side);
         Vector ball = leg.ball.position;
-        feet.foot[side] = (Foot){.down = ball.y < kOnTheGround, .stepping = -1, .x = ball.x, .z = ball.z,
+        feet.foot[side] = (Foot){.down = ball.y < character->driving->on_the_ground, .stepping = -1, .x = ball.x, .z = ball.z,
             .turned = lies(leg.foot.rotation)};
     }
     return feet;
@@ -96,7 +90,7 @@ Vector feet_ball(const Character *character, const Pose *pose, int side)
     return pose_bone(character, pose, character->driving->legs[side][BALL]).position;
 }
 
-static void begin_step(Foot *foot, float astray)
+static void begin_step(const DrivingHead *numbers, float astray, Foot *foot)
 {
     foot->stepping = 0;
     foot->from_x = foot->x;
@@ -104,7 +98,7 @@ static void begin_step(Foot *foot, float astray)
     foot->from_turned = foot->turned;
     foot->from_going_x = foot->going_x;
     foot->from_going_z = foot->going_z;
-    foot->high = between(kLowestStep, kStepsUp * astray, kHighestStep);
+    foot->high = between(numbers->lowest_step, kStepsUp * astray, numbers->highest_step);
     foot->down = false;
 }
 
@@ -131,14 +125,14 @@ static void go_on_stepping(Foot *foot, const Tread *tread, float own, float take
 }
 
 // Has it be no further from where the pose has it than it may be.
-static void measure_off(Foot *foot, Vector ball, float own)
+static void measure_off(const DrivingHead *numbers, Vector ball, float own, Foot *foot)
 {
     foot->off_x = foot->x - ball.x;
     foot->off_z = foot->z - ball.z;
-    float far = hypotf(foot->off_x, foot->off_z), share = far > kFurthest ? kFurthest / far : 1;
+    float far = hypotf(foot->off_x, foot->off_z), share = far > numbers->furthest ? numbers->furthest / far : 1;
     foot->off_x *= share;
     foot->off_z *= share;
-    foot->off_turned = between(-kFurthestTurned, way_round(foot->turned - own), kFurthestTurned);
+    foot->off_turned = between(-numbers->furthest_turned, way_round(foot->turned - own), numbers->furthest_turned);
     foot->x = ball.x + foot->off_x;
     foot->z = ball.z + foot->off_z;
     foot->turned = own + foot->off_turned;
@@ -154,7 +148,7 @@ void feet_pass(const Character *character, const Pose *pose, const Tread treads[
         Foot *foot = &feet->foot[side];
         const Tread *tread = &treads[side];
         float own = lies(leg.foot.rotation), was_x = foot->x, was_z = foot->z;
-        foot->lifted = gives_way(fmaxf(numbers->lowest_ball - ball.y, numbers->lowest_ankle - leg.foot.position.y), kComesDownIn);
+        foot->lifted = gives_way(fmaxf(numbers->lowest_ball - ball.y, numbers->lowest_ankle - leg.foot.position.y), numbers->comes_down_in);
         if (foot->stepping < 0 && !foot->down) {  // else it stays where it was seen to come down
             foot->x = ball.x + foot->off_x;
             foot->z = ball.z + foot->off_z;
@@ -163,16 +157,16 @@ void feet_pass(const Character *character, const Pose *pose, const Tread treads[
             foot->turned = own + foot->off_turned;
         float astray = hypotf(tread->ball.x - foot->x, tread->ball.z - foot->z);
         // One that is down and is to come down again in a moment, as another clip has it, is not lifted for that.
-        bool stands = tread->stands || (foot->down && tread->lands && ball.y < kOnTheGround);
+        bool stands = tread->stands || (foot->down && tread->lands && ball.y < numbers->on_the_ground);
         bool other_steps = feet->foot[1 - side].stepping >= 0;
         bool too_far = astray > (!foot->down ? numbers->astray : other_steps ? numbers->left_far : numbers->left_behind);
         if (at_rest && foot->down && !other_steps)
-            too_far = astray > kAstrayAtRest || fabsf(way_round(foot->turned - own)) > kTurnedAtRest;
+            too_far = astray > numbers->astray_at_rest || fabsf(way_round(foot->turned - own)) > numbers->turned_at_rest;
         if (foot->stepping >= 0) {
             // It goes on to its end, even if the clip has the foot up meanwhile.
-        } else if ((foot->down ? stands : tread->lands && ball.y < kNearTheGround) && too_far) {
-            begin_step(foot, astray);
-        } else if (!stands || (!foot->down && ball.y >= kOnTheGround)) {
+        } else if ((foot->down ? stands : tread->lands && ball.y < numbers->near_the_ground) && too_far) {
+            begin_step(numbers, astray, foot);
+        } else if (!stands || (!foot->down && ball.y >= numbers->on_the_ground)) {
             foot->down = false;  // or not yet down, as it was higher in the clip before
         } else {
             foot->down = true;
@@ -188,7 +182,7 @@ void feet_pass(const Character *character, const Pose *pose, const Tread treads[
             foot->z = ball.z + foot->off_z * left;
             foot->turned = own + foot->off_turned * left;
         }
-        measure_off(foot, ball, own);
+        measure_off(numbers, ball, own, foot);
         if (foot->down) {  // how far the hips have to come down for it
             Vector to_ankle = turned(turn_about_up(foot->off_turned), from_to(ball, leg.foot.position));
             sinks = fmaxf(sinks, falls_short(&leg, sum((Vector){foot->x, ball.y, foot->z}, to_ankle)));
@@ -196,7 +190,7 @@ void feet_pass(const Character *character, const Pose *pose, const Tread treads[
         foot->going_x = (foot->x - was_x) / seconds;
         foot->going_z = (foot->z - was_z) / seconds;
     }
-    feet->sunk += (fminf(sinks, kDeepest) - feet->sunk) * (1 - expf(-seconds / kSinks));
+    feet->sunk += (fminf(sinks, numbers->deepest) - feet->sunk) * (1 - expf(-seconds / kSinks));
 }
 
 void feet_place(const Character *character, const Feet *feet, Pose *pose)

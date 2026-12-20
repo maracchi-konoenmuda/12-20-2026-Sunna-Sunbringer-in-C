@@ -19,7 +19,7 @@ using Newtonsoft.Json;
 
 static partial class ExtractCharacter
 {
-    const uint Version = 8;
+    const uint Version = 9;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 

@@ -11,7 +11,7 @@ static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHea
 static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 112);
 static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 476 && sizeof(TrackHead) == 12);
 static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 88 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36);
-static_assert(sizeof(DrivingHead) == 100 && sizeof(DrivenHead) == 24 && sizeof(Crossing) == 28);
+static_assert(sizeof(DrivingHead) == 152 && sizeof(DrivenHead) == 24 && sizeof(Crossing) == 28);
 
 enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256 };
 enum { LARGEST_TEXTURE = 16384 };
@@ -471,7 +471,7 @@ static bool good_legs(const Character *character, const DrivingHead *head)
 static bool good_driving(const DrivingHead *head)
 {
     const float *numbers = head->quickly;
-    for (size_t i = 0; i < 2 * (1 + PACES) + 5; i++)
+    for (size_t i = 0; i < offsetof(DrivingHead, lowest_ball) / sizeof(float) - offsetof(DrivingHead, quickly) / sizeof(float); i++)
         if (!(numbers[i] >= 0.001f && numbers[i] <= kFarthest))
             return false;
     return within(&head->lowest_ball, 2, kFarthest);
