@@ -26,13 +26,13 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | In the window | |
 |---|---|
 | **1**, **2** | her first and her second dance, from the beginning; she goes on until you pick something else |
-| **3** to **7** | a mood: happy, sad, shy, surprised, thinking. It is played whole; hold the key and it goes on until you let go |
+| **3** to **7** | a mood: happy, sad, shy, surprised, thinking. It is played whole; hold the key and it goes on until you let go of it, whatever else you press meanwhile |
 | **R T Y U I O P** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking. Again, and it is off |
 | **G** | she looks at the camera, whatever she does; again, and she no longer does. Off whenever the viewer starts |
 | **W A S D** | drive her over the stage, as you see her: she runs. **Shift** to sprint, **Ctrl** to walk. Let go, and she comes to stand |
 | **Tab** | the mouse looks round, as in a game; **Tab** or **Esc** gives the cursor back |
 | **0** | she stands again where she is, facing the front; a mood ends by its own clip first |
-| **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves |
+| **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves. Driven, she keeps her way until you press anew or turn the camera |
 | **F12** | saves a picture of what you see, without the buttons, in the folder `pictures`, and says where it is |
 | **B** | the other stage: the plain one, or the background of her ultimate |
 | **L** | the list of all her clips. Type to search it; **Up**, **Down** and **Enter** or a click pick one |
@@ -55,7 +55,7 @@ somewhere, drive her.
 The same is on the bar along the lower edge, where you can drag the knob to any moment of her last two minutes; meanwhile the camera moves as
 ever. What you see there is what you saw, swing and expression included: standing still always a picture as it was, and in slow motion
 also in between. If you ask her for anything while she is paused or looked back at, such as a clip or an expression, she is live again
-and does it from where she was left. What is kept takes some 120 MB at 60 pictures a second, and never more than 256 MB: at 144 pictures a second
+and does it from where she was left. Go on picture by picture, and she does what the keys that drive her ask by then. What is kept takes some 120 MB at 60 pictures a second, and never more than 256 MB: at 144 pictures a second
 that is a little less than two minutes.
 
 ## Game data
