@@ -25,7 +25,7 @@ typedef struct Overlay {
     int left, top;
 } Overlay;
 
-enum { MOST_OVERLAYS = 4 };
+enum { MOST_OVERLAYS = 5 };
 
 // One picture to be drawn.
 typedef struct Frame {

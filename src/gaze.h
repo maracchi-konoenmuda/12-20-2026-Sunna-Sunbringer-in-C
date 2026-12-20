@@ -1,0 +1,36 @@
+// Has a character look at something: the camera, when the owner asks for it. It is laid over what their clip and their expression have
+// them do, as a last turn of neck, head and eyes by the game's settings (character.h, GazeSettings): so all that is keyed on their head goes
+// along, and what hangs on it feels it. It changes no shape, so they blink as ever.
+//
+// Their eyes go first and their head comes after. What they look at is followed likewise, a little late. Who looks at it from behind
+// is not looked back at. Until they are asked to look, and once they have turned back, not a bone is touched.
+//
+// Gaze is plain state: copied, it is a moment that can be gone on from again. It holds from one change of what they look at to the next,
+// and how they are at any time in between follows from it, however often that is asked for.
+#pragma once
+
+#include "pose.h"
+
+typedef struct Following {  // of one number, softly
+    double is, speed;       // to the second
+} Following;
+
+typedef struct Looking {
+    Following share;                  // 1 for all of it, 0 for none
+    Following round, distance, height;  // where it goes to: round them in radians, and how far from them and how high, in metres
+} Looking;
+
+typedef struct Gaze {
+    bool on;         // they are asked to look
+    Vector at;       // there
+    int64_t since;   // since that time, in microseconds; they were then
+    Looking eyes, head;  // so far along
+} Gaze;
+
+bool gaze_is_possible(const Character *character);  // whether they have what it takes
+
+// From this time on, which is never before the last, they are to look there, or not.
+void gaze_turn_to(Gaze *gaze, int64_t time, bool on, Vector at);
+
+// Turns neck, head and eyes in placed, as far as they have come at that time.
+void gaze_lay(const Character *character, const Gaze *gaze, int64_t time, Pose *pose);

@@ -43,6 +43,8 @@ static void add_controls(Viewer *viewer)
     add_clips(viewer, "Dance", CLIP_DANCE, "12");
     add_clips(viewer, "Mood  \u00b7  hold to go on", CLIP_MOOD, "3456789");
     add_clips(viewer, "Face, with any clip", CLIP_EXPRESSION, "RTYUIOP");
+    if (gaze_is_possible(&viewer->character))
+        controls_add(controls, nullptr, "Look at camera", 'G', DO_LOOK, nullptr);
     if (viewer_has_stage(viewer, STAGE_ULTIMATE))
         controls_add(controls, nullptr, "Ultimate stage", 'B', DO_STAGE, nullptr);
     controls_add(controls, nullptr, "All clips", 'L', DO_LIST, nullptr);
@@ -63,6 +65,8 @@ static bool is_on(const Viewer *viewer, const Control *control)
             if (clip == now)
                 return true;
         return false;
+    case DO_LOOK:
+        return viewer->seen->gaze.on;
     case DO_STAGE:
         return viewer->stage != STAGE_DREAM_WORLD;
     case DO_LIST:
@@ -175,12 +179,19 @@ static void go_live(Viewer *viewer)
     replay_go_live(&viewer->replay);
 }
 
+// So much of their time passes. They follow the camera with their eyes only then: what is looked back at stays as it was, wherever it is now.
+static void go_on(Viewer *viewer, int64_t microseconds)
+{
+    playing_look(&viewer->playing, viewer->playing.gaze.on, camera_eye(&viewer->camera));
+    playing_wait(&viewer->playing, microseconds);
+}
+
 static void step(Viewer *viewer, bool on)
 {
     int64_t further = replay_step(&viewer->replay, on);
     if (!further)
         return;
-    playing_wait(&viewer->playing, further);
+    go_on(viewer, further);
     take_live(viewer);
 }
 
@@ -267,6 +278,10 @@ static void do_deed(Viewer *viewer, const Control *control)
         break;
     case DO_PLAY:
         pick(viewer, control->clip, true);
+        break;
+    case DO_LOOK:  // never remembered: off is how they begin
+        go_live(viewer);
+        playing_look(&viewer->playing, !viewer->playing.gaze.on, camera_eye(&viewer->camera));
         break;
     case DO_STAGE:
         go_to_next_stage(viewer);
@@ -446,8 +461,11 @@ void viewer_free(Viewer *viewer)
 void viewer_wait(Viewer *viewer, int64_t microseconds)
 {
     viewer->time += microseconds;
-    if (viewer->pose.places)
-        playing_wait(&viewer->playing, replay_pass(&viewer->replay, microseconds));
+    if (viewer->pose.places) {
+        int64_t passed = replay_pass(&viewer->replay, microseconds);
+        if (!viewer->replay.looking)
+            go_on(viewer, passed);
+    }
     follow_clip(viewer);
 }
 
@@ -594,6 +612,7 @@ static void report_playing(const Playing *playing, const Moment *now, FILE *out)
         fprintf(out, "passing into it: %.6f of %.6f s\n", (double)(playing->time - playing->picked) / 1e6,
             (double)(playing->began - playing->picked) / 1e6);
     fprintf(out, "facing: %.1f degrees\n", playing->facing * 180 / 3.14159265f);
+    fprintf(out, "looks at the camera: %s\n", playing->gaze.on ? "yes" : "no");
     fprintf(out, "expression: %s\n", playing->expression.clip ? playing->expression.clip->head->name.text : "that of the clip");
 }
 

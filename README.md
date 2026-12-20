@@ -28,6 +28,7 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **1**, **2** | her first and her second dance, from the beginning; she goes on until you pick something else |
 | **3** to **7** | a mood: happy, sad, shy, surprised, thinking. It is played whole; hold the key and it goes on until you let go |
 | **R T Y U I O P** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking. Again, and it is off |
+| **G** | she looks at the camera, whatever she does; again, and she no longer does. Off whenever the viewer starts |
 | **0** | she stands again, facing the front; a mood ends by its own clip first |
 | **B** | the other stage: the plain one, or the background of her ultimate |
 | **L** | the list of all her clips. Type to search it; **Up**, **Down** and **Enter** or a click pick one |
@@ -146,6 +147,7 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `pose.c` | how a character is at that moment: the bones, what hangs on them, and the face |
 | `playing.c` | what a character plays: what follows what, and what is held and let go |
 | `passage.c`, `expression.c` | what passes them from one clip into the next, and the expression laid over it |
+| `gaze.c` | how they look at the camera ([by what](docs/looking-at-the-camera.md)) |
 | `controls.c`, `clip_list.c` | the buttons, and the list of clips with its search |
 | `replay.c`, `recording.c` | how fast her time passes and what is looked back at; the last while, picture by picture |
 | `replay_bar.c` | the bar along the lower edge |

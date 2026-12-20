@@ -3,12 +3,13 @@
 import math
 import unittest
 
+import test_gaze
 from hidden_run import HiddenRun
 from made_up import (BLINK, DANCE, EXPRESSION, MOOD, OTHER, POSITION, ROTATION, SHAPE, STAND, bone, box, character, clip, cloth, joint, part,
                      point, shape, track)
 
 LONG = 0.3  # metres, of the pendant
-SEEN = ("bone", "shape", "part", "end of", "clip", "moment", "expression", "facing", "passing", "keyed", "swings")
+SEEN = ("bone", "shape", "part", "end of", "clip", "moment", "expression", "facing", "passing", "keyed", "swings", "looks")
 
 
 def somebody(**more):
@@ -172,6 +173,24 @@ class LookingBack(Time):
             self.assertNotEqual(before["camera"], after["camera"])
             self.assertNotEqual(before["camera looks at"], after["camera looks at"])
             self.assertEqual(self.her(before), self.her(after))
+
+    def test_she_looks_where_she_looked_then_wherever_the_camera_is_now(self):
+        """The camera goes round her while she looks at it. Looked back at from elsewhere, also for long, she does not look there; nor paused."""
+        lived = "press G\n" + "".join(f"drag 8 -2\nwait 0.02\nreport live {i}.txt\n" for i in range(40))
+        away = "press Space\ndrag -400 60\nwait 2\nreport paused.txt\n"
+        back = "press Backspace\n" + "".join(f"report back {i}.txt\nwait 0.02\n" for i in reversed(range(40)))
+        for options in ((), ("--window",)):
+            self.after(lived + away + back + "drag 300 0\npress End\nreport again.txt\nwait 3\n", *options, who=test_gaze.somebody())
+            live = self.told("live")
+            self.assertEqual(len({report["bone nose"] for report in live}), 40)
+            self.assertEqual(self.her(self.report("paused.txt")), live[39])
+            self.assertEqual(self.told("back"), live)
+            self.assertEqual(self.her(self.report("again.txt")), live[39], "she is where she was left")
+            self.assertNotEqual(self.her(self.report("now.txt")), live[39], "and looks at the camera again")
+
+    def test_asked_to_look_at_the_camera_she_is_live_again(self):
+        now = self.after("wait 0.5\nwait 0.5\npress Comma\npress G\n", who=test_gaze.somebody())
+        self.assertEqual((now["seen"], now["looks at the camera"], now["their time"]), ("live", "yes", "1.000000 s"))
 
     def test_whatever_she_is_asked_for_is_asked_of_her_now(self):
         """While she is paused or looked back at: it has her go live, and she does it from where she was left."""

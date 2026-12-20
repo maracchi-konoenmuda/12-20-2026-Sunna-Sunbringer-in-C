@@ -25,6 +25,7 @@ static void stand_there(const Playing *playing, int64_t time, Pose *pose)
 {
     take_clip(playing, time, pose);
     pose_turn(playing->character, playing->facing, pose);
+    gaze_lay(playing->character, &playing->gaze, time, pose);
     pose_place(playing->character, pose);
 }
 
@@ -216,10 +217,16 @@ void playing_wear(Playing *playing, const Clip *expression)
     expression_choose(playing->character, expression, playing->time, playing->now.blink, &playing->expression);
 }
 
+void playing_look(Playing *playing, bool on, Vector at)
+{
+    gaze_turn_to(&playing->gaze, playing->time, on && gaze_is_possible(playing->character), at);
+}
+
 void playing_take(Playing *playing, Pose *pose)
 {
     take_clip(playing, playing->time, pose);
     expression_lay(playing->character, playing->time, &playing->expression, pose);
     pose_turn(playing->character, playing->facing, pose);
+    gaze_lay(playing->character, &playing->gaze, playing->time, pose);
     swing_show(&playing->swing, playing->clip, playing->swung, playing->time, pose);
 }

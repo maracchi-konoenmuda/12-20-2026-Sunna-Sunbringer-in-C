@@ -439,6 +439,21 @@ static bool read_cloths(Character *character, Reader *reader)
     return true;
 }
 
+static bool read_gaze(Character *character, Reader *reader)
+{
+    const GazeSettings *gaze = character->gaze = take(reader, 1, sizeof *gaze, "how they look at something");
+    if (!gaze)
+        return false;
+    const uint32_t *eyes = gaze->eyes;
+    if (gaze->neck == NO_BONE && gaze->head == NO_BONE && eyes[0] == NO_BONE && eyes[1] == NO_BONE)
+        return true;
+    if (gaze->neck >= character->bone_count || gaze->head >= character->bone_count || eyes[0] >= character->bone_count ||
+        eyes[1] >= character->bone_count || !hangs_below(character, gaze->head, gaze->neck) || !hangs_below(character, eyes[0], gaze->head) ||
+        !hangs_below(character, eyes[1], gaze->head) || !shares(&gaze->neck_share, 6))
+        return refuse(reader->why, "how they look at something makes no sense.");
+    return true;
+}
+
 bool section_is_seen(const Part *part, const Section *section)
 {
     return part->head->shown && section->count && section->material != NO_MATERIAL && section->material != SHADES_FACE;
@@ -514,7 +529,8 @@ static bool read_character(Character *character, Reader *reader)
         !check_bones(character, reader->why) || !read_textures(character, reader) ||
         !(character->materials = take(reader, character->material_count, sizeof *character->materials, "the materials")) ||
         !check_materials(character, reader->why) || !read_parts(character, reader) ||
-        !read_shapes(character, reader) || !read_clips(character, reader) || !read_cloths(character, reader))
+        !read_shapes(character, reader) || !read_clips(character, reader) || !read_cloths(character, reader) ||
+        !read_gaze(character, reader))
         return false;
     if (reader->left)
         return refuse(reader->why, "there is more in it than belongs there.");
