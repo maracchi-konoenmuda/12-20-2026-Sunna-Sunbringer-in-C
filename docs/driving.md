@@ -37,6 +37,8 @@ another in any order, and the dance or mood that is picked next is played where 
 
 As she turns over a foot that stands, or passes into another clip, her leg reaches for it where it came down, and her hips give way by up to 5 cm. If
 it would be too far from where the clip has it, she takes a quick step with it. Standing again, her body comes over her feet, not her feet under her.
+Once she stands, a foot that is put right goes no higher than it has to and takes longer over it. Every step is set down softly, and one at rest
+follows where the clip has the foot until it lands, so it never comes down a little off and has to be lifted again.
 
 `python tools/measure_driving.py Sunna` measures how far the ball of a foot shifts while it stands, 60 times a second: in her clips alone, and driven by rows
 of random keys. In the clips a foot shifts by up to 2.7 cm, as it rolls off or is turned on, and on average by 0.75. Driven by 300 such rows, close to

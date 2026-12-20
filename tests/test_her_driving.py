@@ -94,6 +94,35 @@ class HerDriving(unittest.TestCase):
             for watched in self.each(f"{pace}hold S\nwait 2.5\nlet go S\nwatch 6 watched.txt\n"):
                 self.assertRegex(" ".join(self.clips(watched)), rf"^\S+ {end}\S+ Idle_Loop$")
 
+    def test_coming_to_stand_they_lift_a_foot_at_most_once_and_set_it_down_softly(self):
+        """Let go at any moment of a stride: a foot that is put right as they stop is lifted once where the clip has it down, and not again as soon as it is
+        down; and it comes down no faster than a foot does in their clips that stop. The owner saw a thigh twitch when it was lifted twice.
+        From a sprint it is not so yet: braking, the foot they stand on rises, and one that comes down astray from a stride is lifted again."""
+        for data, assets in zip(self.those, self.assets):
+            clips = {clip["name"]: clip for clip in data.clips}
+            own = {name: measured.balls(data, clips[name]) for name in {*clips} if "_End" in name or "Idle_Loop" in name}
+            softest = max((ys[i - 1][1] - ys[i][1]) * clips[name]["rate"] for name, found in own.items() if "_End" in name
+                          for ys in found for i in range(1, len(ys)) if ys[i][1] < measured.ON_THE_GROUND)
+            for pace in ("hold Ctrl\n", ""):
+                scripts = [f"{pace}hold S\nwait {1.5 + i * 1.1 / 16:.4f}\nlet go S\nwatch 3 watched.txt\n" for i in range(16)]
+                for i, watched in enumerate(measured.run_all(assets, scripts)):
+                    for side in (0, 1):
+                        lifts, up, landing = 0, False, []
+                        for ball, down, name, seconds in zip(watched.balls[side], watched.down[side], watched.names, watched.seconds):
+                            if name not in own:
+                                continue
+                            ys = own[name][side]
+                            clip_has = ys[min(round(seconds * clips[name]["rate"]), len(ys) - 1)][1]
+                            above = ball[1] - clip_has
+                            if not up and above > 0.01 and not down and clip_has < measured.ON_THE_GROUND:  # lifted, where the clip has it down
+                                lifts, up = lifts + 1, True
+                            elif up and above < 0.005:
+                                up = False
+                            landing.append(above)
+                        self.assertLessEqual(lifts, 1, f"{pace!r} let go after {1.5 + i * 1.1 / 16:.3f} s, foot {side}")
+                        coming_down = [(a - b) * 60 for a, b in zip(landing, landing[1:]) if b < 0.005 < a]
+                        self.assertLessEqual(max(coming_down, default=0), softest, f"{pace!r} let go after {1.5 + i * 1.1 / 16:.3f} s, foot {side}")
+
     def test_let_go_they_come_to_stand_and_stay(self):
         for watched in self.each("hold D\nhold Shift\nwait 2\nlet go D\nwait 6\nwatch 0.1 watched.txt\nwait 30\nwatch 8 watched.txt\n"):
             self.assertEqual(self.clips(watched), ["Idle_Loop"])

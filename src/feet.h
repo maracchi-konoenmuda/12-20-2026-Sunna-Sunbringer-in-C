@@ -13,7 +13,7 @@ typedef struct Foot {
     float x, z, turned;             // where its ball is on the stage, and which way it lies,
     float off_x, off_z, off_turned; // how far that is from where the pose has it,
     float going_x, going_z;         // and how fast it goes, to the second
-    float from_x, from_z, from_turned, from_going_x, from_going_z, high;  // as the quick step began,
+    float from_x, from_z, from_turned, from_going_x, from_going_z, high, takes;  // as the quick step began, how high it goes and for how long,
     float to_x, to_z, to_turned;    // and where it is to end
     float up, lifted;               // metres: for that step, and to stay out of the ground
 } Foot;

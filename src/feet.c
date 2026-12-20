@@ -2,6 +2,8 @@
 
 // What goes by their body is in their data (character.h, DrivingHead).
 static const float kStepsUp = 0.2f;         // how high a step goes, for each metre it goes
+static const float kLowAtRest = 0.25f;    // of the lowest step otherwise: so low is one at rest, when little is to be put right
+static const float kLongerAtRest = 1.6f;  // and it takes so many times as long
 static const float kSettled = 0.6f;         // of a step, from which on it is settled where it ends
 static const float kSinks = 0.05f;          // seconds in which the hips get most of the way to giving way
 static const float kStraight = 0.999f;      // of a leg's length: it reaches no further, as straight as in any clip
@@ -90,7 +92,7 @@ Vector feet_ball(const Character *character, const Pose *pose, int side)
     return pose_bone(character, pose, character->driving->legs[side][BALL]).position;
 }
 
-static void begin_step(const DrivingHead *numbers, float astray, Foot *foot)
+static void begin_step(const DrivingHead *numbers, float astray, bool at_rest, Foot *foot)
 {
     foot->stepping = 0;
     foot->from_x = foot->x;
@@ -98,17 +100,20 @@ static void begin_step(const DrivingHead *numbers, float astray, Foot *foot)
     foot->from_turned = foot->turned;
     foot->from_going_x = foot->going_x;
     foot->from_going_z = foot->going_z;
-    foot->high = between(numbers->lowest_step, kStepsUp * astray, numbers->highest_step);
+    foot->high = at_rest ? fminf(kLowAtRest * numbers->lowest_step + kStepsUp * astray, numbers->highest_step)
+                         : between(numbers->lowest_step, kStepsUp * astray, numbers->highest_step);
+    foot->takes = at_rest ? kLongerAtRest * numbers->step_takes : numbers->step_takes;
     foot->down = false;
 }
 
 // From where it was, and as fast as it was going, to where the clip has it: off the ground before it gets anywhere. Before it comes down
 // it is settled where that is, however they turn meanwhile.
-static void go_on_stepping(Foot *foot, const Tread *tread, float own, float takes, float seconds)
+static void go_on_stepping(Foot *foot, const Tread *tread, float own, bool at_rest, float seconds)
 {
+    float takes = foot->takes;
     foot->stepping += seconds;
     float gone = fminf(foot->stepping / takes, 1), cubed = gone * gone * gone;
-    if (gone < kSettled || foot->stepping == seconds) {
+    if (gone < kSettled || at_rest || foot->stepping == seconds) {
         foot->to_x = tread->ball.x;
         foot->to_z = tread->ball.z;
         foot->to_turned = own;
@@ -117,7 +122,7 @@ static void go_on_stepping(Foot *foot, const Tread *tread, float own, float take
     foot->x = foot->from_x + (foot->to_x - foot->from_x) * share + foot->from_going_x * goes_on;
     foot->z = foot->from_z + (foot->to_z - foot->from_z) * share + foot->from_going_z * goes_on;
     foot->turned = foot->from_turned + way_round(foot->to_turned - foot->from_turned) * share;
-    foot->up = foot->high * 4 * gone * (1 - gone);
+    foot->up = foot->high * 16 * gone * gone * (1 - gone) * (1 - gone);
     if (gone == 1) {
         foot->stepping = -1;
         foot->down = tread->stands;
@@ -165,7 +170,7 @@ void feet_pass(const Character *character, const Pose *pose, const Tread treads[
         if (foot->stepping >= 0) {
             // It goes on to its end, even if the clip has the foot up meanwhile.
         } else if ((foot->down ? stands : tread->lands && ball.y < numbers->near_the_ground) && too_far) {
-            begin_step(numbers, astray, foot);
+            begin_step(numbers, astray, at_rest, foot);
         } else if (!stands || (!foot->down && ball.y >= numbers->on_the_ground)) {
             foot->down = false;  // or not yet down, as it was higher in the clip before
         } else {
@@ -173,7 +178,7 @@ void feet_pass(const Character *character, const Pose *pose, const Tread treads[
         }
 
         if (foot->stepping >= 0) {
-            go_on_stepping(foot, tread, own, numbers->step_takes, seconds);
+            go_on_stepping(foot, tread, own, at_rest, seconds);
         } else if (foot->down) {
             foot->up *= left;
         } else {
