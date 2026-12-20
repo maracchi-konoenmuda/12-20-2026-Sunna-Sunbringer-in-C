@@ -22,7 +22,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 5, NAME_SIZE = 64, NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 6, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
 // How a texture's bytes are to be read, by the numbers Direct3D has for it (DXGI_FORMAT). What is AS_SEEN is sRGB, not light.
 typedef enum TextureFormat {
@@ -37,6 +38,10 @@ typedef enum TextureFormat {
 typedef struct Name {
     char text[NAME_SIZE];
 } Name;
+
+typedef struct Words {  // the same, but longer, and there may be none
+    char text[WORDS_SIZE];
+} Words;
 
 typedef struct FileHead {
     char kind[8];       // "CHARACTR"
@@ -183,12 +188,21 @@ typedef struct Shape {
 typedef enum ClipUse {
     CLIP_STAND = 1,  // while nothing is asked of her
     CLIP_DANCE = 2,  // the first in the file is her first dance, and so on
+    CLIP_MOOD = 3,   // a mood's beginning; what comes after it is in then
+    CLIP_EXPRESSION = 4,  // for the face alone, to be laid over any other
+    CLIP_OTHER = 5,
 } ClipUse;
 
-// All clips go round: at its length a clip is where it was at 0.
 typedef struct ClipHead {
-    Name name;  // as the game calls it
+    Words name;   // as the game calls it
+    Name plain;   // what the owner is to read
+    Name group;   // those of one stand one after the other
+    Name button;  // what its button says, if it is to have one
+    Words why_not;  // it cannot be played; nothing if it can. It then has neither frames nor tracks
     uint32_t use;
+    uint32_t goes_round;  // 1 if at its length it is where it was at 0, and begins again; otherwise it ends there
+    int32_t then;         // the clip that comes after it, -1 for none. One that goes round is left for it when she is let go. An expression
+                          // has the same face here as it blinks
     uint32_t frames, tracks;  // how many
     float rate;               // frames a second
     float length;             // in seconds; no frame further on than the last one is needed for it
@@ -199,11 +213,14 @@ typedef enum TrackMoves {
     TRACK_ROTATION = 1,  // 4
     TRACK_SCALE = 2,     // 3
     TRACK_SHAPE = 3,     // how much of a shape there is, from 0 to 1 for the whole: 1. Clips are keyed beyond both, to no effect
+    TRACK_WAY = 4,       // where the figure as a whole has gone to on the stage: 3. This and the turn are in the bones as well
+    TRACK_TURN = 5,      // how it has turned as a whole: 4
+    TRACK_BLINK = 6,     // how far the eyes are shut by a blink, from 0 to 1: 1
 } TrackMoves;
 
 typedef struct TrackHead {
     uint32_t moves;   // one of TrackMoves
-    uint32_t target;  // which bone or shape
+    uint32_t target;  // which bone or shape; 0 for the others
     uint32_t keys;    // one for each frame, or a single one that holds for all
 } TrackHead;
 

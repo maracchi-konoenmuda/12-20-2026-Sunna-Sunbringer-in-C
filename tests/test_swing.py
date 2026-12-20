@@ -111,22 +111,43 @@ class HowItSwings(Swing):
             self.assertAlmostEqual(math.dist(self.place(report), self.place(report, "bone strap")), LONG, delta=0.0003)
 
     def test_when_a_clip_begins_it_hangs_as_it_did(self):
-        """She is suddenly 3 m further and turned round: what hangs on her goes along, and from there comes to rest."""
+        """She is to be 3 m further and turned round: what hangs on her passes there with her, and then comes to rest."""
         there = [track(POSITION, 0, (3, 0, 0)), track(ROTATION, 0, (0, 1, 0, 0))]
         who = pendant([still(), jerk(), clip("there", DANCE, there, 2, rate=0.1)])
-        before, after, soon, late = [self.after(f"press 1\nwait 0.06\n{more}", who)
-                                     for more in ("", "press 2\n", "press 2\nwait 0.02\n", "press 2\nwait 5\n")]
+        before = self.after("press 1\nwait 0.06\n", who)
+        after, *others, late = self.along("press 1\nwait 0.06\npress 2\n", [i / 500 for i in range(250)] + [5], who)
         self.assertLess(self.aside(before), -0.04)
-        self.assertAlmostEqual(self.aside(after), -self.aside(before), delta=0.003)
-        self.assertTrue(0 < self.aside(soon) < self.aside(after))
+        self.assertEqual(self.place(after), self.place(before))
+        self.assert_goes_evenly([after, *others])
         self.assertAlmostEqual(self.aside(late), 0, delta=0.0002)
+        self.assertAlmostEqual(self.place(late)[0], 3, delta=0.0002)
 
     def test_what_was_keyed_goes_over_from_where_it_was(self):
         held = clip("held", DANCE, [track(ROTATION, 1, turn(40), turn(40.5), turn(40))], 3)
-        begun, soon, late = self.along("press 1\npress 0\n", (0, 0.05, 5), pendant([still(), held]))
-        self.assertAlmostEqual(self.aside(begun), LONG * math.sin(math.radians(40)), delta=0.0002)
-        self.assertTrue(0 < self.aside(soon) < self.aside(begun))
+        who = pendant([still(), held])
+        before = self.after("press 1\nwait 1\n", who)
+        begun, *others, late = self.along("press 1\nwait 1\npress 0\n", [i / 500 for i in range(250)] + [5], who)
+        self.assertGreater(self.aside(before), LONG * math.sin(math.radians(39.9)))
+        self.assertEqual(self.place(begun), self.place(before))
+        self.assertTrue(0 < self.aside(others[20]) < self.aside(begun))
+        self.assert_goes_evenly([begun, *others])
         self.assertAlmostEqual(self.aside(late), 0, delta=0.0002)
+
+    def test_what_swung_goes_over_to_where_it_is_keyed(self):
+        keyed = clip("keyed", DANCE, [track(ROTATION, 1, turn(30), turn(31), turn(30))], 3, rate=1)
+        who = pendant([still(), jerk(), keyed])
+        before = self.after("press 1\nwait 0.06\n", who)
+        after, *others = self.along("press 1\nwait 0.06\npress 2\n", [i / 500 for i in range(250)], who)
+        self.assertLess(self.aside(before), -0.04)
+        self.assertEqual(self.place(after), self.place(before))
+        self.assertEqual(after["keyed"], "strap")
+        self.assert_goes_evenly([after, *others])
+        self.assertGreater(self.aside(others[-1]), LONG * math.sin(math.radians(29.9)))
+
+    def assert_goes_evenly(self, reports):
+        """2 ms lie between two reports: the pendant's end goes at no more than 15 m/s from one to the next."""
+        for before, after in zip(reports, reports[1:]):
+            self.assertLess(math.dist(self.place(before), self.place(after)), 0.03, after["time"])
 
     def test_it_is_the_same_whatever_the_rate_of_pictures(self):
         alike = set()

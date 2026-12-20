@@ -25,6 +25,8 @@ typedef struct Overlay {
     int left, top;
 } Overlay;
 
+enum { MOST_OVERLAYS = 4 };
+
 // One picture to be drawn.
 typedef struct Frame {
     int width, height;
@@ -32,7 +34,7 @@ typedef struct Frame {
     Figure figure;
     const Texture *backdrop;  // behind them instead of the plain stage; null for that. Stays as it is for as long as anything is drawn
     bool without_glow;
-    Overlay overlay;
+    Overlay overlays[MOST_OVERLAYS];  // each over those before it
 } Frame;
 
 typedef struct Drawing Drawing;

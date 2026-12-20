@@ -18,7 +18,9 @@ struct Window {
     Reason *why;  // if it failed
     LARGE_INTEGER frequency, opened;
     int64_t told;  // microseconds since it was opened that the viewer has been told of
-    POINT mouse;  // where it was last, while a button is held
+    POINT mouse;    // where it was last, while a button is held
+    bool dragging;  // with a button that went down where nothing else was to be pressed
+    bool typed;     // the letter that Windows makes of the key that went down last is to be written
 };
 
 static const DWORD kStyle = WS_OVERLAPPEDWINDOW;
@@ -93,11 +95,13 @@ static void follow_full_screen(Window *window)
 static const struct {
     unsigned code;  // as Windows has it
     Key key;
-} kKeys[] = {{VK_ESCAPE, KEY_ESCAPE}, {VK_F11, KEY_F11}, {'0', KEY_STAND}, {'1', KEY_FIRST_DANCE}, {'2', KEY_SECOND_DANCE},
-    {'B', KEY_STAGE}};
+} kKeys[] = {{VK_ESCAPE, KEY_ESCAPE}, {VK_RETURN, KEY_ENTER}, {VK_UP, KEY_UP}, {VK_DOWN, KEY_DOWN}, {VK_PRIOR, KEY_PAGE_UP},
+    {VK_NEXT, KEY_PAGE_DOWN}, {VK_F11, KEY_F11}};
 
 static Key key_of(WPARAM code)
 {
+    if ((code >= '0' && code <= '9') || (code >= 'A' && code <= 'Z'))  // Windows has the same for these
+        return (Key)code;
     for (size_t i = 0; i < sizeof kKeys / sizeof *kKeys; i++)
         if (kKeys[i].code == code)
             return kKeys[i].key;
@@ -115,6 +119,24 @@ static void follow_mouse(Window *window, WPARAM held, POINT to)
         viewer_drag(window->viewer, BUTTON_RIGHT, right, down);
 }
 
+// A key has gone down, or is kept down. What opens the search does not write itself into it.
+static void on_key(Window *window, WPARAM code, bool again)
+{
+    if (again)
+        return;
+    window->typed = viewer_is_typing(window->viewer);
+    viewer_press(window->viewer, key_of(code));
+    follow_full_screen(window);
+}
+
+// The left button has gone down, and takes hold of what is there, or of the camera.
+static void on_left_button(Window *window, POINT at)
+{
+    SetCapture(window->handle);  // so that a drag goes on beyond the edge
+    window->mouse = at;
+    window->dragging = !viewer_touch(window->viewer, at.x, at.y);
+}
+
 static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l)
 {
     Window *window = (Window *)GetWindowLongPtrW(handle, GWLP_USERDATA);
@@ -128,21 +150,41 @@ static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l
         }
         return 0;
     case WM_KEYDOWN:
-        if (!(HIWORD(l) & KF_REPEAT)) {
-            viewer_press(window->viewer, key_of(w));
-            follow_full_screen(window);
-        }
+        on_key(window, w, HIWORD(l) & KF_REPEAT);
+        return 0;
+    case WM_KEYUP:
+        viewer_release(window->viewer, key_of(w));
+        return 0;
+    case WM_CHAR:
+        if (window->typed)
+            viewer_type(window->viewer, (uint32_t)w);
+        return 0;
+    case WM_KILLFOCUS:
+        viewer_let_go(window->viewer);  // or it would be held for good: the key goes up in some other window
         return 0;
     case WM_LBUTTONDOWN:
+        on_left_button(window, (POINT){GET_X_LPARAM(l), GET_Y_LPARAM(l)});
+        return 0;
     case WM_RBUTTONDOWN:
+        window->dragging = true;
         window->mouse = (POINT){GET_X_LPARAM(l), GET_Y_LPARAM(l)};
         SetCapture(handle);  // so that a drag goes on beyond the edge
         return 0;
     case WM_MOUSEMOVE:
-        if (GetCapture() == handle)
+        if (GetCapture() != handle) {
+            viewer_point(window->viewer, GET_X_LPARAM(l), GET_Y_LPARAM(l));
+            if (!window->by_script)  // the owner's own mouse is not over this one
+                TrackMouseEvent(&(TRACKMOUSEEVENT){.cbSize = sizeof(TRACKMOUSEEVENT), .dwFlags = TME_LEAVE, .hwndTrack = handle});
+        } else if (window->dragging) {
             follow_mouse(window, w, (POINT){GET_X_LPARAM(l), GET_Y_LPARAM(l)});
+        }
+        return 0;
+    case WM_MOUSELEAVE:
+        viewer_point(window->viewer, -1, -1);
         return 0;
     case WM_LBUTTONUP:
+        viewer_let_go(window->viewer);
+        [[fallthrough]];
     case WM_RBUTTONUP:
         if (!(w & (MK_LBUTTON | MK_RBUTTON)))  // the other may still be held
             ReleaseCapture();
@@ -196,7 +238,7 @@ static HWND create_window(void)
     int dpi = (int)GetDpiForSystem();
     int width = min(MulDiv(1280, dpi, 96), area.right - area.left);
     int height = min(MulDiv(800, dpi, 96), area.bottom - area.top);
-    return CreateWindowExW(0, kind.lpszClassName, L"Sunna in C  \u00b7  0: stand  \u00b7  1, 2: dance  \u00b7  F11: full screen", kStyle,
+    return CreateWindowExW(0, kind.lpszClassName, L"Sunna in C  \u00b7  F11: full screen", kStyle,
         area.left + (area.right - area.left - width) / 2, area.top + (area.bottom - area.top - height) / 2, width, height,
         nullptr, nullptr, program, nullptr);
 }
@@ -303,12 +345,34 @@ bool window_send(Window *window, unsigned code)
     return do_messages(window);
 }
 
-bool window_press(Window *window, Key key)
+static unsigned code_of(Key key)
 {
     for (size_t i = 0; i < sizeof kKeys / sizeof *kKeys; i++)
         if (kKeys[i].key == key)
-            return window_send(window, kKeys[i].code);
-    return true;
+            return kKeys[i].code;
+    return (unsigned)key;
+}
+
+bool window_hold(Window *window, Key key) { return window_send(window, code_of(key)); }
+
+static bool post(Window *window, UINT message, WPARAM w, LPARAM l)
+{
+    PostMessageW(window->handle, message, w, l);
+    return do_messages(window);
+}
+
+bool window_release(Window *window, Key key) { return post(window, WM_KEYUP, code_of(key), (LPARAM)0xC0000001); }
+bool window_point(Window *window, int x, int y)
+{
+    return post(window, WM_MOUSEMOVE, GetCapture() == window->handle ? MK_LBUTTON : 0, MAKELPARAM(x, y));
+}
+bool window_touch(Window *window, int x, int y) { return post(window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y)); }
+bool window_let_go(Window *window, int x, int y) { return post(window, WM_LBUTTONUP, 0, MAKELPARAM(x, y)); }
+
+bool window_type(Window *window, unsigned letter)
+{
+    window->typed = true;  // as if its key had gone down while the owner was typing
+    return post(window, WM_CHAR, letter, 1);
 }
 
 bool window_drag(Window *window, Button button, int right, int down)

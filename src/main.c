@@ -5,6 +5,7 @@
 // Either may have:
 //     --processor                      draw on the processor alone, without the graphics card
 //     --assets FOLDER                  take the game data from there, not from the project's folder "assets"
+//     --choices FILE                   keep what the owner chooses there; without it a script neither reads nor changes the owner's own
 //     --character NAME                 show the one whose file is NAME.character, not the first of all
 //     --without-glow                   draw everything but the glow about what is bright, to look at what is beneath it
 #include "script.h"
@@ -18,6 +19,7 @@ typedef struct Options {
     const char *script;     // null for the window
     const char *assets;     // null for the project's own
     const char *character;  // null for the first
+    const char *choices;    // null for the owner's own, or for none with a script
     bool in_window;         // of a script
     bool on_processor;
     bool without_glow;
@@ -29,6 +31,7 @@ static bool read_options(int count, char **arguments, Options *options, Reason *
         const char *option = arguments[i];
         const char **value = !strcmp(option, "--script")      ? &options->script
                              : !strcmp(option, "--assets")    ? &options->assets
+                             : !strcmp(option, "--choices")   ? &options->choices
                              : !strcmp(option, "--character") ? &options->character
                                                               : nullptr;
         if (value) {
@@ -43,8 +46,8 @@ static bool read_options(int count, char **arguments, Options *options, Reason *
             options->in_window = true;
         } else {
             return refuse(why,
-                "The viewer has no option %s. It has --script FILE, --window, --processor, --assets FOLDER, --character NAME and "
-                "--without-glow.",
+                "The viewer has no option %s. It has --script FILE, --window, --processor, --assets FOLDER, --choices FILE, "
+                "--character NAME and --without-glow.",
                 option);
         }
     }
@@ -74,7 +77,13 @@ int main(int count, char **arguments)
     Reason why = {};
     bool good = read_options(count, arguments, &options, &why);
     if (good) {
-        Viewer viewer = viewer_create(options.assets, options.character);
+        char own[1024] = "";
+        if (!options.script && !options.choices) {
+            choices_own_file(own, sizeof own);
+            options.choices = own;
+        }
+        static Viewer viewer;
+        viewer_create(&viewer, options.assets, options.character, options.choices);
         viewer.without_glow = options.without_glow;
         good = options.script ? script_run(options.script, &viewer, options.in_window, options.on_processor, &why)
                               : window_run(&viewer, options.on_processor, &why);

@@ -38,6 +38,23 @@ static inline Vector moved(const Matrix *by, Vector a)
     };
 }
 
+// Turns, each of length 1. The first: what second does and then first.
+static inline Quaternion both(Quaternion a, Quaternion b)
+{
+    return (Quaternion){
+        a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+        a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+        a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+        a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+    };
+}
+static inline Quaternion back(Quaternion a) { return (Quaternion){-a.x, -a.y, -a.z, a.w}; }
+static inline Vector turned(Quaternion by, Vector a)
+{
+    Vector axis = {by.x, by.y, by.z}, across = scaled(cross(axis, a), 2);
+    return sum(sum(a, scaled(across, by.w)), cross(axis, across));
+}
+
 // What first does second and then first.
 static inline Matrix combined(const Matrix *first, const Matrix *second)
 {

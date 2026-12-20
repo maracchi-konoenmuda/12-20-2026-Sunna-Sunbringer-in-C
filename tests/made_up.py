@@ -10,18 +10,18 @@ NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
 SHADES_FACE = 0xFFFFFFFE  # instead of a material: what the shadow of the hair on the face has the form of
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 5
+VERSION = 6
 
-STAND, DANCE = 1, 2  # what a clip is for
-POSITION, ROTATION, SCALE, SHAPE = 0, 1, 2, 3  # what a track moves
+STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
+POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK = range(7)  # what a track moves
 
 AS_PAINTED, DRAWN, FACE, EYES = 0, 1, 2, 3  # how a material is drawn
 
 RGBA8, RGBA8_SRGB, BC6H, BC7, BC7_SRGB = 28, 29, 95, 98, 99  # as Direct3D numbers them (DXGI_FORMAT)
 
 
-def name(text):
-    return text.encode("utf-8").ljust(64, b"\0")
+def name(text, size=64):
+    return text.encode("utf-8").ljust(size, b"\0")
 
 
 def bone(called, parent=-1, position=(0, 0, 0), rotation=(0, 0, 0, 1), scale=(1, 1, 1)):
@@ -117,10 +117,18 @@ def track(moves, target, *keys):
     return struct.pack("<3I", moves, target, len(keys)) + b"".join(struct.pack(f"<{len(key)}f", *key) for key in keys)
 
 
-def clip(called, use, tracks, frames, rate=10, length=None):
-    """Without a length it ends at its last frame, which is then to be like its first."""
+def clip(called, use, tracks, frames, rate=10, length=None, goes_round=1, then=-1, plain=None, group="Clips", button=None):
+    """Without a length it ends at its last frame, which is then to be like its first, if it goes round. The number in then is that of the
+    clip that comes after it."""
     length = (frames - 1) / rate if length is None else length
-    return name(called) + struct.pack("<3I2f", use, frames, len(tracks), rate, length) + b"".join(tracks)
+    button = called if button is None else button
+    return b"".join([name(called, 128), name(called if plain is None else plain), name(group), name(button), name("", 128),
+                     struct.pack("<2Ii2I2f", use, goes_round, then, frames, len(tracks), rate, length), *tracks])
+
+
+def clip_not_to_be_played(called, why, use=OTHER, plain=None, group="Clips", then=-1, frames=0):
+    return b"".join([name(called, 128), name(called if plain is None else plain), name(group), name(""), name(why, 128),
+                     struct.pack("<2Ii2I2f", use, 0, then, frames, 0, 0, 0)])
 
 
 def point(of_bone, hangs_from=-1, tip=None, facing=(0, 0, 1), radius=0.01, mass=0.3, drop=1, slowing=0.2, follows=0.5, to_pose=0.5,

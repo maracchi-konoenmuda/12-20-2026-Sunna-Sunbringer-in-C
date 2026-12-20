@@ -2,11 +2,14 @@
 
     python tools/compare_with_blender.py CHARACTER MODEL.fbx BLENDER.exe CLIP.anim...
 
-CHARACTER is the name of a file in assets/characters, without its ending. MODEL.fbx is the same figure and each CLIP.anim one of the
-clips that a key of the viewer starts, both taken out of the game by another program (AnimeStudio exports them), so that the two have
+CHARACTER is the name of a file in assets/characters, without its ending. MODEL.fbx is the same figure and each CLIP.anim one of its
+clips, under the game's name for it: one that stays in its place, as the viewer takes the way out of those that go somewhere. Both are taken out of the game by another program (AnimeStudio exports them), so that the two have
 little in common but the game. At moments throughout each clip, most of them between two of its frames, it says by how much the bones
 lie apart, by how much the box round each part differs, and by how much the shapes of the face do. It fails if a bone or a box is more
 than a millimetre off, or a shape more than a hundredth.
+
+What a clip leaves still swings in the viewer, and not in Blender: a bone that hangs from one that swings is left out, and named. The
+box round a part is compared whole, also if a little of the part swings.
 """
 
 import json
@@ -18,7 +21,6 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MOST, MOST_OF_A_SHAPE = 0.001, 0.01  # metres, and of the whole of a shape
-KEYS = ("0", "1", "2")  # of the viewer, each of which starts a clip
 MOMENTS = 24
 
 # Run by Blender. It has z up and whoever it shows faces -y; the viewer has y up, and they face +z. Blender's axes are right-handed.
@@ -122,7 +124,7 @@ for clip in asked["clips"]:
         frame = math.floor(seconds * clip["rate"])
         scene.frame_set(frame, subframe=seconds * clip["rate"] - frame)
         depsgraph = bpy.context.evaluated_depsgraph_get()
-        now = {"bones": {}, "boxes": {}, "shapes": {}, "found": f"{bones_moved} of {moved}"}
+        now = {"bones": {}, "boxes": {}, "shapes": {}, "above": {}, "found": f"{bones_moved} of {moved}"}
         for thing in scene.objects:
             seen = thing.evaluated_get(depsgraph)
             if thing.type == "MESH" and thing.data.shape_keys:
@@ -132,6 +134,7 @@ for clip in asked["clips"]:
                 now["bones"][thing.name] = place(seen.matrix_world.translation)
                 for bone in seen.pose.bones:
                     now["bones"][bone.name] = place(seen.matrix_world @ bone.head)
+                    now["above"][bone.name] = [above.name for above in bone.parent_recursive]
             elif thing.type == "EMPTY":
                 now["bones"].setdefault(thing.name, place(seen.matrix_world.translation))
             elif thing.type == "MESH" and thing.name in asked["shown"]:
@@ -154,40 +157,45 @@ def run_viewer(character, folder, script):
 
 def in_viewer(character, files, folder):
     """The clips, with the moments they are looked at, and how she is at each."""
-    run_viewer(character, folder, "".join(f"press {key}\nreport {key}.txt\n" for key in KEYS))
-    clips, script = [], ""
-    for key in KEYS:
-        report = report_of(folder / f"{key}.txt")
+    clips, reports = [], []
+    for name, file in files.items():
+        pick = f"press L\ntype {name}\npress Enter\n"
+        run_viewer(character, folder, f"{pick}report begin.txt\n")
+        report = report_of(folder / "begin.txt")
         if report["game data"] != "found":
             sys.exit(f"The viewer cannot show {character}: {report.get('told')}")
-        file = files.pop(report.get("clip"), None)
-        if not file:
-            continue
+        if report.get("clip") != name:
+            sys.exit(f"The viewer does not play {name}.")
+        passage = report.get("passing into it", "0 of 0 s").split()[2]
         length = float(report["moment"].split()[2])
         moments = [round(length * i / MOMENTS, 4) for i in range(MOMENTS)]
-        clips.append({"name": report["clip"], "file": str(file.resolve()), "rate": 60, "moments": moments})
-        script += f"press 0\npress {key}\n" if key != "0" else ""
-        for before, moment in zip([0, *moments], moments):
-            script += f"wait {moment - before:.4f}\nreport {len(clips)}-{moment}.txt\n"
-    if files:
-        sys.exit(f"No key of the viewer starts {', '.join(files)}.")
-    run_viewer(character, folder, script)
-    return clips, [report_of(folder / f"{number}-{moment}.txt") for number, clip in enumerate(clips, 1) for moment in clip["moments"]]
+        clips.append({"name": name, "file": str(file.resolve()), "rate": 60, "moments": moments})
+        waits = "".join(f"wait {moment - before:.4f}\nreport {moment}.txt\n" for before, moment in zip([0, *moments], moments))
+        run_viewer(character, folder, f"{pick}wait {passage}\n{waits}")
+        reports += [report_of(folder / f"{moment}.txt") for moment in moments]
+    return clips, reports
 
 
 def numbers(text):
     return [float(x) for x in text.replace(" to ", " ").split()]
 
 
+def swung(ours, theirs):
+    """The bones that the viewer has elsewhere than the clip, as one that they hang from swings."""
+    swings = set(ours["swings"].split(", "))
+    return {bone for bone, above in theirs["above"].items() if swings & set(above)}
+
+
 def compare(ours, theirs):
     """The most by which each kind of thing differs, and what it is that does."""
+    left_out = swung(ours, theirs)
     bones = {name[5:]: numbers(value) for name, value in ours.items() if name.startswith("bone ")}
     boxes = {name[5:-6]: numbers(value) for name, value in ours.items() if name.startswith("part ")}
     shapes = {name[6:]: float(value) for name, value in ours.items() if name.startswith("shape ")}
     missing = (bones.keys() - theirs["bones"].keys()) | (boxes.keys() - theirs["boxes"].keys()) | (shapes.keys() - theirs["shapes"].keys())
     if missing or not bones or not boxes:
         sys.exit(f"Blender's model lacks {', '.join(sorted(missing)) or 'everything'}.")
-    return (max((math.dist(at, theirs["bones"][name]), name) for name, at in bones.items()),
+    return (max((math.dist(at, theirs["bones"][name]), name) for name, at in bones.items() if name not in left_out),
             max((max(abs(a - b) for a, b in zip(box, theirs["boxes"][name], strict=True)), name) for name, box in boxes.items()),
             max(((abs(share - theirs["shapes"][name]), name) for name, share in shapes.items()), default=(0, "none")))
 
@@ -219,6 +227,8 @@ def main():
         print(f"  {bone * 1000:8.3f} mm  bone {of_bone}")
         print(f"  {box * 1000:8.3f} mm  box round {of_box}")
         print(f"  {shape * 100:8.3f} %   shape {of_shape}")
+        if left_out := sorted(swung(mine[0], other[0])):
+            print(f"  left out, as they swing: {', '.join(left_out)}")
     return 0 if good else 1
 
 

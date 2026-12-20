@@ -201,8 +201,8 @@ struct Drawing {
     const Texture *backdrop_of;  // what is on the card of it
     ID3D11ShaderResourceView *backdrop;
 
-    unsigned overlay_version;
-    ID3D11ShaderResourceView *overlay;
+    unsigned overlay_versions[MOST_OVERLAYS];
+    ID3D11ShaderResourceView *overlays[MOST_OVERLAYS];
 
     IDXGISwapChain1 *swap_chain;  // what the window shows; null without a window
     int shown_width, shown_height;
@@ -603,7 +603,8 @@ void drawing_free(Drawing *drawing)
     if (!drawing)
         return;
     RELEASE(drawing->swap_chain);
-    RELEASE(drawing->overlay);
+    for (size_t i = 0; i < MOST_OVERLAYS; i++)
+        RELEASE(drawing->overlays[i]);
     RELEASE(drawing->backdrop);
     let_go(&drawing->on_card);
     let_go_of_picture(drawing);
@@ -728,11 +729,11 @@ static bool fit_picture(Drawing *drawing, int width, int height, Reason *why)
     return true;
 }
 
-static bool take_overlay(Drawing *drawing, const Overlay *overlay, Reason *why)
+static bool take_overlay(Drawing *drawing, const Overlay *overlay, size_t number, Reason *why)
 {
-    if (drawing->overlay && drawing->overlay_version == overlay->version)
+    if (!overlay->picture || (drawing->overlays[number] && drawing->overlay_versions[number] == overlay->version))
         return true;
-    RELEASE(drawing->overlay);
+    RELEASE(drawing->overlays[number]);
     const Picture *picture = overlay->picture;
     D3D11_TEXTURE2D_DESC wanted = {
         .Width = (UINT)picture->width,
@@ -749,9 +750,9 @@ static bool take_overlay(Drawing *drawing, const Overlay *overlay, Reason *why)
     HRESULT result = ID3D11Device_CreateTexture2D(drawing->device, &wanted, &pixels, &texture);
     if (SUCCEEDED(result))
         result = ID3D11Device_CreateShaderResourceView(
-            drawing->device, (ID3D11Resource *)texture, nullptr, &drawing->overlay);
+            drawing->device, (ID3D11Resource *)texture, nullptr, &drawing->overlays[number]);
     RELEASE(texture);
-    drawing->overlay_version = overlay->version;
+    drawing->overlay_versions[number] = overlay->version;
     return !failed(result, "take what is laid over the picture", why);
 }
 
@@ -1266,12 +1267,13 @@ static void draw_glow(Drawing *drawing)
 
 bool drawing_draw(Drawing *drawing, const Frame *frame, Reason *why)
 {
-    const Overlay *overlay = &frame->overlay;
     if (!fit_picture(drawing, frame->width, frame->height, why) ||
         (frame->figure.character && !take_character(drawing, frame->figure.character, why)) ||
-        (frame->backdrop && !take_backdrop(drawing, frame->backdrop, why)) ||
-        (overlay->picture && !take_overlay(drawing, overlay, why)))
+        (frame->backdrop && !take_backdrop(drawing, frame->backdrop, why)))
         return false;
+    for (size_t i = 0; i < MOST_OVERLAYS; i++)
+        if (!take_overlay(drawing, &frame->overlays[i], i, why))
+            return false;
 
     ID3D11DeviceContext *context = drawing->context;
     Constants constants = constants_of(frame);
@@ -1315,7 +1317,10 @@ bool drawing_draw(Drawing *drawing, const Frame *frame, Reason *why)
         draw_glow(drawing);
     ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->picture_target, nullptr);
 
-    if (overlay->picture) {
+    for (size_t i = 0; i < MOST_OVERLAYS; i++) {
+        const Overlay *overlay = &frame->overlays[i];
+        if (!overlay->picture)
+            continue;
         Place place = {.left = overlay->left, .top = overlay->top};
         fill(drawing, drawing->place, &place);
         D3D11_RECT covered = {
@@ -1327,7 +1332,7 @@ bool drawing_draw(Drawing *drawing, const Frame *frame, Reason *why)
         ID3D11DeviceContext_RSSetScissorRects(context, 1, &covered);
         ID3D11DeviceContext_OMSetBlendState(context, drawing->laid_over, nullptr, 0xffffffff);
         ID3D11DeviceContext_PSSetShader(context, drawing->overlay_ps, nullptr, 0);
-        ID3D11DeviceContext_PSSetShaderResources(context, 0, 1, &drawing->overlay);
+        ID3D11DeviceContext_PSSetShaderResources(context, 0, 1, &drawing->overlays[i]);
         ID3D11DeviceContext_Draw(context, 3, 0);
     }
     return true;

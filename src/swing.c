@@ -25,29 +25,10 @@ static const Quaternion kNoTurn = {0, 0, 0, 1};
 static float dot(Vector a, Vector b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 static float length_of(Vector a) { return sqrtf(dot(a, a)); }
 
-// What second does and then first.
-static Quaternion both(Quaternion a, Quaternion b)
-{
-    return (Quaternion){
-        a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
-        a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
-        a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
-        a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
-    };
-}
-
-static Quaternion back(Quaternion a) { return (Quaternion){-a.x, -a.y, -a.z, a.w}; }
-
 static Quaternion whole(Quaternion a)
 {
     float length = sqrtf(a.x * a.x + a.y * a.y + a.z * a.z + a.w * a.w);
     return length > 1e-12f ? (Quaternion){a.x / length, a.y / length, a.z / length, a.w / length} : kNoTurn;
-}
-
-static Vector turned(Quaternion by, Vector a)
-{
-    Vector axis = {by.x, by.y, by.z}, across = scaled(cross(axis, a), 2);
-    return sum(sum(a, scaled(across, by.w)), cross(axis, across));
 }
 
 static Vector direction_of(Vector a, Vector otherwise)
@@ -110,7 +91,7 @@ static void mark_keyed(const Character *character, const Clip *clip, bool *keyed
     memset(keyed, 0, character->bone_count);
     for (uint32_t i = 0; clip && i < clip->head->tracks; i++) {
         const TrackHead *track = clip->tracks[i].head;
-        if (track->moves == TRACK_SHAPE || track->keys == 1)
+        if (track->moves >= TRACK_SHAPE || track->keys == 1)  // the others move no bone
             continue;
         for (int32_t bone = (int32_t)track->target; bone >= 0 && !keyed[bone]; bone = character->bones[bone].parent)
             keyed[bone] = true;
@@ -445,6 +426,18 @@ void swing_show(const Swing *swing, const Clip *clip, const SwingState *state, i
                 pose->placed[character->cloths[i].points[k].bone].rotation =
                     whole(both(share_of_turn(both(now->now, back(now->before)), share), now->before));
     pose_place(character, pose);
+}
+
+void swing_hand_over(const Swing *swing, const Clip *from, const Clip *to, const Pose *seen, Pose *pose)
+{
+    const Character *character = &swing->character;
+    const bool *before = loose_in(swing, from), *after = loose_in(swing, to);
+    for (uint32_t i = 0; i < character->cloth_count; i++)
+        for (uint32_t k = 0; k < character->cloths[i].head->points; k++, before++, after++) {
+            uint32_t bone = character->cloths[i].points[k].bone;
+            if (*before && !*after)
+                pose->placed[bone].rotation = seen->placed[bone].rotation;
+        }
 }
 
 static void report_bones(const Swing *swing, const bool *loose, bool which, FILE *out)

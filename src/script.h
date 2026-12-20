@@ -2,9 +2,16 @@
 //
 //     # a comment
 //     resize 1280 720        the window's size, which is 1280 x 720 to begin with; not while it is full screen
+//     resize 1920 1080 1.5   the same, on a screen on which Windows makes letters so much larger; not in the window
 //     wait 2.5               seconds
-//     press F11              a key, by its name in viewer.c: F11, Escape, 0, 1 or 2
+//     press F11              a key, by its name in viewer.c: a letter, a digit, F11, Escape, Enter ...
+//     hold 3                 the same, but it stays down
+//     let go                 of that key, or of the mouse's button
+//     type walk              writes into what is being typed
 //     send 0x7A              any key, by the number Windows has for it; only to the real window
+//     point 40 100           the mouse is moved there: so many pixels from the left and from the top
+//     click 40 100           there, with its left button
+//     touch 40 100           the same, but the button stays down
 //     drag 300 -20           the mouse, with its left button held: so many pixels to the right and down
 //     drag right 0 100       the same with its right button
 //     scroll 3               the mouse's wheel, so many notches forwards; back if less than 0

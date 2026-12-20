@@ -56,7 +56,7 @@ its right it is taken the other way round, left for right.
 
 - **Eyes pressed shut** (`> <`) are a part of their own, `Summer_Shy`, which is always there and always shown, but lies in her head. It has one bone, `Skn_Eye_Shy`. A clip that wants
   them moves that bone 5 cm forward, out of the face, for as long as they last, and shuts the usual eyes by the shape `Fac_Eye_Shy`. So the clip alone decides, and the viewer needs no rule.
-  Of her clips five do: `Gacha_Start`, `Attack_Normal_02`, `SwitchIn_Attack`, `SwitchIn_Attack_Ex_Start` and `CoAttack_WithNangongYu`; none of those in town, not even the shy ones.
+  Of those of her clips that can be unpacked five do: `Gacha_Start`, `Attack_Normal_02`, `SwitchIn_Attack`, `SwitchIn_Attack_Ex_Start` and `CoAttack_WithNangongYu`; none of those in town, not even the shy ones.
 - **Her pupils** grow and shrink by the scale of `Skn_L_Eye` and `Skn_R_Eye`, as in her first dance.
 - **Blush.** What she has of it is painted on her cheeks and always there. The game's shader for faces can lay one on (`_EnableBlush`, `_BlushTexture`), but none of her materials has
   values for it, no texture or mesh of hers is one, and no clip of hers moves it: there is none to switch on or off.

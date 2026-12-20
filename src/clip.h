@@ -7,12 +7,16 @@
 // Where in a clip somebody is.
 typedef struct Moment {
     const Clip *clip;  // null for none
-    double seconds;    // from its beginning, less than its length
+    double seconds;    // from its beginning: less than its length, or if it does not go round, no more than that
     int64_t round;     // how many times it has begun: 1 the first time
 } Moment;
 
-// So many microseconds after the clip was begun.
+// So many microseconds after the clip was begun; before that, as it begins.
 Moment clip_moment(const Clip *clip, int64_t microseconds);
 
-// The character's clip for that, with so many for the same before it in the file; null if there is none.
+int64_t clip_length(const Clip *clip);  // in microseconds
+bool clip_can_be_played(const Clip *clip);
+const Clip *clip_after(const Character *character, const Clip *clip);  // null if nothing is to follow it
+
+// The character's clip for that, with so many for the same before it in the file; null if there is none. Only such as can be played.
 const Clip *clip_find(const Character *character, ClipUse use, uint32_t before);

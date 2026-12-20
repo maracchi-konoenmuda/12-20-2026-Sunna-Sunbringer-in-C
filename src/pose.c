@@ -39,19 +39,19 @@ void pose_free(Pose *pose)
 // Takes what a track has at so many frames from the beginning of its clip.
 static void take_track(const Track *track, double frame, Pose *pose)
 {
-    uint32_t last = track->head->keys - 1, target = track->head->target, numbers = numbers_in_key(track->head->moves);
+    uint32_t last = track->head->keys - 1, target = track->head->target, moves = track->head->moves, numbers = numbers_in_key(moves);
     uint32_t before = frame < last ? (uint32_t)frame : last, after = before < last ? before + 1 : last;
     float share = before < last ? (float)(frame - before) : 0;
     const float *from = &track->keys[(size_t)before * numbers], *to = &track->keys[(size_t)after * numbers];
 
     // A turn can be written down in two ways, each the other times -1. From one to the next it goes the short way round.
     float sign = 1, value[4];
-    if (track->head->moves == TRACK_ROTATION && from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + from[3] * to[3] < 0)
+    if (numbers == 4 && from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + from[3] * to[3] < 0)
         sign = -1;
     for (uint32_t i = 0; i < numbers; i++)
         value[i] = from[i] + (sign * to[i] - from[i]) * share;
 
-    switch (track->head->moves) {
+    switch (moves) {
     case TRACK_POSITION:
         pose->placed[target].position = (Vector){value[0], value[1], value[2]};
         break;
@@ -66,6 +66,15 @@ static void take_track(const Track *track, double frame, Pose *pose)
     case TRACK_SHAPE:
         pose->shapes[target] = fminf(fmaxf(value[0], 0), 1);  // as the game holds them
         break;
+    case TRACK_WAY:
+        pose->way = (Vector){value[0], 0, value[2]};  // how high they are belongs to the clip
+        break;
+    case TRACK_TURN:
+        pose->turn = 2 * atan2f(value[1], value[3]);
+        break;
+    case TRACK_BLINK:
+        pose->blink = value[0];
+        break;
     }
 }
 
@@ -74,10 +83,35 @@ void pose_take(const Character *character, const Moment *moment, Pose *pose)
     for (uint32_t i = 0; i < character->bone_count; i++)
         pose->placed[i] = character->bones[i].built;
     memset(pose->shapes, 0, character->shape_count * sizeof *pose->shapes);
+    pose->blink = pose->turn = 0;
+    pose->way = (Vector){};
     const Clip *clip = moment->clip;
     for (uint32_t i = 0; clip && i < clip->head->tracks; i++)
         take_track(&clip->tracks[i], moment->seconds * clip->head->rate, pose);
-    pose_place(character, pose);
+    for (uint32_t i = 0; i < character->bone_count; i++)
+        if (character->bones[i].parent < 0)
+            pose->placed[i].position = from_to(pose->way, pose->placed[i].position);
+}
+
+void pose_copy(const Character *character, const Pose *from, Pose *to)
+{
+    memcpy(to->placed, from->placed, character->bone_count * sizeof *to->placed);
+    memcpy(to->shapes, from->shapes, character->shape_count * sizeof *to->shapes);
+    to->blink = from->blink;
+    to->way = from->way;
+    to->turn = from->turn;
+}
+
+void pose_turn(const Character *character, float radians, Pose *pose)
+{
+    if (!radians)  // then not even by what is rounded off
+        return;
+    Quaternion by = {.y = sinf(radians / 2), .w = cosf(radians / 2)};
+    for (uint32_t i = 0; i < character->bone_count; i++)
+        if (character->bones[i].parent < 0) {
+            pose->placed[i].position = turned(by, pose->placed[i].position);
+            pose->placed[i].rotation = both(by, pose->placed[i].rotation);
+        }
 }
 
 void pose_place(const Character *character, Pose *pose)

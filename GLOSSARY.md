@@ -97,6 +97,22 @@ _Avoid_: Default pose, rest pose
 Where in their clip a character is: which clip, how many seconds into it, and which time round.
 _Avoid_: Frame, playhead, animation time
 
+**Passage**:
+What brings a character from how they are into the beginning of the next clip. It lies between the two, and belongs to neither.
+_Avoid_: Blend, crossfade, transition
+
+**Gesture**:
+Clips that belong together: one to begin, one that goes round, one to end. It goes on while it is held, and ends when it is let go.
+_Avoid_: Emote
+
+**Mood**:
+A gesture by which the game shows what a character feels, such as happy, sad or shy.
+_Avoid_: Emotion
+
+**Expression**:
+A clip of the face alone, laid over whatever the body does.
+_Avoid_: Facial, face preset
+
 **Keyed**:
 Moved by a clip, as the animators set it. What is keyed is never altered.
 _Avoid_: Animated, baked

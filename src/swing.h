@@ -48,6 +48,9 @@ bool swing_has_any(const Swing *swing, const Clip *clip);  // whether anything s
 void swing_let_go(const Swing *swing, const Clip *clip, const Pose *seen, SwingState *state);
 void swing_take_up(const Swing *swing, const Pose *pose, SwingState *state);
 
+// Has what swings in the one clip and is keyed in the other be in the pose as it was seen, so that a passage can begin there.
+void swing_hand_over(const Swing *swing, const Clip *from, const Clip *to, const Pose *seen, Pose *pose);
+
 // One step further: she is now in this pose of that clip, as the clip has it.
 void swing_step(const Swing *swing, const Clip *clip, Pose *pose, SwingState *state);
 

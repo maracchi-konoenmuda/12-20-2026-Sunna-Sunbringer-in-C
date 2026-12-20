@@ -1,8 +1,8 @@
 // Takes one character out of the game into a data file for the viewer. Started by tools/extract_character.cmd, which says how.
 //
 // Nothing here is about any one character. The figure is the one the game's menus show, in the outfit of that name, and the game's
-// own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it. With it go the clips it
-// stands and dances by in town, and what swings on it (Cloths.cs).
+// own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it. With it go all its clips
+// (Clips.cs), and what swings on it (Cloths.cs).
 //
 // Things in the game's bundles refer to one another by the file they lie in (its "cab") and a number. A bundle is read when
 // something first refers to what is in it.
@@ -19,7 +19,7 @@ using Newtonsoft.Json;
 
 static partial class ExtractCharacter
 {
-    const uint Version = 5;
+    const uint Version = 6;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 
@@ -397,7 +397,7 @@ static partial class ExtractCharacter
         }
     }
 
-    // ---- Shapes and clips ----
+    // ---- Shapes ----
 
     sealed record Shape(string Name, uint Hash, int Part, List<BlendShapeVertex> Shifts);
 
@@ -425,80 +425,7 @@ static partial class ExtractCharacter
         }
     }
 
-    // The clips a figure stands and dances by in town, and what each is for (ClipUse in src/character.h).
-    static List<(int Use, AnimationClip Clip)> FindClips(Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, string figure)
-    {
-        var found = new List<(int, AnimationClip)>();
-        foreach (var (use, pattern) in new[] { (1, "(MainCity|MC)_Idle_Loop"), (2, "(MainCity|MC)_Stand_Dancing[0-9]+_Loop") })
-        {
-            var names = index.Keys.Where(k => k.Kind == "AnimationClip" && Regex.IsMatch(k.Name, $"^{Regex.Escape(figure)}_Ani_{pattern}$")).Select(k => k.Name)
-                .Order(StringComparer.Ordinal).ToList();
-            if (use == 1 && names.Count != 1) throw Wrong($"the index has {(names.Count == 0 ? "no" : "more than one")} clip by which {figure} stands. Was it made with AnimationClip among its types?");
-            foreach (var name in names)
-                found.Add((use, bundles.Read(index[("AnimationClip", name)][0]).SelectMany(f => f.Objects).OfType<AnimationClip>().First(c => c.m_Name == name)));
-        }
-        return found;
-    }
-
     static string PathOf(Transform top, Transform t) => Parent(t) == top ? NameOf(t) : $"{PathOf(top, Parent(t))}/{NameOf(t)}";
-
-    // A clip names what it moves by the checksum of its path below the figure, and a shape by that of its name. All its numbers stand
-    // frame after frame, in the order of what they move. What is moved and is no bone carries nothing that is seen: it is named here and left out.
-    static void WriteClip(BinaryWriter w, int use, AnimationClip clip, Transform top, List<Transform> bones, List<Part> parts, List<Shape> shapes)
-    {
-        var (what, name) = (clip.m_MuscleClip, clip.m_Name);
-        what.m_Clip.m_ACLClip.Process(GameManager.GetGame("ZZZ"), out var values, out var times);
-        int frames = times.Length, across = frames == 0 ? 0 : values.Length / frames;
-        static int Numbers(GenericBinding b) => b.typeID != ClassIDType.Transform ? 1 : b.attribute == 2 ? 4 : 3;
-        var moved = clip.m_ClipBindingConstant.genericBindings;
-        if (frames == 0 || moved.Sum(Numbers) != across || !what.m_LoopTime || what.m_StartTime != 0) throw Wrong($"{name} is not laid out as expected");
-        for (int i = 0; i < frames; i++) if (MathF.Abs(times[i] * clip.m_SampleRate - i) > .01f) throw Wrong($"{name}: its frames are not evenly spaced");
-
-        var pathOf = Tree(top).Where(t => t != top).GroupBy(t => Checksum(Encoding.UTF8.GetBytes(PathOf(top, t)))).ToDictionary(g => g.Key, g => g.First());
-        var boneOf = bones.Select((bone, i) => (bone, i)).ToDictionary(x => x.bone, x => x.i);
-        var tracks = new List<(int Moves, int Target, int Numbers, int At, float Whole)>();
-        var (missed, leftOut) = (new SortedSet<string>(StringComparer.Ordinal), new SortedSet<string>(StringComparer.Ordinal));
-        int at = 0;
-        foreach (var b in moved)
-        {
-            int numbers = Numbers(b), first = at;
-            at += numbers;
-            var thing = pathOf.GetValueOrDefault(b.path);
-            if (b.typeID == ClassIDType.Animator) continue;  // the way the figure as a whole goes, which is in its bones as well
-            if (thing == null) missed.Add($"path {b.path}");
-            else if (b.typeID == ClassIDType.Transform)
-            {
-                if (b.attribute is not (1 or 2 or 3)) throw Wrong($"{name} turns {NameOf(thing)} in a way that is not expected");
-                if (boneOf.TryGetValue(thing, out int bone)) tracks.Add((b.attribute == 1 ? 0 : b.attribute == 2 ? 1 : 2, bone, numbers, first, 1));
-                else leftOut.Add(NameOf(thing));
-            }
-            else if (b.typeID == ClassIDType.SkinnedMeshRenderer && b.customType == 20)  // a shape
-            {
-                int shape = shapes.FindIndex(x => x.Hash == b.attribute && parts[x.Part].Thing == thing);
-                if (shape < 0) missed.Add($"shape {b.attribute} of {NameOf(thing)}");
-                else tracks.Add((3, shape, 1, first, 100));
-            }
-            else missed.Add($"{b.typeID} {b.attribute} of {NameOf(thing)}");
-        }
-
-        WriteName(w, name);
-        w.Write(use);
-        w.Write(frames);
-        w.Write(tracks.Count);
-        WriteNumbers(w, clip.m_SampleRate, what.m_StopTime);
-        foreach (var (moves, target, numbers, start, whole) in tracks)
-        {
-            bool still = Enumerable.Range(1, frames - 1).All(f => values.AsSpan(f * across + start, numbers).SequenceEqual(values.AsSpan(start, numbers)));
-            w.Write(moves);
-            w.Write(target);
-            w.Write(still ? 1 : frames);
-            for (int f = 0; f < (still ? 1 : frames); f++)
-                for (int k = 0; k < numbers; k++) w.Write(values[f * across + start + k] / whole);
-        }
-        Console.WriteLine($"  {name}: {what.m_StopTime:F3} s, {tracks.Where(x => x.Moves < 3).Select(x => x.Target).Distinct().Count()} bones, {tracks.Count(x => x.Moves == 3)} shapes");
-        if (leftOut.Count > 0) Console.WriteLine($"    left out, as nothing hangs on them: {string.Join(", ", leftOut)}");
-        if (missed.Count > 0) Console.WriteLine($"    not found in the figure: {string.Join(", ", missed)}");
-    }
 
     static uint Checksum(byte[] bytes)  // CRC-32
     {
@@ -552,7 +479,13 @@ static partial class ExtractCharacter
         var stuffs = parts.SelectMany(x => x.Stuffs).Where(x => x != null).Distinct().ToList();
         var textures = stuffs.Select(x => x.Texture).Concat(stuffs.Where(x => x.Look != null).SelectMany(x => x.Look.Textures)).Where(x => x != null).Distinct().ToList();
         var shapes = parts.SelectMany(ShapesOf).ToList();
-        var clips = FindClips(bundles, index, figures[0].Name[..^"_UI".Length]);
+        var clips = FindClips(bundles, index, figures[0].Name[..^"_UI".Length], new Movable
+        {
+            PathOf = Tree(top).Where(t => t != top).GroupBy(t => Checksum(Encoding.UTF8.GetBytes(PathOf(top, t)))).ToDictionary(g => g.Key, g => g.First()),
+            BoneOf = bones.Select((bone, i) => (bone, i)).ToDictionary(x => x.bone, x => x.i),
+            Parts = parts,
+            Shapes = shapes,
+        });
 
         var nameInTown = figures[0].Name[..^"UI".Length] + "MainCity";
         var inTown = index.GetValueOrDefault(("Animator", nameInTown))?.Take(1).SelectMany(bundles.Read).SelectMany(f => f.Objects)
@@ -576,7 +509,8 @@ static partial class ExtractCharacter
             Console.WriteLine($"  {(part.ShadesFace ? "shade " : part.Shown ? "shown " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
         }
         foreach (var shape in shapes) WriteShape(w, shape);
-        foreach (var (use, clip) in clips) WriteClip(w, use, clip, top, bones, parts, shapes);
+        foreach (var clip in clips) WriteClip(w, clip, clips);
+        foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
         w.Write(cloths.ToArray());
         w.Flush();
         Replace(path, body.ToArray());

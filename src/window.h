@@ -14,7 +14,12 @@ Window *window_open(Viewer *viewer, bool by_script, bool on_processor, Reason *w
 void window_close(Window *window);
 
 bool window_resize(Window *window, int width, int height);  // what is inside its frame
-bool window_press(Window *window, Key key);
+bool window_hold(Window *window, Key key);     // the key goes down
+bool window_release(Window *window, Key key);  // and up
+bool window_type(Window *window, unsigned letter);
+bool window_point(Window *window, int x, int y);   // the mouse goes there
+bool window_touch(Window *window, int x, int y);   // its left button goes down there
+bool window_let_go(Window *window, int x, int y);  // and up
 bool window_send(Window *window, unsigned code);  // a key by the number Windows has for it, as if it was pressed
 bool window_drag(Window *window, Button button, int right, int down);  // from the middle of it, by so many pixels
 bool window_scroll(Window *window, float notches);
