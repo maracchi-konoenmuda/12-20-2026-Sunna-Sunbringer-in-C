@@ -12,6 +12,8 @@
 #include "game_data.h"
 #include "outside.h"
 #include "playing.h"
+#include "replay.h"
+#include "replay_bar.h"
 #include "steering.h"
 
 #include <stdint.h>
@@ -43,7 +45,9 @@ typedef struct Viewer {
     GameData game_data;
     Character character;  // who is on the stage; without bones if nobody is
     Playing playing;      // what they do
-    Pose pose;            // how they are now
+    Replay replay;        // how their time passes, and what is looked back at
+    const Playing *seen;  // what they do in what is seen: that above, or what they did then
+    Pose pose;            // how they are in what is seen
     Stage stage;          // where they are
     Backdrop backdrop;    // theirs; without a file if there is none
     Reason no_backdrop;   // why, if it cannot be used
@@ -51,11 +55,13 @@ typedef struct Viewer {
 
     Controls controls;  // without any if nobody is there to be controlled
     ClipList list;
-    bool hidden;           // the buttons and the list
+    ReplayBar bar;
+    bool hidden;           // the buttons, the list and the bar
     Choices choices;       // to be remembered
     int mouse_x, mouse_y;  // in the picture; -1 for nowhere
     Key held;              // the key that holds what it has begun
     bool touching;         // the mouse does so
+    bool scrubbing;        // it has hold of the knob of the bar
     Steering steering;     // the keys that drive whoever is there
     bool takes_mouse;      // the owner looks round with it: whoever runs the viewer hides it, and says how far it goes
 

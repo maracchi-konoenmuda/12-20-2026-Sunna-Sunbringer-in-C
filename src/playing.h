@@ -28,6 +28,8 @@ typedef struct Playing {
     Swing swing;        // what hangs on them,
     SwingState *swung;  // and how it does
     bool is_driven;        // instead of all that: then their clip is the one they are driven by,
+    Moment driven;         // where they are in it,
+    bool down[2];          // and whether it has their left and right foot down and leaves them there;
     float under_way;       // from 0 to 1: it grows while that takes them along the ground, and shrinks again,
     Driving driving;
     DrivingState *drives;  // and this is how, at the last step of SWING_STEP,
@@ -55,5 +57,4 @@ void playing_wear(Playing *playing, const Clip *expression);  // null for the fa
 void playing_look(Playing *playing, bool on, Vector at);
 
 Moment playing_moment(const Playing *playing);  // during the passage to a clip it is at its beginning
-bool playing_has_down(const Playing *playing, int side);  // whether the clip they are driven by has that foot down now, and leaves it there
 void playing_take(Playing *playing, Pose *pose);  // how they are now

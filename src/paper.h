@@ -29,6 +29,7 @@ Picture paper_finish(Paper *paper);          // what was painted, for the caller
 
 void paper_keep_within(Paper *paper, Area area);  // from now on nothing is painted outside it
 void paper_card(Paper *paper, Area area, float corner, Colour colour);
+void paper_point(Paper *paper, Area area, bool to_right, Colour colour);  // a triangle that fills it, and points to the right or left
 void paper_write(Paper *paper, Area area, const char *text, float size, Weight weight, Colour colour, Fit fit);
 
 // How wide and high a text is; with WORDS_BREAK its lines are no longer than the width.

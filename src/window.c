@@ -150,7 +150,9 @@ static const struct {
     Key key;
 } kKeys[] = {{VK_ESCAPE, KEY_ESCAPE}, {VK_RETURN, KEY_ENTER}, {VK_UP, KEY_UP}, {VK_DOWN, KEY_DOWN}, {VK_PRIOR, KEY_PAGE_UP},
     {VK_NEXT, KEY_PAGE_DOWN}, {VK_F1, KEY_F1}, {VK_F2, KEY_F2}, {VK_F3, KEY_F3}, {VK_F4, KEY_F4},
-    {VK_F11, KEY_F11}, {VK_F12, KEY_F12}, {VK_SHIFT, KEY_SHIFT}, {VK_CONTROL, KEY_CONTROL}, {VK_TAB, KEY_TAB}};
+    {VK_F11, KEY_F11}, {VK_F12, KEY_F12},
+    {VK_SPACE, ' '}, {VK_BACK, KEY_BACKSPACE}, {VK_OEM_COMMA, ','}, {VK_OEM_PERIOD, '.'}, {VK_OEM_MINUS, '-'}, {VK_OEM_PLUS, '='}, {VK_END, KEY_END},
+    {VK_SHIFT, KEY_SHIFT}, {VK_CONTROL, KEY_CONTROL}, {VK_TAB, KEY_TAB}};
 
 static Key key_of(WPARAM code)
 {
@@ -245,6 +247,8 @@ static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l
                 TrackMouseEvent(&(TRACKMOUSEEVENT){.cbSize = sizeof(TRACKMOUSEEVENT), .dwFlags = TME_LEAVE, .hwndTrack = handle});
         } else if (window->dragging) {
             follow_mouse(window, w, (POINT){GET_X_LPARAM(l), GET_Y_LPARAM(l)});
+        } else {  // what it has hold of may go with it
+            viewer_point(window->viewer, GET_X_LPARAM(l), GET_Y_LPARAM(l));
         }
         return 0;
     case WM_MOUSELEAVE:

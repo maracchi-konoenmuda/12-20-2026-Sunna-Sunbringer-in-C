@@ -11,7 +11,7 @@ static const int64_t kNear = 4000;  // microseconds by which it is found out how
 
 Moment playing_moment(const Playing *playing)
 {
-    return playing->is_driven ? driving_moment(&playing->driving, playing->shown) : clip_moment(playing->clip, playing->time - playing->began);
+    return playing->is_driven ? playing->driven : clip_moment(playing->clip, playing->time - playing->began);
 }
 
 // How the clip, or the passage to it, has them at a time since it was picked: neither turned the way they face, nor with an expression.
@@ -95,6 +95,9 @@ static void show_driven(Playing *playing)
     if (since > 0)
         drive(playing, playing->shown, (float)since / 1e6f, true);
     playing->spot = playing->shown->spot;
+    playing->driven = driving_moment(&playing->driving, playing->shown);
+    for (int side = 0; side < 2; side++)
+        playing->down[side] = driving_has_down(&playing->driving, playing->shown, side);
 }
 
 static void begin(Playing *playing, const Clip *clip, float facing);
@@ -167,6 +170,7 @@ static void begin(Playing *playing, const Clip *clip, float facing)
     playing->clip = clip;
     playing->spot.turned = facing;
     playing->is_driven = false;
+    playing->down[0] = playing->down[1] = true;
     playing->picked = playing->time;
     playing->began = playing->time + llroundf(playing->passage.seconds * 1e6f);
     stand_there(playing, playing->time, &playing->seen);
@@ -185,6 +189,7 @@ bool playing_create(const Character *character, Playing *playing)
         return false;
     }
     const Swing *swing = &playing->swing;
+    playing->down[0] = playing->down[1] = true;
     const Clip *clip = playing->clip = clip_find(character, CLIP_STAND, 0);
     stand_there(playing, 0, &playing->seen);
     swing_let_go(swing, clip, &playing->seen, playing->swung);
@@ -349,11 +354,6 @@ void playing_wear(Playing *playing, const Clip *expression)
 {
     take_own(playing, 0, &playing->now);
     expression_choose(playing->character, expression, playing->time, playing->now.blink, &playing->expression);
-}
-
-bool playing_has_down(const Playing *playing, int side)
-{
-    return !playing->is_driven || driving_has_down(&playing->driving, playing->shown, side);
 }
 
 void playing_look(Playing *playing, bool on, Vector at)
