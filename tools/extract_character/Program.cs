@@ -507,7 +507,7 @@ static partial class ExtractCharacter
     }
 
     // Beside the old file first, so that a run that fails leaves that as it was.
-    static void Replace(string path, byte[] body)
+    static void Replace(string path, byte[] body, string kind = "CHARACTR", uint version = Version)
     {
         var unfinished = path + ".unfinished";
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
@@ -515,8 +515,8 @@ static partial class ExtractCharacter
         {
             using (var w = new BinaryWriter(File.Create(unfinished)))
             {
-                w.Write("CHARACTR"u8);
-                w.Write(Version);
+                w.Write(Encoding.ASCII.GetBytes(kind));
+                w.Write(version);
                 w.Write(20 + body.Length);
                 w.Write(Checksum(body));
                 w.Write(body);
@@ -583,6 +583,8 @@ static partial class ExtractCharacter
         Console.WriteLine($"{called}: {bones.Count} bones, {parts.Count} parts, {textures.Count} textures, {shapes.Count} shapes, {clips.Count} clips, {clothCount} cloths, {new FileInfo(path).Length / 1e6:F0} MB in {path}");
     }
 
+    static object Reason(Exception e) => e is InvalidDataException or IOException or UnauthorizedAccessException ? e.Message : e;
+
     static int Main(string[] given)
     {
         if (given.Length != 6)
@@ -598,12 +600,13 @@ static partial class ExtractCharacter
         try
         {
             var bundles = new Bundles(given[3], given[5]);
-            Extract(given[0], given[1], given[2], bundles, ReadIndex(given[4], bundles));
-            return 0;
+            var index = ReadIndex(given[4], bundles);
+            Extract(given[0], given[1], given[2], bundles, index);
+            return ExtractStage(given[0], given[1], given[2], bundles, index);
         }
         catch (Exception e)
         {
-            Console.Error.WriteLine($"{given[1]} was not taken out of the game, and no file was changed: {(e is InvalidDataException or IOException or UnauthorizedAccessException ? e.Message : e)}");
+            Console.Error.WriteLine($"{given[1]} was not taken out of the game, and no file was changed: {Reason(e)}");
             return 1;
         }
     }

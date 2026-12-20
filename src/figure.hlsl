@@ -2,10 +2,11 @@
 // what is painted where, and what of the game's look is left out.
 
 #include "view.hlsl"
+#include "shadow.hlsl"
 
 // ---- Set by eye, beside the trailer. In the game these come from the running program, not from a character's files. ----
 
-static const float3 kToLight = float3(0.470, 0.470, 0.747);   // towards the light, from anywhere: before her, above, on her right
+static const float3 kToLight = to_light;
 static const float3 kLight = float3(1.23, 1.21, 1.23);
 static const float kAmbient = 0.04;
 
@@ -18,11 +19,12 @@ struct Tints
     float3 half_shadow;
     float3 shadow;
 };
-static const Tints kUsual = {{1, 1, 1}, {0.975, 0.965, 0.985}, {0.95, 0.93, 0.965}, {0.97, 0.96, 1.00}, {0.96, 0.95, 1.00}};
+static const Tints kUsual = {{1, 1, 1}, {0.975, 0.965, 0.985}, {0.95, 0.93, 0.965}, {0.97, 0.96, 1.05}, {0.965, 0.94, 1.07}};
 static const Tints kSkin = {{1, 1, 1}, {1.00, 0.96, 0.95}, {1.00, 0.91, 0.89}, {1.00, 0.97, 0.97}, {1.00, 0.97, 0.98}};
 
 static const Tints kHair = {{0.955, 1, 0.975}, {0.93, 0.99, 0.96}, {0.89, 0.96, 0.935}, {0.91, 0.985, 0.965}, {0.89, 0.985, 0.97}};
 
+static const float kInShadow = 0.0;             // how far round from the light she seems where she casts a shadow on herself
 static const float3 kLineTint = float3(1.00, 0.92, 1.05);
 static const float kLineWidth = 1.0;            // of the game's
 static const float kEdgeLight = 1.6;            // how strong the light along her edges is
@@ -31,6 +33,10 @@ static const float kEdgeLightOwnHue = 0.35;     // how far it leans from the lig
 static const float kThroughSooner = 3.5;        // where hair begins to let brows and eyes through it lets through so many times as much as is
 static const float kThroughEvenly = 0.33;       // painted, up to this: or the brows, which lie higher than the lashes, could not be read
 static const float kGapBehindEdge = 0.03;       // metres: less than that behind a silhouette, and it is none
+
+// What is bright on her glows (glow.hlsl), but for her skin: from what light on, and how quickly more.
+static const float kGlowsFrom = 0.65;
+static const float kGlowsMore = 0.8;
 
 // ---- Where everything is ----
 
@@ -70,14 +76,14 @@ cbuffer Material : register(b2)
     float highlights;
     float line_width;
     float line_back;
-    uint fades;             // 1 if brows and eyes show through it
+    uint shows_through;     // 1 where brows and eyes are behind it: then its alpha is how solid it is, and not how much glows
     float gap5;
     Stuff stuffs[kStuffs];
     float2 nose_line;       // how squarely a face has to be looked at for its nose line to be seen: from below, and level
 };
 
 // The head that a part belongs to; all 0 if it belongs to none.
-cbuffer Head : register(b3)
+cbuffer Head : register(b4)
 {
     float3 head_place;
     float gap6;
@@ -87,6 +93,12 @@ cbuffer Head : register(b3)
     float gap8;
     float3 head_left;       // its own left
     float gap9;
+};
+
+// Which of the two pictures is being drawn: to_shadow or to_below.
+cbuffer Shadow : register(b3)
+{
+    float4 to_picture[3];
 };
 
 struct Joint
@@ -188,6 +200,13 @@ Seen figure_vs(Corner corner)
 float4 painted_ps(Seen input, bool from_the_front : SV_IsFrontFace) : SV_Target
 {
     return texture_of_material.Sample(smooth, from_the_front ? input.uv : input.back_uv) * colour_of_material;
+}
+
+// As seen from the light, or from below: how far away she is there, for her shadows.
+float4 shadow_vs(Corner corner) : SV_Position
+{
+    float4 place = float4(pose(corner).position, 1);
+    return float4(dot(to_picture[0], place), dot(to_picture[1], place), dot(to_picture[2], place), 1);
 }
 
 // ---- From lit to shadowed ----
@@ -376,6 +395,8 @@ float4 drawn_ps(Seen input, bool from_the_front : SV_IsFrontFace, uint point_in_
 
     float facing = dot(normal, kToLight);
     float light = lerp(facing, wrapped(facing, normal), input.wraps) + bump.b * 2 - 1;
+    float reached = light_on_her(input.place, from_the_front ? smooth_normal : -smooth_normal);
+    light = lerp(min(light, kInShadow), light, reached);
     float3 lit = light_by(steps_of(light, stuff.softness), stuff, is_skin, is_hair, metres);
 
     // Where something shines by itself, finish has that above a fifth, and the matcap below.
@@ -387,7 +408,7 @@ float4 drawn_ps(Seen input, bool from_the_front : SV_IsFrontFace, uint point_in_
     float metal = metallic * of.g;
     float3 matt = colour * 0.96 * (1 - metal);
     float3 shine = highlights * stuff.highlight * lerp(0.04, colour, metal) * lit *
-        highlight_at(normal, to_eye, light, of.b, glossiness * finished.g, stuff);
+        reached * highlight_at(normal, to_eye, light, of.b, glossiness * finished.g, stuff);
     float3 result = matt * lit + shine + max(0, shine - 1) + kAmbient * colour;
     if (glows)
         result += stuff.glow * max(0, 1.25 * (finished.b - 0.2)) * colour;
@@ -397,12 +418,16 @@ float4 drawn_ps(Seen input, bool from_the_front : SV_IsFrontFace, uint point_in_
     uint across, down, points;
     depths.GetDimensions(across, down, points);
     float pixels_a_metre = down / (2 * length(to_top) * depth);
-    // From the front, brows and eyes show through bangs, by what finish says.
-    float through = 1 - finished.r;
-    through = min(through * kThroughSooner, max(through, kThroughEvenly));
-    float opacity = fades ? 1 - through * saturate((dot(head_faces, to_eye) - 0.3) / 0.7) : 1;
-    return float4(result + edge * before_a_gap(int2(input.position.xy), point_in_pixel, depth,
-        clamp(kEdgeLightWidth * pixels_a_metre, 1, 24)), opacity);
+    result += edge * before_a_gap(int2(input.position.xy), point_in_pixel, depth, clamp(kEdgeLightWidth * pixels_a_metre, 1, 24));
+    if (shows_through)
+    {
+        // From the front, brows and eyes show through bangs, by what finish says.
+        float through = 1 - finished.r;
+        through = min(through * kThroughSooner, max(through, kThroughEvenly));
+        return float4(result, 1 - through * saturate((dot(head_faces, to_eye) - 0.3) / 0.7));
+    }
+    float glowing = is_skin ? 0 : saturate(kGlowsMore * (max(result.r, max(result.g, result.b)) - kGlowsFrom));
+    return float4(result, 1 - glowing);
 }
 
 // ---- The outline: the mesh again, inside out and a little larger ----

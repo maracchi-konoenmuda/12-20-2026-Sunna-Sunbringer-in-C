@@ -46,6 +46,10 @@ GREY, EVEN, DULL = plain(150, 150, 150, 255), plain(128, 128, 128, 255, form=mad
 class DrawnLook(OnStage):
     """The ball is 91 pixels wide in a picture of 240 x 240, its middle in the middle."""
 
+    def run_viewer(self, script, *options, **more):
+        """Without the glow, which is laid over the whole picture and would blur what is told apart here; test_stage.py is about it."""
+        return super().run_viewer(script, *options, "--without-glow", **more)
+
     def look(self, script="", textures=(), shape=None, **more):
         """A picture of the ball, or of other vertices and indices. Its textures are its colours, normals, stuffs, finish and matcap."""
         textures = [*textures, *[GREY, EVEN, made_of(), DULL, plain(255, 255, 255, 255)][len(textures):]]

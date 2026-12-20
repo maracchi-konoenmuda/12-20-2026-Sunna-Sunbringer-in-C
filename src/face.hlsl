@@ -15,9 +15,9 @@ static const float kSpotOnNose = 0.5;           // of the game's: our light is b
 
 static const float kShadeSide = 0.5;    // metres of the face's surroundings that hair_shade holds, from side to side
 
-Texture2D<float4> face_map : register(t12);
-Texture2D<float4> eye_colours : register(t13);
-Texture2D<float> hair_shade : register(t11);    // where hair shades the face, as seen from straight before it
+Texture2D<float4> face_map : register(t14);
+Texture2D<float4> eye_colours : register(t15);
+Texture2D<float> hair_shade : register(t13);    // where hair shades the face, as seen from straight before it
 
 // Where a place is in hair_shade: -1 to 1 from its left to its right and from its lower edge to its upper one.
 float2 before_the_face(float3 place)

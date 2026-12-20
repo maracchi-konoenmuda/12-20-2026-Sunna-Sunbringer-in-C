@@ -2,6 +2,7 @@
 // nor how anything is drawn, so a script can do with it all the owner can.
 #pragma once
 
+#include "backdrop.h"
 #include "camera.h"
 #include "clip.h"
 #include "drawing.h"
@@ -19,12 +20,19 @@ typedef enum Key {
     KEY_STAND,
     KEY_FIRST_DANCE,
     KEY_SECOND_DANCE,
+    KEY_STAGE,
 } Key;
 
 typedef enum Button {
     BUTTON_LEFT,   // dragged with it, the camera goes round whoever is on the stage
     BUTTON_RIGHT,  // and with this one it goes up and down
 } Button;
+
+typedef enum Stage {
+    STAGE_DREAM_WORLD,  // the plain bright one
+    STAGE_ULTIMATE,     // the background of their ultimate, standing still
+    STAGES,             // how many
+} Stage;
 
 typedef struct Viewer {
     int64_t time;  // since the start, in microseconds
@@ -41,6 +49,10 @@ typedef struct Viewer {
     Pose pose;            // how they are now
     Swing swing;          // what hangs on them,
     SwingState *swung;    // and how it does
+    Stage stage;          // where they are
+    Backdrop backdrop;    // theirs; without a file if there is none
+    Reason no_backdrop;   // why, if it cannot be used
+    bool without_glow;
     Picture notice;  // what the owner is to read, if anything
     unsigned notice_version;
 } Viewer;
@@ -52,6 +64,11 @@ void viewer_free(Viewer *viewer);
 void viewer_wait(Viewer *viewer, int64_t microseconds);
 void viewer_resize(Viewer *viewer, int width, int height, float scale);
 void viewer_press(Viewer *viewer, Key key);
+
+// Where they stand. One that is not there is not chosen; KEY_STAGE goes on to the next that is.
+bool viewer_has_stage(const Viewer *viewer, Stage stage);
+void viewer_choose_stage(Viewer *viewer, Stage stage);
+
 Key key_named(const char *name);  // KEY_NONE if there is none of that name
 
 // The mouse: moved by so many pixels, right and down, while a button is held; and its wheel, forwards and back.

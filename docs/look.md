@@ -1,7 +1,7 @@
 # The drawn look
 
 How body, clothes and hair are drawn (`src/figure.hlsl`), and faces and eyes (`src/face.hlsl`), by the formulas of the game's menus, which were read
-from its own programs and written anew. Shadows she casts, glow and the stage's light are still to come (#7).
+from its own programs and written anew.
 
 ## What is painted
 
@@ -26,6 +26,8 @@ further round the light goes. Hair has no use for alpha here: in the game it say
 - **Shine.** A highlight, as a round spot or as a streak in the shape painted for it, and a matcap: a picture of a ball of the same stuff, mixed in, added
   or overlaid.
 - **Light along the edges.** On what is seen from the side and has nothing within 3 cm behind it.
+- **Shadows on herself.** Where she is in her own shadow, such as under her hair, the light counts as coming from the side: she is in
+  half-shadow there, in the hue her material has for it, and so never grey.
 - **Smooth.** Each pixel is drawn at four points.
 - **Bangs.** Hair whose material has `_RenderType` 2 lets brows, lashes and the white of the eyes through, and nothing else: the game marks their material in its
   stencil (bit 16 of `_StencilRef`). How much is painted in `finish`, and it is less the more one looks from the side.
@@ -64,6 +66,33 @@ its right it is taken the other way round, left for right.
 Only what stands at the top of `src/figure.hlsl` and `src/face.hlsl` is set by eye, beside the trailer: in the game it comes from the running program. Two things there are
 brighter or clearer than the game has them: shadow on a face keeps some pink, or it would turn grey, and bangs let brows through earlier than is painted, as in the trailer.
 
+## On the ground, and about her
+
+`src/shadow.hlsl`, `src/glow.hlsl` and `src/drawing.hlsl`. All of this is ours: the game's menus have their own scenes for it, which are not read.
+
+- **Shadows** come from two pictures of how far away she is, one as seen from the light, one from below the ground. The first gives the shadow she casts,
+  on herself and on the ground: there the softer and paler, the higher up what casts it. The second darkens the ground close under her,
+  and so holds her to it. The ground's colour grows richer and leans to lilac in both.
+- **Glow.** The picture's alpha says how much of a pixel glows; 1 is none. Only the light cloth and hair on her, what shines on them, and the letters in the
+  ultimate's background do. Skin, her face and the plain stage do not, and it only ever adds what is left to white, so nothing is washed out.
+  `--without-glow` leaves it out.
+- **The plain stage** is the dream world in its simplest form: pale tiles in white and mint, a few with a heart or a star, under white, pink and lilac.
+
+## The background of her ultimate
+
+B changes to it and back. In the game it is an effect of eight flat pictures, one behind the other: a wall of pink dots of light, like a large screen, up
+which run the comments of those who watch. It is drawn for three seconds as the ultimate begins, and rides on the camera.
+`tools/extract_character/Backdrop.cs` lays the eight over one another as they are after one second, by the formula of the game's shader, and writes
+the picture into `assets\stages`. Held beside the same effect drawn by the game's own programs it is the same.
+
+It works standing still, with two things to know when choosing:
+
+- **It has no ground and no depth.** The same picture is behind her from every side, since it goes with the camera, also from above. The ground under her, a pale
+  pool in its hue, is ours.
+- **It is less bright than the plain stage**: a deep pink. Cut off at the sides in narrow windows, the comments are seen only in part, as in the game.
+
+The other effect of that name, `..._Start_02_BG`, is smoke and sparks in a dark red dome that make the scene around her dark. It is not used.
+
 ## Colours in a material
 
 The game's shader marks some of its colours as ones that may be brighter than white. Those are light as they stand: highlight, glow, outline, the light along
@@ -76,7 +105,7 @@ taken out of the game, the tool names each value it does not know, and each it l
 
 ## What differs from the trailer
 
-- She casts no shadow on herself yet, such as her hair on her neck or her sleeves on her arms. The trailer has many, and more contrast for it.
+- Her face is in no shadow but her bangs': not in that of a hand or a sleeve.
 - Her skirt is a dark grey, as it is painted; the trailer's is nearly black.
 - The trailer colours each scene, for example violet in the dream world; here the light is the same warm white everywhere.
 - Her brows are the grey green they are painted in. In the trailer's room they are nearly black, in its other scenes as here.
