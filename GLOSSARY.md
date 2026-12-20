@@ -1,0 +1,77 @@
+# Sunna in C
+
+The language for a desktop viewer of Sunna and Sunbringer, in which the owner plays what the game's creators made for them.
+
+## Language
+
+### Who is here
+
+**Sunna**:
+The character this project is about. The game's files call her `Summer`; that name is used only for a file or asset that carries it.
+_Avoid_: Summer
+
+**Sunbringer**:
+The second character, independent of Sunna.
+_Avoid_: Side character, NPC
+
+**Form**:
+One of the three figures in Sunbringer's model: Sunbringer, Lindverne and Campus Lead, each with a face, hair and weapon of her own.
+_Avoid_: Phase, transformation, variant
+
+**Cat**:
+The pink winged spirit that accompanies Sunna, in everyday clips as well as in her attacks.
+_Avoid_: Pet, familiar
+
+**Owner**:
+The person who uses the viewer and has the final word on taste.
+_Avoid_: User, player
+
+**Viewer**:
+What this project is: the characters do what the owner picks, and nothing by their own choice.
+_Avoid_: Companion, game, alive
+
+### What she wears
+
+**Outfit**:
+One complete set of a character's clothes, chosen by the owner.
+_Avoid_: Skin, costume
+
+**Default outfit**:
+Sunna's white shirt, red tie and pink striped sleeves, the one in the trailer.
+_Avoid_: Base skin
+
+**Tea Break outfit**:
+Sunna's navy and white maid outfit with cat ears.
+_Avoid_: Maid skin
+
+**Cuteness outfit**:
+Sunna's pink top and denim shorts, named after the game's own files.
+_Avoid_: Casual, summer outfit
+
+### Where she is seen
+
+**Stage**:
+The space around the characters.
+_Avoid_: Scene, background, level
+
+**Dream world**:
+Sunna's first stage: white, mint, pink and lilac, with gentle hearts, stars and notes, after the trailer's.
+_Avoid_: Pastel scene, theme space
+
+**Trailer**:
+The official character demo "Sampling Dreams", the reference for how bright and cute she looks.
+_Avoid_: PV, teaser
+
+### Where she comes from
+
+**The game**:
+Zenless Zone Zero.
+_Avoid_: ZZZ, the original
+
+**Clip**:
+One recorded motion from the game's data.
+_Avoid_: Animation, anim, take
+
+**Effect**:
+Light, particles or shapes the game plays with a clip.
+_Avoid_: VFX, FX, particle effect
