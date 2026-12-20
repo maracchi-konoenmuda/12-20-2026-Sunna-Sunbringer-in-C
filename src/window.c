@@ -480,5 +480,6 @@ void window_report(const Window *window, FILE *out)
     fprintf(out, "window place: %ld, %ld\n", around.left, around.top);
     MapWindowPoints(window->handle, nullptr, (POINT *)&inside, 2);  // what is inside its frame, as it lies on the screen
     fprintf(out, "window fills its screen: %s\n", EqualRect(&inside, &screen) ? "yes" : "no");
+    fprintf(out, "the window has the mouse: %s\n", window->has_mouse ? "yes" : "no");
     fprintf(out, "window shown: %s\n", IsWindowVisible(window->handle) ? "yes" : "no");
 }

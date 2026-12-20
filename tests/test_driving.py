@@ -135,7 +135,7 @@ class ByKeys(Driving):
 
     def test_who_goes_to_another_window_lets_go(self):
         report = self.after("press Tab\nhold D\nhold Shift\nwait 1\nlook away\nwait 3\n")
-        self.assertEqual((report["clip"], report["driven"], report["mouse"]), ("stand", "no", "free"))
+        self.assertEqual((report["clip"], report["driven"], report["looking round with the mouse"]), ("stand", "no", "not asked for"))
 
     def test_who_cannot_be_driven_stays(self):
         report = self.after("hold W\nwait 1\n", character=walker(driven=False))
@@ -169,9 +169,9 @@ class ByButtons(Driving):
 class ByMouse(Driving):
     def test_it_looks_round_only_while_it_is_taken(self):
         before, free = self.after(""), self.after("look 900 0\n")
-        self.assertEqual((free["mouse"], free["camera"]), ("free", before["camera"]))
+        self.assertEqual((free["looking round with the mouse"], free["camera"]), ("not asked for", before["camera"]))
         taken = self.after("press Tab\nlook 1800 0\n")  # a quarter of the way round: to the right
-        self.assertEqual(taken["mouse"], "taken to look round")
+        self.assertEqual(taken["looking round with the mouse"], "asked for")
         x, _, z = (float(a) - float(b) for a, b in zip(taken["camera looks at"].split(), taken["camera"].split()))
         was_x, _, was_z = (float(a) - float(b) for a, b in zip(before["camera looks at"].split(), before["camera"].split()))
         self.assertAlmostEqual(x * was_x + z * was_z, 0, delta=0.02)
@@ -179,7 +179,7 @@ class ByMouse(Driving):
 
     def test_one_key_gives_the_cursor_back(self):
         for key in ("Tab", "Escape"):
-            self.assertEqual(self.after(f"press Tab\npress {key}\n")["mouse"], "free")
+            self.assertEqual(self.after(f"press Tab\npress {key}\n")["looking round with the mouse"], "not asked for")
 
     def test_ahead_is_where_it_looks(self):
         """She runs ahead, and the owner looks a quarter to the right: so does she go."""
@@ -225,7 +225,9 @@ class InTheWindow(Driving):
         self.assertEqual((one["clip"], one["facing"]), ("run", "-90.0 degrees"))
         self.assertEqual(after("hold D\nwait 2\nlet go D\nwait 3\n")["driven"], "no")
         away = after("press Tab\nhold D\nwait 2\nlook away\nwait 3\n")
-        self.assertEqual((away["driven"], away["mouse"]), ("no", "free"))
+        self.assertEqual((away["driven"], away["looking round with the mouse"]), ("no", "not asked for"))
+        asked = after("press Tab\nwait 0.1\n")  # by a script the owner's own mouse is left alone
+        self.assertEqual((asked["looking round with the mouse"], asked["the window has the mouse"]), ("asked for", "no"))
 
 
 class WhereSheIs(Driving):

@@ -956,7 +956,7 @@ void viewer_report(const Viewer *viewer, FILE *out)
     Vector eye = viewer->sight.position, target = viewer->sight.target;
     fprintf(out, "camera: %.3f %.3f %.3f\n", eye.x, eye.y, eye.z);
     fprintf(out, "camera looks at: %.3f %.3f %.3f\n", target.x, target.y, target.z);
-    fprintf(out, "mouse: %s\n", viewer->takes_mouse ? "taken to look round" : "free");
+    fprintf(out, "looking round with the mouse: %s\n", viewer->takes_mouse ? "asked for" : "not asked for");
     fprintf(out, "view: %s\n", viewer->camera.moved ? "the owner's own" : kViews[viewer->camera.view]);
     if (*viewer->about_picture.text)
         fprintf(out, "%s: %s\n", viewer->picture_saved ? "saved picture" : "no picture saved", viewer->about_picture.text);
