@@ -71,6 +71,10 @@ _Avoid_: Scene, background, level
 Sunna's first stage: white, mint, pink and lilac, with gentle hearts, stars and notes, after the trailer's.
 _Avoid_: Pastel scene, theme space
 
+**Ultimate background**:
+The picture the game shows behind a character as her ultimate begins; standing still, the second stage.
+_Avoid_: Ultimate stage, BG
+
 **Trailer**:
 The official character demo "Sampling Dreams", the reference for how bright and cute she looks.
 _Avoid_: PV, teaser

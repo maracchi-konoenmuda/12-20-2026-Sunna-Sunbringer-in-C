@@ -8,7 +8,9 @@
 static const struct {
     const char *name;
     Key key;
-} kKeys[] = {{"Escape", KEY_ESCAPE}, {"F11", KEY_F11}, {"0", KEY_STAND}, {"1", KEY_FIRST_DANCE}, {"2", KEY_SECOND_DANCE}};
+} kKeys[] = {{"Escape", KEY_ESCAPE}, {"F11", KEY_F11}, {"0", KEY_STAND}, {"1", KEY_FIRST_DANCE}, {"2", KEY_SECOND_DANCE}, {"B", KEY_STAGE}};
+
+static const char *const kStages[STAGES] = {[STAGE_DREAM_WORLD] = "dream world", [STAGE_ULTIMATE] = "ultimate background"};
 
 Key key_named(const char *name)
 {
@@ -44,6 +46,7 @@ Viewer viewer_create(const char *assets, const char *character)
     Reason why = {};
     if (character_load(viewer.game_data.file, &viewer.character, &why)) {
         if (pose_create(&viewer.character, &viewer.pose)) {
+            backdrop_load(viewer.game_data.file, &viewer.backdrop, &viewer.no_backdrop);
             follow_clip(&viewer);
             play(&viewer, clip_find(&viewer.character, CLIP_STAND, 0));
             return viewer;
@@ -58,6 +61,7 @@ Viewer viewer_create(const char *assets, const char *character)
 void viewer_free(Viewer *viewer)
 {
     picture_free(&viewer->notice);
+    backdrop_free(&viewer->backdrop);
     pose_free(&viewer->pose);
     character_free(&viewer->character);
 }
@@ -85,6 +89,14 @@ void viewer_resize(Viewer *viewer, int width, int height, float scale)
     }
 }
 
+bool viewer_has_stage(const Viewer *viewer, Stage stage) { return stage == STAGE_DREAM_WORLD || viewer->backdrop.file; }
+
+void viewer_choose_stage(Viewer *viewer, Stage stage)
+{
+    if (viewer_has_stage(viewer, stage))
+        viewer->stage = stage;
+}
+
 void viewer_press(Viewer *viewer, Key key)
 {
     switch (key) {
@@ -104,6 +116,14 @@ void viewer_press(Viewer *viewer, Key key)
     case KEY_SECOND_DANCE:
         play(viewer, clip_find(&viewer->character, CLIP_DANCE, 1));
         break;
+    case KEY_STAGE: {
+        Stage next = viewer->stage;
+        do
+            next = (next + 1) % STAGES;
+        while (!viewer_has_stage(viewer, next));
+        viewer_choose_stage(viewer, next);
+        break;
+    }
     case KEY_NONE:
         break;
     }
@@ -140,6 +160,8 @@ Frame viewer_frame(const Viewer *viewer)
             .places = viewer->pose.places,
             .shapes = viewer->pose.shapes,
         },
+        .without_glow = viewer->without_glow,
+        .backdrop = viewer->stage == STAGE_ULTIMATE ? &viewer->backdrop.texture : nullptr,
         .overlay = {
             .picture = notice,
             .version = viewer->notice_version,
@@ -211,6 +233,9 @@ void viewer_report(const Viewer *viewer, FILE *out)
     Vector eye = camera_eye(&viewer->camera), target = camera_target(&viewer->camera);
     fprintf(out, "camera: %.3f %.3f %.3f\n", eye.x, eye.y, eye.z);
     fprintf(out, "camera looks at: %.3f %.3f %.3f\n", target.x, target.y, target.z);
+    fprintf(out, "stage: %s\n", kStages[viewer->stage]);
+    fprintf(out, "ultimate background: %s%s\n", viewer->backdrop.file ? "found" : *viewer->no_backdrop.text ? "refused: " : "missing",
+        viewer->no_backdrop.text);
     const GameData *data = &viewer->game_data;
     fprintf(out, "game data: %s\n", data->found ? "found" : *data->file ? "refused" : "missing");
     if (!viewer->game_data.found) {

@@ -96,9 +96,9 @@ def box(low, high, joints=(0, 0, 0, 0), weights=(1, 0, 0, 0), marks=(255, 128, 0
     return vertices, indices
 
 
-def sealed(body, version=VERSION):
+def sealed(body, version=VERSION, kind=b"CHARACTR"):
     """The file around all that: with the right length and checksum."""
-    return HEAD.pack(b"CHARACTR", version, HEAD.size + len(body), zlib.crc32(body)) + body
+    return HEAD.pack(kind, version, HEAD.size + len(body), zlib.crc32(body)) + body
 
 
 def shape(called, shifts, of_part=0):
@@ -121,6 +121,11 @@ def character(called="Somebody", bones=None, textures=None, materials=None, part
     lists = [[bone("root")] if bones is None else bones, [plain(255, 255, 255, 255)] if textures is None else textures,
              [material(0)] if materials is None else materials, parts, shapes, clips]
     return sealed(name(called) + struct.pack("<6I", *map(len, lists)) + b"".join(item for some in lists for item in some))
+
+
+def stage(picture, version=1):
+    """The background of somebody's ultimate, as src/backdrop.h describes it."""
+    return sealed(picture, version, b"BACKDROP")
 
 
 def speck():

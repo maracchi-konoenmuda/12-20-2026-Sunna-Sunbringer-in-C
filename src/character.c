@@ -91,8 +91,7 @@ static bool check_bones(const Character *character, Reason *why)
 
 bool is_packed(uint32_t format) { return format == TEXTURE_BC6H || format == TEXTURE_BC7 || format == TEXTURE_BC7_AS_SEEN; }
 
-// How many bytes a texture has by its size and format; 0 if it can be none.
-static uint64_t size_of_texture(const TextureHead *head)
+uint64_t size_of_texture(const TextureHead *head)
 {
     bool blocks = is_packed(head->format);
     if (!blocks && head->format != TEXTURE_RGBA && head->format != TEXTURE_RGBA_AS_SEEN)
@@ -430,14 +429,14 @@ static uint8_t *read_file(const char *path, size_t *size, Reason *why)
     return bytes;
 }
 
-static bool check_head(const uint8_t *file, size_t size, Reason *why)
+static bool check_head(const uint8_t *file, size_t size, const DataKind *kind, Reason *why)
 {
     const FileHead *head = (const FileHead *)file;
-    if (size < sizeof *head || memcmp(head->kind, "CHARACTR", sizeof head->kind))
-        return refuse(why, "it is not a character's data file.");
-    if (head->version != CHARACTER_VERSION)
-        return refuse(why, "it is of version %" PRIu32 ", and this viewer reads version %d. Make it anew.", head->version,
-            CHARACTER_VERSION);
+    if (size < sizeof *head || memcmp(head->kind, kind->kind, sizeof head->kind))
+        return refuse(why, "it is not %s data file.", kind->whose);
+    if (head->version != kind->version)
+        return refuse(why, "it is of version %" PRIu32 ", and this viewer reads version %" PRIu32 ". Make it anew.", head->version,
+            kind->version);
     if (size < head->length)
         return refuse(why, "it is cut off: %zu of its %" PRIu32 " bytes are there.", size, head->length);
     if (size > head->length)
@@ -447,19 +446,27 @@ static bool check_head(const uint8_t *file, size_t size, Reason *why)
     return true;
 }
 
+uint8_t *read_data_file(const char *path, const DataKind *kind, size_t *size, Reason *why)
+{
+    uint8_t *file = read_file(path, size, why);
+    if (file && !check_head(file, *size, kind, why)) {
+        free(file);
+        file = nullptr;
+    }
+    return file;
+}
+
 bool character_load(const char *path, Character *character, Reason *why)
 {
     *character = (Character){};
     size_t size = 0;
-    uint8_t *file = read_file(path, &size, why);
+    uint8_t *file = read_data_file(path, &(DataKind){"CHARACTR", CHARACTER_VERSION, "a character's"}, &size, why);
     if (!file)
         return false;
     character->file = file;
-    if (check_head(file, size, why)) {
-        Reader reader = {file + sizeof(FileHead), size - sizeof(FileHead), why};
-        if (read_character(character, &reader))
-            return true;
-    }
+    Reader reader = {file + sizeof(FileHead), size - sizeof(FileHead), why};
+    if (read_character(character, &reader))
+        return true;
     character_free(character);
     return false;
 }

@@ -93,7 +93,8 @@ static void follow_full_screen(Window *window)
 static const struct {
     unsigned code;  // as Windows has it
     Key key;
-} kKeys[] = {{VK_ESCAPE, KEY_ESCAPE}, {VK_F11, KEY_F11}, {'0', KEY_STAND}, {'1', KEY_FIRST_DANCE}, {'2', KEY_SECOND_DANCE}};
+} kKeys[] = {{VK_ESCAPE, KEY_ESCAPE}, {VK_F11, KEY_F11}, {'0', KEY_STAND}, {'1', KEY_FIRST_DANCE}, {'2', KEY_SECOND_DANCE},
+    {'B', KEY_STAGE}};
 
 static Key key_of(WPARAM code)
 {

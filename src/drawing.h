@@ -30,6 +30,8 @@ typedef struct Frame {
     int width, height;
     Sight sight;
     Figure figure;
+    const Texture *backdrop;  // behind them instead of the plain stage; null for that. Stays as it is for as long as anything is drawn
+    bool without_glow;
     Overlay overlay;
 } Frame;
 

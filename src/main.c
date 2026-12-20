@@ -6,6 +6,7 @@
 //     --processor                      draw on the processor alone, without the graphics card
 //     --assets FOLDER                  take the game data from there, not from the project's folder "assets"
 //     --character NAME                 show the one whose file is NAME.character, not the first of all
+//     --without-glow                   draw everything but the glow about what is bright, to look at what is beneath it
 #include "script.h"
 #include "window.h"
 
@@ -19,6 +20,7 @@ typedef struct Options {
     const char *character;  // null for the first
     bool in_window;         // of a script
     bool on_processor;
+    bool without_glow;
 } Options;
 
 static bool read_options(int count, char **arguments, Options *options, Reason *why)
@@ -35,11 +37,14 @@ static bool read_options(int count, char **arguments, Options *options, Reason *
             *value = arguments[i];
         } else if (!strcmp(option, "--processor")) {
             options->on_processor = true;
+        } else if (!strcmp(option, "--without-glow")) {
+            options->without_glow = true;
         } else if (!strcmp(option, "--window")) {
             options->in_window = true;
         } else {
             return refuse(why,
-                "The viewer has no option %s. It has --script FILE, --window, --processor, --assets FOLDER and --character NAME.",
+                "The viewer has no option %s. It has --script FILE, --window, --processor, --assets FOLDER, --character NAME and "
+                "--without-glow.",
                 option);
         }
     }
@@ -70,6 +75,7 @@ int main(int count, char **arguments)
     bool good = read_options(count, arguments, &options, &why);
     if (good) {
         Viewer viewer = viewer_create(options.assets, options.character);
+        viewer.without_glow = options.without_glow;
         good = options.script ? script_run(options.script, &viewer, options.in_window, options.on_processor, &why)
                               : window_run(&viewer, options.on_processor, &why);
         viewer_free(&viewer);
