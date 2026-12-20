@@ -120,7 +120,7 @@ static bool is_on(const Viewer *viewer, const Control *control)
     case DO_HIDE:
         return false;
     case DO_GO:
-        return steering_goes(&viewer->steering, control->key);
+        return drive_keys_hold(&viewer->drive_keys, control->key);
     case DO_LOOK_ROUND:
         return viewer->takes_mouse;
     }
@@ -309,28 +309,28 @@ static void go_on(Viewer *viewer, int64_t microseconds)
 }
 
 // Has them go where the keys say.
-static void steer(Viewer *viewer)
+static void drive(Viewer *viewer)
 {
-    if (viewer->pose.places && viewer->steering.counts)
-        playing_drive(&viewer->playing, steering_asks(&viewer->steering));
+    if (viewer->pose.places && viewer->drive_keys.counts)
+        playing_drive(&viewer->playing, drive_keys_ask(&viewer->drive_keys));
 }
 
 // While they are looked back at it can wait until they go on.
-static void steer_if_live(Viewer *viewer)
+static void drive_if_live(Viewer *viewer)
 {
     if (!viewer->replay.looking)
-        steer(viewer);
+        drive(viewer);
 }
 
 // The owner has turned the camera: ahead is where it looks now.
-static void turn_ahead(Viewer *viewer) { viewer->steering.looks = camera_looks(&viewer->camera); }
+static void turn_ahead(Viewer *viewer) { viewer->drive_keys.looks = camera_looks(&viewer->camera); }
 
 static void step(Viewer *viewer, bool on)
 {
     int64_t further = replay_step(&viewer->replay, on);
     if (!further)
         return;
-    steer(viewer);  // keys and camera may have changed while they were paused
+    drive(viewer);  // keys and camera may have changed while they were paused
     go_on(viewer, further);
     playing_take(&viewer->playing, &viewer->pose);
     replay_record(&viewer->replay, &viewer->playing, &viewer->pose);
@@ -396,7 +396,7 @@ static void pick(Viewer *viewer, const Clip *clip, Key by)
         take_hold(viewer, by);
     if (clip_can_be_played(clip))
         go_live(viewer);
-    viewer->steering.counts = viewer->steering.counts && clip->head->use == CLIP_EXPRESSION;  // what is asked for last is done
+    viewer->drive_keys.counts = viewer->drive_keys.counts && clip->head->use == CLIP_EXPRESSION;  // what is asked for last is done
     char name[CHOICE_SIZE];
     name_choice(viewer, "last clip", name);
     playing_pick(&viewer->playing, clip);
@@ -428,7 +428,7 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
     case DO_STAND:
         take_hold(viewer, by);
         go_live(viewer);
-        viewer->steering.counts = false;
+        viewer->drive_keys.counts = false;
         playing_stand(&viewer->playing);
         break;
     case DO_PLAY:
@@ -464,8 +464,8 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
     case DO_GO:
         take_hold(viewer, by);
         go_live(viewer);
-        steering_touch(&viewer->steering, control->key, camera_looks(&viewer->camera));
-        steer(viewer);
+        drive_keys_touch(&viewer->drive_keys, control->key, camera_looks(&viewer->camera));
+        drive(viewer);
         break;
     case DO_LOOK_ROUND:
         viewer->takes_mouse = !viewer->takes_mouse;
@@ -509,7 +509,7 @@ static bool press_in_list(Viewer *viewer, Key key)
 // Takes a key that drives them; false if it is none, or there is nobody to be driven.
 static bool press_to_drive(Viewer *viewer, Key key)
 {
-    return viewer->pose.places && driving_can(&viewer->character) && steering_press(&viewer->steering, key, camera_looks(&viewer->camera));
+    return viewer->pose.places && driving_can(&viewer->character) && drive_keys_press(&viewer->drive_keys, key, camera_looks(&viewer->camera));
 }
 
 void viewer_press(Viewer *viewer, Key key)
@@ -519,10 +519,10 @@ void viewer_press(Viewer *viewer, Key key)
     } else if (key == KEY_ESCAPE) {
         press_escape(viewer);
     } else if (!(viewer_is_typing(viewer) && key_writes(key)) && press_to_drive(viewer, key)) {
-        if (steering_asks(&viewer->steering).goes) {
+        if (drive_keys_ask(&viewer->drive_keys).goes) {
             viewer->held = KEY_NONE;  // what it held is over
             go_live(viewer);
-            steer(viewer);
+            drive(viewer);
         }
     } else if (!(viewer_is_typing(viewer) && key_writes(key)) && !press_for_time(viewer, key)) {
         const Control *control = controls_by_key(&viewer->controls, key);
@@ -536,8 +536,8 @@ void viewer_press(Viewer *viewer, Key key)
 
 void viewer_release(Viewer *viewer, Key key)
 {
-    if (steering_release(&viewer->steering, key)) {
-        steer_if_live(viewer);
+    if (drive_keys_release(&viewer->drive_keys, key)) {
+        drive_if_live(viewer);
         follow_clip(viewer);
     }
     if (key && key == viewer->held)
@@ -556,9 +556,9 @@ void viewer_let_go(Viewer *viewer)
 {
     viewer->held = KEY_NONE;
     viewer->touching = viewer->scrubbing = false;
-    if (viewer->steering.touched) {
-        viewer->steering.touched = KEY_NONE;
-        steer_if_live(viewer);
+    if (viewer->drive_keys.touched) {
+        viewer->drive_keys.touched = KEY_NONE;
+        drive_if_live(viewer);
     }
     if (viewer->pose.places)
         playing_let_go(&viewer->playing);
@@ -567,8 +567,8 @@ void viewer_let_go(Viewer *viewer)
 void viewer_look_away(Viewer *viewer)
 {
     viewer->takes_mouse = false;
-    viewer->steering.down = 0;
-    steer_if_live(viewer);
+    viewer->drive_keys.down = 0;
+    drive_if_live(viewer);
     viewer_let_go(viewer);
 }
 
@@ -682,7 +682,7 @@ static void pass_time(Viewer *viewer, int64_t microseconds)
         return;
     int64_t passed = replay_pass(&viewer->replay, microseconds);
     if (!viewer->replay.looking) {
-        steer(viewer);
+        drive(viewer);
         go_on(viewer, passed);
     }
     follow_clip(viewer);

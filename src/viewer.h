@@ -14,7 +14,7 @@
 #include "playing.h"
 #include "replay.h"
 #include "replay_bar.h"
-#include "steering.h"
+#include "drive_keys.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -72,7 +72,7 @@ typedef struct Viewer {
     Key held;              // the key that holds what it has begun
     bool touching;         // the mouse does so
     bool scrubbing;        // it has hold of the knob of the bar
-    Steering steering;     // the keys that drive whoever is there
+    DriveKeys drive_keys;     // the keys that drive whoever is there
     bool takes_mouse;      // the owner looks round with it: whoever runs the viewer hides it, and says how far it goes
 
     Picture notice;  // what the owner is to read, if anything

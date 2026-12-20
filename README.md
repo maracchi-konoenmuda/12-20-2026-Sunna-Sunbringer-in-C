@@ -162,7 +162,7 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `choices.c` | what you chose last |
 | `driving.c` | drives a character over the stage by their own clips ([how](docs/driving.md)) |
 | `feet.c` | keeps a foot where it came down meanwhile |
-| `steering.c` | the keys for that |
+| `drive_keys.c` | the keys for that |
 | `swing.c` | how what hangs on them swings where the clip leaves it still ([what does](docs/what-swings.md)) |
 | `camera.c`, `vector.h` | the camera that goes round, glides and follows, and places and turns in space |
 | `framing.c` | where she, her upper body and her face are for the one-key views, and which way they face |
