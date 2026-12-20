@@ -11,8 +11,6 @@ static const float kCloserPerNotch = 0.88f;  // of the distance that is left
 static const float kFollows = 0.05f;         // seconds by which it is behind them
 enum { GLIDE = 650000 };                     // microseconds
 
-static float between(float least, float value, float most) { return fminf(fmaxf(value, least), most); }
-
 // The ground is not to be seen from below: so the lower the point looked at, the less the camera goes beneath it.
 static void stay_above_ground(Camera *camera)
 {

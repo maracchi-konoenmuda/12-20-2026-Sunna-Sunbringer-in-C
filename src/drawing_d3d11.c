@@ -828,7 +828,7 @@ static bool measure_reach(OnCard *on_card)
                     continue;
                 uint32_t joint = vertex->joints[j];
                 Vector from_bone = moved(&part->joints[joint].from_mesh, vertex->position);
-                next[joint] = fmaxf(next[joint], sqrtf(along(from_bone, from_bone)));
+                next[joint] = fmaxf(next[joint], length_of(from_bone));
             }
         }
         next += part->head->joints;
@@ -905,7 +905,7 @@ static void surround(Constants *constants, const OnCard *on_card, const Figure *
     }
     Vector size = from_to(low, high), middle = scaled(sum(low, high), 0.5f);
     // In steps, or the edges of the shadows would crawl as she moves; and with room for how far they spread.
-    float width = ceilf((sqrtf(along(size, size)) + 0.4f) * 4) / 4;
+    float width = ceilf((length_of(size) + 0.4f) * 4) / 4;
     constants->shadow_width = width;
     constants->to_light = kToLight;
     constants->to_shadow = to_picture(middle, scaled(kToLight, -1), (Vector){0, 1, 0}, width);

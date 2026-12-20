@@ -8,9 +8,6 @@
 enum { MARGIN = 12, PADDING = 9, INSIDE = 178, HIGH = 25, GAP = 4, HEADING = 17, BETWEEN_GROUPS = 7, SIDE = 9, KEY_GAP = 6 };
 static const float kLabelSize = 12.5f, kKeySize = 10.5f, kHeadingSize = 11;
 
-static const Colour kPanel = {255, 252, 255, 0.92f}, kButton = {238, 222, 244, 1}, kUnder = {255, 214, 231, 1}, kOn = {206, 58, 124, 1};
-static const Colour kLetters = {84, 48, 96, 1}, kQuiet = {134, 100, 146, 1}, kOnLetters = {255, 255, 255, 1}, kOnQuiet = {255, 222, 236, 1};
-
 void controls_add(Controls *controls, const char *group, const char *label, Key key, Deed deed, const Clip *clip)
 {
     if (controls->count == MOST_CONTROLS)
@@ -173,7 +170,7 @@ static void paint_control(const Controls *controls, int number, Paper *paper)
         Area heading = {area.left + scaled_to(2, scale), area.top - controls->heading, area.left + controls->inside, area.top};
         paper_write(paper, heading, control->group, kHeadingSize * scale, SEMIBOLD, kQuiet, ONE_LINE);
     }
-    paper_card(paper, area, 8 * scale, control->on ? kOn : number == controls->under ? kUnder : kButton);
+    paper_card(paper, area, 8 * scale, control->on ? kOn : number == controls->under ? kUnderMouse : kButton);
     area.left += scaled_to(SIDE, scale);
     paper_write(paper, area, control->label.text, kLabelSize * scale, SEMIBOLD, control->on ? kOnLetters : kLetters, ONE_LINE);
     if (control->key && !controls->without_keys) {
@@ -197,7 +194,7 @@ void controls_paint(Controls *controls)
     Paper *paper = paper_create(width, height);
     if (!paper)
         return;
-    paper_card(paper, (Area){0, 0, width, height}, 13 * controls->scale, kPanel);
+    paper_card(paper, (Area){0, 0, width, height}, 13 * controls->scale, colour_of_card(0.92f));
     for (int i = 0; i < controls->count; i++)
         if (controls->all[i].area.right)
             paint_control(controls, i, paper);

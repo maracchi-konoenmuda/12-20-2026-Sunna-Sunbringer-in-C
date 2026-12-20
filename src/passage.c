@@ -42,25 +42,14 @@ void passage_free(Passage *passage)
 }
 
 // The turn that leads from one to the other the short way: its axis, as long as its angle.
-static Vector way_round(Quaternion from, Quaternion to)
-{
-    Quaternion by = both(back(from), to);
-    if (by.w < 0)
-        by = (Quaternion){-by.x, -by.y, -by.z, -by.w};
-    float across = sqrtf(by.x * by.x + by.y * by.y + by.z * by.z);
-    if (across < 1e-9f)
-        return (Vector){};
-    return scaled((Vector){by.x, by.y, by.z}, 2 * atan2f(across, by.w) / across);
-}
-
-static float length_of(Vector a) { return sqrtf(a.x * a.x + a.y * a.y + a.z * a.z); }
+static Vector turn_from_to(Quaternion from, Quaternion to) { return axis_of(both(back(from), to)); }
 
 static float how_far_apart(const Character *character, const Passage *passage, const Pose *a, const Pose *b)
 {
     float most = 0;
     for (uint32_t i = 0; i < character->bone_count; i++)
         if (passage->seen[i]) {
-            most = fmaxf(most, length_of(way_round(a->placed[i].rotation, b->placed[i].rotation)) / kFarApart);
+            most = fmaxf(most, length_of(turn_from_to(a->placed[i].rotation, b->placed[i].rotation)) / kFarApart);
             most = fmaxf(most, length_of(from_to(a->placed[i].position, b->placed[i].position)) / kMetresFar);
             most = fmaxf(most, length_of(from_to(a->placed[i].scale, b->placed[i].scale)));
         }
@@ -91,8 +80,8 @@ void passage_lay(const Character *character, Going from, Going to, Passage *pass
         passage->from[i] = a->rotation;
         lay(course, a->position, b->position, scaled(from_to(earlier->position, a->position), before),
             scaled(from_to(b->position, later->position), after), kMostSwing * kMetresFar);
-        lay(course + 3, (Vector){}, way_round(a->rotation, b->rotation), scaled(way_round(earlier->rotation, a->rotation), before),
-            scaled(way_round(b->rotation, later->rotation), after), kMostSwing);
+        lay(course + 3, (Vector){}, turn_from_to(a->rotation, b->rotation), scaled(turn_from_to(earlier->rotation, a->rotation), before),
+            scaled(turn_from_to(b->rotation, later->rotation), after), kMostSwing);
         lay(course + 6, a->scale, b->scale, (Vector){}, (Vector){}, 0);
     }
     for (uint32_t i = 0; i < character->shape_count; i++)
@@ -114,14 +103,12 @@ static Vector three_at(const Course course[3], float share)
 
 void passage_take(const Character *character, const Passage *passage, float seconds, Pose *pose)
 {
-    float share = passage->seconds > 0 ? fminf(fmaxf(seconds / passage->seconds, 0), 1) : 1;
+    float share = passage->seconds > 0 ? between(0, seconds / passage->seconds, 1) : 1;
     for (uint32_t i = 0; i < character->bone_count; i++) {
         const Course *course = passage->bones[i];
-        Vector round = three_at(course + 3, share);
-        float angle = length_of(round), by = angle > 1e-9f ? sinf(angle / 2) / angle : 0.5f;
         pose->placed[i] = (Placement){
             .position = three_at(course, share),
-            .rotation = both(passage->from[i], (Quaternion){round.x * by, round.y * by, round.z * by, cosf(angle / 2)}),
+            .rotation = both(passage->from[i], turn_about(three_at(course + 3, share))),
             .scale = three_at(course + 6, share),
         };
     }

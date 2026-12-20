@@ -10,8 +10,7 @@
 // At a scale of 1.
 enum { MARGIN = 12, WIDE = 336, NARROWEST = 220, PADDING = 10, FIELD = 30, BELOW_FIELD = 24, HEADING = 30, ROW = 38, WHY = 27, BAR = 4, SIDE = 9 };
 
-static const Colour kPanel = {255, 252, 255, 0.94f}, kField = {255, 255, 255, 1}, kFieldRim = {222, 200, 228, 1}, kTypingRim = {206, 58, 124, 1};
-static const Colour kLetters = {84, 48, 96, 1}, kQuiet = {134, 100, 146, 1}, kAccent = {190, 44, 110, 1}, kFaint = {128, 106, 138, 1};
+static const Colour kField = {255, 255, 255, 1}, kAccent = {190, 44, 110, 1}, kFaint = {128, 106, 138, 1};
 static const Colour kUnder = {255, 232, 242, 1}, kChosen = {250, 214, 230, 1}, kBar = {206, 180, 214, 0.9f}, kWhyNot = {168, 62, 72, 1};
 
 static int to_scale(const ClipList *list, int length) { return (int)lroundf((float)length * list->scale); }
@@ -313,7 +312,7 @@ static void paint_search(const ClipList *list, Paper *paper, int width)
     rim = rim ? rim : 1;
     Area field = {padding, padding, width - padding, padding + high};
     float size = 13.5f * list->scale;
-    paper_card(paper, field, 8 * list->scale, list->typing ? kTypingRim : kFieldRim);
+    paper_card(paper, field, 8 * list->scale, list->typing ? kOn : kLine);
     paper_card(paper, (Area){field.left + rim, field.top + rim, field.right - rim, field.bottom - rim}, 7 * list->scale, kField);
     Area text = {field.left + side, field.top, field.right - side, field.bottom};
     if (*list->search)
@@ -383,7 +382,7 @@ void clip_list_paint(ClipList *list)
     Paper *paper = paper_create(width, height);
     if (!paper)
         return;
-    paper_card(paper, (Area){0, 0, width, height}, 13 * list->scale, kPanel);
+    paper_card(paper, (Area){0, 0, width, height}, 13 * list->scale, colour_of_card(0.94f));
     paint_search(list, paper, width);
 
     int highest = top_of_rows(list) - list->area.top, lowest = bottom_of_rows(list) - list->area.top, side = to_scale(list, PADDING / 2);

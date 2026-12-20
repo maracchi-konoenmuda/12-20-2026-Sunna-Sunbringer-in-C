@@ -65,18 +65,12 @@ static float needed(const Ray *ray, Vector place)
     return out + kClear - kSlope * fmaxf(aside - kClear, 0);
 }
 
-static float apart(Vector a, Vector b)
-{
-    Vector way = from_to(a, b);
-    return sqrtf(along(way, way));
-}
-
 // The same for a whole triangle, if that is more than so far. What is needed changes no faster from place to place than by sqrt(1 + kSlope^2)
 // times the way between them: so most triangles are done with by a look at their middle, and the others are divided into four.
 static float needed_for(const Ray *ray, Vector a, Vector b, Vector c, float so_far)
 {
     Vector middle = scaled(sum(sum(a, b), c), 1 / 3.0f);
-    float reach = fmaxf(fmaxf(apart(middle, a), apart(middle, b)), apart(middle, c)) * sqrtf(1 + kSlope * kSlope);
+    float reach = fmaxf(fmaxf(length_of(from_to(middle, a)), length_of(from_to(middle, b))), length_of(from_to(middle, c))) * sqrtf(1 + kSlope * kSlope);
     float here = needed(ray, middle);
     if (!(here + reach > so_far))
         return so_far;

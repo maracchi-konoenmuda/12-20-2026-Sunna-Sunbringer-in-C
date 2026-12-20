@@ -11,7 +11,6 @@ static const float kSinks = 0.05f;          // seconds in which the hips get mos
 static const float kDeepest = 0.05f;        // metres by which they give way at most
 static const float kAstrayAtRest = 0.015f, kTurnedAtRest = 0.1f;
 static const float kStraight = 0.999f;      // of a leg's length: it reaches no further, as straight as in any clip
-static const float kHalfRound = 3.14159265f;
 
 // The joints of a leg on the stage, and how its bones are turned there.
 typedef struct Leg {
@@ -31,10 +30,6 @@ static Leg leg_of(const Character *character, const Pose *pose, int side)
     }
     return (Leg){both(thigh.rotation, back(pose->placed[bones[THIGH]].rotation)), thigh, at[CALF], at[FOOT], at[BALL]};
 }
-
-static float length_of(Vector a) { return sqrtf(along(a, a)); }
-static float way_round(float radians) { return remainderf(radians, 2 * kHalfRound); }
-static float between(float least, float value, float most) { return fminf(fmaxf(value, least), most); }
 
 // Which way a foot lies as seen from above; only how that changes means anything. It goes by what the foot tips about as it rolls off: that
 // stays level, also when the toes point straight down.

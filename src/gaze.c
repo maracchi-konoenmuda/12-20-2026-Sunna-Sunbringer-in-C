@@ -1,7 +1,5 @@
 #include "gaze.h"
 
-static const float kPi = 3.14159265f;
-
 // How quickly each follows: it is nine tenths of the way there after about four times one over that, in seconds.
 static const double kEyesFollow = 25, kHeadFollows = 7;
 static const double kNothing = 1e-4;  // of the whole: what is left of looking is dropped
@@ -23,7 +21,7 @@ static Following followed(Following from, double to, double quickly, double seco
 static Looking looked(const Looking *from, bool on, Vector at, double quickly, double seconds)
 {
     double round = atan2(at.x, at.z);
-    round = from->round.is + remainder(round - from->round.is, 2 * (double)kPi);  // the short way
+    round = from->round.is + remainder(round - from->round.is, 2 * (double)kHalfRound);  // the short way
     Looking looking = {
         .share = followed(from->share, on, quickly, seconds),
         .round = followed(from->round, round, quickly, seconds),
@@ -68,37 +66,27 @@ static Vector place_of(const Looking *looking)
     return (Vector){(float)(distance * sin(round)), (float)looking->height.is, (float)(distance * cos(round))};
 }
 
-static float share_of(const Looking *looking) { return fminf(fmaxf((float)looking->share.is, 0), 1); }
+static float share_of(const Looking *looking) { return between(0, (float)looking->share.is, 1); }
 
-static Quaternion turn_of(const Character *character, const Placement *placed, int32_t bone)
+static Quaternion turn_of(const Character *character, const Pose *pose, int32_t bone)
 {
     Quaternion turn = {.w = 1};
     for (; bone >= 0; bone = character->bones[bone].parent)
-        turn = both(placed[bone].rotation, turn);
+        turn = both(pose->placed[bone].rotation, turn);
     return turn;
-}
-
-static Vector place_of_bone(const Character *character, const Placement *placed, uint32_t bone)
-{
-    Vector place = {};
-    for (int32_t at = (int32_t)bone; at >= 0; at = character->bones[at].parent) {
-        Vector s = placed[at].scale;
-        place = sum(placed[at].position, turned(placed[at].rotation, (Vector){place.x * s.x, place.y * s.y, place.z * s.z}));
-    }
-    return place;
 }
 
 static float angle_between(Vector a, Vector b)
 {
     Vector across = cross(a, b);
-    return atan2f(sqrtf(along(across, across)), along(a, b));
+    return atan2f(length_of(across), along(a, b));
 }
 
 // The turn by so many radians that leads the shortest way from one direction towards another.
 static Quaternion turn_towards(Vector from, Vector to, float radians)
 {
     Vector axis = cross(from, to);
-    float length = sqrtf(along(axis, axis));
+    float length = length_of(axis);
     if (length < 1e-6f)  // the same, or the opposite: that is never gone towards
         return (Quaternion){.w = 1};
     axis = scaled(axis, sinf(radians / 2) / length);
@@ -110,7 +98,7 @@ static Quaternion turn_towards(Vector from, Vector to, float radians)
 // from one shoulder to the other.
 static float left_of(float angle, float clamp)
 {
-    float left = clamp > 0 ? fminf(fmaxf((1 - angle / kPi) / clamp, 0), 1) : 1;
+    float left = clamp > 0 ? between(0, (1 - angle / kHalfRound) / clamp, 1) : 1;
     return left * left * (3 - 2 * left);
 }
 
@@ -124,48 +112,47 @@ static Vector ahead_of(const Character *character, uint32_t bone, Quaternion tur
 }
 
 // Turns a bone on the stage, about itself, by so much of the way from where it looks to there.
-static void turn_bone(const Character *character, uint32_t bone, Vector towards, float share, Placement *placed)
+static void turn_bone(const Character *character, uint32_t bone, Vector towards, float share, Pose *pose)
 {
-    Quaternion on = turn_of(character, placed, character->bones[bone].parent), now = both(on, placed[bone].rotation);
+    Quaternion on = turn_of(character, pose, character->bones[bone].parent), now = both(on, pose->placed[bone].rotation);
     Vector ahead = ahead_of(character, bone, now);
-    Quaternion q = both(back(on), both(turn_towards(ahead, towards, angle_between(ahead, towards) * share), now));
-    float length = sqrtf(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
-    placed[bone].rotation = (Quaternion){q.x / length, q.y / length, q.z / length, q.w / length};
+    Quaternion by_parent = both(back(on), both(turn_towards(ahead, towards, angle_between(ahead, towards) * share), now));
+    pose->placed[bone].rotation = whole(by_parent);
 }
 
-static Vector ahead_now(const Character *character, uint32_t bone, const Placement *placed)
+static Vector ahead_now(const Character *character, uint32_t bone, const Pose *pose)
 {
-    return ahead_of(character, bone, turn_of(character, placed, (int32_t)bone));
+    return ahead_of(character, bone, turn_of(character, pose, (int32_t)bone));
 }
 
 // As the game's own solver turns them: the neck by its share of the way there; the head by its share to what lies, by that share again,
 // between where the neck now looks and there.
-static void turn_head(const Character *character, const GazeSettings *settings, Vector at, float share, Placement *placed)
+static void turn_head(const Character *character, const GazeSettings *settings, Vector at, float share, Pose *pose)
 {
     uint32_t neck = settings->neck, head = settings->head;
-    Vector ahead = ahead_now(character, neck, placed);
-    Vector there = normalized(from_to(place_of_bone(character, placed, neck), at));
+    Vector ahead = ahead_now(character, neck, pose);
+    Vector there = normalized(from_to(pose_bone(character, pose, neck).position, at));
     float angle = angle_between(ahead, there);
     float reach = angle * left_of(angle, settings->neck_clamp);
-    turn_bone(character, neck, turned(turn_towards(ahead, there, reach), ahead), settings->neck_share * share, placed);
+    turn_bone(character, neck, turned(turn_towards(ahead, there, reach), ahead), settings->neck_share * share, pose);
 
-    ahead = ahead_now(character, neck, placed);
-    there = normalized(from_to(place_of_bone(character, placed, head), at));
+    ahead = ahead_now(character, neck, pose);
+    there = normalized(from_to(pose_bone(character, pose, head).position, at));
     there = normalized(sum(ahead, scaled(from_to(ahead, there), settings->head_share * share)));
     angle = angle_between(ahead, there);
     reach = angle * left_of(angle, settings->head_clamp);
-    turn_bone(character, head, turned(turn_towards(ahead, there, reach), ahead), settings->head_share * share, placed);
+    turn_bone(character, head, turned(turn_towards(ahead, there, reach), ahead), settings->head_share * share, pose);
 }
 
 // Where both eyes look once the head has come all the way: from where it then looks by their share of the way. That share is small, and
 // yet they meet what they look at: their irises sit far before the bone that turns them, and go a long way for a small turn.
-static Vector eyes_end(const Character *character, const GazeSettings *settings, Vector at, Placement *placed)
+static Vector eyes_end(const Character *character, const GazeSettings *settings, Vector at, Pose *pose)
 {
-    Placement *neck = &placed[settings->neck], *head = &placed[settings->head];
+    Placement *neck = &pose->placed[settings->neck], *head = &pose->placed[settings->head];
     Quaternion neck_now = neck->rotation, head_now = head->rotation;
-    turn_head(character, settings, at, 1, placed);
-    Vector between = scaled(sum(place_of_bone(character, placed, settings->eyes[0]), place_of_bone(character, placed, settings->eyes[1])), 0.5f);
-    Vector ahead = ahead_now(character, settings->head, placed), there = normalized(from_to(between, at));
+    turn_head(character, settings, at, 1, pose);
+    Vector middle = scaled(sum(pose_bone(character, pose, settings->eyes[0]).position, pose_bone(character, pose, settings->eyes[1]).position), 0.5f);
+    Vector ahead = ahead_now(character, settings->head, pose), there = normalized(from_to(middle, at));
     float angle = angle_between(ahead, there);
     float reach = angle * left_of(angle, settings->eyes_clamp) * settings->eyes_share;
     neck->rotation = neck_now;
@@ -174,13 +161,13 @@ static Vector eyes_end(const Character *character, const GazeSettings *settings,
 }
 
 // They look there at once, and the head comes after; but never further from where it now looks than the settings ever have them.
-static void turn_eyes(const Character *character, const GazeSettings *settings, Vector end, float share, Placement *placed)
+static void turn_eyes(const Character *character, const GazeSettings *settings, Vector end, float share, Pose *pose)
 {
-    Vector ahead = ahead_now(character, settings->head, placed);
-    float furthest = settings->eyes_share * (1 - settings->eyes_clamp) * kPi;
+    Vector ahead = ahead_now(character, settings->head, pose);
+    float furthest = settings->eyes_share * (1 - settings->eyes_clamp) * kHalfRound;
     end = turned(turn_towards(ahead, end, fminf(angle_between(ahead, end), furthest)), ahead);
     for (int i = 0; i < 2; i++)
-        turn_bone(character, settings->eyes[i], end, share, placed);
+        turn_bone(character, settings->eyes[i], end, share, pose);
 }
 
 // What takes a point that was turned so about this place, which has itself come to that one, back to where it was.
@@ -196,7 +183,7 @@ static Matrix way_back(Quaternion was, Quaternion is, Vector from, Vector to)
 static void turn_head_and_tell(const Character *character, const GazeSettings *settings, Vector at, float share, Pose *pose, Gazed *gazed)
 {
     Placement neck = pose_bone(character, pose, settings->neck), head = pose_bone(character, pose, settings->head);
-    turn_head(character, settings, at, share, pose->placed);
+    turn_head(character, settings, at, share, pose);
     Placement neck_now = pose_bone(character, pose, settings->neck), head_now = pose_bone(character, pose, settings->head);
     *gazed = (Gazed){true, way_back(neck.rotation, neck_now.rotation, neck.position, neck_now.position),
         way_back(head.rotation, head_now.rotation, head.position, head_now.position)};
@@ -221,12 +208,12 @@ void gaze_lay(const Character *character, const Gaze *gaze, int64_t time, Vector
 {
     const GazeSettings *settings = character->gaze;
     Looking head = head_at(gaze, time), eyes = eyes_at(gaze, time);
-    Vector end = eyes.share.is > 0 ? eyes_end(character, settings, sum(stand, place_of(&eyes)), pose->placed) : (Vector){};
+    Vector end = eyes.share.is > 0 ? eyes_end(character, settings, sum(stand, place_of(&eyes)), pose) : (Vector){};
     Gazed unused;
     gazed = gazed ? gazed : &unused;
     gazed->any = false;
     if (head.share.is > 0)
         turn_head_and_tell(character, settings, sum(stand, place_of(&head)), share_of(&head), pose, gazed);
     if (eyes.share.is > 0)
-        turn_eyes(character, settings, end, share_of(&eyes), pose->placed);
+        turn_eyes(character, settings, end, share_of(&eyes), pose);
 }

@@ -14,6 +14,13 @@ typedef struct Colour {
     float alpha;  // 0 to 1
 } Colour;
 
+// The colours that all of them share.
+static const Colour kLetters = {84, 48, 96, 1}, kQuiet = {134, 100, 146, 1};  // a deep plum, and for what matters less
+static const Colour kButton = {238, 222, 244, 1}, kUnderMouse = {255, 214, 231, 1}, kOn = {206, 58, 124, 1};
+static const Colour kOnLetters = {255, 255, 255, 1}, kOnQuiet = {255, 222, 236, 1};  // the same on a button that is on
+static const Colour kLine = {222, 200, 228, 1};
+static inline Colour colour_of_card(float alpha) { return (Colour){255, 252, 255, alpha}; }
+
 typedef enum Weight { REGULAR = 400, SEMIBOLD = 600 } Weight;
 
 typedef enum Fit {

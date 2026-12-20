@@ -22,9 +22,6 @@ typedef struct SwingLine {
 
 static const Quaternion kNoTurn = {0, 0, 0, 1};
 
-static float dot(Vector a, Vector b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-static float length_of(Vector a) { return sqrtf(dot(a, a)); }
-
 static Vector direction_of(Vector a, Vector otherwise)
 {
     float length = length_of(a);
@@ -39,9 +36,9 @@ static Vector any_across(Vector a)
 // The shortest turn from one direction to another.
 static Quaternion turn_between(Vector from, Vector to)
 {
-    float along = dot(from, to);
-    Vector axis = along > -0.9999f ? cross(from, to) : any_across(from);
-    return whole((Quaternion){axis.x, axis.y, axis.z, along > -0.9999f ? 1 + along : 0});
+    float alike = along(from, to);
+    Vector axis = alike > -0.9999f ? cross(from, to) : any_across(from);
+    return whole((Quaternion){axis.x, axis.y, axis.z, alike > -0.9999f ? 1 + alike : 0});
 }
 
 // So much of a turn, the short way round.
@@ -259,9 +256,9 @@ static void set_out(const Swing *swing, const Cloth *cloth, uint32_t first, cons
         SwingLine *line = &lines[i];
         Vector posed = place_of_point(pose, point), was = now->posed;
         if (i != first) {
-            Vector along = from_to(points[point->hangs_from].posed, posed);
-            line->length = length_of(along);
-            line->direction = direction_of(along, (Vector){0, -1, 0});
+            Vector way_there = from_to(points[point->hangs_from].posed, posed);
+            line->length = length_of(way_there);
+            line->direction = direction_of(way_there, (Vector){0, -1, 0});
         }
         now->posed = posed;
         if (!line->free) {
@@ -306,33 +303,33 @@ static void hold(const Cloth *cloth, uint32_t number, const Pose *pose, SwingPoi
     }
     pull(a, b, light_a, light_b, scaled(straight, line->length), point->straight);
 
-    Vector along = from_to(a->at, b->at);
+    Vector apart = from_to(a->at, b->at);
     Vector facing = from_to(moved(&pose->places[cloth->points[from].bone], (Vector){}),
         moved(&pose->places[cloth->points[from].bone], cloth->points[from].facing));
     Vector side = direction_of(cross(line->direction, facing), (Vector){});
-    pull(a, b, light_a, light_b, sum(along, scaled(side, -dot(along, side))), point->flat);
+    pull(a, b, light_a, light_b, sum(apart, scaled(side, -along(apart, side))), point->flat);
 
     Vector now = direction_of(from_to(a->at, b->at), line->direction);
-    float straight_on = dot(now, line->direction);
+    float straight_on = along(now, line->direction);
     if (straight_on < cosf(point->furthest)) {
         Vector off = direction_of(sum(now, scaled(line->direction, -straight_on)), any_across(line->direction));
         Vector most = sum(scaled(line->direction, cosf(point->furthest)), scaled(off, sinf(point->furthest)));
         pull(a, b, light_a, light_b, scaled(most, line->length), point->turn_back);
     }
 
-    along = from_to(a->at, b->at);
-    float missing = (line->length - length_of(along)) / (light_a + light_b);
-    along = direction_of(along, line->direction);
-    a->at = sum(a->at, scaled(along, -light_a * missing));
-    b->at = sum(b->at, scaled(along, light_b * missing));
+    apart = from_to(a->at, b->at);
+    float missing = (line->length - length_of(apart)) / (light_a + light_b);
+    apart = direction_of(apart, line->direction);
+    a->at = sum(a->at, scaled(apart, -light_a * missing));
+    b->at = sum(b->at, scaled(apart, light_b * missing));
 }
 
 static void keep_out(const ClothBody *body, const Pose *pose, float radius, Vector *at)
 {
     Vector a = moved(&pose->places[body->bone], body->a), axis = from_to(a, moved(&pose->places[body->bone], body->b));
-    float square = dot(axis, axis), along = square > 1e-12f ? fminf(fmaxf(dot(from_to(a, *at), axis) / square, 0), 1) : 0;
-    Vector off = from_to(sum(a, scaled(axis, along)), *at);
-    float missing = radius + body->radius_a + (body->radius_b - body->radius_a) * along - length_of(off);
+    float square = along(axis, axis), share = square > 1e-12f ? between(0, along(from_to(a, *at), axis) / square, 1) : 0;
+    Vector off = from_to(sum(a, scaled(axis, share)), *at);
+    float missing = radius + body->radius_a + (body->radius_b - body->radius_a) * share - length_of(off);
     if (missing > 0)
         *at = sum(*at, scaled(direction_of(off, (Vector){0, 0, 1}), missing));
 }

@@ -4,6 +4,8 @@
 
 #include <math.h>
 
+static const float kHalfRound = 3.14159265f;  // in radians
+
 typedef struct Vector {
     float x, y, z;
 } Vector;
@@ -11,6 +13,9 @@ typedef struct Vector {
 typedef struct Quaternion {
     float x, y, z, w;
 } Quaternion;
+
+static inline float between(float least, float value, float most) { return fminf(fmaxf(value, least), most); }
+static inline float way_round(float radians) { return remainderf(radians, 2 * kHalfRound); }  // the short one to the same
 
 static inline float along(Vector a, Vector b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
@@ -26,7 +31,9 @@ static inline Vector cross(Vector a, Vector b)
 {
     return (Vector){a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
-static inline Vector normalized(Vector a) { return scaled(a, 1 / sqrtf(a.x * a.x + a.y * a.y + a.z * a.z)); }
+static inline float length_of(Vector a) { return sqrtf(along(a, a)); }
+static inline Vector normalized(Vector a) { return scaled(a, 1 / length_of(a)); }
+static inline Vector over_ground(Vector a) { return (Vector){a.x, 0, a.z}; }
 
 static inline Vector moved(const Matrix *by, Vector a)
 {
@@ -64,13 +71,13 @@ static inline Vector turned(Quaternion by, Vector a)
 // A turn as its axis, as long as its angle in radians, the short way round; and the turn that such an axis stands for.
 static inline Vector axis_of(Quaternion a)
 {
-    float sign = a.w < 0 ? -1 : 1, across = sqrtf(a.x * a.x + a.y * a.y + a.z * a.z);
+    float sign = a.w < 0 ? -1 : 1, across = length_of((Vector){a.x, a.y, a.z});
     float by = across < 1e-9f ? 2 : 2 * atan2f(across, sign * a.w) / across;
     return scaled((Vector){a.x, a.y, a.z}, sign * by);
 }
 static inline Quaternion turn_about(Vector axis)
 {
-    float angle = sqrtf(along(axis, axis)), by = angle > 1e-9f ? sinf(angle / 2) / angle : 0.5f;
+    float angle = length_of(axis), by = angle > 1e-9f ? sinf(angle / 2) / angle : 0.5f;
     return (Quaternion){axis.x * by, axis.y * by, axis.z * by, cosf(angle / 2)};
 }
 

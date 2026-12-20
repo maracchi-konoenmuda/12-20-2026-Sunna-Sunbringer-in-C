@@ -39,10 +39,9 @@ static Placement mixed_placements(const Placement *a, const Placement *b, float 
     float sign = p.x * q.x + p.y * q.y + p.z * q.z + p.w * q.w < 0 ? -1 : 1;
     q = (Quaternion){mixed(p.x, sign * q.x, share), mixed(p.y, sign * q.y, share), mixed(p.z, sign * q.z, share),
         mixed(p.w, sign * q.w, share)};
-    float length = sqrtf(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
     return (Placement){
         .position = mixed_vectors(a->position, b->position, share),
-        .rotation = {q.x / length, q.y / length, q.z / length, q.w / length},
+        .rotation = whole(q),
         .scale = mixed_vectors(a->scale, b->scale, share),
     };
 }

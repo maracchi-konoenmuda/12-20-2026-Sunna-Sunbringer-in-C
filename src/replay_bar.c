@@ -8,9 +8,6 @@ enum { MARGIN = 12, CLOSER = 4, PADDING = 8, BUTTON = 28, HIGH = 25, GAP = 4, SP
 enum { KNOB = 6, LINE = 4, HINT = 15, SHORTEST_TRACK = 120, ROOMY = 560 };
 static const float kLabelSize = 12.5f, kHintSize = 10.5f;
 
-static const Colour kPanel = {255, 252, 255, 0.92f}, kButton = {238, 222, 244, 1}, kUnder = {255, 214, 231, 1}, kOn = {206, 58, 124, 1};
-static const Colour kLetters = {84, 48, 96, 1}, kQuiet = {134, 100, 146, 1}, kOnLetters = {255, 255, 255, 1}, kLine = {222, 200, 228, 1};
-
 static const char kHint[] = "Space: pause, go on   \u00b7   , and . : one picture   \u00b7   Backspace: backwards   \u00b7   \u2212 and = : speed   \u00b7   End: live";
 
 static const char *const kNames[BAR_PARTS] = {[BAR_BACKWARDS] = "backwards", [BAR_PAUSE] = "pause", [BAR_ONE_BACK] = "one back",
@@ -156,7 +153,7 @@ static void paint_track(const ReplayBar *bar, int knob, Paper *paper)
 static void paint(const ReplayBar *bar, const Replay *replay, const BarShown *shown, Paper *paper)
 {
     float scale = bar->scale;
-    paper_card(paper, from_corner(bar, bar->area), 13 * scale, kPanel);
+    paper_card(paper, from_corner(bar, bar->area), 13 * scale, colour_of_card(0.92f));
     for (BarPart part = BAR_BACKWARDS; part < BAR_PARTS; part++) {
         Area area = from_corner(bar, bar->parts[part]);
         if (part == BAR_TRACK) {
@@ -165,7 +162,7 @@ static void paint(const ReplayBar *bar, const Replay *replay, const BarShown *sh
         }
         bool on = replay_bar_is_on(replay, part);
         Colour letters = on ? kOnLetters : kLetters;
-        paper_card(paper, area, 8 * scale, on ? kOn : part == bar->under ? kUnder : kButton);
+        paper_card(paper, area, 8 * scale, on ? kOn : part == bar->under ? kUnderMouse : kButton);
         if (part == BAR_SPEED || part == BAR_LIVE)
             paper_write(paper, area, part == BAR_LIVE ? "Live" : replay_speed(replay), kLabelSize * scale, SEMIBOLD, letters, CENTRED);
         else

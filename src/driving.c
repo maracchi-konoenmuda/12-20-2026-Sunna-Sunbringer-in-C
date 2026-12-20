@@ -3,13 +3,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const float kHalfRound = 3.14159265f;
-
 // Between one key let go and the next pressed nobody means them to stop: seconds.
 static const float kLetsGo = 0.06f;
 
 // Asked to go further round than this, they turn back in their stride; or at a walk turn where they stand, before they set off.
-static const float kTurnsBack = 135 * 3.14159265f / 180, kTurnsRound = 60 * 3.14159265f / 180;
+static const float kTurnsBack = 135 * kHalfRound / 180, kTurnsRound = 60 * kHalfRound / 180;
 
 static const float kWaitCosts = 0.5f;  // for each pose, against how unlike two poses are
 static const float kOnePose = 2;       // so much alike they are one pose: what is left over is not worth carrying on
@@ -33,9 +31,6 @@ typedef struct Gait {
     uint32_t rests_from;      // the pose from which both feet stay down to its end
     float turns;              // how far it turns them in all
 } Gait;
-
-static float way_round(float radians) { return remainderf(radians, 2 * kHalfRound); }
-static float between(float least, float value, float most) { return fminf(fmaxf(value, least), most); }
 
 // ---- What a clip does with them as a whole ----
 
@@ -186,8 +181,6 @@ size_t driving_state_size(const Character *character)
 static float (*shapes_of(const Character *character, DrivingState *state))[2] { return (void *)&state->left[character->bone_count]; }
 
 // ---- How they are seen ----
-
-static Vector over_ground(Vector a) { return (Vector){a.x, 0, a.z}; }
 
 static Vector added(Vector a, Vector left, float share, Vector changing, float by)
 {
