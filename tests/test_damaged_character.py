@@ -10,8 +10,8 @@ import unittest
 
 import made_up
 from hidden_run import ROOT, VIEWER, HiddenRun
-from made_up import (BLINK, DANCE, EXPRESSION, MOOD, OTHER, POSITION, ROTATION, SCALE, SHAPE, STAND, TURN, WAY, body, bone, box, character, clip,
-                     clip_not_to_be_played, cloth, joint, material, part, plain, point, sealed, shape, stuff, texture, track, vertex)
+from made_up import (BLINK, DANCE, EXPRESSION, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SCALE, SHAPE, STAND, TURN, WAY, body, bone, box, character, clip,
+                     clip_not_to_be_played, cloth, gaze, joint, material, part, plain, point, sealed, shape, stuff, texture, track, vertex)
 
 HEAD = made_up.HEAD.size
 NAN, INFINITE = float("nan"), float("inf")
@@ -21,16 +21,20 @@ def drawn(of_texture=0, **more):
     return material(of_texture, **{"look": made_up.DRAWN, "normals": 0, "made_of": 0, "finish": 0, **more})
 
 
+def face(look=made_up.FACE, **more):
+    return material(0, **{"look": look, "face_map": 0, "eye_colours": 0, **more})
+
+
 def whole():
     """Somebody with something of everything in the file."""
-    bones = [bone("root"), bone("arm", 0, (0, 1, 0)), bone("hand", 1, (0.2, 0, 0))]
+    bones = [bone("root"), bone("arm", 0, (0, 1, 0)), bone("hand", 1, (0.2, 0, 0)), bone("other hand", 1, (-0.2, 0, 0))]
     textures = [plain(255, 0, 0, 255), texture(bytes(range(84)), 4, 4, mips=3, called="with mips"),
                 texture(bytes([0x40]) + bytes(47), 8, 4, made_up.BC7, mips=2, called="packed")]
     materials = [material(0), material(1, over=1, both_sides=1),
-                 drawn(2, made_of=1, matcaps=(0, 1, 2, -1, -1), glows=1), material()]
+                 drawn(2, made_of=1, matcaps=(0, 1, 2, -1, -1), glows=1, fades=1), material(), face(shows_through=1), face(made_up.EYES, over=1)]
     vertices, indices = box((-0.2, -0.2, -0.2), (0.2, 0.2, 0.2), (0, 1, 0, 0), (0.75, 0.25, 0, 0))
     parts = [part("body", vertices, indices, joints=[joint(0), joint(1)],
-                  sections=[(0, 12, 0), (12, 12, 1), (24, 6, 2), (30, 6, made_up.NO_MATERIAL)]),
+                  sections=[(0, 12, 0), (12, 12, 1), (24, 6, 2), (30, 6, made_up.NO_MATERIAL), (0, 12, 4), (6, 6, 5), (0, 6, made_up.SHADES_FACE)], head=2),
              part("tool", vertices, indices, joints=[joint(2), joint(1)], sections=[(0, 36, 3)], shown=0)]
     shapes = [shape("smile", [(0, (0, 0.1, 0)), (23, (0.1, 0, 0))]), shape("spin", [], 1)]
     turns = [(0, 0, 0, 1), (0, 1, 0, 0), (0, 0, 0, -1)]
@@ -42,7 +46,7 @@ def whole():
              clip_not_to_be_played("lost", "It cannot be read.")]
     cloths = [cloth("tail", [point(0), point(1, 0), point(2, 1), point(2, 2, (0.1, 0, 0))], [body(0, (0, 0, 0), 0.1, (0, 1, 0), 0.2)], weight=0.5),
               cloth("nothing", [])]
-    return character("Somebody", bones, textures, materials, parts, shapes, clips, cloths, felt=(0, 0.25, 0.5))
+    return character("Somebody", bones, textures, materials, parts, shapes, clips, cloths, felt=(0, 0.25, 0.5), looks=gaze(0, 1, (2, 3)))
 
 
 class Damaged(HiddenRun):
@@ -83,6 +87,7 @@ class Damaged(HiddenRun):
         plate = [vertex((0, 0, 0)), vertex((0, 1, 0)), vertex((1, 1, 0))]
         turn = [0, 1, 2]
         good = part("plate", plate, turn)
+        four = [bone("neck"), bone("head", 0), bone("left eye", 1), bone("right eye", 1)]
         cases = {
             "its own parent": dict(bones=[bone("root", 0)]),
             "a parent that comes later": dict(bones=[bone("root", 1), bone("other")]),
@@ -103,7 +108,7 @@ class Damaged(HiddenRun):
             "a texture before the first": dict(materials=[material(-2)]),
             "a colour that is none": dict(materials=[material(colour=(NAN, 0, 0, 1))]),
             "neither laid over nor not": dict(materials=[material(over=2)]),
-            "a look nobody knows": dict(materials=[material(0, look=2)]),
+            "a look nobody knows": dict(materials=[material(0, look=4)]),
             "the drawn look without its textures": dict(materials=[material(0, look=1)]),
             "a drawn look's texture that is not there": dict(materials=[material(0, look=1, normals=0, made_of=0, finish=1)]),
             "a matcap that is not there": dict(materials=[drawn(matcaps=(-1, -1, 1, -1, -1))]),
@@ -112,6 +117,20 @@ class Damaged(HiddenRun):
             "a shadow that is no colour": dict(materials=[drawn(stuffs=[stuff()] * 3 + [stuff(shadow=(1, NAN, 1))] + [stuff()])]),
             "a highlight that is none": dict(materials=[drawn(highlights=NAN)]),
             "skin beyond the last stuff": dict(materials=[drawn(skin=6)]),
+            "a face without its map": dict(materials=[face(face_map=-1)]),
+            "a face whose map is not there": dict(materials=[face(face_map=1)]),
+            "a face without colours": dict(materials=[material(look=made_up.FACE, face_map=0)]),
+            "eyes without their colours": dict(materials=[face(made_up.EYES, eye_colours=-1)]),
+            "eyes whose colours are not there": dict(materials=[face(made_up.EYES, eye_colours=1)]),
+            "a nose line that is never to be seen": dict(materials=[face(nose_line=(NAN, 1))]),
+            "a face whose shadow is no colour": dict(materials=[face(stuffs=[stuff(shadow=(NAN, 1, 1))] + [stuff()] * 4)]),
+            "a face outlined without end": dict(materials=[face(line_width=INFINITE)]),
+            "neither seen through hair nor not": dict(materials=[face(shows_through=2)]),
+            "neither fading nor not": dict(materials=[drawn(fades=2)]),
+            "fading and laid over": dict(materials=[drawn(fades=1, over=1)]),
+            "a head that is not there": dict(parts=[part("p", plate, turn, head=1)]),
+            "a face that looks nowhere": dict(parts=[part("p", plate, turn, head=0, faces=(0, 0, 0))]),
+            "a face without a top": dict(parts=[part("p", plate, turn, head=0, top=(NAN, 1, 0))]),
             "a vertex that faces nowhere": dict(parts=[part("p", [vertex((0, 0, 0), normal=(0, 0, 0))] * 4, turn)]),
             "a vertex with its texture askew": dict(parts=[part("p", [vertex((0, 0, 0), tangent=(1, 0, 0, 0))] * 4, turn)]),
             "a corner that is not there": dict(parts=[part("p", plate, [0, 1, 3])]),
@@ -181,6 +200,12 @@ class Damaged(HiddenRun):
             "slowed by more than all": dict(cloths=[cloth("c", [point(0, slowing=1.5)])]),
             "a limit that is no angle": dict(cloths=[cloth("c", [point(0, furthest=0)])]),
             "kept out of a bone that is not there": dict(cloths=[cloth("c", [point(0)], [body(1, (0, 0, 0), 1, (0, 0, 0), 1)])]),
+            "eyes that are not there": dict(bones=four, looks=gaze(0, 1, (2, 9))),
+            "eyes without a head": dict(bones=four, looks=gaze(0, NO_BONE, (2, 3))),
+            "a head that is not on the neck": dict(bones=four, looks=gaze(1, 0, (2, 3))),
+            "eyes that are not in the head": dict(bones=four, looks=gaze(0, 2, (1, 3))),
+            "turned by more than all of the way": dict(bones=four, looks=gaze(0, 1, (2, 3), neck_share=1.5)),
+            "a share of the way that is no number": dict(bones=four, looks=gaze(0, 1, (2, 3), clamps=(0.5, NAN, 0.5))),
             "kept out of less than nothing": dict(cloths=[cloth("c", [point(0)], [body(0, (0, 0, 0), -1, (0, 0, 0), 1)])]),
         }
         for name, wrong in cases.items():

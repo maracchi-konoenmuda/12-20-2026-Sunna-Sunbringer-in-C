@@ -24,10 +24,12 @@ static void take_clip(const Playing *playing, int64_t time, Pose *pose)
     pose_take(playing->character, &moment, pose);
 }
 
+static Vector over(Spot spot) { return (Vector){spot.x, 0, spot.z}; }
+
 static void set_down(const Playing *playing, Pose *pose)
 {
     pose_turn(playing->character, playing->spot.turned, pose);
-    pose_shift(playing->character, (Vector){playing->spot.x, 0, playing->spot.z}, pose);
+    pose_shift(playing->character, over(playing->spot), pose);
 }
 
 // The same on the stage, the way they face; what swings is still where the clip has it.
@@ -39,6 +41,7 @@ static void stand_there(Playing *playing, int64_t time, Pose *pose)
         take_clip(playing, time, pose);
         set_down(playing, pose);
     }
+    gaze_lay(playing->character, &playing->gaze, time, over(playing->is_driven ? playing->drives->spot : playing->spot), pose);
     pose_place(playing->character, pose);
 }
 
@@ -349,6 +352,11 @@ bool playing_has_down(const Playing *playing, int side)
     return !playing->is_driven || driving_has_down(&playing->driving, playing->shown, side);
 }
 
+void playing_look(Playing *playing, bool on, Vector at)
+{
+    gaze_turn_to(&playing->gaze, playing->time, on && gaze_is_possible(playing->character), from_to(over(playing->spot), at));
+}
+
 void playing_take(Playing *playing, Pose *pose)
 {
     if (playing->is_driven)
@@ -358,5 +366,6 @@ void playing_take(Playing *playing, Pose *pose)
     expression_lay(playing->character, playing->time, &playing->expression, pose);
     if (!playing->is_driven)
         set_down(playing, pose);
+    gaze_lay(playing->character, &playing->gaze, playing->time, over(playing->spot), pose);
     swing_show(&playing->swing, playing->clip, playing->swung, playing->time, pose);
 }

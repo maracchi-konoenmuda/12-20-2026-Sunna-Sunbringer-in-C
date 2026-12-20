@@ -9,6 +9,7 @@
 
 #include "driving.h"
 #include "expression.h"
+#include "gaze.h"
 #include "passage.h"
 #include "swing.h"
 
@@ -23,6 +24,7 @@ typedef struct Playing {
     Spot spot;        // where they stand, and which way they face
     Passage passage;
     Expression expression;
+    Gaze gaze;          // whether they look at the camera
     Swing swing;        // what hangs on them,
     SwingState *swung;  // and how it does
     bool is_driven;        // instead of all that: then their clip is the one they are driven by,
@@ -47,6 +49,9 @@ void playing_pick(Playing *playing, const Clip *clip, bool held);
 void playing_let_go(Playing *playing);
 void playing_stand(Playing *playing);  // facing the front again; a gesture ends by its own clip first, if it has not yet
 void playing_wear(Playing *playing, const Clip *expression);  // null for the face of their clip
+
+// Whether they are to look there, the camera, from now on. Off until they are asked, and whenever they cannot.
+void playing_look(Playing *playing, bool on, Vector at);
 
 Moment playing_moment(const Playing *playing);  // during the passage to a clip it is at its beginning
 bool playing_has_down(const Playing *playing, int side);  // whether the clip they are driven by has that foot down now, and leaves it there

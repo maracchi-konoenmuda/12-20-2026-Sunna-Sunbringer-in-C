@@ -66,7 +66,7 @@ static void put_leg(const Character *character, int side, const Leg *leg, Vector
     // together have all but straight does not snap the other way.
     Quaternion now = pose->placed[bones[CALF]].rotation;
     Vector axis = turned(leg->calf.rotation, (Vector){0, 0, 1});
-    Quaternion bends = turn_of(scaled(axis, bent - way_round(2 * atan2f(now.z, now.w))));
+    Quaternion bends = turn_about(scaled(axis, bent - way_round(2 * atan2f(now.z, now.w))));
     Vector from = normalized(from_to(hip, sum(knee, turned(bends, down)))), to = normalized(from_to(hip, ankle));
     Vector across = cross(from, to);
     Quaternion swings = whole((Quaternion){across.x, across.y, across.z, 1 + along(from, to)});

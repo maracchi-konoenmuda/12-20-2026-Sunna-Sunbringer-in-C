@@ -43,10 +43,10 @@ class Data:
             at += 108
         for _ in range(counts[1]):
             at += 84 + (struct.unpack_from("<I", data, at + 80)[0] + 3) // 4 * 4
-        at += 820 * counts[2]
+        at += 844 * counts[2]
         for _ in range(counts[3]):
             vertices, joints, indices, sections = struct.unpack_from("<4I", data, at + 68)
-            at += 84 + 92 * vertices + 52 * joints + 4 * indices + 12 * sections
+            at += 112 + 92 * vertices + 52 * joints + 4 * indices + 12 * sections
         for _ in range(counts[4]):
             at += 72 + 16 * struct.unpack_from("<I", data, at + 68)[0]
         self.clips = []
@@ -56,6 +56,7 @@ class Data:
         for _ in range(counts[6]):
             points, bodies = struct.unpack_from("<2I", data, at + 64)
             at += 88 + 76 * points + 36 * bodies
+        at += 40
         driven, crossings, *legs = struct.unpack_from("<10I", data, at)
         self.legs, self.numbers = (legs[:4], legs[4:]), list(struct.unpack_from("<15f", data, at + 40))
         at += 100

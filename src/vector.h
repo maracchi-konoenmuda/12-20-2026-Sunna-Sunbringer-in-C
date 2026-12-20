@@ -68,7 +68,7 @@ static inline Vector axis_of(Quaternion a)
     float by = across < 1e-9f ? 2 : 2 * atan2f(across, sign * a.w) / across;
     return scaled((Vector){a.x, a.y, a.z}, sign * by);
 }
-static inline Quaternion turn_of(Vector axis)
+static inline Quaternion turn_about(Vector axis)
 {
     float angle = sqrtf(along(axis, axis)), by = angle > 1e-9f ? sinf(angle / 2) / angle : 0.5f;
     return (Quaternion){axis.x * by, axis.y * by, axis.z * by, cosf(angle / 2)};

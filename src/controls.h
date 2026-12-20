@@ -11,11 +11,12 @@ enum { MOST_CONTROLS = 64 };
 typedef enum Deed {
     DO_STAND,
     DO_PLAY,  // the control's clip, for as long as it is held
+    DO_LOOK,  // has them look at the camera, or no longer
     DO_STAGE,  // the next stage there is
     DO_LIST,  // opens the list of clips, or shuts it
     DO_HIDE,  // the buttons, or shows them again
     DO_GO,    // the way of the control's key, for as long as it is held
-    DO_LOOK,  // round with the mouse, which is taken for it, or given back
+    DO_LOOK_ROUND,  // with the mouse, which is taken for it, or given back
 } Deed;
 
 typedef struct Control {

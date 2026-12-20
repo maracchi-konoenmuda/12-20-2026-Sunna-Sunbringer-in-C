@@ -108,7 +108,6 @@ static partial class ExtractCharacter
 
     // ---- How they are, pose by pose ----
 
-    static float Dot(Vector3 a, Vector3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
     static Vector3 Cross(Vector3 a, Vector3 b) => new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
     static Vector3 Turned(Quaternion q, Vector3 v)
     {

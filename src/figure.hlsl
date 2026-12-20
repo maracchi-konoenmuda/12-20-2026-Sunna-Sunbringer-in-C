@@ -30,6 +30,8 @@ static const float kLineWidth = 1.0;            // of the game's
 static const float kEdgeLight = 1.6;            // how strong the light along her edges is
 static const float kEdgeLightWidth = 0.004;     // metres
 static const float kEdgeLightOwnHue = 0.35;     // how far it leans from the light's hue to the material's own
+static const float kThroughSooner = 3.5;        // where hair begins to let brows and eyes through it lets through so many times as much as is
+static const float kThroughEvenly = 0.33;       // painted, up to this: or the brows, which lie higher than the lashes, could not be read
 static const float kGapBehindEdge = 0.03;       // metres: less than that behind a silhouette, and it is none
 
 // What is bright on her glows (glow.hlsl), but for her skin: from what light on, and how quickly more.
@@ -74,8 +76,23 @@ cbuffer Material : register(b2)
     float highlights;
     float line_width;
     float line_back;
-    float2 gap5;
+    uint shows_through;     // 1 where brows and eyes are behind it: then its alpha is how solid it is, and not how much glows
+    float gap5;
     Stuff stuffs[kStuffs];
+    float2 nose_line;       // how squarely a face has to be looked at for its nose line to be seen: from below, and level
+};
+
+// The head that a part belongs to; all 0 if it belongs to none.
+cbuffer Head : register(b4)
+{
+    float3 head_place;
+    float gap6;
+    float3 head_faces;      // the way the face looks
+    float gap7;
+    float3 head_top;
+    float gap8;
+    float3 head_left;       // its own left
+    float gap9;
 };
 
 // Which of the two pictures is being drawn: to_shadow or to_below.
@@ -125,7 +142,7 @@ struct Seen
     sample float3 tangent : TANGENT;
     sample float3 across : ACROSS;      // the way v grows
     sample float wraps : WRAPS;         // how much the light is taken round here
-    nointerpolation uint is_hair : IS_HAIR;
+    nointerpolation uint4 marks : MARKS;
 };
 
 struct Posed
@@ -166,7 +183,6 @@ float metres_before(float depth)
 Seen figure_vs(Corner corner)
 {
     Posed posed = pose(corner);
-    uint bits = uint(corner.marks.b * 255 + 0.5);
     Seen result;
     result.position = on_screen(posed.position);
     result.uv = corner.uv * piece.xy + piece.zw;
@@ -175,8 +191,8 @@ Seen figure_vs(Corner corner)
     result.normal = posed.normal;
     result.tangent = posed.tangent;
     result.across = posed.across;
-    result.is_hair = bits >> 5 & 1;
-    result.wraps = result.is_hair ? 0 : corner.marks.a;
+    result.marks = uint4(corner.marks * 255 + 0.5);
+    result.wraps = result.marks.b & 32 ? 0 : corner.marks.a;
     return result;
 }
 
@@ -368,7 +384,7 @@ float4 drawn_ps(Seen input, bool from_the_front : SV_IsFrontFace, uint point_in_
     uint number = stuff_number(of.r);
     Stuff stuff = stuffs[number];
     bool is_skin = number == skin;
-    bool is_hair = input.is_hair != 0;
+    bool is_hair = input.marks.b & 32;
 
     float2 aside = bumps * (bump.xy * 2 - 1.004);
     float3 smooth_normal = normalize(input.normal);
@@ -403,6 +419,13 @@ float4 drawn_ps(Seen input, bool from_the_front : SV_IsFrontFace, uint point_in_
     depths.GetDimensions(across, down, points);
     float pixels_a_metre = down / (2 * length(to_top) * depth);
     result += edge * before_a_gap(int2(input.position.xy), point_in_pixel, depth, clamp(kEdgeLightWidth * pixels_a_metre, 1, 24));
+    if (shows_through)
+    {
+        // From the front, brows and eyes show through bangs, by what finish says.
+        float through = 1 - finished.r;
+        through = min(through * kThroughSooner, max(through, kThroughEvenly));
+        return float4(result, 1 - through * saturate((dot(head_faces, to_eye) - 0.3) / 0.7));
+    }
     float glowing = is_skin ? 0 : saturate(kGlowsMore * (max(result.r, max(result.g, result.b)) - kGlowsFrom));
     return float4(result, 1 - glowing);
 }
@@ -414,6 +437,7 @@ struct Line
     float4 position : SV_Position;
     sample float2 uv : UV;
     sample float3 normal : NORMAL;
+    nointerpolation uint4 marks : MARKS;
 };
 
 Line line_vs(Corner corner)
@@ -435,6 +459,7 @@ Line line_vs(Corner corner)
     result.position = on_screen(posed.position + (way.x * right + way.y * up) * width + back);
     result.uv = corner.uv * piece.xy + piece.zw;
     result.normal = normal;
+    result.marks = uint4(corner.marks * 255 + 0.5);
     return result;
 }
 
@@ -446,13 +471,18 @@ float3 line_on(float3 colour, float lit)
     return colour * (0.8 - 0.2 * (1 + high - richness)) * (0.5 + 0.5 * lit);
 }
 
+// The same, on a line that is drawn round something: tint is its stuff's.
+float3 line_colour(Line input, float3 colour, float3 tint)
+{
+    // The line is her far side: turned to the camera, it is lit as what it goes round.
+    float3 normal = normalize(input.normal - 2 * dot(input.normal, forward) * forward);
+    float lit = saturate(10 * (dot(normal, kToLight) - 0.28));
+    return kLineTint * tint * colour_of_material.rgb * line_on(colour, lit) * (min(kLight, 1) + kAmbient);
+}
+
 float4 line_ps(Line input) : SV_Target
 {
     float2 of = made_of.Sample(smooth, input.uv).rg;
     float3 colour = texture_of_material.Sample(smooth, input.uv).rgb * (1 - saturate(metallic * of.g));
-    // The line is her far side: turned to the camera, it is lit as what it goes round.
-    float3 normal = normalize(input.normal - 2 * dot(input.normal, forward) * forward);
-    float lit = saturate(10 * (dot(normal, kToLight) - 0.28));
-    float3 tint = kLineTint * stuffs[stuff_number(of.r)].line_colour * colour_of_material.rgb;
-    return float4(tint * line_on(colour, lit) * (min(kLight, 1) + kAmbient), 1);
+    return float4(line_colour(input, colour, stuffs[stuff_number(of.r)].line_colour), 1);
 }

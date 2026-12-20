@@ -28,7 +28,10 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **1**, **2** | her first and her second dance, from the beginning; she goes on until you pick something else |
 | **3** to **7** | a mood: happy, sad, shy, surprised, thinking. It is played whole; hold the key and it goes on until you let go |
 | **R T Y U I O P** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking. Again, and it is off |
-| **0** | she stands again, facing the front; a mood ends by its own clip first |
+| **G** | she looks at the camera, whatever she does; again, and she no longer does. Off whenever the viewer starts |
+| **W A S D** | drive her over the stage, as you see her: she runs. **Shift** to sprint, **Ctrl** to walk. Let go, and she comes to stand |
+| **Tab** | looks round with the mouse, as in a game; **Tab** or **Esc** gives the cursor back |
+| **0** | she stands again where she is, facing the front; a mood ends by its own clip first |
 | **B** | the other stage: the plain one, or the background of her ultimate |
 | **L** | the list of all her clips. Type to search it; **Up**, **Down** and **Enter** or a click pick one |
 | **H** | hides the buttons and the list, and shows them again |
@@ -39,7 +42,8 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **Wheel** | come closer, or go back; over the list it moves that |
 
 Each key has its button at the left edge. The viewer remembers the stage, the expression, the last clip and whether the buttons and the list are to
-be seen, in `%LOCALAPPDATA%\Sunna in C\choices.txt`. A clip that goes somewhere, such as a run, is played where she stands.
+be seen, in `%LOCALAPPDATA%\Sunna in C\choices.txt`. A clip that goes somewhere, such as a run, is played where she stands; to have her get
+somewhere, drive her.
 
 ## Game data
 
@@ -126,8 +130,9 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `window.c`, `script.c` | the two that run the viewer: the window, and a script without one |
 | `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and the `.hlsl` files are it for Direct3D 11 |
 | `drawing.hlsl`, `view.hlsl` | the two stages, and what all shaders need |
+| `marks.hlsl` | the marks on the ground while somebody is driven |
 | `shadow.hlsl`, `glow.hlsl` | the shadows she casts, and the glow about what is bright |
-| `figure.hlsl` | who stands on it, in the game's drawn look: `docs/look.md` |
+| `figure.hlsl`, `face.hlsl` | who stands on it, in the game's drawn look: `docs/look.md` |
 | `game_data.c` | whether the game data is there |
 | `character.c` | a character's data file: what is in it, and whether it is whole |
 | `backdrop.c` | the background of a character's ultimate, in a file of its own |
@@ -135,9 +140,13 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `pose.c` | how a character is at that moment: the bones, what hangs on them, and the face |
 | `playing.c` | what a character plays: what follows what, and what is held and let go |
 | `passage.c`, `expression.c` | what passes them from one clip into the next, and the expression laid over it |
+| `gaze.c` | how they look at the camera ([by what](docs/looking-at-the-camera.md)) |
 | `controls.c`, `clip_list.c` | the buttons, and the list of clips with its search |
 | `paper.c`, `key.h` | what those are painted on, and the keys |
 | `choices.c` | what you chose last |
+| `driving.c` | drives a character over the stage by their own clips ([how](docs/driving.md)) |
+| `feet.c` | keeps a foot where it came down meanwhile |
+| `steering.c` | the keys for that |
 | `swing.c` | how what hangs on them swings where the clip leaves it still ([what does](docs/what-swings.md)) |
 | `camera.c`, `vector.h` | the camera that goes round, and places and turns in space |
 | `notice.c`, `picture.c`, `reason.c` | a card of words, a picture and its PNG, why something could not be done |
@@ -149,3 +158,5 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `check_commit.py` | keeps game data out of commits |
 | `extract_character.cmd`, `extract_character/` | take a character out of the game, into a data file |
 | `compare_with_blender.py` | holds how a character moves against Blender |
+| `measure_driving.py` | holds the feet of a character who is driven against their own clips |
+| `search_driving.py` | finds the numbers of driving that no clip gives |

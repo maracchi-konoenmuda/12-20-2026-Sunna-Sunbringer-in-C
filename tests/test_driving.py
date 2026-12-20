@@ -69,16 +69,20 @@ class ByKeys(Driving):
     def test_she_goes_the_way_the_keys_say_as_the_camera_sees_her(self):
         """In the picture she has got to that side of the middle, or looks smaller for being further away, or larger. The camera comes after her."""
         def seen(held):
-            self.after("".join(f"hold {key}\n" for key in held) + "wait 0.7\npicture now.png\n")
+            self.after("".join(f"hold {key}\n" for key in held) + "wait 1.6\npicture now.png\n")
             left, top, right, bottom = self.picture("now.png").box_of(lambda r, g, b: b > 120 and r < 150 and g < 110)
             return (left + right) / 2 - 240, bottom - top
 
         _, standing = seen("")
-        for held, side, size in (("W", 0, -1), ("S", 0, 1), ("A", -1, 0), ("D", 1, 0), ("WD", 1, -1), ("SA", -1, 1), ("WS", 0, 0), ("WAD", 0, -1)):
+        for held, side, size in (("W", 0, -1), ("S", 0, 1), ("A", -1, 0), ("D", 1, 0), ("WD", 1, -1), ("SA", -1, 1), ("WAD", 0, -1)):
             with self.subTest(keys=held):
                 off, tall = seen(held)
                 self.assertTrue(abs(off) < 3 if side == 0 else off * side > 8, off)
                 self.assertTrue(abs(tall - standing) <= 4 if size == 0 else (tall - standing) * size > 4, (tall, standing))
+
+    def test_keys_for_opposite_ways_ask_for_nothing(self):
+        before, after = (self.after(f"hold W\nwait 1\nhold S\nwait {seconds}\n") for seconds in (2, 3))
+        self.assertEqual((before["clip"], before["place"]), ("stand", after["place"]))
 
     def test_she_walks_runs_and_sprints(self):
         for held, name, speed in (("hold Ctrl\n", "walk", 1), ("", "run", 4), ("hold Shift\n", "sprint", 8), ("hold Ctrl\nhold Shift\n", "sprint", 8)):
@@ -211,15 +215,16 @@ class WhereSheIs(Driving):
                 self.assertEqual(marks("hold D\nwait 1\npress 1\nwait 1\n"), 0)
 
     def test_the_marks_stay_where_they_are(self):
-        """She gets on by less than a metre: the dots come back by as much in the picture. Those before the ring are looked at from above."""
-        def row(script):
-            picture = self.picture_after("drag 0 170\nscroll -3\nhold D\n" + script)
-            return [x for x in range(480) if any(picture.pixel(x, y)[0] < 205 and picture.pixel(x, y)[1] < 182 for y in range(300, 355))]
+        """There is a dot at each metre, and a star or a heart at each third. Running at 4 m/s she has the same of them about her every 0.75 s, and
+        others in between. Looked at from above, so that those before the ring are large."""
+        def dots(seconds):
+            picture = self.picture_after(f"drag 0 170\nscroll -3\nhold D\nwait {seconds}\n")
+            return {(x, y) for y in range(250, 355) for x in range(480) if picture.pixel(x, y)[0] < 205 and picture.pixel(x, y)[1] < 182}
 
-        one, other = row("wait 2\n"), row("wait 2.0625\n")
-        moved = self.place(self.report("now.txt"))
-        self.assertTrue(one and other and moved)
-        self.assertNotEqual(one, other)
+        here, between, again = dots(2), dots(2.125), dots(2.75)
+        self.assertGreater(len(here), 15)
+        self.assertLess(len(here ^ again), 0.3 * len(here))
+        self.assertGreater(len(here ^ between), len(here))
 
 
 class DamagedDriving(Driving):

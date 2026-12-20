@@ -209,7 +209,7 @@ static void take_seen(const Driving *driving, const DrivingState *state, float a
             const LeftOver *left = &state->left[i];
             Placement *bone = &pose->placed[i];
             bone->position = added(bone->position, left->by.position, share, left->changing.position, by);
-            bone->rotation = whole(both(bone->rotation, turn_of(added((Vector){}, left->by.turn, share, left->changing.turn, by))));
+            bone->rotation = whole(both(bone->rotation, turn_about(added((Vector){}, left->by.turn, share, left->changing.turn, by))));
             bone->scale = added(bone->scale, left->by.scale, share, left->changing.scale, by);
         }
         const float(*shapes)[2] = shapes_of(character, (DrivingState *)state);
@@ -470,7 +470,7 @@ void driving_cross(Driving *driving, const Swing *swing, const Pose *seen, Drivi
 
 // Turns them about a foot, or without one about their hips. From one foot to the other that changes where they go all at once: so the
 // hips go over to it little by little, and meanwhile the foot is kept where it is by its leg.
-static void turn_about(const Vector *foot, Vector hips, float by, float share, float seconds, DrivingState *state)
+static void turn_over(const Vector *foot, Vector hips, float by, float share, float seconds, DrivingState *state)
 {
     Spot *spot = &state->spot;
     Quaternion turn = turn_about_up(by);
@@ -494,10 +494,10 @@ static void turn_by(Driving *driving, float by, bool on_a_foot, float seconds, D
         if (!state->feet.foot[side].down || !is_down(gait, state->seconds, side))
             continue;
         Vector place = over_ground(feet_ball(character, &driving->now, side));
-        turn_about(&place, over_ground(hips(character, &driving->now)), by, share, seconds, state);
+        turn_over(&place, over_ground(hips(character, &driving->now)), by, share, seconds, state);
         return;
     }
-    turn_about(nullptr, over_ground(hips(character, &driving->now)), by, share, seconds, state);
+    turn_over(nullptr, over_ground(hips(character, &driving->now)), by, share, seconds, state);
 }
 
 // Turns them towards the way they are to go: a weight on a spring that does not overshoot, worked out for the whole time at once. Let go

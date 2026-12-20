@@ -11,6 +11,7 @@ static const struct {
 } kNamedKeys[] = {{"Escape", KEY_ESCAPE}, {"Enter", KEY_ENTER}, {"Up", KEY_UP}, {"Down", KEY_DOWN}, {"PageUp", KEY_PAGE_UP},
     {"PageDown", KEY_PAGE_DOWN}, {"F11", KEY_F11}, {"Shift", KEY_SHIFT}, {"Ctrl", KEY_CONTROL}, {"Tab", KEY_TAB}};
 
+static const int64_t kAtOnce = 16000;          // microseconds that pass at once, at most, while somebody is driven
 static const float kMarksCome = 0.3f;          // seconds in which the marks on the ground come, and go
 static const float kRoundPerCount = 0.05f / 180;  // half turns for each count of the mouse: at 800 an inch all the way round in 9 inches
 
@@ -58,8 +59,10 @@ static void add_controls(Viewer *viewer)
         controls_add(controls, group, "Left", 'A', DO_GO, nullptr);
         controls_add(controls, group, "Back", 'S', DO_GO, nullptr);
         controls_add(controls, group, "Right", 'D', DO_GO, nullptr);
-        controls_add(controls, group, "Look round", KEY_TAB, DO_LOOK, nullptr);
+        controls_add(controls, group, "Look round", KEY_TAB, DO_LOOK_ROUND, nullptr);
     }
+    if (gaze_is_possible(&viewer->character))
+        controls_add(controls, nullptr, "Look at camera", 'G', DO_LOOK, nullptr);
     if (viewer_has_stage(viewer, STAGE_ULTIMATE))
         controls_add(controls, nullptr, "Ultimate stage", 'B', DO_STAGE, nullptr);
     controls_add(controls, nullptr, "All clips", 'L', DO_LIST, nullptr);
@@ -80,6 +83,8 @@ static bool is_on(const Viewer *viewer, const Control *control)
             if (clip == now)
                 return true;
         return false;
+    case DO_LOOK:
+        return viewer->playing.gaze.on;
     case DO_STAGE:
         return viewer->stage != STAGE_DREAM_WORLD;
     case DO_LIST:
@@ -88,7 +93,7 @@ static bool is_on(const Viewer *viewer, const Control *control)
         return false;
     case DO_GO:
         return steering_goes(&viewer->steering, control->key);
-    case DO_LOOK:
+    case DO_LOOK_ROUND:
         return viewer->takes_mouse;
     }
     return false;
@@ -221,6 +226,9 @@ static void do_deed(Viewer *viewer, const Control *control)
     case DO_PLAY:
         pick(viewer, control->clip, true);
         break;
+    case DO_LOOK:  // never remembered: off is how they begin
+        playing_look(&viewer->playing, !viewer->playing.gaze.on, camera_eye(&viewer->camera));
+        break;
     case DO_STAGE:
         go_to_next_stage(viewer);
         break;
@@ -237,7 +245,7 @@ static void do_deed(Viewer *viewer, const Control *control)
         viewer->steering.counts = true;
         steer(viewer);
         break;
-    case DO_LOOK:
+    case DO_LOOK_ROUND:
         viewer->takes_mouse = !viewer->takes_mouse;
         break;
     }
@@ -419,17 +427,26 @@ void viewer_free(Viewer *viewer)
 // The place on the ground of whoever is on the stage.
 static Vector stands_at(const Viewer *viewer) { return (Vector){viewer->playing.spot.x, 0, viewer->playing.spot.z}; }
 
+static void pass_time(Viewer *viewer, int64_t microseconds)
+{
+    float seconds = (float)microseconds / 1e6f, marks = viewer->playing.is_driven ? 1 : 0;
+    steer(viewer);
+    playing_look(&viewer->playing, viewer->playing.gaze.on, camera_eye(&viewer->camera));
+    playing_wait(&viewer->playing, microseconds);
+    camera_follow(&viewer->camera, stands_at(viewer), seconds);
+    viewer->marks = fminf(fmaxf(marks, viewer->marks - seconds / kMarksCome), viewer->marks + seconds / kMarksCome);
+}
+
 void viewer_wait(Viewer *viewer, int64_t microseconds)
 {
-    float seconds = (float)microseconds / 1e6f;
     viewer->time += microseconds;
-    if (viewer->pose.places) {
-        steer(viewer);
-        playing_wait(&viewer->playing, microseconds);
-        camera_follow(&viewer->camera, stands_at(viewer), seconds);
-        float marks = viewer->playing.is_driven ? 1 : 0;
-        viewer->marks = fminf(fmaxf(marks, viewer->marks - seconds / kMarksCome), viewer->marks + seconds / kMarksCome);
+    // While they are driven the camera goes after them, and they go where it looks: so that is done little by little.
+    while (viewer->pose.places && viewer->playing.is_driven && microseconds > kAtOnce) {
+        pass_time(viewer, kAtOnce);
+        microseconds -= kAtOnce;
     }
+    if (viewer->pose.places)
+        pass_time(viewer, microseconds);
     follow_clip(viewer);
 }
 
@@ -573,6 +590,7 @@ static void report_playing(const Playing *playing, const Moment *now, FILE *out)
     fprintf(out, "facing: %.1f degrees\n", playing->spot.turned * 180 / 3.14159265f);
     fprintf(out, "place: %.4f %.4f\n", playing->spot.x, playing->spot.z);
     fprintf(out, "driven: %s\n", playing->is_driven ? "yes" : "no");
+    fprintf(out, "looks at the camera: %s\n", playing->gaze.on ? "yes" : "no");
     fprintf(out, "expression: %s\n", playing->expression.clip ? playing->expression.clip->head->name.text : "that of the clip");
 }
 

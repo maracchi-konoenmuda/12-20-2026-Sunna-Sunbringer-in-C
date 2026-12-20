@@ -13,6 +13,7 @@
 //     clips: ClipHead, and its tracks: TrackHead and its keys
 //     Felt
 //     cloths: ClothHead, ClothPoint..., ClothBody...
+//     GazeSettings
 //     DrivingHead, driven clips: DrivenHead and its marks, Crossing...
 // Who changes any of it raises CHARACTER_VERSION, and follows in tools/extract_character/Program.cs and tests/made_up.py.
 #pragma once
@@ -23,7 +24,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 6, NAME_SIZE = 64, WORDS_SIZE = 128, NO_MATERIAL = UINT32_MAX, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 8, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
 // How a texture's bytes are to be read, by the numbers Direct3D has for it (DXGI_FORMAT). What is AS_SEEN is sRGB, not light.
 typedef enum TextureFormat {
@@ -80,6 +82,8 @@ typedef struct Texture {
 typedef enum Look {
     LOOK_AS_PAINTED = 0,  // its colours as they are
     LOOK_DRAWN = 1,       // in the game's drawn style: body, clothes and hair
+    LOOK_FACE = 2,        // and a face with its brows and mouth
+    LOOK_EYES = 3,        // and what lies in its eyes, piece upon piece
 } Look;
 
 // What one part of a material's texture is like. Colours are light. The shaders take it as it is: rows of four.
@@ -105,9 +109,9 @@ typedef struct Material {
     uint32_t both_sides;  // 1 if it is seen from behind too
     float colour[4];      // multiplies the texture
     float piece[4];       // the piece of the texture that is used: width and height, left and first row
-    uint32_t look;        // one of Look; the rest has a meaning only for LOOK_DRAWN
+    uint32_t look;        // one of Look. LOOK_AS_PAINTED uses nothing further
 
-    // Three more textures, which lie as the first does; -1 for none. docs/look.md says what is painted in them.
+    // For LOOK_DRAWN, three more textures, which lie as the first does. docs/look.md says what is painted in all these.
     int32_t normals, made_of, finish;
     int32_t matcaps[STUFFS];    // what each stuff mirrors: a picture of a ball; -1 for none
     uint32_t skin;              // which stuff is skin; STUFFS for none
@@ -116,7 +120,13 @@ typedef struct Material {
     float bumps, metallic, glossiness;       // how much of what is painted counts
     float highlights;                        // how bright they are
     float line_width, line_back;  // of the outline: times its usual width, and how far it may be pushed back, in metres
-    Stuff stuffs[STUFFS];
+    Stuff stuffs[STUFFS];        // a face has three and eyes one, of which half_shadow, softness, shadow and line count
+
+    int32_t face_map;            // for LOOK_FACE and LOOK_EYES: how far round the light may go before a point is in shadow
+    int32_t eye_colours;         // for LOOK_EYES: a table of 16 by 16 colours; each piece of the eyes is multiplied by one
+    float nose_line[2];          // how squarely a face has to be looked at for its nose line to be seen: from below, and level
+    uint32_t fades;              // for LOOK_DRAWN: 1 if it lets brows and eyes through, as much as finish says
+    uint32_t shows_through;      // for LOOK_FACE: 1 if it is seen through what fades
 } Material;
 
 typedef struct Vertex {
@@ -139,13 +149,15 @@ typedef struct Joint {
 // Triangles that share a material.
 typedef struct Section {
     uint32_t first, count;  // indices
-    uint32_t material;      // or NO_MATERIAL: never seen as it is
+    uint32_t material;      // or NO_MATERIAL: never seen as it is; or SHADES_FACE: that too, but the hair's shadow on the face has its form
 } Section;
 
 typedef struct PartHead {
     Name name;
     uint32_t shown;  // 1 if it is seen while nothing says otherwise; what is only there at times, such as a weapon, is 0
     uint32_t vertices, joints, indices, sections;  // how many
+    uint32_t head;      // the bone that the face it belongs to turns with, or NO_BONE
+    Vector faces, top;  // the way that face looks, and the way its top is, as that bone has them
 } PartHead;
 
 typedef struct Part {
@@ -278,6 +290,14 @@ typedef struct Cloth {
     const ClothBody *bodies;
 } Cloth;
 
+// How they look at something, by the game's settings for it (LookAtIK): which bones turn to it, how much of the way, and from where on they give
+// way again the further round it is, so that they look ahead when it is behind them. All are there, or none.
+typedef struct GazeSettings {
+    uint32_t neck, head, eyes[2];  // bones, the head on the neck and the eyes in the head; or NO_BONE
+    float neck_share, head_share, eyes_share;
+    float neck_clamp, head_clamp, eyes_clamp;  // that last part of half a turn: 0.5 for all that is further round than a quarter
+} GazeSettings;
+
 // How fast somebody who is driven is asked to go.
 typedef enum Pace {
     PACE_WALK = 0,
@@ -357,6 +377,7 @@ typedef struct Character {
     Clip *clips;
     const Felt *felt;
     Cloth *cloths;
+    const GazeSettings *gaze;
     const DrivingHead *driving;
     Driven *driven;
     const Crossing *crossings;

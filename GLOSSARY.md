@@ -105,6 +105,22 @@ _Avoid_: Blend, crossfade, transition
 Clips that belong together: one to begin, one that goes round, one to end. It goes on while it is held, and ends when it is let go.
 _Avoid_: Emote
 
+**Driving**:
+Moving a character over the stage by keys; they do it by their own clips.
+_Avoid_: Locomotion, steering, controlling
+
+**Pace**:
+How fast a driven character is asked to go: to walk, to run or to sprint.
+_Avoid_: Gait, speed
+
+**Crossing**:
+A place where one clip can be left for another while a character is driven: a pose of each, as alike as can be.
+_Avoid_: Transition, meeting
+
+**Marks**:
+Dots, stars and hearts that lie still on the ground while a character is driven, so that they are seen to get somewhere.
+_Avoid_: Grid, markers
+
 **Mood**:
 A gesture by which the game shows what a character feels, such as happy, sad or shy.
 _Avoid_: Emotion
