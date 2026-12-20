@@ -8,6 +8,7 @@
 #include "drawing.h"
 #include "game_data.h"
 #include "pose.h"
+#include "swing.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -46,6 +47,8 @@ typedef struct Viewer {
     const Clip *clip;     // what they do; null for nothing: then they are as they were built
     int64_t clip_began;   // at that time
     Pose pose;            // how they are now
+    Swing swing;          // what hangs on them,
+    SwingState *swung;    // and how it does
     Stage stage;          // where they are
     Backdrop backdrop;    // theirs; without a file if there is none
     Reason no_backdrop;   // why, if it cannot be used

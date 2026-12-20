@@ -2,7 +2,7 @@
 //
 // Nothing here is about any one character. The figure is the one the game's menus show, in the outfit of that name, and the game's
 // own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it. With it go the clips it
-// stands and dances by in town.
+// stands and dances by in town, and what swings on it (Cloths.cs).
 //
 // Things in the game's bundles refer to one another by the file they lie in (its "cab") and a number. A bundle is read when
 // something first refers to what is in it.
@@ -19,7 +19,7 @@ using Newtonsoft.Json;
 
 static partial class ExtractCharacter
 {
-    const uint Version = 3;
+    const uint Version = 4;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 
@@ -549,10 +549,16 @@ static partial class ExtractCharacter
         var shapes = parts.SelectMany(ShapesOf).ToList();
         var clips = FindClips(bundles, index, figures[0].Name[..^"_UI".Length]);
 
+        var nameInTown = figures[0].Name[..^"UI".Length] + "MainCity";
+        var inTown = index.GetValueOrDefault(("Animator", nameInTown))?.Take(1).SelectMany(bundles.Read).SelectMany(f => f.Objects)
+            .OfType<Animator>().First(a => a.Name == nameInTown);
+        var cloths = new MemoryStream();
+        int clothCount = WriteCloths(new BinaryWriter(cloths), bundles, top, inTown == null ? null : Object(inTown).m_Transform, bones);
+
         var body = new MemoryStream();
         var w = new BinaryWriter(body);
         WriteName(w, called);
-        foreach (int count in new[] { bones.Count, textures.Count, stuffs.Count, parts.Count, shapes.Count, clips.Count }) w.Write(count);
+        foreach (int count in new[] { bones.Count, textures.Count, stuffs.Count, parts.Count, shapes.Count, clips.Count, clothCount }) w.Write(count);
         foreach (var bone in bones) WriteBone(w, bone, bones.IndexOf(Parent(bone)));
         foreach (var texture in textures) WriteTexture(w, texture);
         foreach (var stuff in stuffs) WriteStuff(w, stuff, textures);
@@ -563,9 +569,10 @@ static partial class ExtractCharacter
         }
         foreach (var shape in shapes) WriteShape(w, shape);
         foreach (var (use, clip) in clips) WriteClip(w, use, clip, top, bones, parts, shapes);
+        w.Write(cloths.ToArray());
         w.Flush();
         Replace(path, body.ToArray());
-        Console.WriteLine($"{called}: {bones.Count} bones, {parts.Count} parts, {textures.Count} textures, {shapes.Count} shapes, {clips.Count} clips, {new FileInfo(path).Length / 1e6:F0} MB in {path}");
+        Console.WriteLine($"{called}: {bones.Count} bones, {parts.Count} parts, {textures.Count} textures, {shapes.Count} shapes, {clips.Count} clips, {clothCount} cloths, {new FileInfo(path).Length / 1e6:F0} MB in {path}");
     }
 
     static object Reason(Exception e) => e is InvalidDataException or IOException or UnauthorizedAccessException ? e.Message : e;
@@ -580,7 +587,7 @@ static partial class ExtractCharacter
         Logger.Default = new Errors();
         TypeFlags.SetTypes(new Dictionary<ClassIDType, (bool, bool)>());
         foreach (var kind in new[] { ClassIDType.Animator, ClassIDType.GameObject, ClassIDType.Transform, ClassIDType.Mesh, ClassIDType.Material,
-                     ClassIDType.Texture2D, ClassIDType.SkinnedMeshRenderer, ClassIDType.MonoBehaviour, ClassIDType.AnimationClip })
+                     ClassIDType.Texture2D, ClassIDType.SkinnedMeshRenderer, ClassIDType.MonoBehaviour, ClassIDType.AnimationClip, ClassIDType.TextAsset })
             TypeFlags.SetType(kind, true, true);
         try
         {

@@ -1,0 +1,51 @@
+# What swings on her, and what is keyed
+
+The owner's rule (#8): where the animators moved something by hand, it stays as they keyed it; where a clip leaves it still, it swings by
+the game's own settings for it. Found on 2026-12-20, by reading every key of the three clips and every settings file her figures name.
+
+| In the default outfit | Bones | Idle clip | First dance | Second dance |
+|---|---|---|---|---|
+| Hair: tail, back, sides | 40 | keyed | keyed | keyed |
+| Bangs | 11 | keyed | keyed | keyed |
+| Skirt | 20 | keyed | keyed | keyed |
+| Tie, and the yellow strap at her chest | 6 | keyed | keyed | keyed |
+| Wings on her backpack | 10 | keyed | keyed | keyed |
+| Band on her backpack | 1 | keyed | keyed | keyed |
+| Bows and the straps at her left leg | 4 | keyed | keyed | keyed |
+| **Ring on her backpack** | 1 | **swings** | keyed | keyed |
+| The spirit that comes with her attacks, hidden here: body, ears, hands, wings | 11 | swings | swings | swings |
+
+So the animators moved nearly all of it by hand, and only the ring is seen to swing. The viewer's report names the bones for whatever clip
+plays (`keyed:` and `swings:`). In a clip that leaves more of them still, more swings; nothing needs to be done for it.
+
+**The game swings on top of what is keyed**: its settings say that they start from the clip's pose (`SupplyAnim: ByAnimPose`). Here that is left out, by the rule
+above. How much it adds in the game is not known.
+
+## Where the settings come from
+
+Each of her figures in the game has a component (`MdbComponent`) that names text files: `*.cloth` for some lines of bones each, and one `*.human` for her as a
+whole. The clips are those of the figure in town, and so are the settings: skirt, wings, band, tail of hair, tie. The figure in the menus adds
+the ring, bows, leg straps, back hair, bangs and the spirit, which are taken from there. `tools/extract_character/Cloths.cs` reads them.
+
+## How they are read
+
+The game's own code is not known; this is our reading of the words in its files. How it looks has not been held against a film of the game.
+
+| In the file | Read as |
+|---|---|
+| `Elastic`, `Rigid`, `Planar` | the share of the way, in one of the game's steps, into the direction the clip gives; into line with the piece before; into the plane that its flat side faces in |
+| `Angle` | how far it may be from the clip's direction, and the share it is turned back of what is beyond |
+| `Damping`, `InertRate` | the share it loses in a step of its speed over against her, and how much of how she moves it counts for that |
+| `GravityRescale`, `DropRate` | shares of its weight |
+| `TransferMotion` | how much of the movement, sideways and up, and of the turning of what it hangs on it goes along with, without swinging |
+| `Mass` | which of two neighbours gives way more |
+| `CapsuleCollider` | what its points keep out of |
+| `MotionLimit` | how much of the movement of one bone is felt in a step; with the rest all goes along |
+| `VarTimeStep`, `BaseFps` | one of the game's steps is a thirtieth of a second |
+
+Steps here are 8 ms long, at any rate of pictures, and a share becomes a spring that would go as far in a step of the game's.
+
+Not used, as nothing that swings in these clips has it: springs between neighbours (`HSpring` and others), lying on another cloth
+(`ColPrevCloth`), discs to keep out of, swaying by itself (`AnimBoneSet`), states. Tea Break's skirt and Sunbringer's clothes have some; the tool says which as it takes a
+character out. It also leaves out lines whose bones lie side by side instead of hanging from one another, such as the spirit's tail: those would have to be moved, not only turned.
+Friction and the width of ribbons are not used either.

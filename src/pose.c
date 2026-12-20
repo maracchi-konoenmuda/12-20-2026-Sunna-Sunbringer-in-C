@@ -77,6 +77,11 @@ void pose_take(const Character *character, const Moment *moment, Pose *pose)
     const Clip *clip = moment->clip;
     for (uint32_t i = 0; clip && i < clip->head->tracks; i++)
         take_track(&clip->tracks[i], moment->seconds * clip->head->rate, pose);
+    pose_place(character, pose);
+}
+
+void pose_place(const Character *character, Pose *pose)
+{
     for (uint32_t i = 0; i < character->bone_count; i++) {
         int32_t parent = character->bones[i].parent;
         Matrix place = matrix_of(&pose->placed[i]);

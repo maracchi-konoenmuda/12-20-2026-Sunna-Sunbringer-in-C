@@ -20,12 +20,44 @@ Key key_named(const char *name)
     return KEY_NONE;
 }
 
+// After so many steps all that swings has settled, whatever was before.
+enum { STEPS_TO_SETTLE = 10 * 1000000 / SWING_STEP };
+
+// Has whoever is on the stage in the pose their clip has at that time.
+static void take_pose(Viewer *viewer, int64_t time)
+{
+    Moment then = clip_moment(viewer->clip, time - viewer->clip_began);
+    pose_take(&viewer->character, &then, &viewer->pose);
+}
+
+// Works out what hangs on them up to this time. What was before the last ten seconds no longer matters: so it takes no longer
+// than that, however long the viewer was held up.
+static void swing_until_now(Viewer *viewer)
+{
+    SwingState *swung = viewer->swung;
+    int64_t last = viewer->time / SWING_STEP;
+    if (!swing_has_any(&viewer->swing, viewer->clip))
+        swung->step = last;
+    if (last - swung->step > STEPS_TO_SETTLE) {
+        swing_let_go(&viewer->swing, viewer->clip, &viewer->pose, swung);
+        swung->step = last - STEPS_TO_SETTLE;
+        take_pose(viewer, swung->step * SWING_STEP);
+        swing_take_up(&viewer->swing, &viewer->pose, swung);
+    }
+    while (swung->step < last) {
+        take_pose(viewer, (swung->step + 1) * SWING_STEP);
+        swing_step(&viewer->swing, viewer->clip, &viewer->pose, swung);
+    }
+}
+
 // How whoever is on the stage is at this time.
 static void follow_clip(Viewer *viewer)
 {
-    Moment now = viewer_moment(viewer);
-    if (viewer->pose.places)
-        pose_take(&viewer->character, &now, &viewer->pose);
+    if (!viewer->pose.places)
+        return;
+    swing_until_now(viewer);
+    take_pose(viewer, viewer->time);
+    swing_show(&viewer->swing, viewer->clip, viewer->swung, viewer->time, &viewer->pose);
 }
 
 // Begins a clip; null changes nothing.
@@ -33,9 +65,41 @@ static void play(Viewer *viewer, const Clip *clip)
 {
     if (!clip)
         return;
+    swing_let_go(&viewer->swing, viewer->clip, &viewer->pose, viewer->swung);
     viewer->clip = clip;
     viewer->clip_began = viewer->time;
+    take_pose(viewer, viewer->time);
+    swing_take_up(&viewer->swing, &viewer->pose, viewer->swung);
     follow_clip(viewer);
+}
+
+// Puts whoever was loaded on the stage, in their first pose, with all that hangs on them at rest. False if there is no memory for it.
+static bool set_on_stage(Viewer *viewer)
+{
+    if (!pose_create(&viewer->character, &viewer->pose) || !swing_create(&viewer->character, &viewer->swing) ||
+        !(viewer->swung = calloc(1, swing_state_size(&viewer->swing))))
+        return false;
+    viewer->clip = clip_find(&viewer->character, CLIP_STAND, 0);
+    take_pose(viewer, 0);
+    swing_let_go(&viewer->swing, viewer->clip, &viewer->pose, viewer->swung);
+    swing_take_up(&viewer->swing, &viewer->pose, viewer->swung);
+    for (int i = 0; i < STEPS_TO_SETTLE; i++) {
+        take_pose(viewer, 0);
+        swing_step(&viewer->swing, viewer->clip, &viewer->pose, viewer->swung);
+    }
+    viewer->swung->step = 0;
+    follow_clip(viewer);
+    return true;
+}
+
+static void clear_stage(Viewer *viewer)
+{
+    free(viewer->swung);
+    swing_free(&viewer->swing);
+    pose_free(&viewer->pose);
+    character_free(&viewer->character);
+    viewer->swung = nullptr;
+    viewer->clip = nullptr;
 }
 
 Viewer viewer_create(const char *assets, const char *character)
@@ -45,13 +109,11 @@ Viewer viewer_create(const char *assets, const char *character)
         return viewer;
     Reason why = {};
     if (character_load(viewer.game_data.file, &viewer.character, &why)) {
-        if (pose_create(&viewer.character, &viewer.pose)) {
+        if (set_on_stage(&viewer)) {
             backdrop_load(viewer.game_data.file, &viewer.backdrop, &viewer.no_backdrop);
-            follow_clip(&viewer);
-            play(&viewer, clip_find(&viewer.character, CLIP_STAND, 0));
             return viewer;
         }
-        character_free(&viewer.character);
+        clear_stage(&viewer);
         refuse(&why, "there is no memory for it.");
     }
     game_data_refuse(&viewer.game_data, why.text);
@@ -62,8 +124,7 @@ void viewer_free(Viewer *viewer)
 {
     picture_free(&viewer->notice);
     backdrop_free(&viewer->backdrop);
-    pose_free(&viewer->pose);
-    character_free(&viewer->character);
+    clear_stage(viewer);
 }
 
 void viewer_wait(Viewer *viewer, int64_t microseconds)
@@ -247,5 +308,6 @@ void viewer_report(const Viewer *viewer, FILE *out)
     if (viewer->pose.places) {
         Moment now = viewer_moment(viewer);
         report_character(&viewer->character, &now, &viewer->pose, out);
+        swing_report(&viewer->swing, viewer->clip, &viewer->pose, out);
     }
 }
