@@ -1,10 +1,11 @@
-// The keys of the keyboard that the viewer knows. A letter or a digit is itself, as a capital: 'A', '1'.
+// The keys of the keyboard that the viewer knows. One that writes is what it writes, a letter as a capital: 'A', '1', ' ', ','.
 #pragma once
 
 typedef int Key;
 
 enum {
     KEY_NONE = 0,
+    KEY_BACKSPACE = 8,  // belongs to a text as well
     KEY_ESCAPE = 256,
     KEY_ENTER,
     KEY_UP,
@@ -12,6 +13,7 @@ enum {
     KEY_PAGE_UP,
     KEY_PAGE_DOWN,
     KEY_F11,
+    KEY_END,
 };
 
 // Whether it writes something, and so belongs to a text while one is being typed.

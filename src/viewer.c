@@ -9,7 +9,8 @@ static const struct {
     const char *name;
     Key key;
 } kNamedKeys[] = {{"Escape", KEY_ESCAPE}, {"Enter", KEY_ENTER}, {"Up", KEY_UP}, {"Down", KEY_DOWN}, {"PageUp", KEY_PAGE_UP},
-    {"PageDown", KEY_PAGE_DOWN}, {"F11", KEY_F11}};
+    {"PageDown", KEY_PAGE_DOWN}, {"F11", KEY_F11},
+    {"Space", ' '}, {"Backspace", KEY_BACKSPACE}, {"Comma", ','}, {"Period", '.'}, {"Minus", '-'}, {"Equals", '='}, {"End", KEY_END}};
 
 static const char *const kStages[STAGES] = {[STAGE_DREAM_WORLD] = "dream world", [STAGE_ULTIMATE] = "ultimate background"};
 
@@ -51,12 +52,12 @@ static void add_controls(Viewer *viewer)
 // Whether what a button does is so now.
 static bool is_on(const Viewer *viewer, const Control *control)
 {
-    const Clip *now = viewer->playing.clip;
+    const Clip *now = viewer->seen->clip;
     switch (control->deed) {
     case DO_STAND:
         return now && now->head->use == CLIP_STAND;
     case DO_PLAY:
-        if (control->clip == viewer->playing.expression.clip)
+        if (control->clip == viewer->seen->expression.clip)
             return true;
         for (const Clip *clip = control->clip; clip; clip = clip_after(&viewer->character, clip))
             if (clip == now)
@@ -80,6 +81,8 @@ static void lay_out(Viewer *viewer)
     clip_list_lay_out(&viewer->list, viewer->hidden ? 0 : viewer->width, viewer->height, viewer->scale);
     if (viewer->list.area.right && viewer->list.area.left < viewer->controls.area.right)  // there is room for one of them
         controls_lay_out(&viewer->controls, 0, 0, viewer->scale, false);
+    int left = viewer->controls.area.right, right = viewer->list.area.right ? viewer->list.area.left : viewer->width;
+    replay_bar_lay_out(&viewer->bar, left, viewer->hidden ? left : right, viewer->height, viewer->scale);
 }
 
 // Sees to it that the buttons and the list show what is so.
@@ -92,7 +95,9 @@ static void repaint(Viewer *viewer)
         controls->all[i].on = is_on(viewer, &controls->all[i]);
     bool over_list = area_holds(viewer->list.area, viewer->mouse_x, viewer->mouse_y);
     controls_point(controls, over_list ? -1 : viewer->mouse_x, viewer->mouse_y);
-    clip_list_playing(&viewer->list, viewer->playing.clip);
+    clip_list_playing(&viewer->list, viewer->seen->clip);
+    viewer->bar.under = replay_bar_at(&viewer->bar, viewer->mouse_x, viewer->mouse_y);
+    replay_bar_paint(&viewer->bar, &viewer->replay);
     controls_paint(controls);
     clip_list_paint(&viewer->list);
 }
@@ -143,19 +148,91 @@ static void take_up_choices(Viewer *viewer)
 
 // ---- What the owner does ----
 
-// How whoever is on the stage is at this time.
+// How whoever is on the stage is now, which is recorded.
+static void take_live(Viewer *viewer)
+{
+    playing_take(&viewer->playing, &viewer->pose);
+    viewer->seen = &viewer->playing;
+    replay_record(&viewer->replay, &viewer->playing, &viewer->pose);
+}
+
+// Has whoever is on the stage be seen as they are at this time, or as they were at the one that is looked back at.
 static void follow_clip(Viewer *viewer)
 {
     if (!viewer->pose.places)
         return;
-    playing_take(&viewer->playing, &viewer->pose);
+    if (viewer->replay.looking)
+        viewer->seen = recording_take(&viewer->replay.recording, viewer->replay.at, &viewer->pose);
+    else
+        take_live(viewer);
     repaint(viewer);
+}
+
+// Whatever is asked of them is asked of them now: they go on from where they were left, and do it.
+static void go_live(Viewer *viewer)
+{
+    viewer->scrubbing = false;
+    replay_go_live(&viewer->replay);
+}
+
+static void step(Viewer *viewer, bool on)
+{
+    int64_t further = replay_step(&viewer->replay, on);
+    if (!further)
+        return;
+    playing_wait(&viewer->playing, further);
+    take_live(viewer);
+}
+
+static void press_bar(Viewer *viewer, BarPart part)
+{
+    switch (part) {
+    case BAR_BACKWARDS:
+        replay_play_backwards(&viewer->replay);
+        break;
+    case BAR_PAUSE:
+        replay_pause_or_go_on(&viewer->replay);
+        break;
+    case BAR_ONE_BACK:
+    case BAR_ONE_ON:
+        step(viewer, part == BAR_ONE_ON);
+        break;
+    case BAR_SPEED:
+        replay_next_speed(&viewer->replay);
+        break;
+    case BAR_TRACK:
+        viewer->scrubbing = true;
+        replay_go_to(&viewer->replay, replay_bar_share(&viewer->bar, viewer->mouse_x));
+        break;
+    case BAR_LIVE:
+        go_live(viewer);
+        break;
+    default:
+        break;
+    }
+}
+
+// Whether that key has to do with their time. It lets go of nothing that is held.
+static bool press_for_time(Viewer *viewer, Key key)
+{
+    static const BarPart kParts[] = {[KEY_BACKSPACE] = BAR_BACKWARDS, [' '] = BAR_PAUSE, [','] = BAR_ONE_BACK, ['.'] = BAR_ONE_ON, [KEY_END] = BAR_LIVE};
+    if (!viewer->pose.places)
+        return false;
+    if (key == '-' || key == '=')
+        replay_change_speed(&viewer->replay, key == '-' ? 1 : -1);
+    else if (key < (Key)(sizeof kParts / sizeof *kParts) && kParts[key])
+        press_bar(viewer, kParts[key]);
+    else
+        return false;
+    return true;
 }
 
 static void pick(Viewer *viewer, const Clip *clip, bool held)
 {
     if (!clip)
         return;
+    if (clip_can_be_played(clip))
+        go_live(viewer);
     char name[CHOICE_SIZE];
     name_choice(viewer, "last clip", name);
     playing_pick(&viewer->playing, clip, held);
@@ -185,6 +262,7 @@ static void do_deed(Viewer *viewer, const Control *control)
 {
     switch (control->deed) {
     case DO_STAND:
+        go_live(viewer);
         playing_stand(&viewer->playing);
         break;
     case DO_PLAY:
@@ -241,7 +319,7 @@ void viewer_press(Viewer *viewer, Key key)
         viewer->full_screen = !viewer->full_screen;
     } else if (key == KEY_ESCAPE) {
         press_escape(viewer);
-    } else if (!(viewer_is_typing(viewer) && key_writes(key))) {
+    } else if (!(viewer_is_typing(viewer) && key_writes(key)) && !press_for_time(viewer, key)) {
         const Control *control = controls_by_key(&viewer->controls, key);
         if (control || (viewer->list.area.right && key == KEY_ENTER)) {
             viewer_let_go(viewer);  // two things are not held at once
@@ -264,7 +342,7 @@ void viewer_release(Viewer *viewer, Key key)
 void viewer_let_go(Viewer *viewer)
 {
     viewer->held = KEY_NONE;
-    viewer->touching = false;
+    viewer->touching = viewer->scrubbing = false;
     if (viewer->pose.places)
         playing_let_go(&viewer->playing);
 }
@@ -284,6 +362,11 @@ void viewer_point(Viewer *viewer, int x, int y)
     viewer->mouse_x = x;
     viewer->mouse_y = y;
     clip_list_point(&viewer->list, x, y);
+    if (viewer->scrubbing) {
+        replay_go_to(&viewer->replay, replay_bar_share(&viewer->bar, x));
+        follow_clip(viewer);
+        return;
+    }
     repaint(viewer);
 }
 
@@ -295,6 +378,13 @@ bool viewer_touch(Viewer *viewer, int x, int y)
     if (!in_list)
         viewer->list.typing = false;
     viewer->list.changed = true;
+    BarPart part = replay_bar_at(&viewer->bar, x, y);
+    if (part) {
+        viewer_let_go(viewer);
+        press_bar(viewer, part);
+        follow_clip(viewer);
+        return true;
+    }
     if (in_list || control) {
         viewer_let_go(viewer);
         viewer->touching = true;
@@ -312,8 +402,8 @@ bool viewer_touch(Viewer *viewer, int x, int y)
 static bool bring_on_stage(Viewer *viewer)
 {
     const Character *character = &viewer->character;
-    if (!playing_create(character, &viewer->playing) || !clip_list_create(character, &viewer->list) ||
-        !pose_create(character, &viewer->pose))
+    if (!playing_create(character, &viewer->playing) || !replay_create(character, &viewer->replay) ||
+        !clip_list_create(character, &viewer->list) || !pose_create(character, &viewer->pose))
         return false;
     backdrop_load(viewer->game_data.file, &viewer->backdrop, &viewer->no_backdrop);
     add_controls(viewer);
@@ -324,7 +414,7 @@ static bool bring_on_stage(Viewer *viewer)
 
 void viewer_create(Viewer *viewer, const char *assets, const char *character, const char *choices)
 {
-    *viewer = (Viewer){.camera = camera_create(), .game_data = game_data_find(assets, character), .mouse_x = -1, .mouse_y = -1};
+    *viewer = (Viewer){.camera = camera_create(), .seen = &viewer->playing, .game_data = game_data_find(assets, character), .mouse_x = -1, .mouse_y = -1};
     choices_read(choices, &viewer->choices);
     Reason why = {};
     if (!viewer->game_data.found)
@@ -343,9 +433,11 @@ void viewer_create(Viewer *viewer, const char *assets, const char *character, co
 void viewer_free(Viewer *viewer)
 {
     controls_free(&viewer->controls);
+    replay_bar_free(&viewer->bar);
     clip_list_free(&viewer->list);
     picture_free(&viewer->notice);
     backdrop_free(&viewer->backdrop);
+    replay_free(&viewer->replay);
     playing_free(&viewer->playing);
     pose_free(&viewer->pose);
     character_free(&viewer->character);
@@ -355,11 +447,11 @@ void viewer_wait(Viewer *viewer, int64_t microseconds)
 {
     viewer->time += microseconds;
     if (viewer->pose.places)
-        playing_wait(&viewer->playing, microseconds);
+        playing_wait(&viewer->playing, replay_pass(&viewer->replay, microseconds));
     follow_clip(viewer);
 }
 
-Moment viewer_moment(const Viewer *viewer) { return playing_moment(&viewer->playing); }
+Moment viewer_moment(const Viewer *viewer) { return playing_moment(viewer->seen); }
 
 void viewer_resize(Viewer *viewer, int width, int height, float scale)
 {
@@ -440,6 +532,7 @@ Frame viewer_frame(const Viewer *viewer)
             overlay_of(&viewer->controls.picture, viewer->controls.version,
                 controls_are_seen(&viewer->controls) ? viewer->controls.area : (Area){}),
             overlay_of(&viewer->list.picture, viewer->list.version, viewer->list.area),
+            overlay_of(&viewer->bar.picture, viewer->bar.version, viewer->bar.area),
             overlay_of(notice, viewer->notice_version, (Area){left, top, left + notice->width, top + notice->height}),
         },
     };
@@ -476,6 +569,18 @@ static void report_boxes(const Character *character, const Pose *pose, FILE *out
         }
     if (any)
         report_box(&all, out);
+}
+
+static void report_time(const Replay *replay, const Playing *seen, FILE *out)
+{
+    const Recording *recording = &replay->recording;
+    bool at_last = replay->at == recording_last(recording);
+    fprintf(out, "their time: %.6f s\n", (double)(replay->looking ? replay->at : seen->time) / 1e6);
+    fprintf(out, "seen: %s%s\n", !replay->looking ? "" : !replay->plays ? "paused, " : replay->backwards ? "backwards, " : "forwards, ",
+        !replay->looking || (!replay->plays && at_last) ? "live" : "looking back");
+    fprintf(out, "speed: %s\n", replay_speed(replay));
+    fprintf(out, "recorded: %.6f to %.6f s, %zu pictures, %zu bytes\n", (double)recording_first(recording) / 1e6,
+        (double)recording_last(recording) / 1e6, recording->count, recording->taken);
 }
 
 static void report_playing(const Playing *playing, const Moment *now, FILE *out)
@@ -559,9 +664,11 @@ void viewer_report(const Viewer *viewer, FILE *out)
     }
     if (viewer->pose.places) {
         Moment now = viewer_moment(viewer);
-        report_playing(&viewer->playing, &now, out);
+        report_time(&viewer->replay, viewer->seen, out);
+        report_playing(viewer->seen, &now, out);
         report_controls(viewer, out);
+        replay_bar_report(&viewer->bar, &viewer->replay, out);
         report_character(&viewer->character, &viewer->pose, out);
-        swing_report(&viewer->playing.swing, viewer->playing.clip, &viewer->pose, out);
+        swing_report(&viewer->playing.swing, viewer->seen->clip, &viewer->pose, out);
     }
 }

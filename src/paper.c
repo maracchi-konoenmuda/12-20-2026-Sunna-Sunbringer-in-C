@@ -76,6 +76,19 @@ void paper_card(Paper *paper, Area area, float corner, Colour colour)
         }
 }
 
+void paper_point(Paper *paper, Area area, bool to_right, Colour colour)
+{
+    Area seen = within_paper(paper, area);
+    float width = (float)(area.right - area.left), half = (float)(area.bottom - area.top) / 2;
+    float slope = hypotf(width, half) / width;  // how much further it is to the edge up or down than straight to it
+    for (int y = seen.top; y < seen.bottom; y++)
+        for (int x = seen.left; x < seen.right; x++) {
+            float along = (float)(x - area.left) + 0.5f, aside = fabsf((float)(y - area.top) + 0.5f - half);
+            float inside = half * (to_right ? width - along : along) / width - aside;
+            blend(pixel_at(paper, x, y), colour, fminf(fmaxf(inside / slope + 0.5f, 0), 1));
+        }
+}
+
 static const UINT kFits[] = {
     [ONE_LINE] = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS,
     [CENTRED] = DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_END_ELLIPSIS,

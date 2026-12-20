@@ -32,6 +32,11 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **B** | the other stage: the plain one, or the background of her ultimate |
 | **L** | the list of all her clips. Type to search it; **Up**, **Down** and **Enter** or a click pick one |
 | **H** | hides the buttons and the list, and shows them again |
+| **Space** | pause, and go on |
+| **Backspace** | play what she did backwards; **Space** then pauses, and plays it forwards |
+| **,** and **.** | pause, and one picture back or on; on from the last picture is a sixtieth of a second |
+| **-** and **=** | slower and faster: 1, 1/2, 1/4 and 1/10 of her speed |
+| **End** | she is live again, and goes on from where she was left |
 | **F11** | full screen, and back |
 | **Esc** | empties the search, shuts the list, or goes back from full screen |
 | **Drag** with the left button | go round her, and look from above or below |
@@ -40,6 +45,12 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 
 Each key has its button at the left edge. The viewer remembers the stage, the expression, the last clip and whether the buttons and the list are to
 be seen, in `%LOCALAPPDATA%\Sunna in C\choices.txt`. A clip that goes somewhere, such as a run, is played where she stands.
+
+The same is on the bar along the lower edge, where you can drag the knob to any moment of her last two minutes; meanwhile the camera moves as
+ever. What you see there is what you saw, swing and expression included: standing still always a picture as it was, and in slow motion
+also in between. If you ask her for anything while she is paused or looked back at, such as a clip or an expression, she is live again
+and does it from where she was left. What is kept takes some 120 MB at 60 pictures a second, and never more than 256 MB: at 144 pictures a second
+that is a little less than two minutes.
 
 ## Game data
 
@@ -136,6 +147,8 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `playing.c` | what a character plays: what follows what, and what is held and let go |
 | `passage.c`, `expression.c` | what passes them from one clip into the next, and the expression laid over it |
 | `controls.c`, `clip_list.c` | the buttons, and the list of clips with its search |
+| `replay.c`, `recording.c` | how fast her time passes and what is looked back at; the last while, picture by picture |
+| `replay_bar.c` | the bar along the lower edge |
 | `paper.c`, `key.h` | what those are painted on, and the keys |
 | `choices.c` | what you chose last |
 | `swing.c` | how what hangs on them swings where the clip leaves it still ([what does](docs/what-swings.md)) |
