@@ -53,7 +53,9 @@ class WhatIsSeen(OnStage):
         seen = self.see(character(materials=[material(colour=(0, 0, 0, 1))],
                                   parts=[part("marker", vertices, indices, sections=[(0, 30, made_up.NO_MATERIAL), (30, 3, 0)])]))
         left, top, right, bottom = self.box_of(seen, BLACK)
-        self.assertEqual(seen.box_of(lambda *colour: max(colour) < 100), (left, top, right, bottom))
+        # Nothing is darker than the stage but that one triangle, where it is to be seen; and the rim of one pixel round that, as edges are smooth.
+        for found, wanted in zip(seen.box_of(lambda *colour: max(colour) < 200), (151, 102, 169, 148)):
+            self.assertAlmostEqual(found, wanted, delta=1)
         self.assertNotEqual(seen.pixel(right - 1, top), seen.pixel(left, bottom - 1), "more than one triangle is seen")
 
     def test_a_part_of_which_nothing_is_drawn_is_not_called_shown(self):
