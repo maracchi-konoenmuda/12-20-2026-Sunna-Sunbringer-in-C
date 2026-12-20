@@ -11,6 +11,7 @@ enum { MOST_CONTROLS = 64 };
 typedef enum Deed {
     DO_STAND,
     DO_PLAY,  // the control's clip, for as long as it is held
+    DO_STAGE,  // the next stage there is
     DO_LIST,  // opens the list of clips, or shuts it
     DO_HIDE,  // the buttons, or shows them again
 } Deed;

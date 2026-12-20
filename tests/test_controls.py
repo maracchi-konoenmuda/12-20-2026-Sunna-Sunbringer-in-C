@@ -5,6 +5,7 @@ import pathlib
 import re
 import unittest
 
+import made_up
 from hidden_run import HiddenRun
 from made_up import (DANCE, EXPRESSION, MOOD, OTHER, POSITION, SHAPE, STAND, box, character, clip, clip_not_to_be_played, part, shape, track)
 
@@ -29,8 +30,10 @@ def somebody():
 
 
 class Shown(HiddenRun):
-    def after(self, script, *options):
-        done = self.run_viewer(f"{script}report now.txt\n", *options, character=somebody(), buttons=True)
+    background = made_up.stage(made_up.texture(bytes((230, 60, 120, 255)) * 4, 2, 2))
+
+    def after(self, script, *options, stage=background):
+        done = self.run_viewer(f"{script}report now.txt\n", *options, character=somebody(), stage=stage, buttons=True)
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.now = self.report("now.txt")
         return self.now
@@ -97,13 +100,13 @@ class TheList(Shown):
         self.assertEqual(self.clips()[0][1], "Idle")
 
     def test_what_is_typed_sets_off_no_key(self):
-        """1, Z, H and 3 would have her dance, wear a face, hide the buttons and be happy."""
+        """1, R, H and 3 would have her dance, wear a face, hide the buttons and be happy."""
         for options in ((), ("--window",)):
             with self.subTest(options=options):
-                now = self.after("press L\ntype z1h3\n" + "press 1\npress Z\npress H\n", *options)
+                now = self.after("press L\ntype r1h3\n" + "press 1\npress R\npress H\n", *options)
                 self.assertEqual((now["clip"], now["expression"], now["buttons"]), ("Ani_Idle", "that of the clip", "shown"))
-                self.assertTrue(now["search"].startswith("z1h3"))
-                self.assertEqual(self.after("press L\ntype z\npress Escape\npress Escape\npress 1\n", *options)["clip"], "Ani_Dance01")
+                self.assertTrue(now["search"].startswith("r1h3"))
+                self.assertEqual(self.after("press L\ntype r\npress Escape\npress Escape\npress 1\n", *options)["clip"], "Ani_Dance01")
 
     def test_in_the_window_the_key_that_opens_it_is_not_typed_into_it(self):
         """0x4C is the number Windows has for L, 0x57 for W, 0x08 for the key that takes a letter back."""
@@ -171,6 +174,18 @@ class TheButtons(Shown):
                 bright = [sum(seen.pixel(x, y)) / 3 for x in range(left + 3, right - 3) for y in range(top + 3, bottom - 3)]
                 self.assertGreater(max(bright) - min(bright), 110, (scale, name))
 
+    def test_the_one_for_the_stage_is_there_if_there_is_another_stage(self):
+        for stage, there in ((self.background, True), (None, False)):
+            self.after("", stage=stage)
+            self.assertEqual("Ultimate stage" in self.buttons(), there)
+        self.after("")
+        middle = self.middle(self.button("Ultimate stage")[0])
+        for options in ((), ("--window",)):
+            now = self.after(f"click {middle}\n", *options)
+            self.assertEqual((now["stage"], self.button("Ultimate stage")[2]), ("ultimate background", True))
+            now = self.after(f"click {middle}\nclick {middle}\n", *options)
+            self.assertEqual((now["stage"], self.button("Ultimate stage")[2]), ("dream world", False))
+
     def test_hidden_they_are_gone_until_the_mouse_comes_where_they_were(self):
         script = "press H\npicture hidden.png\npoint 30 30\npicture near.png\npoint 700 300\npicture away.png\n"
         self.after(script)
@@ -193,27 +208,35 @@ class LastChoices(Shown):
     own = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Sunna in C" / "choices.txt"
 
     def test_they_are_taken_up_again(self):
-        self.after("press Z\npress L\ntype walk 17\npress Enter\npress 1\n", "--choices", "kept.txt")
+        self.after("press R\npress L\ntype walk 17\npress Enter\npress 1\n", "--choices", "kept.txt")
         again = self.after("wait 0.5\n", "--choices", "kept.txt")
         self.assertEqual((again["expression"], again["list"]), ("Face_Angry", "open"))
         self.assertEqual(again["clip"], "Ani_Idle", "she stands until she is asked for something")
         self.assertIn("Dance 1", [row[1] for row in self.clips()], "the group of the last clip is open")
-        self.after("press Z\npress Escape\npress H\n", "--choices", "kept.txt")
+        self.after("press R\npress Escape\npress H\n", "--choices", "kept.txt")
         now = self.after("", "--choices", "kept.txt")
         self.assertEqual((now["expression"], now["list"], now["buttons"]), ("that of the clip", "shut", "hidden"))
 
+    def test_so_is_the_stage_and_without_it_she_is_on_the_plain_one(self):
+        self.after("press B\n", "--choices", "kept.txt")
+        self.assertEqual(self.after("", "--choices", "kept.txt")["stage"], "ultimate background")
+        self.assertEqual(self.after("press 1\npress B\n", "--choices", "kept.txt", stage=None)["stage"], "dream world")
+        self.assertEqual(self.after("", "--choices", "kept.txt")["stage"], "ultimate background", "it is back, and so is the choice")
+        self.after("press B\n", "--choices", "kept.txt")
+        self.assertEqual(self.after("", "--choices", "kept.txt")["stage"], "dream world")
+
     def test_what_is_not_known_is_kept_and_what_makes_no_sense_does_no_harm(self):
         kept = self.folder / "kept.txt"
-        kept.write_bytes(b"stage: dream world\nexpression of Somebody: gone\n\xff\xfe: \x00\x01\nno colon\n" + b"x" * 5000 + b": y\n")
-        self.assertEqual(self.after("press Z\n", "--choices", "kept.txt")["expression"], "Face_Angry")
-        self.assertIn(b"stage: dream world\n", kept.read_bytes())
+        kept.write_bytes(b"outfit: tea break\nstage: the moon\nexpression of Somebody: gone\n\xff\xfe: \x00\x01\nno colon\n" + b"x" * 5000 + b": y\n")
+        self.assertEqual(self.after("press R\n", "--choices", "kept.txt")["expression"], "Face_Angry")
+        self.assertIn(b"outfit: tea break\n", kept.read_bytes())
 
     def test_a_script_neither_reads_nor_changes_the_owners_own(self):
         def state():
             return (self.own.stat().st_mtime_ns, self.own.read_bytes()) if self.own.exists() else None
         before = state()
         for options in ((), ("--window",)):
-            self.after("press Z\npress L\npress Escape\npress H\n", *options)
+            self.after("press R\npress L\npress Escape\npress H\n", *options)
             self.assertEqual(self.after("", *options)["expression"], "that of the clip")
         self.assertEqual(state(), before)
 

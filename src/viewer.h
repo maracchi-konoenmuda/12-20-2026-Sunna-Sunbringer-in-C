@@ -2,6 +2,7 @@
 // nor how anything is drawn, so a script can do with it all the owner can.
 #pragma once
 
+#include "backdrop.h"
 #include "camera.h"
 #include "choices.h"
 #include "clip_list.h"
@@ -18,6 +19,12 @@ typedef enum Button {
     BUTTON_RIGHT,  // and with this one it goes up and down
 } Button;
 
+typedef enum Stage {
+    STAGE_DREAM_WORLD,  // the plain bright one
+    STAGE_ULTIMATE,     // the background of their ultimate, standing still
+    STAGES,             // how many
+} Stage;
+
 typedef struct Viewer {
     int64_t time;  // since the start, in microseconds
     int width, height;
@@ -30,6 +37,10 @@ typedef struct Viewer {
     Character character;  // who is on the stage; without bones if nobody is
     Playing playing;      // what they do
     Pose pose;            // how they are now
+    Stage stage;          // where they are
+    Backdrop backdrop;    // theirs; without a file if there is none
+    Reason no_backdrop;   // why, if it cannot be used
+    bool without_glow;
 
     Controls controls;  // without any if nobody is there to be controlled
     ClipList list;
@@ -57,6 +68,11 @@ void viewer_press(Viewer *viewer, Key key);
 void viewer_release(Viewer *viewer, Key key);
 void viewer_type(Viewer *viewer, uint32_t letter);
 bool viewer_is_typing(const Viewer *viewer);
+
+// Where they stand. One that is not there is not chosen; DO_STAGE goes on to the next that is.
+bool viewer_has_stage(const Viewer *viewer, Stage stage);
+void viewer_choose_stage(Viewer *viewer, Stage stage);
+
 Key key_named(const char *name);  // KEY_NONE if there is none of that name
 
 // The mouse is at that pixel, or with -1 nowhere; its left button goes down there, and up again. False if there is nothing

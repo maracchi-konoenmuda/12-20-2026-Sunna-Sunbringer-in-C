@@ -54,7 +54,7 @@ class HerClips(HiddenRun):
         no part of her reaches further or less far than before by more than 2.5 cm, which would be 6 m/s."""
         for file in FILES:
             script = "press 1\nwait 2\n" + self.film("a", 0.05) + "press 4\n" + self.film("b", 0.1) + "press 2\n" + self.film("c", 0.15) + \
-                "press 5\n" + self.film("d", 10.6) + "press X\n" + self.film("e", 0.3)
+                "press 5\n" + self.film("d", 10.6) + "press T\n" + self.film("e", 0.3)
             self.after(script, file.stem)
             before = None
             for name in self.names:

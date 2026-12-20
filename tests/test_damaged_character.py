@@ -214,7 +214,7 @@ class Damaged(HiddenRun):
             (folder / "characters").mkdir(parents=True)
             (folder / "characters" / "somebody.character").write_bytes(cases[number])
             (folder / "script.txt").write_text("resize 480 360\npress 1\nwait 0.05\npress L\npicture seen.png\ntype a\npress Enter\nwait 2\npress Escape\n"
-                                              "press Z\npress 3\nwait 0.05\npicture seen.png\nreport seen.txt\n")
+                                              "press R\npress 3\nwait 0.05\npicture seen.png\nreport seen.txt\n")
             done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", folder], cwd=folder,
                                   capture_output=True, text=True, encoding="utf-8", timeout=60)
             return number, done, dict(line.split(": ", 1) for line in (folder / "seen.txt").read_text("utf-8").splitlines()) \

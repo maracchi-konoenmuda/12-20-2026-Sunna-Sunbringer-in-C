@@ -8,7 +8,7 @@
 enum { MARGIN = 12, PADDING = 9, INSIDE = 178, HIGH = 25, GAP = 4, HEADING = 17, BETWEEN_GROUPS = 7, SIDE = 9, KEY_GAP = 6 };
 static const float kLabelSize = 12.5f, kKeySize = 10.5f, kHeadingSize = 11;
 
-static const Colour kPanel = {255, 252, 255, 0.82f}, kButton = {245, 234, 248, 1}, kUnder = {255, 214, 231, 1}, kOn = {206, 58, 124, 1};
+static const Colour kPanel = {255, 252, 255, 0.92f}, kButton = {238, 222, 244, 1}, kUnder = {255, 214, 231, 1}, kOn = {206, 58, 124, 1};
 static const Colour kLetters = {84, 48, 96, 1}, kQuiet = {134, 100, 146, 1}, kOnLetters = {255, 255, 255, 1}, kOnQuiet = {255, 222, 236, 1};
 
 void controls_add(Controls *controls, const char *group, const char *label, Key key, Deed deed, const Clip *clip)

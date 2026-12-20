@@ -93,7 +93,7 @@ class FromOneToTheNext(Playing):
         alike = set()
         for waits in ([1500000], [16667] * 89 + [16637], [6944] * 216 + [96], [1, 399999, 900000, 200000]):
             self.assertEqual(sum(waits), 1500000)
-            report = self.after("wait 0.95\npress Z\npress 3\n" + "".join(f"wait {wait / 1e6:.6f}\n" for wait in waits))
+            report = self.after("wait 0.95\npress R\npress 3\n" + "".join(f"wait {wait / 1e6:.6f}\n" for wait in waits))
             alike.add(tuple(report[x] for x in ("clip", "moment", "bone hip", "shape body eyes")))
         self.assertEqual(len(alike), 1, alike)
 
@@ -151,14 +151,14 @@ class Expressions(Playing):
 
     def test_it_is_laid_over_whatever_she_does_and_taken_off_again(self):
         self.assertEqual(self.shapes("wait 0.3\n"), (0, 0))
-        self.assertEqual(self.shapes("press Z\nwait 0.3\n"), (0.6, 0.2))
-        begun = self.after("press Z\npress 1\nwait 2\n")
+        self.assertEqual(self.shapes("press R\nwait 0.3\n"), (0.6, 0.2))
+        begun = self.after("press R\npress 1\nwait 2\n")
         self.assertEqual((begun["clip"], begun["shape body brow"], begun["expression"]), ("dance", "0.6000", "face"))
         self.assertEqual(begun["bone hip"], self.after("press 1\nwait 2\n")["bone hip"])
-        self.assertEqual(self.shapes("press Z\nwait 0.3\npress Z\nwait 0.3\n"), (0, 0))
+        self.assertEqual(self.shapes("press R\nwait 0.3\npress R\nwait 0.3\n"), (0, 0))
 
     def test_it_comes_and_goes_without_a_jump(self):
-        reports = self.along("press Z\n", 0.1, 50) + self.along("press Z\nwait 0.1\npress Z\n", 0.3, 150)
+        reports = self.along("press R\n", 0.1, 50) + self.along("press R\nwait 0.1\npress R\n", 0.3, 150)
         values = [float(report["shape body brow"]) for report in reports]
         self.assertGreater(max(values), 0.25)
         self.assertEqual(values[-1], 0)
@@ -167,9 +167,9 @@ class Expressions(Playing):
 
     def test_she_blinks_with_it_when_her_clip_has_her_blink(self):
         self.assertEqual(self.shapes("wait 1\n"), (0, 1))
-        self.assertEqual(self.shapes("press Z\nwait 1\n"), (0.6, 0.9))
-        self.assertAlmostEqual(self.shapes("press Z\nwait 0.95\n")[1], 0.55, delta=0.001)
-        self.assertEqual(self.shapes("press Z\nwait 1.1\n"), (0.6, 0.2))
+        self.assertEqual(self.shapes("press R\nwait 1\n"), (0.6, 0.9))
+        self.assertAlmostEqual(self.shapes("press R\nwait 0.95\n")[1], 0.55, delta=0.001)
+        self.assertEqual(self.shapes("press R\nwait 1.1\n"), (0.6, 0.2))
 
     def test_one_that_is_over_in_a_moment_takes_itself_off(self):
         self.assertEqual(self.after(self.pick("blinking") + "wait 0.1\n")["expression"], "face, blinking")

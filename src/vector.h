@@ -12,6 +12,8 @@ typedef struct Quaternion {
     float x, y, z, w;
 } Quaternion;
 
+static inline float along(Vector a, Vector b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
 // Takes a point from one space to another: each row times (x, y, z, 1) gives one of its new x, y and z.
 typedef struct Matrix {
     float row[3][4];

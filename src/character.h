@@ -19,6 +19,7 @@
 #include "reason.h"
 #include "vector.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
 enum { CHARACTER_VERSION = 5, NAME_SIZE = 64, WORDS_SIZE = 128, NO_MATERIAL = UINT32_MAX, NO_BONE = UINT32_MAX };
@@ -290,8 +291,21 @@ typedef struct Character {
     Cloth *cloths;
 } Character;
 
+// What a file is to say of itself in its FileHead, and in words: "a character's".
+typedef struct DataKind {
+    const char *kind;
+    uint32_t version;
+    const char *whose;
+} DataKind;
+
+// Reads a file that begins with a FileHead, to be freed by the caller; null if it is not whole or not of that kind, and why.
+uint8_t *read_data_file(const char *path, const DataKind *kind, size_t *size, Reason *why);
+
 // Whether such a texture is packed: 16 bytes for every 4 x 4.
 bool is_packed(uint32_t format);
+
+// How many bytes a texture has by its size and format; 0 if it can be none.
+uint64_t size_of_texture(const TextureHead *head);
 
 // Checks all of the file before anything of it is used. If it is not whole, makes no sense or has nothing to be seen, this says why
 // and gives nothing.

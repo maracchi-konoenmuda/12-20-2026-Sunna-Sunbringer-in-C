@@ -4,7 +4,7 @@ A desktop viewer of Sunna and Sunbringer from Zenless Zone Zero, for Windows, wr
 you pick, and nothing by their own choice: how they look, move and sound comes from the game's own data.
 
 It is at its beginning: Sunna stands on a bright stage in her default outfit and does what you pick from all the clips the game has for her,
-both her dances and her moods among them, without light and shadow of her own yet and without a song, and you can look at her from any side. What it is to become is in
+both her dances and her moods among them, without a song yet, and you can look at her from any side. What it is to become is in
 [the spec](docs/spec-sunna-and-sunbringer-viewer.md); the words used for it are in [the glossary](GLOSSARY.md).
 
 ## Build
@@ -27,8 +27,9 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 |---|---|
 | **1**, **2** | her first and her second dance, from the beginning; she goes on until you pick something else |
 | **3** to **7** | a mood: happy, sad, shy, surprised, thinking. It is played whole; hold the key and it goes on until you let go |
-| **Z X C V B N M** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking. Again, and it is off |
+| **R T Y U I O P** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking. Again, and it is off |
 | **0** | she stands again, facing the front; a mood ends by its own clip first |
+| **B** | the other stage: the plain one, or the background of her ultimate |
 | **L** | the list of all her clips. Type to search it; **Up**, **Down** and **Enter** or a click pick one |
 | **H** | hides the buttons and the list, and shows them again |
 | **F11** | full screen, and back |
@@ -37,7 +38,7 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **Drag** with the right button | raise or lower the camera |
 | **Wheel** | come closer, or go back; over the list it moves that |
 
-Each key has its button at the left edge. The viewer remembers the expression, the last clip and whether the buttons and the list are to
+Each key has its button at the left edge. The viewer remembers the stage, the expression, the last clip and whether the buttons and the list are to
 be seen, in `%LOCALAPPDATA%\Sunna in C\choices.txt`. A clip that goes somewhere, such as a run, is played where she stands.
 
 ## Game data
@@ -70,6 +71,7 @@ tools\extract_character.cmd Summer Sunna
 
 This writes `assets\characters\Sunna.character` (285 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
 What is in such a file is written down in `src\character.h`.
+Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage.
 All clips that bear the character's name are in it; of those that cannot be played, such as those for another outfit, only the name and the
 reason. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
 
@@ -122,11 +124,13 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `main.c` | the command line |
 | `viewer.c` | what the owner asked for, and what comes of it |
 | `window.c`, `script.c` | the two that run the viewer: the window, and a script without one |
-| `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and the three `.hlsl` files are it for Direct3D 11 |
-| `drawing.hlsl`, `view.hlsl` | the stage, and what all shaders need |
+| `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and the `.hlsl` files are it for Direct3D 11 |
+| `drawing.hlsl`, `view.hlsl` | the two stages, and what all shaders need |
+| `shadow.hlsl`, `glow.hlsl` | the shadows she casts, and the glow about what is bright |
 | `figure.hlsl` | who stands on it, in the game's drawn look: `docs/look.md` |
 | `game_data.c` | whether the game data is there |
 | `character.c` | a character's data file: what is in it, and whether it is whole |
+| `backdrop.c` | the background of a character's ultimate, in a file of its own |
 | `clip.c` | which clip is which, and where in one a moment lies: what a song would be kept in time by |
 | `pose.c` | how a character is at that moment: the bones, what hangs on them, and the face |
 | `playing.c` | what a character plays: what follows what, and what is held and let go |

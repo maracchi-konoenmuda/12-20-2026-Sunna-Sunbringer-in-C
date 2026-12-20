@@ -11,6 +11,8 @@ static const struct {
 } kNamedKeys[] = {{"Escape", KEY_ESCAPE}, {"Enter", KEY_ENTER}, {"Up", KEY_UP}, {"Down", KEY_DOWN}, {"PageUp", KEY_PAGE_UP},
     {"PageDown", KEY_PAGE_DOWN}, {"F11", KEY_F11}};
 
+static const char *const kStages[STAGES] = {[STAGE_DREAM_WORLD] = "dream world", [STAGE_ULTIMATE] = "ultimate background"};
+
 Key key_named(const char *name)
 {
     if (!name[1] && ((*name >= '0' && *name <= '9') || (*name >= 'A' && *name <= 'Z')))
@@ -39,7 +41,9 @@ static void add_controls(Viewer *viewer)
     controls_add(controls, "Dance", "Stand", '0', DO_STAND, nullptr);
     add_clips(viewer, "Dance", CLIP_DANCE, "12");
     add_clips(viewer, "Mood  \u00b7  hold to go on", CLIP_MOOD, "3456789");
-    add_clips(viewer, "Face, with any clip", CLIP_EXPRESSION, "ZXCVBNM");
+    add_clips(viewer, "Face, with any clip", CLIP_EXPRESSION, "RTYUIOP");
+    if (viewer_has_stage(viewer, STAGE_ULTIMATE))
+        controls_add(controls, nullptr, "Ultimate stage", 'B', DO_STAGE, nullptr);
     controls_add(controls, nullptr, "All clips", 'L', DO_LIST, nullptr);
     controls_add(controls, nullptr, "Hide", 'H', DO_HIDE, nullptr);
 }
@@ -58,6 +62,8 @@ static bool is_on(const Viewer *viewer, const Control *control)
             if (clip == now)
                 return true;
         return false;
+    case DO_STAGE:
+        return viewer->stage != STAGE_DREAM_WORLD;
     case DO_LIST:
         return viewer->list.open;
     case DO_HIDE:
@@ -121,6 +127,9 @@ static void remember(Viewer *viewer)
 static void take_up_choices(Viewer *viewer)
 {
     char name[CHOICE_SIZE];
+    for (Stage stage = 0; stage < STAGES; stage++)  // one that is not there any more is not chosen: then it is the plain one
+        if (!strcmp(choices_get(&viewer->choices, "stage"), kStages[stage]))
+            viewer_choose_stage(viewer, stage);
     viewer->hidden = !strcmp(choices_get(&viewer->choices, "buttons"), "hidden");
     clip_list_open(&viewer->list, !strcmp(choices_get(&viewer->choices, "list"), "open"));
     viewer->list.typing = false;
@@ -162,6 +171,16 @@ static void show_list(Viewer *viewer, bool open)
     lay_out(viewer);
 }
 
+static void go_to_next_stage(Viewer *viewer)
+{
+    Stage next = viewer->stage;
+    do
+        next = (next + 1) % STAGES;
+    while (!viewer_has_stage(viewer, next));
+    viewer_choose_stage(viewer, next);
+    choices_set(&viewer->choices, "stage", kStages[viewer->stage]);
+}
+
 static void do_deed(Viewer *viewer, const Control *control)
 {
     switch (control->deed) {
@@ -170,6 +189,9 @@ static void do_deed(Viewer *viewer, const Control *control)
         break;
     case DO_PLAY:
         pick(viewer, control->clip, true);
+        break;
+    case DO_STAGE:
+        go_to_next_stage(viewer);
         break;
     case DO_LIST:
         show_list(viewer, !viewer->list.open || viewer->hidden);
@@ -293,6 +315,7 @@ static bool bring_on_stage(Viewer *viewer)
     if (!playing_create(character, &viewer->playing) || !clip_list_create(character, &viewer->list) ||
         !pose_create(character, &viewer->pose))
         return false;
+    backdrop_load(viewer->game_data.file, &viewer->backdrop, &viewer->no_backdrop);
     add_controls(viewer);
     take_up_choices(viewer);
     follow_clip(viewer);
@@ -322,6 +345,7 @@ void viewer_free(Viewer *viewer)
     controls_free(&viewer->controls);
     clip_list_free(&viewer->list);
     picture_free(&viewer->notice);
+    backdrop_free(&viewer->backdrop);
     playing_free(&viewer->playing);
     pose_free(&viewer->pose);
     character_free(&viewer->character);
@@ -354,6 +378,14 @@ void viewer_resize(Viewer *viewer, int width, int height, float scale)
         viewer->notice = notice_write(title, viewer->game_data.told, width, scale);
         viewer->notice_version++;
     }
+}
+
+bool viewer_has_stage(const Viewer *viewer, Stage stage) { return stage == STAGE_DREAM_WORLD || viewer->backdrop.file; }
+
+void viewer_choose_stage(Viewer *viewer, Stage stage)
+{
+    if (viewer_has_stage(viewer, stage))
+        viewer->stage = stage;
 }
 
 void viewer_drag(Viewer *viewer, Button button, float right, float down)
@@ -402,6 +434,8 @@ Frame viewer_frame(const Viewer *viewer)
             .places = viewer->pose.places,
             .shapes = viewer->pose.shapes,
         },
+        .without_glow = viewer->without_glow,
+        .backdrop = viewer->stage == STAGE_ULTIMATE ? &viewer->backdrop.texture : nullptr,
         .overlays = {
             overlay_of(&viewer->controls.picture, viewer->controls.version,
                 controls_are_seen(&viewer->controls) ? viewer->controls.area : (Area){}),
@@ -512,6 +546,9 @@ void viewer_report(const Viewer *viewer, FILE *out)
     Vector eye = camera_eye(&viewer->camera), target = camera_target(&viewer->camera);
     fprintf(out, "camera: %.3f %.3f %.3f\n", eye.x, eye.y, eye.z);
     fprintf(out, "camera looks at: %.3f %.3f %.3f\n", target.x, target.y, target.z);
+    fprintf(out, "stage: %s\n", kStages[viewer->stage]);
+    fprintf(out, "ultimate background: %s%s\n", viewer->backdrop.file ? "found" : *viewer->no_backdrop.text ? "refused: " : "missing",
+        viewer->no_backdrop.text);
     const GameData *data = &viewer->game_data;
     fprintf(out, "game data: %s\n", data->found ? "found" : *data->file ? "refused" : "missing");
     if (!viewer->game_data.found) {
