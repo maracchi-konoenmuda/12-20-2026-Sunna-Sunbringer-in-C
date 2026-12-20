@@ -1,7 +1,7 @@
 @echo off
 rem build.cmd              builds the viewer: build\sunna_viewer.exe
 rem build.cmd test         builds it and runs the tests
-rem build.cmd test NAME    only the tests with NAME in their names
+rem build.cmd test NAME    only the tests with NAME in their names, each listed
 setlocal
 cd /d "%~dp0"
 
@@ -30,7 +30,7 @@ mingw32-make --no-print-directory -j %NUMBER_OF_PROCESSORS% || exit /b 1
 if /i not "%~1"=="test" exit /b 0
 
 if "%~2"=="" (
-    python -m unittest discover -s tests -v
+    python -m unittest discover -s tests
 ) else (
     python -m unittest discover -s tests -v -k "%~2"
 )

@@ -2,6 +2,7 @@
 SHELL := cmd.exe
 .SHELLFLAGS := /c
 .DELETE_ON_ERROR:
+.SILENT:  # "mingw32-make -n" prints what it would run
 
 CC := x86_64-w64-mingw32-clang
 CFLAGS := -std=c23 -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000006 -O2 -g -Wall -Wextra -Wpedantic -Wshadow -Wvla -Wimplicit-fallthrough -Werror

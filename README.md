@@ -49,9 +49,10 @@ It cannot tell words or code copied out of the game from ours: that stays with w
 .\build.cmd test NAME
 ```
 
-The second runs only the tests with NAME in their names. Every test of the viewer runs it as it is, without its window, with a
+The second runs only the tests with NAME in their names, and lists them. Every test of the viewer runs it as it is, without its window, with a
 script of what the owner would do, and looks at the picture and the report it gives back. They draw on the processor alone, so no graphics
-card is needed. The window itself has no part in them: after a change to `window.c`, open the viewer, resize it, and go full screen and back.
+card is needed. GitHub runs them too, after each push
+(`.github/workflows/tests.yml`). The window itself has no part in them: after a change to `window.c`, open the viewer, resize it, and go full screen and back.
 
 You can do the same by hand (`start /wait`, since a prompt does not wait for a program with a window):
 
