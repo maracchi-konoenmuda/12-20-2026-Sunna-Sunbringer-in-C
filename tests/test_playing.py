@@ -136,6 +136,37 @@ class Moods(Playing):
         self.assertEqual(self.after("hold 3\nwait 60\n", None, "--window")["clip"], "glad, loop")
         self.assertEqual(self.after("hold 3\nwait 60\nlet go\nwait 0.1\n", None, "--window")["clip"], "glad, end")
 
+    OTHER_KEYS = ("R", "G", "B", "H", "L", "F3", "Space", "Minus", "F11", "Shift")
+
+    def test_held_it_goes_on_whatever_other_key_is_pressed_until_its_own_goes_up(self):
+        for key in self.OTHER_KEYS:
+            with self.subTest(key=key):
+                more = "wait 1\npress Space\n" if key == "Space" else ""
+                held = f"hold 3\nwait 1\npress {key}\n{more}wait 5\n"
+                self.assertEqual(self.after(held)["clip"], "glad, loop")
+                self.assertEqual(self.after(held + "let go 3\nwait 0.1\n")["clip"], "glad, end")
+        self.assertEqual(self.after("hold 3\nwait 1\npress R\nwait 1\n")["expression"], "face")
+
+    def test_held_by_the_mouse_it_goes_on_too(self):
+        left, top, *_ = self.button("glad")
+        for key in set(self.OTHER_KEYS) - {"F11", "Space"}:
+            with self.subTest(key=key):
+                self.do_shown(f"touch {left + 5} {top + 5}\nwait 1\npress {key}\nwait 5\n")
+                self.assertEqual(self.report("now.txt")["clip"], "glad, loop")
+                self.do_shown(f"touch {left + 5} {top + 5}\nwait 1\npress {key}\nwait 5\nlet go\nwait 0.1\n")
+                self.assertEqual(self.report("now.txt")["clip"], "glad, end")
+
+    def test_held_by_a_key_it_goes_on_whatever_button_is_clicked(self):
+        left, top, *_ = self.button("face")
+        self.do_shown(f"hold 3\nwait 1\nclick {left + 5} {top + 5}\nwait 5\n")
+        self.assertEqual((self.report("now.txt")["clip"], self.report("now.txt")["expression"]), ("glad, loop", "face"))
+
+    def test_another_clip_takes_its_place_and_its_key_then_lets_go_of_nothing(self):
+        self.assertEqual(self.after("hold 3\nwait 1\npress 1\nwait 1\nlet go 3\nwait 1\n")["clip"], "dance")
+        self.assertEqual(self.after("hold 4\nhold 3\nlet go 4\nwait 5\n")["clip"], "glad, loop")
+        again = self.after("hold 3\nwait 1\npress 0\nwait 2\nhold 3\nwait 5\n")
+        self.assertEqual(again["clip"], "glad, loop")
+
     def test_asked_to_stand_she_ends_it_by_its_own_clip(self):
         self.assertEqual(self.after("hold 3\nwait 0.2\npress 0\n")["clip"], "glad, end")
         self.assertEqual(self.after("hold 3\nwait 0.2\npress 0\npress 0\n")["clip"], "stand")

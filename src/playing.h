@@ -47,8 +47,8 @@ void playing_wait(Playing *playing, int64_t microseconds);
 void playing_drive(Playing *playing, Asked asked);
 
 // Plays a clip from its beginning; null changes nothing. One that is for the face alone is laid over what they do, or taken off if it
-// is the one they wear. A gesture that is held goes on until it is let go.
-void playing_pick(Playing *playing, const Clip *clip, bool held);
+// is the one they wear. A gesture is held, and goes on until it is let go.
+void playing_pick(Playing *playing, const Clip *clip);
 void playing_let_go(Playing *playing);
 void playing_stand(Playing *playing);  // facing the front again; a gesture ends by its own clip first, if it has not yet
 void playing_wear(Playing *playing, const Clip *expression);  // null for the face of their clip

@@ -90,12 +90,6 @@ static const char *picture_title(const Viewer *viewer) { return viewer->picture_
 
 static View view_of(Deed deed) { return VIEW_WHOLE + (View)(deed - DO_SEE_WHOLE); }
 
-// Whether it is about the camera alone: then who holds something goes on holding it.
-static bool leaves_them_be(const Control *control) 
-{
-    return (control->deed >= DO_SEE_WHOLE && control->deed <= DO_PICTURE) || control->deed == DO_LOOK_ROUND;
-}
-
 // Whether what a button does is so now.
 static bool is_on(const Viewer *viewer, const Control *control)
 {
@@ -374,16 +368,27 @@ static void steer(Viewer *viewer)
         playing_drive(&viewer->playing, steering_asks(&viewer->steering, camera_looks(&viewer->camera)));
 }
 
-static void pick(Viewer *viewer, const Clip *clip, bool held)
+// This key, or with none the mouse, takes hold of what it is about to have them do. Two things are not held at once; and nothing else lets
+// go of one, for as long as its own key or button is down.
+static void take_hold(Viewer *viewer, Key key)
+{
+    viewer_let_go(viewer);
+    viewer->held = key;
+    viewer->touching = !key;
+}
+
+static void pick(Viewer *viewer, const Clip *clip, Key by)
 {
     if (!clip)
         return;
+    if (clip_can_be_played(clip) && clip->head->use != CLIP_EXPRESSION)
+        take_hold(viewer, by);
     if (clip_can_be_played(clip))
         go_live(viewer);
     viewer->steering.counts = viewer->steering.counts && clip->head->use == CLIP_EXPRESSION;  // what is asked for last is done
     char name[CHOICE_SIZE];
     name_choice(viewer, "last clip", name);
-    playing_pick(&viewer->playing, clip, held);
+    playing_pick(&viewer->playing, clip);
     choices_set(&viewer->choices, name, clip->head->name.text);
 }
 
@@ -406,16 +411,17 @@ static void go_to_next_stage(Viewer *viewer)
     choices_set(&viewer->choices, "stage", kStages[viewer->stage]);
 }
 
-static void do_deed(Viewer *viewer, const Control *control)
+static void do_deed(Viewer *viewer, const Control *control, Key by)
 {
     switch (control->deed) {
     case DO_STAND:
+        take_hold(viewer, by);
         go_live(viewer);
         viewer->steering.counts = false;
         playing_stand(&viewer->playing);
         break;
     case DO_PLAY:
-        pick(viewer, control->clip, true);
+        pick(viewer, control->clip, by);
         break;
     case DO_LOOK:  // never remembered: off is how they begin
         go_live(viewer);
@@ -445,6 +451,7 @@ static void do_deed(Viewer *viewer, const Control *control)
         lay_out(viewer);
         break;
     case DO_GO:
+        take_hold(viewer, by);
         go_live(viewer);
         viewer->steering.touched = control->key;
         viewer->steering.counts = true;
@@ -482,7 +489,7 @@ static bool press_in_list(Viewer *viewer, Key key)
         clip_list_move(&viewer->list, key == KEY_PAGE_DOWN ? 10 : -10);
         return true;
     case KEY_ENTER:
-        pick(viewer, clip_list_enter(&viewer->list), true);
+        pick(viewer, clip_list_enter(&viewer->list), key);
         return true;
     default:
         return false;
@@ -502,17 +509,15 @@ void viewer_press(Viewer *viewer, Key key)
     } else if (key == KEY_ESCAPE) {
         press_escape(viewer);
     } else if (!(viewer_is_typing(viewer) && key_writes(key)) && press_to_drive(viewer, key)) {
-        if (steering_asks(&viewer->steering, 0).goes)
+        if (steering_asks(&viewer->steering, 0).goes) {
+            viewer->held = KEY_NONE;  // what it held is over
             go_live(viewer);
+        }
         steer(viewer);
     } else if (!(viewer_is_typing(viewer) && key_writes(key)) && !press_for_time(viewer, key)) {
         const Control *control = controls_by_key(&viewer->controls, key);
-        if ((control && !leaves_them_be(control)) || (viewer->list.area.right && key == KEY_ENTER)) {
-            viewer_let_go(viewer);  // two things are not held at once
-            viewer->held = key;
-        }
         if (!press_in_list(viewer, key) && control)
-            do_deed(viewer, control);
+            do_deed(viewer, control, key);
     }
     if (viewer->pose.places)
         remember(viewer);
@@ -595,14 +600,10 @@ bool viewer_touch(Viewer *viewer, int x, int y)
         return true;
     }
     if (in_list || control) {
-        if (in_list || !leaves_them_be(control)) {
-            viewer_let_go(viewer);
-            viewer->touching = true;
-        }
         if (in_list)
-            pick(viewer, clip_list_touch(&viewer->list, x, y), true);
+            pick(viewer, clip_list_touch(&viewer->list, x, y), KEY_NONE);
         else
-            do_deed(viewer, control);
+            do_deed(viewer, control, KEY_NONE);
         remember(viewer);
     }
     follow_clip(viewer);

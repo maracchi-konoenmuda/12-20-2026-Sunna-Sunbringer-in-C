@@ -308,7 +308,7 @@ void playing_drive(Playing *playing, Asked asked)
     swing_take_up(swing, &playing->seen, playing->swung);
 }
 
-void playing_pick(Playing *playing, const Clip *clip, bool held)
+void playing_pick(Playing *playing, const Clip *clip)
 {
     if (!clip || !clip_can_be_played(clip))
         return;
@@ -316,7 +316,7 @@ void playing_pick(Playing *playing, const Clip *clip, bool held)
         playing_wear(playing, playing->expression.clip == clip ? nullptr : clip);
         return;
     }
-    playing->held = held && !clip->head->goes_round;
+    playing->held = !clip->head->goes_round;
     playing->leaves = false;
     begin(playing, clip, facing_now(playing));
 }

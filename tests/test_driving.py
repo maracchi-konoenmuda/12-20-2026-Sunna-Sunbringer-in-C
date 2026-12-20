@@ -157,6 +157,15 @@ class ByButtons(Driving):
         self.assertEqual(let_go["driven"], "no")
 
 
+    def test_one_that_is_held_is_let_go_by_no_other_key_but_by_another_clip(self):
+        report = self.after("", size="1280 720", buttons=True)
+        left, top, *_ = map(int, next(value for name, value in report.items() if name.endswith("- \u2192")).split(",")[0].split())
+        for key in "RBHLG":
+            held = self.after(f"touch {left + 5} {top + 5}\nwait 1\npress {key}\nwait 1\n", size="1280 720", buttons=True)
+            self.assertEqual((held["driven"], held["clip"]), ("yes", "run"), key)
+        self.assertEqual(self.after(f"touch {left + 5} {top + 5}\nwait 1\npress 1\nwait 1\n", size="1280 720", buttons=True)["clip"], "dance")
+
+
 class ByMouse(Driving):
     def test_it_looks_round_only_while_it_is_taken(self):
         before, free = self.after(""), self.after("look 900 0\n")
