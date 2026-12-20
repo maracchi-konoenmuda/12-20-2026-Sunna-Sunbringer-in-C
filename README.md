@@ -128,7 +128,7 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and the `.hlsl` files are it for Direct3D 11 |
 | `drawing.hlsl`, `view.hlsl` | the two stages, and what all shaders need |
 | `shadow.hlsl`, `glow.hlsl` | the shadows she casts, and the glow about what is bright |
-| `figure.hlsl` | who stands on it, in the game's drawn look: `docs/look.md` |
+| `figure.hlsl`, `face.hlsl` | who stands on it, in the game's drawn look: `docs/look.md` |
 | `game_data.c` | whether the game data is there |
 | `character.c` | a character's data file: what is in it, and whether it is whole |
 | `backdrop.c` | the background of a character's ultimate, in a file of its own |
