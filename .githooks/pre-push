@@ -1,0 +1,6 @@
+#!/bin/sh
+# The same for a push, for what came into a commit unasked, as by a cherry-pick.
+if ! python tools/check_commit.py --push; then
+    echo "The push is held back (tools/check_commit.py)." >&2
+    exit 1
+fi

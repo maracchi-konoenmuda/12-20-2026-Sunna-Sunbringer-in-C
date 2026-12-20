@@ -1,0 +1,9 @@
+# Game data and anything made from it stay on this machine (tools/check_commit.py refuses them as well)
+/assets/
+/pictures/
+
+# Made by building
+/build/
+/tools/llvm-mingw/
+/tools/llvm-mingw.partial/
+__pycache__/

@@ -1,0 +1,69 @@
+// The viewer:
+//     sunna_viewer                     opens its window
+//     sunna_viewer --script FILE       runs hidden and does what the script says (script.h)
+// Either may have:
+//     --processor                      draw on the processor alone, without the graphics card
+//     --assets FOLDER                  take the game data from there, not from the project's folder "assets"
+#include "script.h"
+#include "window.h"
+
+#include <windows.h>
+
+#include <string.h>
+
+typedef struct Options {
+    const char *script;  // null for the window
+    const char *assets;  // null for the project's own
+    bool on_processor;
+} Options;
+
+static bool read_options(int count, char **arguments, Options *options, Reason *why)
+{
+    for (int i = 1; i < count; i++) {
+        const char *option = arguments[i];
+        const char **value = !strcmp(option, "--script")   ? &options->script
+                             : !strcmp(option, "--assets") ? &options->assets
+                                                           : nullptr;
+        if (value) {
+            if (++i == count)
+                return refuse(why, "%s needs a name after it.", option);
+            *value = arguments[i];
+        } else if (!strcmp(option, "--processor")) {
+            options->on_processor = true;
+        } else {
+            return refuse(why, "The viewer has no option %s. It has --script FILE, --processor and --assets FOLDER.", option);
+        }
+    }
+    return true;
+}
+
+// Whoever runs a script reads what went wrong; the owner is shown it.
+static void tell(const Options *options, const Reason *why)
+{
+    if (options->script) {
+        // A program with a window has no place to write to of its own, unless it was given one: then it is that of the prompt.
+        if (!GetStdHandle(STD_ERROR_HANDLE) && AttachConsole(ATTACH_PARENT_PROCESS))
+            freopen("CONOUT$", "w", stderr);
+        fprintf(stderr, "%s\n", why->text);
+        return;
+    }
+    wchar_t text[sizeof why->text];
+    MultiByteToWideChar(CP_UTF8, 0, why->text, -1, text, sizeof why->text);
+    MessageBoxW(nullptr, text, L"Sunna in C", MB_OK | MB_ICONWARNING);
+}
+
+int main(int count, char **arguments)
+{
+    Options options = {};
+    Reason why;
+    bool good = read_options(count, arguments, &options, &why);
+    if (good) {
+        Viewer viewer = viewer_create(options.assets);
+        good = options.script ? script_run(options.script, &viewer, options.on_processor, &why)
+                              : window_run(&viewer, options.on_processor, &why);
+        viewer_free(&viewer);
+    }
+    if (!good)
+        tell(&options, &why);
+    return good ? 0 : 1;
+}

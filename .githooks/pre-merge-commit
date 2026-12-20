@@ -1,0 +1,6 @@
+#!/bin/sh
+# The same for a merge, for which git does not ask pre-commit.
+if ! python tools/check_commit.py; then
+    echo "The merge is held back (tools/check_commit.py)." >&2
+    exit 1
+fi

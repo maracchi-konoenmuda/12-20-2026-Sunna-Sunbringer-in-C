@@ -1,0 +1,48 @@
+// Draws what the owner sees. This is the one interface to the graphics card: it is told where things are and never why, and
+// knows nothing of clips or keys. drawing_d3d11.c is it for Direct3D 11; another graphics interface would be another such file.
+//
+// Lengths are metres. y is up; as in the game's data the axes are left-handed, and who stands in the middle of the stage,
+// at 0 0 0, faces +z.
+#pragma once
+
+#include "picture.h"
+
+typedef struct Vector {
+    float x, y, z;
+} Vector;
+
+typedef struct Camera {
+    Vector position, target;
+    float height_of_view;  // the angle from the lower to the upper edge, in radians
+} Camera;
+
+// Something flat laid over the picture at its own size.
+typedef struct Overlay {
+    const Picture *picture;  // null for none
+    unsigned version;        // another number whenever the picture is another
+    int left, top;
+} Overlay;
+
+// One picture to be drawn.
+typedef struct Frame {
+    int width, height;
+    Camera camera;
+    Overlay overlay;
+} Frame;
+
+typedef struct Drawing Drawing;
+
+// For a window (its handle), or for none (null), to be read only. On the processor alone if asked, or if there is no
+// graphics card that can do it. Null if that fails.
+Drawing *drawing_create(void *window, bool on_processor, Reason *why);
+void drawing_free(Drawing *drawing);
+
+bool drawing_draw(Drawing *drawing, const Frame *frame, Reason *why);
+
+// Shows in the window what was drawn last, waiting for the screen. seen is false if the window cannot be seen: nothing waits then.
+bool drawing_show(Drawing *drawing, bool *seen, Reason *why);
+
+// What was drawn last, to be freed by the caller.
+bool drawing_read(Drawing *drawing, Picture *picture, Reason *why);
+
+bool drawing_is_on_processor(const Drawing *drawing);
