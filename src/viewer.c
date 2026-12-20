@@ -33,7 +33,7 @@ static void add_controls(Viewer *viewer)
     controls_add(controls, "Dance", "Stand", '0', DO_STAND, nullptr);
     add_clips(viewer, "Dance", CLIP_DANCE, "12");
     add_clips(viewer, "Mood  \u00b7  hold to go on", CLIP_MOOD, "3456789");
-    add_clips(viewer, "Face, with any clip", CLIP_EXPRESSION, "RTYUIOP");
+    add_clips(viewer, "Face, with any clip", CLIP_EXPRESSION, "RTYUIOPJ");
     if (driving_can(&viewer->them.character)) {
         const char *group = "Drive  \u00b7  Shift sprint, Ctrl walk";
         controls_add(controls, group, "\u2191", 'W', DO_GO, nullptr);

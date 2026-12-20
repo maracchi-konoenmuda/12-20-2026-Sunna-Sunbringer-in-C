@@ -296,9 +296,27 @@ static partial class ExtractCharacter
         }
         all = all.OrderBy(c => c.Order).ThenBy(c => c.Group, StringComparer.Ordinal).ThenBy(c => InTurn(c.Name), StringComparer.Ordinal).ThenBy(c => !c.FaceOnly).ToList();
         SayWhatFor(all);
+        AddChosenFace(all, movable.Shapes);
         if (movable.LeftOut.Count > 0) Console.WriteLine($"  left out of the clips, as nothing hangs on them: {string.Join(", ", movable.LeftOut)}");
         if (movable.Missed.Count > 0) Console.WriteLine($"  some clips move {movable.Missed.Count} things that the figure does not have, such as those of another outfit");
         return all;
+    }
+
+    // A face that no clip of hers holds, which the owner chose to have (docs/adr/0002-a-happy-face-with-eyes-shut.md): her own happy face,
+    // with both of her own wink shapes shut. It is held until it is taken off, and listed after her faces, so that their keys stay.
+    static void AddChosenFace(List<Clip> all, List<Shape> shapes)
+    {
+        var happy = all.FirstOrDefault(c => c.Use == Expression && c.Rest == "Galgame_Facial_Happy");
+        int left = shapes.FindIndex(s => s.Name == "Fac_Eye_L_Wink"), right = shapes.FindIndex(s => s.Name == "Fac_Eye_R_Wink");
+        if (happy == null || left < 0 || right < 0) return;
+        var shut = new Clip
+        {
+            Name = happy.Name + "_EyesShut", Rest = happy.Rest + "_EyesShut", Plain = "Happy face, eyes shut (chosen, not the game's)", Group = happy.Group,
+            Order = happy.Order, Use = Expression, Button = "Happy, eyes shut", Frames = happy.Frames, Rate = happy.Rate, Length = happy.Length, GoesRound = true,
+            Tracks = happy.Tracks.Where(t => t.Moves != 6 && !(t.Moves == 3 && (t.Target == left || t.Target == right)))
+                .Append(new Track(3, left, 1, new[] { 1f })).Append(new Track(3, right, 1, new[] { 1f })).ToList(),
+        };
+        all.Insert(all.FindLastIndex(c => c.Use == Expression) + 1, shut);
     }
 
     // So that a beginning is listed before what it leads to, and a blink after its face.

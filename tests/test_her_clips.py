@@ -25,6 +25,22 @@ class HerClips(HiddenRun):
         rows = [v.split(" | ") for k, v in self.after("press L\ntype _\n", character).items() if k.startswith("row ")]
         return [(number, *row[1:]) for number, row in enumerate(rows) if len(row) == 4]  # the others are headings
 
+    def test_her_happy_face_with_eyes_shut_is_on_key_j_and_keeps_them_shut(self):
+        """The face the owner chose (docs/adr/0002): her happy face with both wink shapes shut, after her seven faces. Her eyes stay shut
+        while she stands, also through her blinks, and the face comes off again with J."""
+        for file in FILES:
+            worn = self.after("press J\nwait 1\n" + "".join(f"report shut {i}.txt\nwait 0.25\n" for i in range(16)), file.stem)
+            self.assertTrue(worn["button Face, with any clip - Happy, eyes shut"].endswith(", key J, on"))
+            self.assertTrue(worn["button Face, with any clip - Thinking"].endswith(", key P, off"))
+            for i in range(16):
+                report = self.report(f"shut {i}.txt")
+                for side in "LR":
+                    self.assertGreater(float(report[f"shape Summer_Face Fac_Eye_{side}_Wink"]), 0.99, f"shut {i}")
+                self.assertLess(float(report["shape Summer_Face Fac_Eye_Close"]), 0.01, f"shut {i}")
+            off = self.after("press J\nwait 1\npress J\nwait 1\n", file.stem)
+            self.assertEqual(off["expression"], "that of the clip")
+            self.assertLess(float(off["shape Summer_Face Fac_Eye_L_Wink"]), 0.01)
+
     def test_each_is_listed_and_either_plays_or_says_why_not(self):
         """Each is picked in turn, with the keys, 0.6 s after the one before: often while that one is still passing into its clip."""
         for file in FILES:

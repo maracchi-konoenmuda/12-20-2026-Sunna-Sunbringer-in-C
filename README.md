@@ -27,7 +27,7 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 |---|---|
 | **1**, **2** | her first and her second dance, from the beginning; she goes on until you pick something else |
 | **3** to **7** | a mood: happy, sad, shy, surprised, thinking. It is played whole; hold the key and it goes on until you let go of it, whatever else you press meanwhile |
-| **R T Y U I O P** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking. Again, and it is off |
+| **R T Y U I O P J** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking, and happy with her eyes shut. Again, and it is off |
 | **G** | she looks at the camera, whatever she does; again, and she no longer does. Off whenever the viewer starts |
 | **W A S D** | drive her over the stage, as you see her: she runs. **Shift** to sprint, **Ctrl** to walk. Let go, and she comes to stand |
 | **Tab** | the mouse looks round, as in a game; **Tab** or **Esc** gives the cursor back |
