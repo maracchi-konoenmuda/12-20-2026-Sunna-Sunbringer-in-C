@@ -10,8 +10,8 @@ import unittest
 
 import made_up
 from hidden_run import ROOT, VIEWER, HiddenRun
-from made_up import (BLINK, DANCE, EXPRESSION, MOOD, OTHER, POSITION, ROTATION, SCALE, SHAPE, STAND, TURN, WAY, body, bone, box, character, clip,
-                     clip_not_to_be_played, cloth, joint, material, part, plain, point, sealed, shape, stuff, texture, track, vertex)
+from made_up import (BLINK, DANCE, EXPRESSION, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SCALE, SHAPE, STAND, TURN, WAY, body, bone, box, character, clip,
+                     clip_not_to_be_played, cloth, gaze, joint, material, part, plain, point, sealed, shape, stuff, texture, track, vertex)
 
 HEAD = made_up.HEAD.size
 NAN, INFINITE = float("nan"), float("inf")
@@ -23,7 +23,7 @@ def drawn(of_texture=0, **more):
 
 def whole():
     """Somebody with something of everything in the file."""
-    bones = [bone("root"), bone("arm", 0, (0, 1, 0)), bone("hand", 1, (0.2, 0, 0))]
+    bones = [bone("root"), bone("arm", 0, (0, 1, 0)), bone("hand", 1, (0.2, 0, 0)), bone("other hand", 1, (-0.2, 0, 0))]
     textures = [plain(255, 0, 0, 255), texture(bytes(range(84)), 4, 4, mips=3, called="with mips"),
                 texture(bytes([0x40]) + bytes(47), 8, 4, made_up.BC7, mips=2, called="packed")]
     materials = [material(0), material(1, over=1, both_sides=1),
@@ -42,7 +42,7 @@ def whole():
              clip_not_to_be_played("lost", "It cannot be read.")]
     cloths = [cloth("tail", [point(0), point(1, 0), point(2, 1), point(2, 2, (0.1, 0, 0))], [body(0, (0, 0, 0), 0.1, (0, 1, 0), 0.2)], weight=0.5),
               cloth("nothing", [])]
-    return character("Somebody", bones, textures, materials, parts, shapes, clips, cloths, felt=(0, 0.25, 0.5))
+    return character("Somebody", bones, textures, materials, parts, shapes, clips, cloths, felt=(0, 0.25, 0.5), looks=gaze(0, 1, (2, 3)))
 
 
 class Damaged(HiddenRun):
@@ -83,6 +83,7 @@ class Damaged(HiddenRun):
         plate = [vertex((0, 0, 0)), vertex((0, 1, 0)), vertex((1, 1, 0))]
         turn = [0, 1, 2]
         good = part("plate", plate, turn)
+        four = [bone("neck"), bone("head", 0), bone("left eye", 1), bone("right eye", 1)]
         cases = {
             "its own parent": dict(bones=[bone("root", 0)]),
             "a parent that comes later": dict(bones=[bone("root", 1), bone("other")]),
@@ -181,6 +182,12 @@ class Damaged(HiddenRun):
             "slowed by more than all": dict(cloths=[cloth("c", [point(0, slowing=1.5)])]),
             "a limit that is no angle": dict(cloths=[cloth("c", [point(0, furthest=0)])]),
             "kept out of a bone that is not there": dict(cloths=[cloth("c", [point(0)], [body(1, (0, 0, 0), 1, (0, 0, 0), 1)])]),
+            "eyes that are not there": dict(bones=four, looks=gaze(0, 1, (2, 9))),
+            "eyes without a head": dict(bones=four, looks=gaze(0, NO_BONE, (2, 3))),
+            "a head that is not on the neck": dict(bones=four, looks=gaze(1, 0, (2, 3))),
+            "eyes that are not in the head": dict(bones=four, looks=gaze(0, 2, (1, 3))),
+            "turned by more than all of the way": dict(bones=four, looks=gaze(0, 1, (2, 3), neck_share=1.5)),
+            "a share of the way that is no number": dict(bones=four, looks=gaze(0, 1, (2, 3), clamps=(0.5, NAN, 0.5))),
             "kept out of less than nothing": dict(cloths=[cloth("c", [point(0)], [body(0, (0, 0, 0), -1, (0, 0, 0), 1)])]),
         }
         for name, wrong in cases.items():

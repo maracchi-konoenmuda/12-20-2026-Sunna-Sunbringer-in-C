@@ -13,6 +13,7 @@
 //     clips: ClipHead, and its tracks: TrackHead and its keys
 //     Felt
 //     cloths: ClothHead, ClothPoint..., ClothBody...
+//     GazeSettings
 // Who changes any of it raises CHARACTER_VERSION, and follows in tools/extract_character/Program.cs and tests/made_up.py.
 #pragma once
 
@@ -22,7 +23,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 5, NAME_SIZE = 64, WORDS_SIZE = 128, NO_MATERIAL = UINT32_MAX, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 6, NAME_SIZE = 64, WORDS_SIZE = 128, NO_MATERIAL = UINT32_MAX, NO_BONE = UINT32_MAX };
 
 // How a texture's bytes are to be read, by the numbers Direct3D has for it (DXGI_FORMAT). What is AS_SEEN is sRGB, not light.
 typedef enum TextureFormat {
@@ -277,6 +278,14 @@ typedef struct Cloth {
     const ClothBody *bodies;
 } Cloth;
 
+// How they look at something, by the game's settings for it (LookAtIK): which bones turn to it, how much of the way, and from where on they give
+// way again the further round it is, so that they look ahead when it is behind them. All are there, or none.
+typedef struct GazeSettings {
+    uint32_t neck, head, eyes[2];  // bones, the head on the neck and the eyes in the head; or NO_BONE
+    float neck_share, head_share, eyes_share;
+    float neck_clamp, head_clamp, eyes_clamp;  // that last part of half a turn: 0.5 for all that is further round than a quarter
+} GazeSettings;
+
 typedef struct Character {
     void *file;  // all that is pointed to below lies in it
     const char *name;
@@ -289,6 +298,7 @@ typedef struct Character {
     Clip *clips;
     const Felt *felt;
     Cloth *cloths;
+    const GazeSettings *gaze;
 } Character;
 
 // What a file is to say of itself in its FileHead, and in words: "a character's".

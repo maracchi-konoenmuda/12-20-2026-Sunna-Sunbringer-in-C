@@ -9,7 +9,7 @@ import zlib
 NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 5
+VERSION = 6
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK = range(7)  # what a track moves
@@ -143,14 +143,23 @@ def cloth(called, points, bodies=(), weight=0, carried=(0, 0), carried_turn=0):
     return name(called) + struct.pack("<2I4f", len(points), len(bodies), weight, *carried, carried_turn) + b"".join([*points, *bodies])
 
 
+def gaze(neck, head, eyes, neck_share=0.3, head_share=0.3, eyes_share=0.075, clamps=(0.5, 0.5, 0.5)):
+    """How she looks at something: the bones that turn to it, the share each has in that, and the last part of half a turn round in which
+    each gives way again."""
+    return struct.pack("<4I6f", neck, head, *eyes, neck_share, head_share, eyes_share, *clamps)
+
+
+NO_GAZE = gaze(NO_BONE, NO_BONE, (NO_BONE, NO_BONE), 0, 0, 0, (0, 0, 0))
+
+
 def character(called="Somebody", bones=None, textures=None, materials=None, parts=(), shapes=(), clips=(), cloths=(),
-              felt=(NO_BONE, 0, 0)):
+              felt=(NO_BONE, 0, 0), looks=NO_GAZE):
     """What is felt of a bone's movement: which, and how many metres and radians of it within a thirtieth of a second."""
     lists = [[bone("root")] if bones is None else bones, [plain(255, 255, 255, 255)] if textures is None else textures,
              [material(0)] if materials is None else materials, parts, shapes, clips, cloths]
     everything = [b"".join(some) for some in lists]
     everything.insert(-1, struct.pack("<I2f", *felt))
-    return sealed(name(called) + struct.pack("<7I", *map(len, lists)) + b"".join(everything))
+    return sealed(name(called) + struct.pack("<7I", *map(len, lists)) + b"".join(everything) + looks)
 
 
 def stage(picture, version=1):
