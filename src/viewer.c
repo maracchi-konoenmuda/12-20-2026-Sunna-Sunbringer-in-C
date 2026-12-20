@@ -13,7 +13,6 @@ static const struct {
     {"F11", KEY_F11}, {"F12", KEY_F12}, {"Shift", KEY_SHIFT}, {"Ctrl", KEY_CONTROL}, {"Tab", KEY_TAB}};
 
 static const int64_t kAtOnce = 16000;          // microseconds that pass at once, at most, while somebody is driven
-static const float kMarksCome = 0.3f;          // seconds in which the marks on the ground come, and go
 static const float kRoundPerCount = 0.05f / 180;  // half turns for each count of the mouse: at 800 an inch all the way round in 9 inches
 
 static const char *const kStages[STAGES] = {[STAGE_DREAM_WORLD] = "dream world", [STAGE_ULTIMATE] = "ultimate background"};
@@ -521,8 +520,6 @@ static void pass_time(Viewer *viewer, int64_t microseconds)
     Framing now = framing(viewer, viewer->camera.view);
     camera_wait(&viewer->camera, microseconds, &now);
     look(viewer);
-    float gone = (float)microseconds / 1e6f / kMarksCome, marks = viewer->playing.is_driven ? 1 : 0;
-    viewer->marks = fminf(fmaxf(marks, viewer->marks - gone), viewer->marks + gone);
 }
 
 void viewer_wait(Viewer *viewer, int64_t microseconds)
@@ -657,7 +654,7 @@ Frame viewer_frame(const Viewer *viewer)
             .shapes = viewer->pose.shapes,
         },
         .middle = stands_at(viewer),
-        .marks = viewer->marks,
+        .marks = viewer->playing.under_way,
         .without_glow = viewer->without_glow,
         .backdrop = viewer->stage == STAGE_ULTIMATE ? &viewer->backdrop.texture : nullptr,
         .overlays = {

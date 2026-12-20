@@ -599,6 +599,11 @@ void driving_pass(Driving *driving, float seconds, DrivingState *state)
     hold_feet(driving, seconds, state);
 }
 
+bool driving_goes(const Driving *driving, const DrivingState *state)
+{
+    return state->asked.goes || !at_rest(&driving->gaits[state->now], state);
+}
+
 bool driving_is_over(const Driving *driving, const DrivingState *state)
 {
     return driving->gaits[state->now].driven->head->kind == DRIVEN_STANDS && !state->asked.goes && state->let_go > kLetsGo &&

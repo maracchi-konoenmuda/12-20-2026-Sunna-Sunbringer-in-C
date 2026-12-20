@@ -79,6 +79,9 @@ void driving_cross(Driving *driving, const Swing *swing, const Pose *seen, Drivi
 // So much time passes: no more than one step, nor than there is until they are to go over.
 void driving_pass(Driving *driving, float seconds, DrivingState *state);
 
+// Whether they are getting somewhere, or are asked to: not while they only play out how they came to stand.
+bool driving_goes(const Driving *driving, const DrivingState *state);
+
 // Whether they only stand, nothing is asked, and nothing is left over.
 bool driving_is_over(const Driving *driving, const DrivingState *state);
 

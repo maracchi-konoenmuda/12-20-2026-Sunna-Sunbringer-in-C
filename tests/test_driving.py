@@ -178,6 +178,23 @@ class ByMouse(Driving):
         self.assertAlmostEqual(float(report["facing"].split()[0]), -90, delta=0.5)
 
 
+class InTheWindow(Driving):
+    def test_several_keys_are_held_and_let_go_one_by_one(self):
+        """By way of the real window, which is never shown: Windows says of each key when it goes down and up."""
+        def after(script):
+            done = self.run_viewer(script + "report now.txt\n", "--window", character=walker())
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            return self.report("now.txt")
+
+        both = after("hold Shift\nhold S\nhold D\nwait 2\n")
+        self.assertEqual((both["clip"], both["facing"]), ("sprint", "-45.0 degrees"))
+        one = after("hold Shift\nhold S\nhold D\nwait 2\nlet go S\nlet go Shift\nwait 2\n")
+        self.assertEqual((one["clip"], one["facing"]), ("run", "-90.0 degrees"))
+        self.assertEqual(after("hold D\nwait 2\nlet go D\nwait 3\n")["driven"], "no")
+        away = after("press Tab\nhold D\nwait 2\nlook away\nwait 3\n")
+        self.assertEqual((away["driven"], away["mouse"]), ("no", "free"))
+
+
 class WhereSheIs(Driving):
     def test_the_camera_follows_her_and_comes_to_rest_with_her(self):
         on_her_way = self.after("hold D\nwait 2\n")

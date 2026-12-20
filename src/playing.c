@@ -6,6 +6,7 @@
 // After so many steps all that swings has settled, whatever was before.
 enum { STEPS_TO_SETTLE = 10 * 1000000 / SWING_STEP };
 
+static const float kUnderWay = 300000;  // microseconds until it shows in full that they are under way, or no longer
 static const int64_t kNear = 4000;  // microseconds by which it is found out how fast something goes
 
 Moment playing_moment(const Playing *playing)
@@ -261,6 +262,9 @@ void playing_wait(Playing *playing, int64_t microseconds)
             go_on(playing);
     }
     swing_until(playing, until);
+    float by = (float)microseconds / kUnderWay;
+    bool goes = playing->is_driven && driving_goes(&playing->driving, playing->shown);
+    playing->under_way = goes ? fminf(playing->under_way + by, 1) : fmaxf(playing->under_way - by, 0);
 }
 
 void playing_drive(Playing *playing, Asked asked)

@@ -58,7 +58,6 @@ typedef struct Viewer {
     bool touching;         // the mouse does so
     Steering steering;     // the keys that drive whoever is there
     bool takes_mouse;      // the owner looks round with it: whoever runs the viewer hides it, and says how far it goes
-    float marks;           // how strong those on the ground are now, from 0 to 1
 
     Picture notice;  // what the owner is to read, if anything
     unsigned notice_version;

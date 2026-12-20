@@ -28,6 +28,7 @@ typedef struct Playing {
     Swing swing;        // what hangs on them,
     SwingState *swung;  // and how it does
     bool is_driven;        // instead of all that: then their clip is the one they are driven by,
+    float under_way;       // from 0 to 1: it grows while that takes them along the ground, and shrinks again,
     Driving driving;
     DrivingState *drives;  // and this is how, at the last step of SWING_STEP,
     DrivingState *shown;   // and now
