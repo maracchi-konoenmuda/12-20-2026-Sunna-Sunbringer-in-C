@@ -67,6 +67,17 @@ class DrivingInTime(Driving):
         stopped = self.after(driving + "wait 1\nlet go D\nwait 1\npress End\nwait 3\n")  # it went up meanwhile: so she stops
         self.assertEqual((stopped["driven"], stopped["clip"]), ("no", "stand"))
 
+    def test_stepped_on_she_does_what_the_keys_and_the_camera_ask_by_then(self):
+        """Just as she would have, had she not been paused."""
+        steps = 90
+        for change in ("let go D\n", "let go D\nhold Shift\n", "look 1800 0\n", "look 3600 0\nlook -900 0\n"):
+            with self.subTest(change=change):
+                driving = "press Tab\nhold D\n" + PICTURES * 75
+                live = self.after(driving + change + "wait 0.016666\n" * steps)
+                stepped = self.after(driving + "press Space\nwait 1\n" + change + "press Period\n" * steps)
+                self.assertEqual(stepped["seen"], "paused, live")
+                self.same(live, stepped)
+
     def test_a_key_for_driving_goes_live(self):
         for paused in ("press Space\nwait 1\n", "press Space\n" + "press Comma\n" * 20):
             script = PICTURES * 40 + paused + "hold D\nwait 1.5\n"

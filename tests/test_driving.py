@@ -187,6 +187,30 @@ class ByMouse(Driving):
         self.assertAlmostEqual(float(report["facing"].split()[0]), -90, delta=0.5)
 
 
+class WhileAViewGlides(Driving):
+    """From behind her the camera goes round to her front, or the other way. Ahead is then not what it was."""
+
+    def facing(self, script):
+        report = self.after(script)
+        self.assertEqual(report["driven"], "yes")
+        return float(report["facing"].split()[0])
+
+    def test_a_key_that_is_held_goes_on_meaning_the_way_it_meant(self):
+        for key in ("F1", "F2", "F3", "F4"):
+            for held in "WD":
+                with self.subTest(key=key, held=held):
+                    before = f"press Tab\nlook 1200 0\nhold {held}\nwait 1.5\n"
+                    self.assertEqual(self.facing(before), self.facing(before + f"press {key}\nwait 0.3\n"))
+                    self.assertEqual(self.facing(before), self.facing(before + f"press {key}\nwait 3\n"))
+
+    def test_a_key_pressed_or_the_mouse_moved_means_the_way_as_it_is_seen_then(self):
+        glides = "hold S\nwait 1.5\npress F4\nwait 2\n"  # from the front to behind her, as she comes
+        self.assertAlmostEqual(self.facing(glides), 0, delta=0.5)
+        self.assertAlmostEqual(abs(self.facing(glides + "let go S\nhold S\nwait 2\n")), 180, delta=0.5)
+        self.assertAlmostEqual(abs(self.facing(glides + "press Tab\nlook 1 0\nwait 2\n")), 180, delta=0.5)
+        self.assertAlmostEqual(abs(self.facing(glides + "drag 1 0\nwait 2\n")), 180, delta=1)
+
+
 class InTheWindow(Driving):
     def test_several_keys_are_held_and_let_go_one_by_one(self):
         """By way of the real window, which is never shown: Windows says of each key when it goes down and up."""

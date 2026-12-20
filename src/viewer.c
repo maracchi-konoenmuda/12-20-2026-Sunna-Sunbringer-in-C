@@ -308,11 +308,29 @@ static void go_on(Viewer *viewer, int64_t microseconds)
     playing_wait(&viewer->playing, microseconds);
 }
 
+// Has them go where the keys say.
+static void steer(Viewer *viewer)
+{
+    if (viewer->pose.places && viewer->steering.counts)
+        playing_drive(&viewer->playing, steering_asks(&viewer->steering));
+}
+
+// While they are looked back at it can wait until they go on.
+static void steer_if_live(Viewer *viewer)
+{
+    if (!viewer->replay.looking)
+        steer(viewer);
+}
+
+// The owner has turned the camera: ahead is where it looks now.
+static void turn_ahead(Viewer *viewer) { viewer->steering.looks = camera_looks(&viewer->camera); }
+
 static void step(Viewer *viewer, bool on)
 {
     int64_t further = replay_step(&viewer->replay, on);
     if (!further)
         return;
+    steer(viewer);  // keys and camera may have changed while they were paused
     go_on(viewer, further);
     playing_take(&viewer->playing, &viewer->pose);
     replay_record(&viewer->replay, &viewer->playing, &viewer->pose);
@@ -359,13 +377,6 @@ static bool press_for_time(Viewer *viewer, Key key)
     else
         return false;
     return true;
-}
-
-// Has them go where the keys say, as the owner sees them now. While they are looked back at it can wait.
-static void steer(Viewer *viewer)
-{
-    if (viewer->pose.places && viewer->steering.counts && !viewer->replay.looking)
-        playing_drive(&viewer->playing, steering_asks(&viewer->steering, camera_looks(&viewer->camera)));
 }
 
 // This key, or with none the mouse, takes hold of what it is about to have them do. Two things are not held at once; and nothing else lets
@@ -453,8 +464,7 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
     case DO_GO:
         take_hold(viewer, by);
         go_live(viewer);
-        viewer->steering.touched = control->key;
-        viewer->steering.counts = true;
+        steering_touch(&viewer->steering, control->key, camera_looks(&viewer->camera));
         steer(viewer);
         break;
     case DO_LOOK_ROUND:
@@ -499,7 +509,7 @@ static bool press_in_list(Viewer *viewer, Key key)
 // Takes a key that drives them; false if it is none, or there is nobody to be driven.
 static bool press_to_drive(Viewer *viewer, Key key)
 {
-    return viewer->pose.places && driving_can(&viewer->character) && steering_press(&viewer->steering, key);
+    return viewer->pose.places && driving_can(&viewer->character) && steering_press(&viewer->steering, key, camera_looks(&viewer->camera));
 }
 
 void viewer_press(Viewer *viewer, Key key)
@@ -509,11 +519,11 @@ void viewer_press(Viewer *viewer, Key key)
     } else if (key == KEY_ESCAPE) {
         press_escape(viewer);
     } else if (!(viewer_is_typing(viewer) && key_writes(key)) && press_to_drive(viewer, key)) {
-        if (steering_asks(&viewer->steering, 0).goes) {
+        if (steering_asks(&viewer->steering).goes) {
             viewer->held = KEY_NONE;  // what it held is over
             go_live(viewer);
+            steer(viewer);
         }
-        steer(viewer);
     } else if (!(viewer_is_typing(viewer) && key_writes(key)) && !press_for_time(viewer, key)) {
         const Control *control = controls_by_key(&viewer->controls, key);
         if (!press_in_list(viewer, key) && control)
@@ -527,7 +537,7 @@ void viewer_press(Viewer *viewer, Key key)
 void viewer_release(Viewer *viewer, Key key)
 {
     if (steering_release(&viewer->steering, key)) {
-        steer(viewer);
+        steer_if_live(viewer);
         follow_clip(viewer);
     }
     if (key && key == viewer->held)
@@ -548,7 +558,7 @@ void viewer_let_go(Viewer *viewer)
     viewer->touching = viewer->scrubbing = false;
     if (viewer->steering.touched) {
         viewer->steering.touched = KEY_NONE;
-        steer(viewer);
+        steer_if_live(viewer);
     }
     if (viewer->pose.places)
         playing_let_go(&viewer->playing);
@@ -558,7 +568,7 @@ void viewer_look_away(Viewer *viewer)
 {
     viewer->takes_mouse = false;
     viewer->steering.down = 0;
-    steer(viewer);
+    steer_if_live(viewer);
     viewer_let_go(viewer);
 }
 
@@ -743,6 +753,7 @@ void viewer_drag(Viewer *viewer, Button button, float right, float down)
     switch (button) {
     case BUTTON_LEFT:
         camera_orbit(&viewer->camera, right / height, down / height);
+        turn_ahead(viewer);
         break;
     case BUTTON_RIGHT:
         camera_raise(&viewer->camera, down / height);
@@ -757,6 +768,7 @@ void viewer_look(Viewer *viewer, float right, float down)
     if (!viewer->takes_mouse)
         return;
     camera_orbit(&viewer->camera, right * kRoundPerCount, down * kRoundPerCount);
+    turn_ahead(viewer);
     look(viewer);
 }
 

@@ -11,13 +11,22 @@ static uint32_t bit_of(Key key)
     return 0;
 }
 
-bool steering_press(Steering *steering, Key key)
+bool steering_press(Steering *steering, Key key, float looks)
 {
     uint32_t bit = bit_of(key);
     steering->down |= bit;
-    if (bit && bit < 1u << WAYS)
+    if (bit && bit < 1u << WAYS) {
         steering->counts = true;
+        steering->looks = looks;
+    }
     return bit;
+}
+
+void steering_touch(Steering *steering, Key key, float looks)
+{
+    steering->touched = key;
+    steering->counts = true;
+    steering->looks = looks;
 }
 
 bool steering_release(Steering *steering, Key key)
@@ -32,14 +41,14 @@ bool steering_goes(const Steering *steering, Key key)
     return steering->counts && (steering->down & bit_of(key) || (key && steering->touched == key));
 }
 
-Asked steering_asks(const Steering *steering, float looks)
+Asked steering_asks(const Steering *steering)
 {
     int ahead = steering_goes(steering, 'W') - steering_goes(steering, 'S');
     int right = steering_goes(steering, 'D') - steering_goes(steering, 'A');
     bool sprints = steering->down & bit_of(KEY_SHIFT), walks = steering->down & bit_of(KEY_CONTROL);
     return (Asked){
         .goes = ahead || right,
-        .way = looks + atan2f((float)right, (float)ahead),
+        .way = steering->looks + atan2f((float)right, (float)ahead),
         .pace = sprints ? PACE_SPRINT : walks ? PACE_WALK : PACE_RUN,
     };
 }
