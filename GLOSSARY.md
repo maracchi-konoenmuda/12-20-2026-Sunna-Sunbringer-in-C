@@ -72,6 +72,18 @@ _Avoid_: ZZZ, the original
 One recorded motion from the game's data.
 _Avoid_: Animation, anim, take
 
+**Idle clip**:
+The everyday clip a character stands in while nothing is asked of them, the one the game plays in town.
+_Avoid_: Default pose, rest pose
+
+**Moment**:
+Where in their clip a character is: which clip, how many seconds into it, and which time round.
+_Avoid_: Frame, playhead, animation time
+
+**Shape**:
+Something a part can do in itself without a bone, such as a face shutting its eyes or lifting a brow.
+_Avoid_: Blend shape, morph, shape key
+
 **Effect**:
 Light, particles or shapes the game plays with a clip.
 _Avoid_: VFX, FX, particle effect

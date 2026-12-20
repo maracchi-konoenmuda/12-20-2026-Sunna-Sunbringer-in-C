@@ -3,7 +3,7 @@
 //     # a comment
 //     resize 1280 720        the window's size, which is 1280 x 720 to begin with; not while it is full screen
 //     wait 2.5               seconds
-//     press F11              a key, by its name in viewer.c
+//     press F11              a key, by its name in viewer.c: F11, Escape, 0, 1 or 2
 //     send 0x7A              any key, by the number Windows has for it; only to the real window
 //     drag 300 -20           the mouse, with its left button held: so many pixels to the right and down
 //     drag right 0 100       the same with its right button

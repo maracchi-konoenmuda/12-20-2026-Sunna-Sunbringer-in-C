@@ -56,6 +56,7 @@ typedef struct OnCard {
     ID3D11ShaderResourceView *joints_view;
     ID3D11ShaderResourceView **textures;
     Matrix *from_mesh;  // what goes into joints
+    Vertex *shifted;    // room for the vertices of any one part, on their way into vertices
     uint32_t joint_count;
 } OnCard;
 
@@ -300,6 +301,7 @@ static void let_go(OnCard *on_card)
         RELEASE(on_card->textures[i]);
     free(on_card->textures);
     free(on_card->from_mesh);
+    free(on_card->shifted);
     RELEASE(on_card->joints_view);
     RELEASE(on_card->joints);
     RELEASE(on_card->indices);
@@ -419,7 +421,7 @@ static HRESULT join_lists(Drawing *drawing, const Character *character, size_t l
         memcpy(next, from, bytes);
         next += bytes;
     }
-    D3D11_BUFFER_DESC wanted = {.ByteWidth = (UINT)(total * size), .Usage = D3D11_USAGE_IMMUTABLE, .BindFlags = bind};
+    D3D11_BUFFER_DESC wanted = {.ByteWidth = (UINT)(total * size), .BindFlags = bind};
     D3D11_SUBRESOURCE_DATA content = {.pSysMem = all};
     HRESULT result = ID3D11Device_CreateBuffer(drawing->device, &wanted, &content, buffer);
     free(all);
@@ -450,16 +452,18 @@ static bool take_character(Drawing *drawing, const Character *character, Reason 
     if (on_card->character == character)
         return true;
     let_go(on_card);
-    size_t vertices = 0, indices = 0, joints = 0;
+    size_t vertices = 0, indices = 0, joints = 0, most = 0;
     for (uint32_t i = 0; i < character->part_count; i++) {
         vertices += character->parts[i].head->vertices;
+        most = max(most, character->parts[i].head->vertices);
         indices += character->parts[i].head->indices;
         joints += character->parts[i].head->joints;
     }
     on_card->character = character;
     on_card->joint_count = (uint32_t)joints;
     on_card->textures = calloc((size_t)character->texture_count + 1, sizeof *on_card->textures);
-    HRESULT result = on_card->textures ? S_OK : E_OUTOFMEMORY;
+    on_card->shifted = malloc(most * sizeof *on_card->shifted);
+    HRESULT result = on_card->textures && on_card->shifted ? S_OK : E_OUTOFMEMORY;
     for (uint32_t i = 0; SUCCEEDED(result) && i < character->texture_count; i++)
         result = create_texture(drawing->device, &character->textures[i], &on_card->textures[i]);
     if (SUCCEEDED(result))
@@ -526,6 +530,23 @@ static void draw_sections(Drawing *drawing, bool laid_over)
     }
 }
 
+// Those parts that have shapes are given to the graphics card anew for each picture. They are few and small: faces.
+static void shift_vertices(Drawing *drawing, const Figure *figure)
+{
+    OnCard *on_card = &drawing->on_card;
+    UINT first = 0;  // byte of the part
+    for (uint32_t i = 0; i < figure->character->part_count; i++) {
+        UINT size = figure->character->parts[i].head->vertices * (UINT)sizeof(Vertex);
+        if (size && part_has_shapes(figure->character, i)) {
+            shifted_vertices(figure->character, i, figure->shapes, on_card->shifted);
+            D3D11_BOX where = {.left = first, .right = first + size, .bottom = 1, .back = 1};
+            ID3D11DeviceContext_UpdateSubresource(
+                drawing->context, (ID3D11Resource *)on_card->vertices, 0, &where, on_card->shifted, 0, 0);
+        }
+        first += size;
+    }
+}
+
 static void draw_figure(Drawing *drawing, const Figure *figure)
 {
     OnCard *on_card = &drawing->on_card;
@@ -537,6 +558,7 @@ static void draw_figure(Drawing *drawing, const Figure *figure)
             *next++ = combined(&figure->places[part->joints[k].bone], &part->joints[k].from_mesh);
     }
     fill(drawing, on_card->joints, on_card->from_mesh);
+    shift_vertices(drawing, figure);
 
     ID3D11DeviceContext_ClearDepthStencilView(context, drawing->depth, D3D11_CLEAR_DEPTH, 1, 0);
     ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->picture_target, drawing->depth);

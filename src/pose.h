@@ -1,10 +1,24 @@
-// Where a character's bones are, and with them all that hangs on them.
+// How a character is at a moment of a clip: where the bones are, and with them all that hangs on them, and what the face does.
 #pragma once
 
-#include "character.h"
+#include "clip.h"
 
-// Where each bone is on the stage, in the pose the character was built in. places has room for all bones.
-void pose_built(const Character *character, Matrix *places);
+typedef struct Pose {
+    Matrix *places;     // of each bone on the stage
+    float *shapes;      // how much of each shape there is, from 0 to 1
+    Placement *placed;  // of each bone as seen from its parent: what places are made of
+} Pose;
 
-// The smallest box that holds all that is shown of the character. False if that is nothing.
-bool pose_box(const Character *character, const Matrix *places, Vector *low, Vector *high);
+bool pose_create(const Character *character, Pose *pose);  // false if there is no memory for it
+void pose_free(Pose *pose);
+
+// Between two frames they are in between. Without a clip they are as they were built.
+void pose_take(const Character *character, const Moment *moment, Pose *pose);
+
+typedef struct Box {
+    Vector low, high;
+} Box;
+
+// The smallest box that holds all that is seen of a part. False if that is nothing.
+bool pose_box(const Character *character, const Pose *pose, uint32_t part, Box *box);
+Box box_round(const Box *a, const Box *b);  // the smallest that holds both

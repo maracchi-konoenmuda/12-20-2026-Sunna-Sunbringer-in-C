@@ -15,6 +15,7 @@ typedef struct Sight {
 typedef struct Figure {
     const Character *character;  // null for nobody; stays as it is for as long as anything is drawn
     const Matrix *places;        // where each bone is
+    const float *shapes;         // how much of each shape there is
 } Figure;
 
 // Something flat laid over the picture at its own size.

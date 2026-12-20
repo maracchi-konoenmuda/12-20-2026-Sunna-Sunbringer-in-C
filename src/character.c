@@ -9,9 +9,11 @@
 // The file holds these as they are, so none may have gaps, and all begin at a multiple of 4.
 static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 108);
 static_assert(sizeof(Vertex) == 52 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 84);
+static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 84 && sizeof(TrackHead) == 12);
 
-enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, LARGEST_TEXTURE = 16384 };
+enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, LARGEST_TEXTURE = 16384 };
 static const float kFarthest = 1000;  // metres; also the most that anything is scaled by
+static const float kFastest = 1000;  // frames a second
 
 // What of the file has been read, and what it says is wrong.
 typedef struct Reader {
@@ -194,6 +196,87 @@ static bool read_parts(Character *character, Reader *reader)
     return true;
 }
 
+static bool read_shapes(Character *character, Reader *reader)
+{
+    for (uint32_t i = 0; i < character->shape_count; i++) {
+        Shape *shape = &character->shapes[i];
+        const ShapeHead *head = shape->head = take(reader, 1, sizeof *head, "a shape");
+        if (!head)
+            return false;
+        if (!good_name(&head->name) || head->part >= character->part_count)
+            return refuse(reader->why, "shape %u is of nothing.", i);
+        if (!(shape->shifts = take(reader, head->shifts, sizeof *shape->shifts, "a shape")))
+            return false;
+        for (uint32_t k = 0; k < head->shifts; k++)
+            if (shape->shifts[k].vertex >= character->parts[head->part].head->vertices ||
+                !within(&shape->shifts[k].by.x, 3, kFarthest))
+                return refuse(reader->why, "shape %s shifts what is not there, or to nowhere.", head->name.text);
+    }
+    return true;
+}
+
+uint32_t numbers_in_key(uint32_t moves)
+{
+    switch (moves) {
+    case TRACK_POSITION:
+    case TRACK_SCALE:
+        return 3;
+    case TRACK_ROTATION:
+        return 4;
+    case TRACK_SHAPE:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static bool read_track(const Character *character, const ClipHead *clip, Track *track, Reader *reader)
+{
+    const TrackHead *head = track->head = take(reader, 1, sizeof *head, "a clip");
+    if (!head)
+        return false;
+    uint32_t numbers = numbers_in_key(head->moves);
+    if (!numbers || head->target >= (head->moves == TRACK_SHAPE ? character->shape_count : character->bone_count))
+        return refuse(reader->why, "clip %s moves what is not there.", clip->name.text);
+    if (head->keys != 1 && head->keys != clip->frames)
+        return refuse(reader->why, "clip %s has not a key for each of its frames.", clip->name.text);
+    if (!(track->keys = take(reader, head->keys, numbers * sizeof *track->keys, "a clip")))
+        return false;
+    for (uint32_t i = 0; i < head->keys; i++) {
+        const float *key = &track->keys[(size_t)i * numbers];
+        bool good = within(key, numbers, kFarthest);
+        if (good && head->moves == TRACK_ROTATION)
+            good = fabsf(key[0] * key[0] + key[1] * key[1] + key[2] * key[2] + key[3] * key[3] - 1) < 0.01f;
+        if (!good)
+            return refuse(reader->why, "clip %s leads nowhere at frame %u.", clip->name.text, i);
+    }
+    return true;
+}
+
+static bool read_clips(Character *character, Reader *reader)
+{
+    for (uint32_t i = 0; i < character->clip_count; i++) {
+        Clip *clip = &character->clips[i];
+        const ClipHead *head = clip->head = take(reader, 1, sizeof *head, "a clip");
+        if (!head)
+            return false;
+        if (!good_name(&head->name) || (head->use != CLIP_STAND && head->use != CLIP_DANCE))
+            return refuse(reader->why, "clip %u makes no sense.", i);
+        if (!head->frames || !(head->rate > 0 && head->rate <= kFastest) || !(head->length > 0) ||
+            !((double)head->length * head->rate < head->frames))
+            return refuse(reader->why, "clip %s has not as many frames as it is long.", head->name.text);
+        if (head->tracks > reader->left / sizeof(TrackHead))
+            return refuse(reader->why, "it ends in the middle of a clip.");
+        clip->tracks = calloc((size_t)head->tracks + 1, sizeof *clip->tracks);
+        if (!clip->tracks)
+            return refuse(reader->why, "there is no memory for it.");
+        for (uint32_t k = 0; k < head->tracks; k++)
+            if (!read_track(character, head, &clip->tracks[k], reader))
+                return false;
+    }
+    return true;
+}
+
 bool section_is_seen(const Part *part, const Section *section)
 {
     return part->head->shown && section->count && section->material != NO_MATERIAL;
@@ -205,6 +288,28 @@ bool part_is_seen(const Part *part)
         if (section_is_seen(part, &part->sections[i]))
             return true;
     return false;
+}
+
+bool part_has_shapes(const Character *character, uint32_t part)
+{
+    for (uint32_t i = 0; i < character->shape_count; i++)
+        if (character->shapes[i].head->part == part)
+            return true;
+    return false;
+}
+
+void shifted_vertices(const Character *character, uint32_t part, const float *shapes, Vertex *vertices)
+{
+    memcpy(vertices, character->parts[part].vertices, character->parts[part].head->vertices * sizeof *vertices);
+    for (uint32_t i = 0; i < character->shape_count; i++) {
+        const Shape *shape = &character->shapes[i];
+        if (shape->head->part != part || !shapes[i])
+            continue;
+        for (uint32_t k = 0; k < shape->head->shifts; k++) {
+            Vector *position = &vertices[shape->shifts[k].vertex].position;
+            *position = sum(*position, scaled(shape->shifts[k].by, shapes[i]));
+        }
+    }
 }
 
 static bool anything_to_see(const Character *character)
@@ -219,27 +324,33 @@ static bool anything_to_see(const Character *character)
 static bool read_character(Character *character, Reader *reader)
 {
     const Name *name = take(reader, 1, sizeof *name, "its name");
-    const uint32_t *counts = name ? take(reader, 4, sizeof *counts, "its first numbers") : nullptr;
+    const uint32_t *counts = name ? take(reader, 6, sizeof *counts, "its first numbers") : nullptr;
     if (!counts)
         return false;
     if (!good_name(name))
         return refuse(reader->why, "nobody is named in it.");
-    if (counts[0] > MOST_BONES || counts[1] > MOST_TEXTURES || counts[2] > MOST_MATERIALS || counts[3] > MOST_PARTS)
+    if (counts[0] > MOST_BONES || counts[1] > MOST_TEXTURES || counts[2] > MOST_MATERIALS || counts[3] > MOST_PARTS ||
+        counts[4] > MOST_SHAPES || counts[5] > MOST_CLIPS)
         return refuse(reader->why, "it claims to hold more than any character has.");
     character->name = name->text;
     character->bone_count = counts[0];
     character->texture_count = counts[1];
     character->material_count = counts[2];
     character->part_count = counts[3];
+    character->shape_count = counts[4];
+    character->clip_count = counts[5];
     character->textures = calloc((size_t)character->texture_count + 1, sizeof *character->textures);
     character->parts = calloc((size_t)character->part_count + 1, sizeof *character->parts);
-    if (!character->textures || !character->parts)
+    character->shapes = calloc((size_t)character->shape_count + 1, sizeof *character->shapes);
+    character->clips = calloc((size_t)character->clip_count + 1, sizeof *character->clips);
+    if (!character->textures || !character->parts || !character->shapes || !character->clips)
         return refuse(reader->why, "there is no memory for it.");
 
     if (!(character->bones = take(reader, character->bone_count, sizeof *character->bones, "the bones")) ||
         !check_bones(character, reader->why) || !read_textures(character, reader) ||
         !(character->materials = take(reader, character->material_count, sizeof *character->materials, "the materials")) ||
-        !check_materials(character, reader->why) || !read_parts(character, reader))
+        !check_materials(character, reader->why) || !read_parts(character, reader) ||
+        !read_shapes(character, reader) || !read_clips(character, reader))
         return false;
     if (reader->left)
         return refuse(reader->why, "there is more in it than belongs there.");
@@ -312,6 +423,10 @@ bool character_load(const char *path, Character *character, Reason *why)
 
 void character_free(Character *character)
 {
+    for (uint32_t i = 0; character->clips && i < character->clip_count; i++)
+        free(character->clips[i].tracks);
+    free(character->clips);
+    free(character->shapes);
     free(character->textures);
     free(character->parts);
     free(character->file);

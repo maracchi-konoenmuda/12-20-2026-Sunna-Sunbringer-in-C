@@ -1,7 +1,6 @@
 #include "viewer.h"
 
 #include "notice.h"
-#include "pose.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -9,7 +8,7 @@
 static const struct {
     const char *name;
     Key key;
-} kKeys[] = {{"Escape", KEY_ESCAPE}, {"F11", KEY_F11}};
+} kKeys[] = {{"Escape", KEY_ESCAPE}, {"F11", KEY_F11}, {"0", KEY_STAND}, {"1", KEY_FIRST_DANCE}, {"2", KEY_SECOND_DANCE}};
 
 Key key_named(const char *name)
 {
@@ -19,6 +18,24 @@ Key key_named(const char *name)
     return KEY_NONE;
 }
 
+// How whoever is on the stage is at this time.
+static void follow_clip(Viewer *viewer)
+{
+    Moment now = viewer_moment(viewer);
+    if (viewer->pose.places)
+        pose_take(&viewer->character, &now, &viewer->pose);
+}
+
+// Begins a clip; null changes nothing.
+static void play(Viewer *viewer, const Clip *clip)
+{
+    if (!clip)
+        return;
+    viewer->clip = clip;
+    viewer->clip_began = viewer->time;
+    follow_clip(viewer);
+}
+
 Viewer viewer_create(const char *assets, const char *character)
 {
     Viewer viewer = {.camera = camera_create(), .game_data = game_data_find(assets, character)};
@@ -26,9 +43,9 @@ Viewer viewer_create(const char *assets, const char *character)
         return viewer;
     Reason why = {};
     if (character_load(viewer.game_data.file, &viewer.character, &why)) {
-        viewer.places = calloc(viewer.character.bone_count, sizeof *viewer.places);
-        if (viewer.places) {
-            pose_built(&viewer.character, viewer.places);
+        if (pose_create(&viewer.character, &viewer.pose)) {
+            follow_clip(&viewer);
+            play(&viewer, clip_find(&viewer.character, CLIP_STAND, 0));
             return viewer;
         }
         character_free(&viewer.character);
@@ -41,11 +58,17 @@ Viewer viewer_create(const char *assets, const char *character)
 void viewer_free(Viewer *viewer)
 {
     picture_free(&viewer->notice);
-    free(viewer->places);
+    pose_free(&viewer->pose);
     character_free(&viewer->character);
 }
 
-void viewer_wait(Viewer *viewer, int64_t microseconds) { viewer->time += microseconds; }
+void viewer_wait(Viewer *viewer, int64_t microseconds) 
+{
+    viewer->time += microseconds;
+    follow_clip(viewer);
+}
+
+Moment viewer_moment(const Viewer *viewer) { return clip_moment(viewer->clip, viewer->time - viewer->clip_began); }
 
 void viewer_resize(Viewer *viewer, int width, int height, float scale)
 {
@@ -70,6 +93,16 @@ void viewer_press(Viewer *viewer, Key key)
         break;
     case KEY_ESCAPE:
         viewer->full_screen = false;
+        break;
+    case KEY_STAND:
+        if (!viewer->clip || viewer->clip->head->use != CLIP_STAND)  // who stands already goes on as they are
+            play(viewer, clip_find(&viewer->character, CLIP_STAND, 0));
+        break;
+    case KEY_FIRST_DANCE:
+        play(viewer, clip_find(&viewer->character, CLIP_DANCE, 0));
+        break;
+    case KEY_SECOND_DANCE:
+        play(viewer, clip_find(&viewer->character, CLIP_DANCE, 1));
         break;
     case KEY_NONE:
         break;
@@ -102,7 +135,11 @@ Frame viewer_frame(const Viewer *viewer)
             .target = camera_target(&viewer->camera),
             .height_of_view = camera_height_of_view(),
         },
-        .figure = {.character = viewer->places ? &viewer->character : nullptr, .places = viewer->places},
+        .figure = {
+            .character = viewer->pose.places ? &viewer->character : nullptr,
+            .places = viewer->pose.places,
+            .shapes = viewer->pose.shapes,
+        },
         .overlay = {
             .picture = notice,
             .version = viewer->notice_version,
@@ -124,17 +161,45 @@ static void report_parts(const Character *character, bool shown, FILE *out)
     fputc('\n', out);
 }
 
-static void report_character(const Character *character, const Matrix *places, FILE *out)
+static void report_box(const char *what, const char *of, const Box *box, FILE *out)
+{
+    fprintf(out, "%s%s: %.4f %.4f %.4f to %.4f %.4f %.4f\n", of, what, box->low.x, box->low.y, box->low.z, box->high.x,
+        box->high.y, box->high.z);
+}
+
+static void report_boxes(const Character *character, const Pose *pose, FILE *out)
+{
+    Box all = {}, box;
+    bool any = false;
+    for (uint32_t i = 0; i < character->part_count; i++)
+        if (pose_box(character, pose, i, &box)) {
+            all = any ? box_round(&all, &box) : box;
+            any = true;
+            fprintf(out, "part ");
+            report_box(" fills", character->parts[i].head->name.text, &box, out);
+        }
+    if (any)
+        report_box("fills", "", &all, out);
+}
+
+static void report_character(const Character *character, const Moment *now, const Pose *pose, FILE *out)
 {
     fprintf(out, "character: %s\n", character->name);
     report_parts(character, true, out);
     report_parts(character, false, out);
-    Vector low, high;
-    if (pose_box(character, places, &low, &high))
-        fprintf(out, "fills: %.4f %.4f %.4f to %.4f %.4f %.4f\n", low.x, low.y, low.z, high.x, high.y, high.z);
+    if (now->clip) {
+        const ClipHead *clip = now->clip->head;
+        fprintf(out, "clip: %s\n", clip->name.text);
+        fprintf(out, "moment: %.4f of %.4f s, round %lld\n", now->seconds, clip->length, (long long)now->round);
+    }
+    report_boxes(character, pose, out);
+    for (uint32_t i = 0; i < character->shape_count; i++) {
+        const ShapeHead *shape = character->shapes[i].head;
+        fprintf(out, "shape %s %s: %.4f\n", character->parts[shape->part].head->name.text, shape->name.text, pose->shapes[i]);
+    }
     for (uint32_t i = 0; i < character->bone_count; i++)
-        fprintf(out, "bone %s: %.4f %.4f %.4f\n", character->bones[i].name.text, places[i].row[0][3], places[i].row[1][3],
-            places[i].row[2][3]);
+        fprintf(out, "bone %s: %.4f %.4f %.4f\n", character->bones[i].name.text, pose->places[i].row[0][3],
+            pose->places[i].row[1][3], pose->places[i].row[2][3]);
 }
 
 void viewer_report(const Viewer *viewer, FILE *out)
@@ -154,6 +219,8 @@ void viewer_report(const Viewer *viewer, FILE *out)
             fputc(*letter == '\n' ? ' ' : *letter, out);
         fputc('\n', out);
     }
-    if (viewer->places)
-        report_character(&viewer->character, viewer->places, out);
+    if (viewer->pose.places) {
+        Moment now = viewer_moment(viewer);
+        report_character(&viewer->character, &now, &viewer->pose, out);
+    }
 }

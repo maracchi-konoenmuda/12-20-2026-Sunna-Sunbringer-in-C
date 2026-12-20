@@ -1,6 +1,7 @@
 """That a character's data file which is not whole, or makes no sense, is refused with a reason and never crashes the viewer."""
 
 import concurrent.futures
+import math
 import os
 import random
 import struct
@@ -9,7 +10,8 @@ import unittest
 
 import made_up
 from hidden_run import ROOT, VIEWER, HiddenRun
-from made_up import bone, box, character, joint, material, part, plain, sealed, texture, vertex
+from made_up import (DANCE, POSITION, ROTATION, SCALE, SHAPE, STAND, bone, box, character, clip, joint, material, part, plain, sealed,
+                     shape, texture, track, vertex)
 
 HEAD = made_up.HEAD.size
 NAN, INFINITE = float("nan"), float("inf")
@@ -25,7 +27,11 @@ def whole():
     parts = [part("body", vertices, indices, joints=[joint(0), joint(1)],
                   sections=[(0, 12, 0), (12, 12, 1), (24, 6, 2), (30, 6, made_up.NO_MATERIAL)]),
              part("tool", vertices, indices, joints=[joint(2), joint(1)], sections=[(0, 36, 3)], shown=0)]
-    return character("Somebody", bones, textures, materials, parts)
+    shapes = [shape("smile", [(0, (0, 0.1, 0)), (23, (0.1, 0, 0))]), shape("spin", [], 1)]
+    turns = [(0, 0, 0, 1), (0, 1, 0, 0), (0, 0, 0, -1)]
+    clips = [clip("stand", STAND, [track(POSITION, 1, (0, 1, 0)), track(ROTATION, 1, *turns), track(SHAPE, 0, (0,), (1.5,), (-1,))], 3),
+             clip("dance", DANCE, [track(SCALE, 2, (1, 1, 1), (2, 2, 2)), track(SHAPE, 1, (1,))], 2), clip("nothing", DANCE, [], 1, length=0.05)]
+    return character("Somebody", bones, textures, materials, parts, shapes, clips)
 
 
 class Damaged(HiddenRun):
@@ -101,6 +107,25 @@ class Damaged(HiddenRun):
             "a material that is not there": dict(parts=[part("p", plate, turn, sections=[(0, 3, 1)])]),
             "neither shown nor hidden": dict(parts=[part("p", plate, turn, shown=2)]),
             "nothing to be seen": dict(parts=[]),
+            "a shape of no part": dict(shapes=[shape("s", [], 1)]),
+            "a shape without a name": dict(shapes=[shape("", [])]),
+            "a shape that shifts no vertex": dict(shapes=[shape("s", [(3, (0, 0, 0))])]),
+            "a shape that shifts to nowhere": dict(shapes=[shape("s", [(0, (NAN, 0, 0))])]),
+            "a clip for nothing": dict(clips=[clip("c", 0, [], 2)]),
+            "a clip without a name": dict(clips=[clip("", STAND, [], 2)]),
+            "a clip without a frame": dict(clips=[clip("c", STAND, [], 0, length=1)]),
+            "a clip of no length": dict(clips=[clip("c", STAND, [], 2, length=0)]),
+            "a clip without end": dict(clips=[clip("c", STAND, [], 2, length=INFINITE)]),
+            "a clip longer than its frames": dict(clips=[clip("c", STAND, [], 2, length=0.2)]),
+            "a clip that stands still": dict(clips=[clip("c", STAND, [], 2, rate=0, length=1)]),
+            "a clip of no speed at all": dict(clips=[clip("c", STAND, [], 2, rate=NAN, length=1)]),
+            "a bone that is not there, moved": dict(clips=[clip("c", STAND, [track(POSITION, 1, (0, 0, 0))], 2)]),
+            "a shape that is not there, moved": dict(clips=[clip("c", STAND, [track(SHAPE, 0, (0,))], 2)]),
+            "something else moved": dict(clips=[clip("c", STAND, [track(4, 0, (0,))], 2)]),
+            "too few keys": dict(clips=[clip("c", STAND, [track(POSITION, 0, (0, 0, 0), (0, 0, 0))], 3)]),
+            "no key": dict(clips=[clip("c", STAND, [track(POSITION, 0)], 3)]),
+            "a key nowhere": dict(clips=[clip("c", STAND, [track(POSITION, 0, (0, 0, 0), (0, NAN, 0))], 2)]),
+            "a key that is no turn": dict(clips=[clip("c", STAND, [track(ROTATION, 0, (0, 0, 0, 0))], 2)]),
         }
         for name, wrong in cases.items():
             with self.subTest(name):
@@ -108,7 +133,7 @@ class Damaged(HiddenRun):
 
     def test_numbers_of_things_that_cannot_be(self):
         good = whole()
-        for at in range(HEAD + 64, HEAD + 80, 4):
+        for at in range(HEAD + 64, HEAD + 88, 4):
             for number in (0x7FFFFFFF, 0xFFFFFFFF, 0x10000):
                 with self.subTest(at=at, number=number):
                     self.told(sealed(good[HEAD:at] + struct.pack("<I", number) + good[at + 4:]))
@@ -132,7 +157,7 @@ class Damaged(HiddenRun):
             folder = self.folder / str(number)
             (folder / "characters").mkdir(parents=True)
             (folder / "characters" / "somebody.character").write_bytes(cases[number])
-            (folder / "script.txt").write_text("resize 64 64\npicture seen.png\nreport seen.txt\n")
+            (folder / "script.txt").write_text("resize 64 64\npicture seen.png\npress 1\nwait 0.05\npicture seen.png\nreport seen.txt\n")
             done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", folder], cwd=folder,
                                   capture_output=True, text=True, encoding="utf-8", timeout=60)
             return number, done, dict(line.split(": ", 1) for line in (folder / "seen.txt").read_text("utf-8").splitlines()) \
@@ -164,6 +189,29 @@ class ThoseThatAreHere(HiddenRun):
                 self.assertEqual(self.report("seen.txt")["character"], file.stem)
                 left, top, right, bottom = self.picture("seen.png").box_of(lambda *colour: max(colour) < 150)
                 self.assertGreater(bottom - top, 60)
+
+    def test_their_dances_go_round_without_a_jump(self):
+        """From just before the end to just after the beginning nothing goes as far as a millimetre; from frame to frame it is centimetres."""
+        danced = 0
+        for file in sorted((ROOT / "assets" / "characters").glob("*.character")):
+            for key in "12":
+                self.see(file.stem, f"press {key}\nreport begin.txt\n")
+                length = float(self.report("begin.txt")["moment"].split()[2])
+                self.see(file.stem, f"press {key}\nwait {length - 0.0001:.4f}\nreport before.txt\nwait 0.0002\nreport after.txt\n")
+                if "Dancing" not in self.report("begin.txt")["clip"]:
+                    continue
+                before, after = self.report("before.txt"), self.report("after.txt")
+                self.assertTrue(after["moment"].endswith("round 2"), after["moment"])
+                for bone in (name for name in before if name.startswith("bone ")):
+                    here, there = ([float(x) for x in report[bone].split()] for report in (before, after))
+                    self.assertLess(math.dist(here, there), 0.001, f"{file.stem} {key} {bone}")
+                danced += 1
+        if not danced:
+            self.skipTest("there is no game data with dances here")
+
+    def see(self, character, script):
+        (self.folder / "script.txt").write_text(script)
+        subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--character", character], cwd=self.folder, check=True, timeout=60)
 
 
 if __name__ == "__main__":

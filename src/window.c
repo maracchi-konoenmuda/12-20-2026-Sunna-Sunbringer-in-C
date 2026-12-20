@@ -16,7 +16,8 @@ struct Window {
     bool seen;
     bool failed;
     Reason *why;  // if it failed
-    LARGE_INTEGER frequency, last;
+    LARGE_INTEGER frequency, opened;
+    int64_t told;  // microseconds since it was opened that the viewer has been told of
     POINT mouse;  // where it was last, while a button is held
 };
 
@@ -27,14 +28,22 @@ static void fit_viewer(Window *window, int width, int height)
     viewer_resize(window->viewer, max(width, 1), max(height, 1), (float)GetDpiForWindow(window->handle) / 96);
 }
 
+// Tells the viewer how much time has passed. Counted from the opening and not from the last picture, what is rounded off does not add
+// up: otherwise the more pictures there are, the slower a clip would be.
+static void pass_time(Window *window)
+{
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    int64_t ticks = now.QuadPart - window->opened.QuadPart, a_second = window->frequency.QuadPart;
+    int64_t passed = ticks / a_second * 1000000 + ticks % a_second * 1000000 / a_second;
+    viewer_wait(window->viewer, passed - window->told);
+    window->told = passed;
+}
+
 static void draw(Window *window)
 {
-    if (!window->by_script) {
-        LARGE_INTEGER now;
-        QueryPerformanceCounter(&now);
-        viewer_wait(window->viewer, (now.QuadPart - window->last.QuadPart) * 1000000 / window->frequency.QuadPart);
-        window->last = now;
-    }
+    if (!window->by_script)
+        pass_time(window);
 
     Frame frame = viewer_frame(window->viewer);
     if (!drawing_draw(window->drawing, &frame, window->why) ||
@@ -84,7 +93,7 @@ static void follow_full_screen(Window *window)
 static const struct {
     unsigned code;  // as Windows has it
     Key key;
-} kKeys[] = {{VK_ESCAPE, KEY_ESCAPE}, {VK_F11, KEY_F11}};
+} kKeys[] = {{VK_ESCAPE, KEY_ESCAPE}, {VK_F11, KEY_F11}, {'0', KEY_STAND}, {'1', KEY_FIRST_DANCE}, {'2', KEY_SECOND_DANCE}};
 
 static Key key_of(WPARAM code)
 {
@@ -186,7 +195,7 @@ static HWND create_window(void)
     int dpi = (int)GetDpiForSystem();
     int width = min(MulDiv(1280, dpi, 96), area.right - area.left);
     int height = min(MulDiv(800, dpi, 96), area.bottom - area.top);
-    return CreateWindowExW(0, kind.lpszClassName, L"Sunna in C  \u00b7  F11: full screen", kStyle,
+    return CreateWindowExW(0, kind.lpszClassName, L"Sunna in C  \u00b7  0: stand  \u00b7  1, 2: dance  \u00b7  F11: full screen", kStyle,
         area.left + (area.right - area.left - width) / 2, area.top + (area.bottom - area.top - height) / 2, width, height,
         nullptr, nullptr, program, nullptr);
 }
@@ -233,7 +242,7 @@ Window *window_open(Viewer *viewer, bool by_script, bool on_processor, Reason *w
         .why = why,
     };
     QueryPerformanceFrequency(&window->frequency);
-    QueryPerformanceCounter(&window->last);
+    QueryPerformanceCounter(&window->opened);
     SetWindowLongPtrW(handle, GWLP_USERDATA, (LONG_PTR)window);
 
     RECT inside;

@@ -1,13 +1,16 @@
-// A character's data file: her skeleton, meshes, materials and textures, as tools/extract_character takes them out of the game.
+// A character's data file: her skeleton, meshes, materials, textures and clips, as tools/extract_character takes them out of the game.
 // All that differs between characters is in it.
 //
 // The file is little-endian and consists of the structures below as they are, each list without gaps:
 //     FileHead
-//     the character's name, as 64 letters, and how many bones, textures, materials and parts there are
+//     the character's name, as 64 letters, and how many bones, textures, materials, parts, shapes
+//         and clips there are
 //     Bone...
 //     textures: TextureHead, its bytes, and up to 3 more to make them a multiple of 4
 //     Material...
 //     parts: PartHead, Vertex..., Joint..., indices, Section...
+//     shapes: ShapeHead, Shift...
+//     clips: ClipHead, and its tracks: TrackHead and its keys
 // Who changes any of it raises CHARACTER_VERSION, and follows in tools/extract_character/Program.cs and tests/made_up.py.
 #pragma once
 
@@ -16,7 +19,7 @@
 
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 1, NAME_SIZE = 64, NO_MATERIAL = UINT32_MAX };
+enum { CHARACTER_VERSION = 2, NAME_SIZE = 64, NO_MATERIAL = UINT32_MAX };
 
 // How a texture's bytes are to be read, by the numbers Direct3D has for it (DXGI_FORMAT). What is AS_SEEN is sRGB, not light.
 typedef enum TextureFormat {
@@ -106,14 +109,73 @@ typedef struct Part {
     const Section *sections;
 } Part;
 
+// Something a part can be made to do in itself, such as a face to shut its eyes: some of its vertices are shifted, before any bone
+// moves them.
+typedef struct ShapeHead {
+    Name name;
+    uint32_t part;
+    uint32_t shifts;  // how many
+} ShapeHead;
+
+typedef struct Shift {
+    uint32_t vertex;  // of its part
+    Vector by;        // for the whole of it
+} Shift;
+
+typedef struct Shape {
+    const ShapeHead *head;
+    const Shift *shifts;
+} Shape;
+
+// What a clip is for, so that a key can find it.
+typedef enum ClipUse {
+    CLIP_STAND = 1,  // while nothing is asked of her
+    CLIP_DANCE = 2,  // the first in the file is her first dance, and so on
+} ClipUse;
+
+// All clips go round: at its length a clip is where it was at 0.
+typedef struct ClipHead {
+    Name name;  // as the game calls it
+    uint32_t use;
+    uint32_t frames, tracks;  // how many
+    float rate;               // frames a second
+    float length;             // in seconds; no frame further on than the last one is needed for it
+} ClipHead;
+
+typedef enum TrackMoves {
+    TRACK_POSITION = 0,  // of a bone, as seen from its parent: 3 numbers to a key
+    TRACK_ROTATION = 1,  // 4
+    TRACK_SCALE = 2,     // 3
+    TRACK_SHAPE = 3,     // how much of a shape there is, from 0 to 1 for the whole: 1. Clips are keyed beyond both, to no effect
+} TrackMoves;
+
+typedef struct TrackHead {
+    uint32_t moves;   // one of TrackMoves
+    uint32_t target;  // which bone or shape
+    uint32_t keys;    // one for each frame, or a single one that holds for all
+} TrackHead;
+
+typedef struct Track {
+    const TrackHead *head;
+    const float *keys;
+} Track;
+
+// What a clip has no track for stays as it was built.
+typedef struct Clip {
+    const ClipHead *head;
+    Track *tracks;
+} Clip;
+
 typedef struct Character {
     void *file;  // all that is pointed to below lies in it
     const char *name;
-    uint32_t bone_count, texture_count, material_count, part_count;
+    uint32_t bone_count, texture_count, material_count, part_count, shape_count, clip_count;
     const Bone *bones;
     Texture *textures;
     const Material *materials;
     Part *parts;
+    Shape *shapes;
+    Clip *clips;
 } Character;
 
 // Checks all of the file before anything of it is used. If it is not whole, makes no sense or has nothing to be seen, this says why
@@ -124,3 +186,9 @@ void character_free(Character *character);
 // Whether that section of a part is seen, and whether anything of the part is.
 bool section_is_seen(const Part *part, const Section *section);
 bool part_is_seen(const Part *part);
+
+// Whether any shape is of that part, and a copy of the part's vertices, shifted by so much of each of the character's shapes.
+bool part_has_shapes(const Character *character, uint32_t part);
+void shifted_vertices(const Character *character, uint32_t part, const float *shapes, Vertex *vertices);
+
+uint32_t numbers_in_key(uint32_t moves);  // of a track that moves this; 0 if there is no such thing

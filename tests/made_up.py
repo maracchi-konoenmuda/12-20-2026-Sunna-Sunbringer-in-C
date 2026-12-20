@@ -7,7 +7,10 @@ import zlib
 
 NO_MATERIAL = 0xFFFFFFFF
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 1
+VERSION = 2
+
+STAND, DANCE = 1, 2  # what a clip is for
+POSITION, ROTATION, SCALE, SHAPE = 0, 1, 2, 3  # what a track moves
 
 RGBA8, RGBA8_SRGB, BC7, BC7_SRGB = 28, 29, 98, 99  # as Direct3D numbers them (DXGI_FORMAT)
 
@@ -75,10 +78,26 @@ def sealed(body, version=VERSION):
     return HEAD.pack(b"CHARACTR", version, HEAD.size + len(body), zlib.crc32(body)) + body
 
 
-def character(called="Somebody", bones=None, textures=None, materials=None, parts=()):
+def shape(called, shifts, of_part=0):
+    """What moves some vertices of a part: each by its number, and how far."""
+    return name(called) + struct.pack("<2I", of_part, len(shifts)) + b"".join(struct.pack("<I3f", v, *by) for v, by in shifts)
+
+
+def track(moves, target, *keys):
+    """What becomes of one bone or shape: a key for each frame of the clip, or one for all. A key is a tuple of numbers."""
+    return struct.pack("<3I", moves, target, len(keys)) + b"".join(struct.pack(f"<{len(key)}f", *key) for key in keys)
+
+
+def clip(called, use, tracks, frames, rate=10, length=None):
+    """Without a length it ends at its last frame, which is then to be like its first."""
+    length = (frames - 1) / rate if length is None else length
+    return name(called) + struct.pack("<3I2f", use, frames, len(tracks), rate, length) + b"".join(tracks)
+
+
+def character(called="Somebody", bones=None, textures=None, materials=None, parts=(), shapes=(), clips=()):
     lists = [[bone("root")] if bones is None else bones, [plain(255, 255, 255, 255)] if textures is None else textures,
-             [material(0)] if materials is None else materials, parts]
-    return sealed(name(called) + struct.pack("<4I", *map(len, lists)) + b"".join(item for some in lists for item in some))
+             [material(0)] if materials is None else materials, parts, shapes, clips]
+    return sealed(name(called) + struct.pack("<6I", *map(len, lists)) + b"".join(item for some in lists for item in some))
 
 
 def speck():

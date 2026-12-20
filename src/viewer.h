@@ -3,8 +3,10 @@
 #pragma once
 
 #include "camera.h"
+#include "clip.h"
 #include "drawing.h"
 #include "game_data.h"
+#include "pose.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -13,6 +15,9 @@ typedef enum Key {
     KEY_NONE,
     KEY_ESCAPE,
     KEY_F11,
+    KEY_STAND,
+    KEY_FIRST_DANCE,
+    KEY_SECOND_DANCE,
 } Key;
 
 typedef enum Button {
@@ -30,7 +35,9 @@ typedef struct Viewer {
 
     GameData game_data;
     Character character;  // who is on the stage; without bones if nobody is
-    Matrix *places;       // of those bones
+    const Clip *clip;     // what they do; null for nothing: then they are as they were built
+    int64_t clip_began;   // at that time
+    Pose pose;            // how they are now
     Picture notice;  // what the owner is to read, if anything
     unsigned notice_version;
 } Viewer;
@@ -47,6 +54,9 @@ Key key_named(const char *name);  // KEY_NONE if there is none of that name
 // The mouse: moved by so many pixels, right and down, while a button is held; and its wheel, forwards and back.
 void viewer_drag(Viewer *viewer, Button button, float right, float down);
 void viewer_scroll(Viewer *viewer, float notches);
+
+// Where in their clip whoever is on the stage is now. Sound that is to go with a clip goes by this.
+Moment viewer_moment(const Viewer *viewer);
 
 Frame viewer_frame(const Viewer *viewer);             // what is to be seen now
 void viewer_report(const Viewer *viewer, FILE *out);  // what is so now, "name: value" on each line

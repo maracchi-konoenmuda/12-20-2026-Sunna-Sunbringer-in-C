@@ -1,10 +1,12 @@
-"""Compares how a character stands in the viewer with the same model as Blender reads it, bone by bone.
+"""Compares how a character is in the viewer with the same clips on the same model as Blender plays them, bone by bone.
 
-    python tools/compare_with_blender.py CHARACTER MODEL.fbx BLENDER.exe
+    python tools/compare_with_blender.py CHARACTER MODEL.fbx BLENDER.exe CLIP.anim...
 
-CHARACTER is the name of a file in assets/characters, without its ending. MODEL.fbx is the same figure taken out of the game by another
-program (AnimeStudio exports it), so that the two have nothing in common but the game. It says by how much the bones lie apart and
-by how much the box round all that is shown differs, and fails if either is more than a millimetre.
+CHARACTER is the name of a file in assets/characters, without its ending. MODEL.fbx is the same figure and each CLIP.anim one of the
+clips that a key of the viewer starts, both taken out of the game by another program (AnimeStudio exports them), so that the two have
+little in common but the game. At moments throughout each clip, most of them between two of its frames, it says by how much the bones
+lie apart, by how much the box round each part differs, and by how much the shapes of the face do. It fails if a bone or a box is more
+than a millimetre off, or a shape more than a hundredth.
 """
 
 import json
@@ -15,75 +17,209 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-MOST = 0.001  # metres
+MOST, MOST_OF_A_SHAPE = 0.001, 0.01  # metres, and of the whole of a shape
+KEYS = ("0", "1", "2")  # of the viewer, each of which starts a clip
+MOMENTS = 24
 
 # Run by Blender. It has z up and whoever it shows faces -y; the viewer has y up, and they face +z. Blender's axes are right-handed.
-# The exporter writes centimetres and calls them metres, by a scale of 0.01 on top of a model that is 1 unit to the metre.
-IN_BLENDER = """
-import bpy, json, sys
-model, shown, out = sys.argv[sys.argv.index("--") + 1:]
-bpy.ops.object.select_all(action="SELECT")
-bpy.ops.object.delete()
-bpy.ops.wm.fbx_import(filepath=model)
+# The exporter writes centimetres and calls them metres, by a scale of 0.01 on top of a model that is 1 unit to the metre. It mirrors x.
+IN_BLENDER = r"""
+import bpy, json, math, pathlib, re, sys, zlib
+from bpy_extras import anim_utils
+from mathutils import Matrix, Quaternion, Vector
+model, asked, out = sys.argv[sys.argv.index("--") + 1:]
+asked = json.loads(pathlib.Path(asked).read_text())
+
+def read(path):
+    '''What each path is moved by: {"Rotation" and so on or a shape: [[second, numbers...]...]}'''
+    tracks, keys, kind, shape = {}, [], None, None
+    for line in open(path, encoding="utf-8"):
+        if line.startswith("  m_"):
+            kind = re.match(r"  m_(Rotation|Position|Scale|Float)Curves:", line)
+            kind = kind and kind[1]
+        elif not kind:
+            continue
+        elif line.startswith("        time: "):
+            keys.append([float(line[14:])])
+        elif line.startswith("        value: "):
+            keys[-1] += [float(x) for x in re.findall(r"-?\d[-+.\deE]*", line[15:])]
+        elif line.startswith("    attribute: "):
+            shape = line[15:].strip()
+        elif line.startswith("    path:"):
+            path_of = line[9:].strip()
+            moved = int(path_of[5:]) if path_of.startswith("path_") else zlib.crc32(path_of.encode())
+            tracks.setdefault(moved, {})[shape if kind == "Float" else kind] = keys
+            keys = []
+    return tracks
+
+def put(bag, data_path, index, frames, values):
+    curve = bag.fcurves.new(data_path, index=index)
+    if max(values) == min(values):
+        frames, values = frames[:1], values[:1]
+    curve.keyframe_points.add(len(frames))
+    curve.keyframe_points.foreach_set("co", [x for pair in zip(frames, values) for x in pair])
+    curve.keyframe_points.foreach_set("interpolation", [1] * len(frames))  # straight from one to the next
+    curve.update()
+
+def bag_for(thing, name):
+    action = bpy.data.actions.new(name)
+    slot = action.slots.new(id_type=thing.id_type, name=name)
+    bag = action.layers.new("all").strips.new(type="KEYFRAME").channelbag(slot, ensure=True)
+    data = thing.animation_data_create()
+    data.action, data.action_slot = action, slot
+    return bag
+
+def play(armature, tracks, rate):
+    '''Keys the clip onto the model; gives how many of what it moves were found.'''
+    found, bag = set(), bag_for(armature, "bones")
+    for bone in armature.data.bones:
+        path, at = [], bone
+        while at:
+            path, at = [at.name] + path, at.parent
+        moved = zlib.crc32("/".join([armature.name] + path).encode())
+        if moved not in tracks:
+            continue
+        found.add(moved)
+        back = (bone.parent.matrix_local.inverted() @ bone.matrix_local if bone.parent else bone.matrix_local).inverted()
+        rows, last = [], None
+        keys = tracks[moved]
+        for (_, x, y, z), (_, i, j, k, w), (_, a, b, c) in zip(keys["Position"], keys["Rotation"], keys["Scale"], strict=True):
+            there = Matrix.LocRotScale(Vector((-x, y, z)), Quaternion((w, i, -j, -k)), Vector((a, b, c)))
+            place, turn, size = (back @ there).decompose()
+            if last and last.dot(turn) < 0:
+                turn.negate()
+            last = turn
+            rows.append([*place, *turn, *size])
+        frames = [key[0] * rate for key in keys["Position"]]
+        armature.pose.bones[bone.name].rotation_mode = "QUATERNION"
+        for n, (what, index) in enumerate([("location", i) for i in range(3)] + [("rotation_quaternion", i) for i in range(4)] +
+                                          [("scale", i) for i in range(3)]):
+            put(bag, f'pose.bones["{bone.name}"].{what}', index, frames, [row[n] for row in rows])
+    for thing in bpy.context.scene.objects:
+        if thing.type != "MESH" or not thing.data.shape_keys:
+            continue
+        keys = tracks.get(zlib.crc32(thing.name.encode()), {})
+        bag = bag_for(thing.data.shape_keys, thing.name)
+        for shape in thing.data.shape_keys.key_blocks[1:]:
+            moved = keys.get(f"blendShape.{zlib.crc32(shape.name.encode())}")
+            if moved:
+                put(bag, f'key_blocks["{shape.name}"].value', 0, [k[0] * rate for k in moved], [k[1] / 100 for k in moved])
+    return len(found)
+
 def place(v):
     return [-v.x * 100, v.z * 100, -v.y * 100]
-bones, corners = {}, []
-for thing in bpy.context.scene.objects:
-    if thing.type == "ARMATURE":
-        bones[thing.name] = place(thing.matrix_world.translation)
-        for bone in thing.pose.bones:
-            bones[bone.name] = place(thing.matrix_world @ bone.head)
-    elif thing.type == "EMPTY":
-        bones.setdefault(thing.name, place(thing.matrix_world.translation))
-    elif thing.type == "MESH" and thing.name in json.loads(shown):
-        seen = thing.evaluated_get(bpy.context.evaluated_depsgraph_get())
-        corners += [place(seen.matrix_world @ v.co) for v in seen.to_mesh().vertices]
-box = [[f(c[i] for c in corners) for i in range(3)] for f in (min, max)]
-json.dump({"bones": bones, "box": box}, open(out, "w"))
+
+told = []
+for clip in asked["clips"]:
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.wm.fbx_import(filepath=model)
+    scene = bpy.context.scene
+    armature = next(thing for thing in scene.objects if thing.type == "ARMATURE")
+    tracks = read(clip["file"])
+    moved = sum("Position" in keys for keys in tracks.values())
+    bones_moved = play(armature, tracks, clip["rate"])
+    for seconds in clip["moments"]:
+        frame = math.floor(seconds * clip["rate"])
+        scene.frame_set(frame, subframe=seconds * clip["rate"] - frame)
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        now = {"bones": {}, "boxes": {}, "shapes": {}, "found": f"{bones_moved} of {moved}"}
+        for thing in scene.objects:
+            seen = thing.evaluated_get(depsgraph)
+            if thing.type == "MESH" and thing.data.shape_keys:
+                for shape in seen.data.shape_keys.key_blocks[1:] if seen.data.shape_keys else thing.data.shape_keys.key_blocks[1:]:
+                    now["shapes"][f"{thing.name} {shape.name}"] = min(max(shape.value, 0), 1)
+            if thing.type == "ARMATURE":
+                now["bones"][thing.name] = place(seen.matrix_world.translation)
+                for bone in seen.pose.bones:
+                    now["bones"][bone.name] = place(seen.matrix_world @ bone.head)
+            elif thing.type == "EMPTY":
+                now["bones"].setdefault(thing.name, place(seen.matrix_world.translation))
+            elif thing.type == "MESH" and thing.name in asked["shown"]:
+                corners = [place(seen.matrix_world @ v.co) for v in seen.to_mesh().vertices]
+                now["boxes"][thing.name] = [f(c[i] for c in corners) for f in (min, max) for i in range(3)]
+        told.append(now)
+json.dump(told, open(out, "w"))
 """
 
 
-def in_viewer(character, folder):
-    (folder / "script.txt").write_text("report report.txt\n")
+def report_of(path):
+    return dict(line.split(": ", 1) for line in path.read_text(encoding="utf-8").splitlines())
+
+
+def run_viewer(character, folder, script):
+    (folder / "script.txt").write_text(script)
     subprocess.run([ROOT / "build" / "sunna_viewer.exe", "--script", "script.txt", "--processor", "--character", character],
                    cwd=folder, check=True)
-    lines = (folder / "report.txt").read_text(encoding="utf-8").splitlines()
-    report = [line.split(": ", 1) for line in lines]
-    if ["game data", "found"] not in report:
-        sys.exit(f"The viewer cannot show {character}: {dict(report).get('told')}")
-    bones = {name[5:]: [float(x) for x in value.split()] for name, value in report if name.startswith("bone ")}
-    box = [[float(x) for x in corner.split()] for corner in dict(report)["fills"].split(" to ")]
-    return bones, box, dict(report)["shown parts"].split(", ")
+
+
+def in_viewer(character, files, folder):
+    """The clips, with the moments they are looked at, and how she is at each."""
+    run_viewer(character, folder, "".join(f"press {key}\nreport {key}.txt\n" for key in KEYS))
+    clips, script = [], ""
+    for key in KEYS:
+        report = report_of(folder / f"{key}.txt")
+        if report["game data"] != "found":
+            sys.exit(f"The viewer cannot show {character}: {report.get('told')}")
+        file = files.pop(report.get("clip"), None)
+        if not file:
+            continue
+        length = float(report["moment"].split()[2])
+        moments = [round(length * i / MOMENTS, 4) for i in range(MOMENTS)]
+        clips.append({"name": report["clip"], "file": str(file.resolve()), "rate": 60, "moments": moments})
+        script += f"press 0\npress {key}\n" if key != "0" else ""
+        for before, moment in zip([0, *moments], moments):
+            script += f"wait {moment - before:.4f}\nreport {len(clips)}-{moment}.txt\n"
+    if files:
+        sys.exit(f"No key of the viewer starts {', '.join(files)}.")
+    run_viewer(character, folder, script)
+    return clips, [report_of(folder / f"{number}-{moment}.txt") for number, clip in enumerate(clips, 1) for moment in clip["moments"]]
+
+
+def numbers(text):
+    return [float(x) for x in text.replace(" to ", " ").split()]
+
+
+def compare(ours, theirs):
+    """The most by which each kind of thing differs, and what it is that does."""
+    bones = {name[5:]: numbers(value) for name, value in ours.items() if name.startswith("bone ")}
+    boxes = {name[5:-6]: numbers(value) for name, value in ours.items() if name.startswith("part ")}
+    shapes = {name[6:]: float(value) for name, value in ours.items() if name.startswith("shape ")}
+    missing = (bones.keys() - theirs["bones"].keys()) | (boxes.keys() - theirs["boxes"].keys()) | (shapes.keys() - theirs["shapes"].keys())
+    if missing or not bones or not boxes:
+        sys.exit(f"Blender's model lacks {', '.join(sorted(missing)) or 'everything'}.")
+    return (max((math.dist(at, theirs["bones"][name]), name) for name, at in bones.items()),
+            max((max(abs(a - b) for a, b in zip(box, theirs["boxes"][name], strict=True)), name) for name, box in boxes.items()),
+            max(((abs(share - theirs["shapes"][name]), name) for name, share in shapes.items()), default=(0, "none")))
 
 
 def main():
-    if len(sys.argv) != 4:
+    if len(sys.argv) < 5:
         sys.exit(__doc__)
-    character, model, blender = sys.argv[1:]
+    character, model, blender = sys.argv[1:4]
+    files = {path.stem: path for path in map(pathlib.Path, sys.argv[4:])}
     with tempfile.TemporaryDirectory(prefix="sunna compare ") as name:
         folder = pathlib.Path(name)
-        bones, box, shown = in_viewer(character, folder)
+        clips, reports = in_viewer(character, files, folder)
+        (folder / "asked.json").write_text(json.dumps({"clips": clips, "shown": reports[0]["shown parts"].split(", ")}))
         (folder / "read.py").write_text(IN_BLENDER, encoding="utf-8")
         said = subprocess.run([blender, "-b", "--factory-startup", "--python-exit-code", "1", "--python", folder / "read.py", "--",
-                               model, json.dumps(shown), folder / "blender.json"], capture_output=True, text=True, errors="replace")
+                               model, folder / "asked.json", folder / "blender.json"], capture_output=True, text=True, errors="replace")
         if said.returncode:
-            sys.exit(f"Blender could not read {model}:\n{said.stdout[-2000:]}{said.stderr[-2000:]}")
+            sys.exit(f"Blender could not play them:\n{said.stdout[-2000:]}{said.stderr[-2000:]}")
         theirs = json.loads((folder / "blender.json").read_text())
 
-    both = sorted(bones.keys() & theirs["bones"].keys())
-    apart = sorted(((math.dist(bones[bone], theirs["bones"][bone]), bone) for bone in both), reverse=True)
-    if not apart:
-        sys.exit("The two have no bone in common.")
-    print(f"{len(both)} of {len(bones)} bones are in both. Furthest apart:")
-    for distance, bone in apart[:5]:
-        print(f"  {distance * 1000:8.3f} mm  {bone}")
-    missing = sorted(bones.keys() - theirs["bones"].keys())
-    if missing:
-        print(f"Only in the viewer: {', '.join(missing)}")
-    differ = max(abs(a - b) for ours, other in zip(box, theirs["box"]) for a, b in zip(ours, other))
-    print(f"The box round all that is shown: {box} here, {[[round(x, 4) for x in c] for c in theirs['box']]} in Blender")
-    print(f"  {differ * 1000:8.3f} mm  at most")
-    return 1 if apart[0][0] > MOST or differ > MOST or missing else 0
+    good = True
+    for clip in clips:
+        mine, reports = reports[:len(clip["moments"])], reports[len(clip["moments"]):]
+        other, theirs = theirs[:len(mine)], theirs[len(mine):]
+        worst = [max(kind) for kind in zip(*map(compare, mine, other, strict=True))]
+        (bone, of_bone), (box, of_box), (shape, of_shape) = worst
+        good = good and bone <= MOST and box <= MOST and shape <= MOST_OF_A_SHAPE
+        print(f"{clip['name']}, at {len(mine)} moments. Blender's model has {other[0]['found']} things it moves. At most apart:")
+        print(f"  {bone * 1000:8.3f} mm  bone {of_bone}")
+        print(f"  {box * 1000:8.3f} mm  box round {of_box}")
+        print(f"  {shape * 100:8.3f} %   shape {of_shape}")
+    return 0 if good else 1
 
 
 if __name__ == "__main__":

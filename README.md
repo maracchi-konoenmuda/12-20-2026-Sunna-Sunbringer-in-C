@@ -3,8 +3,8 @@
 A desktop viewer of Sunna and Sunbringer from Zenless Zone Zero, for Windows, written in C (C23) with Direct3D 11. They do what
 you pick, and nothing by their own choice: how they look, move and sound comes from the game's own data.
 
-It is at its beginning: Sunna stands on a bright stage in her default outfit, still and without light and shadow of her own yet, and you
-can look at her from any side. What it is to become is in
+It is at its beginning: Sunna stands on a bright stage in her default outfit and dances both her dances, without light and shadow of her
+own yet and without a song, and you can look at her from any side. What it is to become is in
 [the spec](docs/spec-sunna-and-sunbringer-viewer.md); the words used for it are in [the glossary](GLOSSARY.md).
 
 ## Build
@@ -25,6 +25,8 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 
 | In the window | |
 |---|---|
+| **1**, **2** | her first and her second dance, from the beginning; she goes on until you pick something else |
+| **0** | she stands again |
 | **F11** | full screen, and back |
 | **Esc** | back from full screen |
 | **Drag** with the left button | go round her, and look from above or below |
@@ -45,7 +47,7 @@ with the reason.
 your version of the game. Have AnimeStudio list what is in the game's bundles, once; that takes up to an hour:
 
 ```
-AnimeStudio.CLI.exe "PATH\ZenlessZoneZero_Data" "FOLDER" --game ZZZ --map_op Both --map_type JSON --map_name zzz --types Animator Mesh
+AnimeStudio.CLI.exe "PATH\ZenlessZoneZero_Data" "FOLDER" --game ZZZ --map_op Both --map_type JSON --map_name zzz --types Animator Mesh AnimationClip
 ```
 
 It writes `zzz.json` into that folder, and `zzz.bin` into a folder `Maps` where you are. Say where everything is, and name the character as the
@@ -59,8 +61,9 @@ set GAME_MAP=Maps\zzz.bin
 tools\extract_character.cmd Summer Sunna
 ```
 
-This writes `assets\characters\Sunna.character` (42 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
-What is in such a file is written down in `src\character.h`. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
+This writes `assets\characters\Sunna.character` (52 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
+What is in such a file is written down in `src\character.h`. The tool
+also names what the clips move that is left out, as nothing hangs on it. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
 
 A check holds back commits, merges and pushes with game data in them, or files made from it: the hooks in `.githooks` run
 `tools/check_commit.py`, which lets only small text files of our own kinds through, and none that look like data written out.
@@ -96,11 +99,11 @@ picture stage.png
 report stage.txt
 ```
 
-If you have the same figure as an FBX file, as AnimeStudio exports it, this compares how a character stands here with how
-[Blender](https://www.blender.org/) reads it, bone by bone:
+If you have the same figure as an FBX file and her clips as `.anim` files, as AnimeStudio exports them, this compares how a character
+moves here with how [Blender](https://www.blender.org/) plays the same clips, at moments throughout each:
 
 ```
-python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe"
+python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.anim ...
 ```
 
 ## Where things are
@@ -113,7 +116,8 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe"
 | `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and `drawing.hlsl` are it for Direct3D 11 |
 | `game_data.c` | whether the game data is there |
 | `character.c` | a character's data file: what is in it, and whether it is whole |
-| `pose.c` | where a character's bones are, and what hangs on them |
+| `clip.c` | which clip is which, and where in one a moment lies: what a song would be kept in time by |
+| `pose.c` | how a character is at that moment: the bones, what hangs on them, and the face |
 | `camera.c`, `vector.h` | the camera that goes round, and places and turns in space |
 | `notice.c`, `picture.c`, `reason.c` | a card of words, a picture and its PNG, why something could not be done |
 
@@ -123,4 +127,4 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe"
 | `compile_shader.c` | compiles the shaders while the viewer is built |
 | `check_commit.py` | keeps game data out of commits |
 | `extract_character.cmd`, `extract_character/` | take a character out of the game, into a data file |
-| `compare_with_blender.py` | holds how a character stands against Blender |
+| `compare_with_blender.py` | holds how a character moves against Blender |

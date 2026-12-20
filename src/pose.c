@@ -1,5 +1,8 @@
 #include "pose.h"
 
+#include <stdlib.h>
+#include <string.h>
+
 static Matrix matrix_of(const Placement *placement)
 {
     Quaternion q = placement->rotation;
@@ -11,13 +14,73 @@ static Matrix matrix_of(const Placement *placement)
     }};
 }
 
-void pose_built(const Character *character, Matrix *places)
+bool pose_create(const Character *character, Pose *pose)
 {
+    size_t bones = character->bone_count;
+    *pose = (Pose){
+        .places = calloc(bones, sizeof *pose->places),
+        .shapes = calloc((size_t)character->shape_count + 1, sizeof *pose->shapes),
+        .placed = calloc(bones, sizeof *pose->placed),
+    };
+    if (pose->places && pose->shapes && pose->placed)
+        return true;
+    pose_free(pose);
+    return false;
+}
+
+void pose_free(Pose *pose)
+{
+    free(pose->places);
+    free(pose->shapes);
+    free(pose->placed);
+    *pose = (Pose){};
+}
+
+// Takes what a track has at so many frames from the beginning of its clip.
+static void take_track(const Track *track, double frame, Pose *pose)
+{
+    uint32_t last = track->head->keys - 1, target = track->head->target, numbers = numbers_in_key(track->head->moves);
+    uint32_t before = frame < last ? (uint32_t)frame : last, after = before < last ? before + 1 : last;
+    float share = before < last ? (float)(frame - before) : 0;
+    const float *from = &track->keys[(size_t)before * numbers], *to = &track->keys[(size_t)after * numbers];
+
+    // A turn can be written down in two ways, each the other times -1. From one to the next it goes the short way round.
+    float sign = 1, value[4];
+    if (track->head->moves == TRACK_ROTATION && from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + from[3] * to[3] < 0)
+        sign = -1;
+    for (uint32_t i = 0; i < numbers; i++)
+        value[i] = from[i] + (sign * to[i] - from[i]) * share;
+
+    switch (track->head->moves) {
+    case TRACK_POSITION:
+        pose->placed[target].position = (Vector){value[0], value[1], value[2]};
+        break;
+    case TRACK_ROTATION: {
+        float length = sqrtf(value[0] * value[0] + value[1] * value[1] + value[2] * value[2] + value[3] * value[3]);
+        pose->placed[target].rotation = (Quaternion){value[0] / length, value[1] / length, value[2] / length, value[3] / length};
+        break;
+    }
+    case TRACK_SCALE:
+        pose->placed[target].scale = (Vector){value[0], value[1], value[2]};
+        break;
+    case TRACK_SHAPE:
+        pose->shapes[target] = fminf(fmaxf(value[0], 0), 1);  // as the game holds them
+        break;
+    }
+}
+
+void pose_take(const Character *character, const Moment *moment, Pose *pose)
+{
+    for (uint32_t i = 0; i < character->bone_count; i++)
+        pose->placed[i] = character->bones[i].built;
+    memset(pose->shapes, 0, character->shape_count * sizeof *pose->shapes);
+    const Clip *clip = moment->clip;
+    for (uint32_t i = 0; clip && i < clip->head->tracks; i++)
+        take_track(&clip->tracks[i], moment->seconds * clip->head->rate, pose);
     for (uint32_t i = 0; i < character->bone_count; i++) {
-        const Bone *bone = &character->bones[i];
-        places[i] = matrix_of(&bone->built);
-        if (bone->parent >= 0)
-            places[i] = combined(&places[bone->parent], &places[i]);
+        int32_t parent = character->bones[i].parent;
+        Matrix place = matrix_of(&pose->placed[i]);
+        pose->places[i] = parent < 0 ? place : combined(&pose->places[parent], &place);
     }
 }
 
@@ -34,20 +97,29 @@ static Vector place_of(const Part *part, const Vertex *vertex, const Matrix *pla
     return place;
 }
 
-bool pose_box(const Character *character, const Matrix *places, Vector *low, Vector *high)
+Box box_round(const Box *a, const Box *b)
 {
-    *low = (Vector){INFINITY, INFINITY, INFINITY};
-    *high = (Vector){-INFINITY, -INFINITY, -INFINITY};
-    for (uint32_t i = 0; i < character->part_count; i++) {
-        const Part *part = &character->parts[i];
-        for (uint32_t k = 0; k < part->head->sections; k++) {
-            const Section *section = &part->sections[k];
-            for (uint32_t n = 0; section_is_seen(part, section) && n < section->count; n++) {
-                Vector at = place_of(part, &part->vertices[part->indices[section->first + n]], places);
-                *low = (Vector){fminf(low->x, at.x), fminf(low->y, at.y), fminf(low->z, at.z)};
-                *high = (Vector){fmaxf(high->x, at.x), fmaxf(high->y, at.y), fmaxf(high->z, at.z)};
-            }
+    return (Box){
+        {fminf(a->low.x, b->low.x), fminf(a->low.y, b->low.y), fminf(a->low.z, b->low.z)},
+        {fmaxf(a->high.x, b->high.x), fmaxf(a->high.y, b->high.y), fmaxf(a->high.z, b->high.z)},
+    };
+}
+
+bool pose_box(const Character *character, const Pose *pose, uint32_t number, Box *box)
+{
+    const Part *part = &character->parts[number];
+    Vertex *vertices = part_is_seen(part) ? malloc(part->head->vertices * sizeof *vertices) : nullptr;
+    if (!vertices)
+        return false;
+    shifted_vertices(character, number, pose->shapes, vertices);
+    *box = (Box){{INFINITY, INFINITY, INFINITY}, {-INFINITY, -INFINITY, -INFINITY}};
+    for (uint32_t k = 0; k < part->head->sections; k++) {
+        const Section *section = &part->sections[k];
+        for (uint32_t n = 0; section_is_seen(part, section) && n < section->count; n++) {
+            Vector at = place_of(part, &vertices[part->indices[section->first + n]], pose->places);
+            *box = box_round(box, &(Box){at, at});
         }
     }
-    return low->x <= high->x;
+    free(vertices);
+    return true;
 }

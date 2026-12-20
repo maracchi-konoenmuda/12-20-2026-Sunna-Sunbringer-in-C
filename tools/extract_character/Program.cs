@@ -1,7 +1,8 @@
 // Takes one character out of the game into a data file for the viewer. Started by tools/extract_character.cmd, which says how.
 //
 // Nothing here is about any one character. The figure is the one the game's menus show, in the outfit of that name, and the game's
-// own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it.
+// own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it. With it go the clips it
+// stands and dances by in town.
 //
 // Things in the game's bundles refer to one another by the file they lie in (its "cab") and a number. A bundle is read when
 // something first refers to what is in it.
@@ -18,7 +19,7 @@ using Newtonsoft.Json;
 
 static class ExtractCharacter
 {
-    const uint Version = 1;
+    const uint Version = 2;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 
@@ -91,7 +92,7 @@ static class ExtractCharacter
         public T Follow<T>(AnimeStudio.Object from, PPtr<T> to) where T : AnimeStudio.Object => Follow(from.assetsFile, to.m_FileID, to.m_PathID) as T;
     }
 
-    // The bundles each figure and each mesh lies in, by its name, updates first. The index is AnimeStudio's as well.
+    // The bundles each figure, mesh and clip lies in, by its name, updates first. The index is AnimeStudio's as well.
     static Dictionary<(string Kind, string Name), List<string>> ReadIndex(string path, Bundles bundles)
     {
         var found = new Dictionary<(string, string), List<string>>();
@@ -107,7 +108,7 @@ static class ExtractCharacter
                 if (property == "Source") bundle = value;
                 if (property == "Type") kind = value;
             }
-            else if (reader.TokenType == JsonToken.EndObject && kind is "Animator" or "Mesh")
+            else if (reader.TokenType == JsonToken.EndObject && kind is "Animator" or "Mesh" or "AnimationClip")
             {
                 if (!found.TryGetValue((kind, name), out var all)) found[(kind, name)] = all = new();
                 if (!all.Contains(bundle)) all.Add(bundle);
@@ -147,6 +148,7 @@ static class ExtractCharacter
     sealed class Part
     {
         public string Name;
+        public Transform Thing;
         public bool Shown;
         public Mesh Mesh;
         public List<Transform> Joints;
@@ -240,6 +242,7 @@ static class ExtractCharacter
         return new Part
         {
             Name = NameOf(t),
+            Thing = t,
             Shown = Shown(top, t, r) && stuffs.Any(x => x != null),
             Mesh = FindMesh(bundles, index, t, r),
             Joints = r.m_Bones.Select(p => p.TryGet(out var bone) ? bone : throw Wrong($"{NameOf(t)}: a bone is missing")).ToList(),
@@ -360,6 +363,109 @@ static class ExtractCharacter
         }
     }
 
+    // ---- Shapes and clips ----
+
+    sealed record Shape(string Name, uint Hash, int Part, List<BlendShapeVertex> Shifts);
+
+    static IEnumerable<Shape> ShapesOf(Part part, int number)
+    {
+        if (part.Mesh.m_Shapes is not { channels.Count: > 0 } all) yield break;
+        foreach (var channel in all.channels)
+        {
+            // A shape could be given in several stages, and its whole be at some other number than 100. The game's are not.
+            if (channel.frameCount != 1 || all.fullWeights[channel.frameIndex] != 100) throw Wrong($"{part.Name}: its shape {channel.name} is not laid out as expected");
+            var where = all.shapes[channel.frameIndex];
+            yield return new(channel.name, channel.nameHash, number, all.vertices.GetRange((int)where.firstVertex, (int)where.vertexCount));
+        }
+    }
+
+    static void WriteShape(BinaryWriter w, Shape shape)
+    {
+        WriteName(w, shape.Name);
+        w.Write(shape.Part);
+        w.Write(shape.Shifts.Count);
+        foreach (var shift in shape.Shifts)
+        {
+            w.Write(shift.index);
+            WriteNumbers(w, shift.vertex.X, shift.vertex.Y, shift.vertex.Z);
+        }
+    }
+
+    // The clips a figure stands and dances by in town, and what each is for (ClipUse in src/character.h).
+    static List<(int Use, AnimationClip Clip)> FindClips(Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, string figure)
+    {
+        var found = new List<(int, AnimationClip)>();
+        foreach (var (use, pattern) in new[] { (1, "(MainCity|MC)_Idle_Loop"), (2, "(MainCity|MC)_Stand_Dancing[0-9]+_Loop") })
+        {
+            var names = index.Keys.Where(k => k.Kind == "AnimationClip" && Regex.IsMatch(k.Name, $"^{Regex.Escape(figure)}_Ani_{pattern}$")).Select(k => k.Name)
+                .Order(StringComparer.Ordinal).ToList();
+            if (use == 1 && names.Count != 1) throw Wrong($"the index has {(names.Count == 0 ? "no" : "more than one")} clip by which {figure} stands. Was it made with AnimationClip among its types?");
+            foreach (var name in names)
+                found.Add((use, bundles.Read(index[("AnimationClip", name)][0]).SelectMany(f => f.Objects).OfType<AnimationClip>().First(c => c.m_Name == name)));
+        }
+        return found;
+    }
+
+    static string PathOf(Transform top, Transform t) => Parent(t) == top ? NameOf(t) : $"{PathOf(top, Parent(t))}/{NameOf(t)}";
+
+    // A clip names what it moves by the checksum of its path below the figure, and a shape by that of its name. All its numbers stand
+    // frame after frame, in the order of what they move. What is moved and is no bone carries nothing that is seen: it is named here and left out.
+    static void WriteClip(BinaryWriter w, int use, AnimationClip clip, Transform top, List<Transform> bones, List<Part> parts, List<Shape> shapes)
+    {
+        var (what, name) = (clip.m_MuscleClip, clip.m_Name);
+        what.m_Clip.m_ACLClip.Process(GameManager.GetGame("ZZZ"), out var values, out var times);
+        int frames = times.Length, across = frames == 0 ? 0 : values.Length / frames;
+        static int Numbers(GenericBinding b) => b.typeID != ClassIDType.Transform ? 1 : b.attribute == 2 ? 4 : 3;
+        var moved = clip.m_ClipBindingConstant.genericBindings;
+        if (frames == 0 || moved.Sum(Numbers) != across || !what.m_LoopTime || what.m_StartTime != 0) throw Wrong($"{name} is not laid out as expected");
+        for (int i = 0; i < frames; i++) if (MathF.Abs(times[i] * clip.m_SampleRate - i) > .01f) throw Wrong($"{name}: its frames are not evenly spaced");
+
+        var pathOf = Tree(top).Where(t => t != top).GroupBy(t => Checksum(Encoding.UTF8.GetBytes(PathOf(top, t)))).ToDictionary(g => g.Key, g => g.First());
+        var boneOf = bones.Select((bone, i) => (bone, i)).ToDictionary(x => x.bone, x => x.i);
+        var tracks = new List<(int Moves, int Target, int Numbers, int At, float Whole)>();
+        var (missed, leftOut) = (new SortedSet<string>(StringComparer.Ordinal), new SortedSet<string>(StringComparer.Ordinal));
+        int at = 0;
+        foreach (var b in moved)
+        {
+            int numbers = Numbers(b), first = at;
+            at += numbers;
+            var thing = pathOf.GetValueOrDefault(b.path);
+            if (b.typeID == ClassIDType.Animator) continue;  // the way the figure as a whole goes, which is in its bones as well
+            if (thing == null) missed.Add($"path {b.path}");
+            else if (b.typeID == ClassIDType.Transform)
+            {
+                if (b.attribute is not (1 or 2 or 3)) throw Wrong($"{name} turns {NameOf(thing)} in a way that is not expected");
+                if (boneOf.TryGetValue(thing, out int bone)) tracks.Add((b.attribute == 1 ? 0 : b.attribute == 2 ? 1 : 2, bone, numbers, first, 1));
+                else leftOut.Add(NameOf(thing));
+            }
+            else if (b.typeID == ClassIDType.SkinnedMeshRenderer && b.customType == 20)  // a shape
+            {
+                int shape = shapes.FindIndex(x => x.Hash == b.attribute && parts[x.Part].Thing == thing);
+                if (shape < 0) missed.Add($"shape {b.attribute} of {NameOf(thing)}");
+                else tracks.Add((3, shape, 1, first, 100));
+            }
+            else missed.Add($"{b.typeID} {b.attribute} of {NameOf(thing)}");
+        }
+
+        WriteName(w, name);
+        w.Write(use);
+        w.Write(frames);
+        w.Write(tracks.Count);
+        WriteNumbers(w, clip.m_SampleRate, what.m_StopTime);
+        foreach (var (moves, target, numbers, start, whole) in tracks)
+        {
+            bool still = Enumerable.Range(1, frames - 1).All(f => values.AsSpan(f * across + start, numbers).SequenceEqual(values.AsSpan(start, numbers)));
+            w.Write(moves);
+            w.Write(target);
+            w.Write(still ? 1 : frames);
+            for (int f = 0; f < (still ? 1 : frames); f++)
+                for (int k = 0; k < numbers; k++) w.Write(values[f * across + start + k] / whole);
+        }
+        Console.WriteLine($"  {name}: {what.m_StopTime:F3} s, {tracks.Where(x => x.Moves < 3).Select(x => x.Target).Distinct().Count()} bones, {tracks.Count(x => x.Moves == 3)} shapes");
+        if (leftOut.Count > 0) Console.WriteLine($"    left out, as nothing hangs on them: {string.Join(", ", leftOut)}");
+        if (missed.Count > 0) Console.WriteLine($"    not found in the figure: {string.Join(", ", missed)}");
+    }
+
     static uint Checksum(byte[] bytes)  // CRC-32
     {
         var table = Enumerable.Range(0, 256).Select(i => Enumerable.Range(0, 8).Aggregate((uint)i, (x, _) => x >> 1 ^ ((x & 1) != 0 ? 0xEDB88320 : 0))).ToArray();
@@ -411,11 +517,13 @@ static class ExtractCharacter
         if (bones.Count != needed.Count) throw Wrong("a bone does not belong to the figure");
         var stuffs = parts.SelectMany(x => x.Stuffs).Where(x => x != null).Distinct().ToList();
         var textures = stuffs.Select(x => x.Texture).Where(x => x != null).Distinct().ToList();
+        var shapes = parts.SelectMany(ShapesOf).ToList();
+        var clips = FindClips(bundles, index, figures[0].Name[..^"_UI".Length]);
 
         var body = new MemoryStream();
         var w = new BinaryWriter(body);
         WriteName(w, called);
-        foreach (int count in new[] { bones.Count, textures.Count, stuffs.Count, parts.Count }) w.Write(count);
+        foreach (int count in new[] { bones.Count, textures.Count, stuffs.Count, parts.Count, shapes.Count, clips.Count }) w.Write(count);
         foreach (var bone in bones) WriteBone(w, bone, bones.IndexOf(Parent(bone)));
         foreach (var texture in textures) WriteTexture(w, texture);
         foreach (var stuff in stuffs) WriteStuff(w, stuff, textures);
@@ -424,9 +532,11 @@ static class ExtractCharacter
             WritePart(w, part, bones, stuffs);
             Console.WriteLine($"  {(part.Shown ? "shown " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
         }
+        foreach (var shape in shapes) WriteShape(w, shape);
+        foreach (var (use, clip) in clips) WriteClip(w, use, clip, top, bones, parts, shapes);
         w.Flush();
         Replace(path, body.ToArray());
-        Console.WriteLine($"{called}: {bones.Count} bones, {parts.Count} parts, {textures.Count} textures, {new FileInfo(path).Length / 1e6:F0} MB in {path}");
+        Console.WriteLine($"{called}: {bones.Count} bones, {parts.Count} parts, {textures.Count} textures, {shapes.Count} shapes, {clips.Count} clips, {new FileInfo(path).Length / 1e6:F0} MB in {path}");
     }
 
     static int Main(string[] given)
@@ -439,7 +549,7 @@ static class ExtractCharacter
         Logger.Default = new Errors();
         TypeFlags.SetTypes(new Dictionary<ClassIDType, (bool, bool)>());
         foreach (var kind in new[] { ClassIDType.Animator, ClassIDType.GameObject, ClassIDType.Transform, ClassIDType.Mesh, ClassIDType.Material,
-                     ClassIDType.Texture2D, ClassIDType.SkinnedMeshRenderer, ClassIDType.MonoBehaviour })
+                     ClassIDType.Texture2D, ClassIDType.SkinnedMeshRenderer, ClassIDType.MonoBehaviour, ClassIDType.AnimationClip })
             TypeFlags.SetType(kind, true, true);
         try
         {
