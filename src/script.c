@@ -8,13 +8,17 @@
 
 enum { SCREEN_WIDTH = 1920, SCREEN_HEIGHT = 1080, LONGEST_LINE = 1024 };
 enum { SMALLEST_SIDE = 64, LARGEST_SIDE = 8192 };  // that a script can ask for, in pixels
+enum { LONGEST_DRAG = 10000, MOST_NOTCHES = 200 };
 
 typedef struct Step {
-    enum { WAIT, PRESS, SEND, RESIZE, SAVE_PICTURE, SAVE_REPORT } kind;
+    enum { WAIT, PRESS, SEND, DRAG, SCROLL, RESIZE, SAVE_PICTURE, SAVE_REPORT } kind;
     int64_t microseconds;
     Key key;
     unsigned code;  // of a key, as Windows has it
     int width, height;
+    Button button;
+    int right, down;
+    float notches;
     char name[LONGEST_LINE];
 } Step;
 
@@ -50,6 +54,19 @@ static bool read_step(const char *line, Step *step)
         step->kind = SEND;
         return sscanf(rest, "%4x%n", &step->code, &end) == 1 && !strncmp(rest, "0x", 2) && !rest[end] && step->code > 0 &&
                step->code < 256;
+    }
+    if (!strcmp(verb, "drag")) {
+        step->kind = DRAG;
+        int skipped = 0;
+        sscanf(rest, "right %n", &skipped);
+        step->button = skipped ? BUTTON_RIGHT : BUTTON_LEFT;
+        rest += skipped;
+        return sscanf(rest, "%6d %6d%n", &step->right, &step->down, &end) == 2 && !rest[end] && abs(step->right) <= LONGEST_DRAG &&
+               abs(step->down) <= LONGEST_DRAG;
+    }
+    if (!strcmp(verb, "scroll")) {
+        step->kind = SCROLL;
+        return sscanf(rest, "%f%n", &step->notches, &end) == 1 && !rest[end] && fabsf(step->notches) <= MOST_NOTCHES;
     }
     if (!strcmp(verb, "resize")) {
         step->kind = RESIZE;
@@ -174,6 +191,16 @@ static bool do_step(Run *run, const Step *step)
         return press(run, step->key);
     case SEND:
         return send(run, step->code);
+    case DRAG:
+        if (run->window)
+            return window_drag(run->window, step->button, step->right, step->down);
+        viewer_drag(run->viewer, step->button, (float)step->right, (float)step->down);
+        return true;
+    case SCROLL:
+        if (run->window)
+            return window_scroll(run->window, step->notches);
+        viewer_scroll(run->viewer, step->notches);
+        return true;
     case RESIZE:
         return resize(run, step->width, step->height);
     case SAVE_PICTURE:

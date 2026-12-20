@@ -50,7 +50,8 @@ class CommitCheck(unittest.TestCase):
         self.assertIn(because, said)
 
     def test_our_own_code_and_words_pass(self):
-        for name in ("src/viewer.c", "src/drawing.hlsl", "README.md", "build.cmd", "tools/get_compiler.ps1", "Makefile"):
+        for name in ("src/viewer.c", "src/drawing.hlsl", "README.md", "build.cmd", "tools/get_compiler.ps1", "Makefile",
+                     "tools/extract_character/Program.cs", "tools/extract_character/extract_character.csproj"):
             with self.subTest(name=name):
                 said, committed = self.commit(name, (ROOT / name).read_bytes())
                 self.assertTrue(committed, said)

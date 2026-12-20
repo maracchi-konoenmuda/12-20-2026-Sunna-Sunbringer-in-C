@@ -1,4 +1,4 @@
-// The stage, and what is laid flat over the picture. Colours are written down as they look (sRGB) and given out as light.
+// The stage, who stands on it, and what is laid flat over the picture. Colours are written down as they look (sRGB) and given out as light.
 
 cbuffer Constants : register(b0)
 {
@@ -64,6 +64,71 @@ float4 stage_ps(Full input) : SV_Target
     float noise = frac(52.9829189 * frac(dot(floor(input.position.xy), float2(0.06711056, 0.00583715))));
     return float4(light_of(saturate(colour + (noise - 0.5) / 255)), 1);
 }
+
+// ---- Who stands on the stage ----
+
+cbuffer Material : register(b2)
+{
+    float4 colour_of_material; // multiplies the texture
+    float4 piece;           // the piece of the texture that is used: width and height, left and first row
+    uint first_joint;       // of the part, among all joints
+    uint3 gap6;
+};
+
+struct Joint
+{
+    float4 row[3];          // each times (x, y, z, 1) gives one of the new x, y and z
+};
+
+Texture2D<float4> texture_of_material : register(t0);
+StructuredBuffer<Joint> joints : register(t1);  // from the mesh to the stage
+SamplerState smooth : register(s0);
+
+static const float kNearest = 0.05, kFarthest = 100;    // metres before the camera; nothing else is seen
+
+struct Corner
+{
+    float3 position : POSITION;
+    float2 uv : UV;
+    float2 back_uv : BACK_UV;
+    uint4 joint : JOINTS;
+    float4 weight : WEIGHTS;
+};
+
+struct Seen
+{
+    float4 position : SV_Position;
+    float2 uv : UV;
+    float2 back_uv : BACK_UV;
+};
+
+Seen figure_vs(Corner corner)
+{
+    float3 place = 0;
+    float4 position = float4(corner.position, 1);
+    [unroll] for (uint i = 0; i < 4; i++)
+    {
+        Joint by = joints[first_joint + corner.joint[i]];
+        place += corner.weight[i] * float3(dot(by.row[0], position), dot(by.row[1], position), dot(by.row[2], position));
+    }
+
+    float3 from_eye = place - eye;
+    float depth = dot(from_eye, forward);
+    Seen result;
+    result.position = float4(dot(from_eye, to_right) / dot(to_right, to_right), dot(from_eye, to_top) / dot(to_top, to_top),
+        (depth - kNearest) * kFarthest / (kFarthest - kNearest), depth);
+    result.uv = corner.uv * piece.xy + piece.zw;
+    result.back_uv = corner.back_uv * piece.xy + piece.zw;
+    return result;
+}
+
+// The texture as it is: the game's light and shadow are still to come.
+float4 figure_ps(Seen input, bool from_the_front : SV_IsFrontFace) : SV_Target
+{
+    return texture_of_material.Sample(smooth, from_the_front ? input.uv : input.back_uv) * colour_of_material;
+}
+
+// ---- What is laid over the picture ----
 
 Texture2D<float4> overlay : register(t0);
 

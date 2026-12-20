@@ -7,6 +7,8 @@ import tempfile
 import unittest
 import zlib
 
+import made_up
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VIEWER = ROOT / "build" / "sunna_viewer.exe"
 
@@ -79,12 +81,13 @@ class HiddenRun(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
 
-    def run_viewer(self, script, *options, game_data=True):
-        """What the viewer said, after doing the script. Its game data is a made-up folder, with or without a character in it."""
+    def run_viewer(self, script, *options, game_data=True, character=None):
+        """What the viewer said, after doing the script. Its game data is a made-up folder, with or without a character in it: that of
+        these bytes, or one too small to be seen."""
         assets = self.folder / ("with data" if game_data else "without data")
         (assets / "characters").mkdir(parents=True, exist_ok=True)
         if game_data:
-            (assets / "characters" / "somebody.character").touch()
+            (assets / "characters" / "somebody.character").write_bytes(made_up.speck() if character is None else character)
         (self.folder / "script.txt").write_text(script, encoding="utf-8")
         return subprocess.run(
             [VIEWER, "--script", "script.txt", "--processor", "--assets", assets, *options],

@@ -10,7 +10,7 @@ LIBS := -ld3d11 -ldxgi -ldxguid -luuid -lole32 -lwindowscodecs -lgdi32 -luser32
 
 OUT := build/objects
 OBJECTS := $(patsubst src/%.c,$(OUT)/%.o,$(wildcard src/*.c))
-SHADERS := $(OUT)/full_vs.cso $(OUT)/stage_ps.cso $(OUT)/overlay_ps.cso
+SHADERS := $(OUT)/full_vs.cso $(OUT)/stage_ps.cso $(OUT)/figure_vs.cso $(OUT)/figure_ps.cso $(OUT)/overlay_ps.cso
 
 build/sunna_viewer.exe: $(OBJECTS) $(OUT)/viewer_manifest.o
 	$(CC) -mwindows -Wl,--fatal-warnings $^ -o $@ $(LIBS)

@@ -14,8 +14,9 @@ import re
 import subprocess
 import sys
 
-KINDS = (".c", ".h", ".hlsl", ".py", ".ps1", ".cmd", ".md")
+KINDS = (".c", ".h", ".hlsl", ".py", ".cs", ".ps1", ".cmd", ".md")
 NAMES = ("Makefile", "LICENSE", ".gitignore", ".gitattributes", "src/viewer.manifest", "src/viewer_manifest.rc",
+         "tools/extract_character/extract_character.csproj",
          ".githooks/pre-commit", ".githooks/pre-merge-commit", ".githooks/pre-push", ".github/workflows/tests.yml")
 DATA_FOLDERS = {"assets", "pictures", "build"}  # wherever they lie
 

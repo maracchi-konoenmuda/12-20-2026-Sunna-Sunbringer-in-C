@@ -16,9 +16,30 @@ static void own_assets(char *folder, size_t size)
     snprintf(folder, size, "%s\\..\\assets", program);
 }
 
-GameData game_data_find(const char *assets)
+// The first of the files that fit, in the order of their names. Too long a name is passed over.
+static void find_first(const char *folder, const char *wanted, GameData *data)
 {
-    char given[MAX_PATH + 16], folder[MAX_PATH], wanted[MAX_PATH + 32];
+    WIN32_FIND_DATAA file;
+    char first[MAX_PATH] = "";
+    HANDLE search = FindFirstFileA(wanted, &file);
+    if (search == INVALID_HANDLE_VALUE)
+        return;
+    do {
+        bool earlier = !*first || _stricmp(file.cFileName, first) < 0;
+        if (earlier && !(file.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
+            strlen(folder) + strlen(file.cFileName) + sizeof "\\characters\\" <= sizeof data->file)
+            strcpy(first, file.cFileName);
+    } while (FindNextFileA(search, &file));
+    FindClose(search);
+    if (*first) {
+        snprintf(data->file, sizeof data->file, "%s\\characters\\%s", folder, first);
+        data->found = true;
+    }
+}
+
+GameData game_data_find(const char *assets, const char *character)
+{
+    char given[MAX_PATH + 16], folder[MAX_PATH], wanted[2 * MAX_PATH + 32];
     if (assets)
         snprintf(given, sizeof given, "%s", assets);
     else
@@ -26,16 +47,12 @@ GameData game_data_find(const char *assets)
     DWORD length = GetFullPathNameA(given, sizeof folder, folder, nullptr);
     if (!length || length >= sizeof folder)
         snprintf(folder, sizeof folder, "%.200s", given);
-    snprintf(wanted, sizeof wanted, "%s\\characters\\*.character", folder);
+    snprintf(wanted, sizeof wanted, "%s\\characters\\%.200s.character", folder, character ? character : "*");
 
     GameData data = {};
-    WIN32_FIND_DATAA file;
-    HANDLE search = FindFirstFileA(wanted, &file);
-    if (search != INVALID_HANDLE_VALUE) {
-        data.found = true;
-        FindClose(search);
+    find_first(folder, wanted, &data);
+    if (data.found)
         return data;
-    }
     snprintf(data.told, sizeof data.told,
         "Nobody can come on stage without a character's data file. Looked for:\n%s\n"
         "Such files are made from your own copy of Zenless Zone Zero. They belong to HoYoverse and do not come with the "
@@ -43,4 +60,14 @@ GameData game_data_find(const char *assets)
         "How to make them: README.md, under \"Game data\".",
         wanted);
     return data;
+}
+
+void game_data_refuse(GameData *data, const char *why)
+{
+    data->found = false;
+    snprintf(data->told, sizeof data->told,
+        "This character's data file cannot be used:\n%s\n"
+        "What is wrong: %.1000s\n"
+        "How to make it anew: README.md, under \"Game data\".",
+        data->file, why);
 }

@@ -1,20 +1,21 @@
 // Draws what the owner sees. This is the one interface to the graphics card: it is told where things are and never why, and
 // knows nothing of clips or keys. drawing_d3d11.c is it for Direct3D 11; another graphics interface would be another such file.
-//
-// Lengths are metres. y is up; as in the game's data the axes are left-handed, and who stands in the middle of the stage,
-// at 0 0 0, faces +z.
 #pragma once
 
+#include "character.h"
 #include "picture.h"
 
-typedef struct Vector {
-    float x, y, z;
-} Vector;
-
-typedef struct Camera {
+// Where the picture is seen from.
+typedef struct Sight {
     Vector position, target;
     float height_of_view;  // the angle from the lower to the upper edge, in radians
-} Camera;
+} Sight;
+
+// Somebody on the stage.
+typedef struct Figure {
+    const Character *character;  // null for nobody; stays as it is for as long as anything is drawn
+    const Matrix *places;        // where each bone is
+} Figure;
 
 // Something flat laid over the picture at its own size.
 typedef struct Overlay {
@@ -26,7 +27,8 @@ typedef struct Overlay {
 // One picture to be drawn.
 typedef struct Frame {
     int width, height;
-    Camera camera;
+    Sight sight;
+    Figure figure;
     Overlay overlay;
 } Frame;
 

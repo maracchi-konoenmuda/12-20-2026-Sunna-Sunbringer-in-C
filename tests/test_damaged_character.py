@@ -1,0 +1,170 @@
+"""That a character's data file which is not whole, or makes no sense, is refused with a reason and never crashes the viewer."""
+
+import concurrent.futures
+import os
+import random
+import struct
+import subprocess
+import unittest
+
+import made_up
+from hidden_run import ROOT, VIEWER, HiddenRun
+from made_up import bone, box, character, joint, material, part, plain, sealed, texture, vertex
+
+HEAD = made_up.HEAD.size
+NAN, INFINITE = float("nan"), float("inf")
+
+
+def whole():
+    """Somebody with something of everything in the file."""
+    bones = [bone("root"), bone("arm", 0, (0, 1, 0)), bone("hand", 1, (0.2, 0, 0))]
+    textures = [plain(255, 0, 0, 255), texture(bytes(range(84)), 4, 4, mips=3, called="with mips"),
+                texture(bytes([0x40]) + bytes(47), 8, 4, made_up.BC7, mips=2, called="packed")]
+    materials = [material(0), material(1, over=1, both_sides=1), material(2), material()]
+    vertices, indices = box((-0.2, -0.2, -0.2), (0.2, 0.2, 0.2), (0, 1, 0, 0), (0.75, 0.25, 0, 0))
+    parts = [part("body", vertices, indices, joints=[joint(0), joint(1)],
+                  sections=[(0, 12, 0), (12, 12, 1), (24, 6, 2), (30, 6, made_up.NO_MATERIAL)]),
+             part("tool", vertices, indices, joints=[joint(2), joint(1)], sections=[(0, 36, 3)], shown=0)]
+    return character("Somebody", bones, textures, materials, parts)
+
+
+class Damaged(HiddenRun):
+    def told(self, body):
+        """What the owner is told of such a file, which is to be refused."""
+        self.do("resize 320 240\npicture told.png\nreport told.txt\n", character=body)
+        report = self.report("told.txt")
+        self.assertEqual(report["game data"], "refused")
+        self.assertNotIn("character", report)
+        self.assertIn("somebody.character", report["told"])
+        self.assertIn("README.md", report["told"])
+        return report["told"]
+
+    def test_one_that_is_whole_is_taken(self):
+        self.do("report whole.txt\npicture whole.png\n", character=whole())
+        self.assertEqual(self.report("whole.txt")["character"], "Somebody")
+
+    def test_the_reason_is_told(self):
+        good = whole()
+        for body, reason in (
+            (b"", "not a character's data file"),
+            (b"anything else, and long enough to hold a head", "not a character's data file"),
+            (good[:8] + struct.pack("<I", 999) + good[12:], "version 999"),
+            (good[:-1], "cut off"), (good[:HEAD], "cut off"), (good[:HEAD - 1], "not a character's data file"),
+            (good + b"\0", "more in it"),
+            (good[:200] + bytes([good[200] ^ 1]) + good[201:], "damaged"),
+            (sealed(good[HEAD:-4]), "ends in the middle"),
+            (sealed(good[HEAD:] + bytes(4)), "more in it"),
+        ):
+            with self.subTest(reason=reason, length=len(body)):
+                self.assertIn(reason, self.told(body))
+
+    def test_it_is_written_on_the_stage(self):
+        self.told(whole()[:-1])
+        self.assertIsNotNone(self.picture("told.png").box_of(lambda *colour: max(colour) < 150))
+
+    def test_what_makes_no_sense_is_refused_though_the_file_is_whole(self):
+        plate = [vertex((0, 0, 0)), vertex((0, 1, 0)), vertex((1, 1, 0))]
+        turn = [0, 1, 2]
+        good = part("plate", plate, turn)
+        cases = {
+            "its own parent": dict(bones=[bone("root", 0)]),
+            "a parent that comes later": dict(bones=[bone("root", 1), bone("other")]),
+            "a bone nowhere": dict(bones=[bone("root", -1, (NAN, 0, 0))]),
+            "a bone without a turn": dict(bones=[bone("root", -1, (0, 0, 0), (0, 0, 0, 0))]),
+            "a bone scaled without end": dict(bones=[bone("root", -1, (0, 0, 0), (0, 0, 0, 1), (INFINITE, 1, 1))]),
+            "a bone without a name": dict(bones=[bone("")]),
+            "a name that does not end": dict(bones=[bone("a" * 64)]),
+            "a name with a line break": dict(bones=[bone("a\nb")]),
+            "no bones": dict(bones=[]),
+            "an unknown format": dict(textures=[texture(bytes(4), 1, 1, 71)]),
+            "a texture of no size": dict(textures=[texture(b"", 0, 1)]),
+            "a texture too large": dict(textures=[texture(bytes(4), 100_000, 100_000)]),
+            "fewer bytes than its size": dict(textures=[texture(bytes(60), 4, 4)]),
+            "too many mips": dict(textures=[texture(bytes(24), 2, 2, mips=3)]),
+            "packed, but not by fours": dict(textures=[texture(bytes(16), 3, 3, made_up.BC7)]),
+            "a texture that is not there": dict(materials=[material(1)]),
+            "a texture before the first": dict(materials=[material(-2)]),
+            "a colour that is none": dict(materials=[material(colour=(NAN, 0, 0, 1))]),
+            "neither laid over nor not": dict(materials=[material(over=2)]),
+            "a corner that is not there": dict(parts=[part("p", plate, [0, 1, 3])]),
+            "a corner nowhere": dict(parts=[part("p", [vertex((0, INFINITE, 0))] * 3, turn)]),
+            "a texture's place nowhere": dict(parts=[part("p", [vertex((0, 0, 0), (NAN, 0))] * 3, turn)]),
+            "a joint that is not there": dict(parts=[part("p", [vertex((0, 0, 0), joints=(1, 0, 0, 0))] * 3, turn)]),
+            "a joint that is not there, unused": dict(parts=[part("p", [vertex((0, 0, 0), joints=(0, 9, 0, 0))] * 3, turn)]),
+            "held by nothing": dict(parts=[part("p", [vertex((0, 0, 0), weights=(0, 0, 0, 0))] * 3, turn)]),
+            "held by less than nothing": dict(parts=[part("p", [vertex((0, 0, 0), weights=(2, -1, 0, 0))] * 3, turn)]),
+            "a bone that is not there": dict(parts=[part("p", plate, turn, joints=[joint(1)])]),
+            "a joint nowhere": dict(parts=[part("p", plate, turn, joints=[joint(0, (NAN,) * 12)])]),
+            "triangles past the end": dict(parts=[part("p", plate, turn, sections=[(3, 3, 0)])]),
+            "triangles past all numbers": dict(parts=[part("p", plate, turn, sections=[(0xFFFFFFFF, 3, 0)])]),
+            "two thirds of a triangle": dict(parts=[part("p", plate, turn, sections=[(0, 2, 0)])]),
+            "a material that is not there": dict(parts=[part("p", plate, turn, sections=[(0, 3, 1)])]),
+            "neither shown nor hidden": dict(parts=[part("p", plate, turn, shown=2)]),
+            "nothing to be seen": dict(parts=[]),
+        }
+        for name, wrong in cases.items():
+            with self.subTest(name):
+                self.told(character(**{"parts": [good], **wrong}))
+
+    def test_numbers_of_things_that_cannot_be(self):
+        good = whole()
+        for at in range(HEAD + 64, HEAD + 80, 4):
+            for number in (0x7FFFFFFF, 0xFFFFFFFF, 0x10000):
+                with self.subTest(at=at, number=number):
+                    self.told(sealed(good[HEAD:at] + struct.pack("<I", number) + good[at + 4:]))
+
+    def test_many_damaged_files_never_crash_it(self):
+        """Cut off, or with a few numbers changed; half of them with a checksum that fits, so that the damage gets past it."""
+        lots, good = random.Random(20261220), whole()
+        strange = [0, 1, 2, 3, 0x7F, 0xFFFF, 0x10000, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFE, 0xFFFFFFFF, 0x7F800000, 0x7FC00000]
+        cases = []
+        for number in range(int(os.environ.get("DAMAGED_FILES", "300"))):
+            body = bytearray(good)
+            if number % 5 == 0:
+                del body[lots.randrange(len(body)):]
+            for _ in range(lots.randint(1, 4)):
+                if len(body) > HEAD + 4:
+                    at = lots.randrange(HEAD, len(body) - 4) & ~3
+                    body[at:at + 4] = struct.pack("<I", lots.choice(strange) if lots.random() < 0.7 else lots.getrandbits(32))
+            cases.append(sealed(bytes(body[HEAD:])) if number % 2 else bytes(body))
+
+        def show(number):
+            folder = self.folder / str(number)
+            (folder / "characters").mkdir(parents=True)
+            (folder / "characters" / "somebody.character").write_bytes(cases[number])
+            (folder / "script.txt").write_text("resize 64 64\npicture seen.png\nreport seen.txt\n")
+            done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", folder], cwd=folder,
+                                  capture_output=True, text=True, encoding="utf-8", timeout=60)
+            return number, done, dict(line.split(": ", 1) for line in (folder / "seen.txt").read_text("utf-8").splitlines()) \
+                if done.returncode == 0 else {}
+
+        ends = {"found": 0, "refused": 0}
+        with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as several:
+            for number, done, report in several.map(show, range(len(cases))):
+                with self.subTest(number=number):
+                    self.assertEqual((done.returncode, done.stderr), (0, ""))
+                    ends[report["game data"]] += 1
+                    self.assertEqual("told" in report, report["game data"] == "refused")
+        self.assertGreater(ends["refused"], len(cases) // 2, ends)
+
+
+class ThoseThatAreHere(HiddenRun):
+    """The real ones, which only those have who took them out of their own game."""
+
+    def test_they_are_whole_and_seen(self):
+        files = sorted((ROOT / "assets" / "characters").glob("*.character"))
+        if not files:
+            self.skipTest("there is no game data here")
+        for file in files:
+            with self.subTest(file.stem):
+                (self.folder / "script.txt").write_text("resize 320 240\npicture seen.png\nreport seen.txt\n")
+                done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--character", file.stem], cwd=self.folder,
+                                      capture_output=True, text=True, encoding="utf-8", timeout=60)
+                self.assertEqual((done.returncode, done.stderr), (0, ""))
+                self.assertEqual(self.report("seen.txt")["character"], file.stem)
+                left, top, right, bottom = self.picture("seen.png").box_of(lambda *colour: max(colour) < 150)
+                self.assertGreater(bottom - top, 60)
+
+
+if __name__ == "__main__":
+    unittest.main()

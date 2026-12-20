@@ -1,0 +1,319 @@
+#include "character.h"
+
+#include <windows.h>
+
+#include <inttypes.h>
+#include <stdlib.h>
+#include <string.h>
+
+// The file holds these as they are, so none may have gaps, and all begin at a multiple of 4.
+static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 108);
+static_assert(sizeof(Vertex) == 52 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 84);
+
+enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, LARGEST_TEXTURE = 16384 };
+static const float kFarthest = 1000;  // metres; also the most that anything is scaled by
+
+// What of the file has been read, and what it says is wrong.
+typedef struct Reader {
+    const uint8_t *next;
+    size_t left;
+    Reason *why;
+} Reader;
+
+// The next so many things, or null if the file ends before.
+static const void *take(Reader *reader, size_t count, size_t size, const char *what)
+{
+    if (count > reader->left / size) {
+        refuse(reader->why, "it ends in the middle of %s.", what);
+        return nullptr;
+    }
+    const void *taken = reader->next;
+    reader->next += count * size;
+    reader->left -= count * size;
+    return taken;
+}
+
+static uint32_t checksum_of(const uint8_t *bytes, size_t size)
+{
+    uint32_t table[256];
+    for (uint32_t i = 0; i < 256; i++) {
+        table[i] = i;
+        for (int bit = 0; bit < 8; bit++)
+            table[i] = table[i] >> 1 ^ (table[i] & 1 ? 0xEDB88320u : 0);
+    }
+    uint32_t sum = UINT32_MAX;
+    for (size_t i = 0; i < size; i++)
+        sum = sum >> 8 ^ table[(sum ^ bytes[i]) & 255];
+    return ~sum;
+}
+
+// Whether these are all numbers, and none further from 0 than that.
+static bool within(const float *numbers, size_t count, float most)
+{
+    for (size_t i = 0; i < count; i++)
+        if (!(fabsf(numbers[i]) <= most))
+            return false;
+    return true;
+}
+
+// A name is to be shown and written down: it ends, and has no line breaks or the like in it.
+static bool good_name(const Name *name)
+{
+    size_t length = strnlen(name->text, NAME_SIZE);
+    if (!length || length == NAME_SIZE || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name->text, -1, nullptr, 0))
+        return false;
+    for (size_t i = 0; i < length; i++)
+        if ((unsigned char)name->text[i] < ' ')
+            return false;
+    return true;
+}
+
+static bool check_bones(const Character *character, Reason *why)
+{
+    for (uint32_t i = 0; i < character->bone_count; i++) {
+        const Bone *bone = &character->bones[i];
+        if (!good_name(&bone->name))
+            return refuse(why, "bone %u has no proper name.", i);
+        if (bone->parent < -1 || bone->parent >= (int32_t)i)
+            return refuse(why, "bone %s hangs from a bone that does not come before it.", bone->name.text);
+        Quaternion q = bone->built.rotation;
+        float length = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w;
+        if (!within(&bone->built.position.x, 3, kFarthest) || !within(&bone->built.scale.x, 3, kFarthest) ||
+            !(fabsf(length - 1) < 0.01f))
+            return refuse(why, "bone %s is nowhere.", bone->name.text);
+    }
+    return true;
+}
+
+// How many bytes a texture has by its size and format; 0 if it can be none.
+static uint64_t size_of_texture(const TextureHead *head)
+{
+    bool blocks = head->format == TEXTURE_BC7 || head->format == TEXTURE_BC7_AS_SEEN;  // 16 bytes for every 4 x 4
+    if (!blocks && head->format != TEXTURE_RGBA && head->format != TEXTURE_RGBA_AS_SEEN)
+        return 0;
+    if (!head->width || !head->height || head->width > LARGEST_TEXTURE || head->height > LARGEST_TEXTURE ||
+        (blocks && (head->width % 4 || head->height % 4)))
+        return 0;
+    if (!head->mips || head->mips > 31 || (max(head->width, head->height) >> (head->mips - 1)) == 0)
+        return 0;
+    uint64_t size = 0;
+    for (uint32_t mip = 0; mip < head->mips; mip++) {
+        uint64_t width = max(head->width >> mip, 1), height = max(head->height >> mip, 1);
+        size += blocks ? (width + 3) / 4 * ((height + 3) / 4) * 16 : width * height * 4;
+    }
+    return size;
+}
+
+static bool read_textures(Character *character, Reader *reader)
+{
+    for (uint32_t i = 0; i < character->texture_count; i++) {
+        const TextureHead *head = take(reader, 1, sizeof *head, "a texture");
+        if (!head)
+            return false;
+        if (!good_name(&head->name))
+            return refuse(reader->why, "texture %u has no proper name.", i);
+        if (!head->size || size_of_texture(head) != head->size)
+            return refuse(reader->why, "texture %s is not of a kind or size that can be.", head->name.text);
+        const uint8_t *bytes = take(reader, ((size_t)head->size + 3) / 4, 4, "a texture");
+        if (!bytes)
+            return false;
+        character->textures[i] = (Texture){head, bytes};
+    }
+    return true;
+}
+
+static bool check_materials(const Character *character, Reason *why)
+{
+    for (uint32_t i = 0; i < character->material_count; i++) {
+        const Material *material = &character->materials[i];
+        if (!good_name(&material->name))
+            return refuse(why, "material %u has no proper name.", i);
+        if (material->texture < -1 || (material->texture >= 0 && (uint32_t)material->texture >= character->texture_count))
+            return refuse(why, "material %s has a texture that is not there.", material->name.text);
+        if (material->laid_over > 1 || material->both_sides > 1 || !within(material->colour, 4, kFarthest) ||
+            !within(material->piece, 4, kFarthest))
+            return refuse(why, "material %s makes no sense.", material->name.text);
+    }
+    return true;
+}
+
+static bool check_vertices(const Part *part, Reason *why)
+{
+    for (uint32_t i = 0; i < part->head->vertices; i++) {
+        const Vertex *vertex = &part->vertices[i];
+        float all = 0;
+        bool good = within(&vertex->position.x, 3, kFarthest) && within(vertex->uv, 2, kFarthest) &&
+                    within(vertex->back_uv, 2, kFarthest);
+        for (int k = 0; k < 4; k++) {
+            good = good && vertex->joints[k] < part->head->joints && vertex->weights[k] >= 0;
+            all += vertex->weights[k];
+        }
+        if (!good || !(fabsf(all - 1) < 0.01f))
+            return refuse(why, "vertex %u of part %s hangs on nothing, or is nowhere.", i, part->head->name.text);
+    }
+    return true;
+}
+
+static bool check_part(const Character *character, const Part *part, Reason *why)
+{
+    const PartHead *head = part->head;
+    for (uint32_t i = 0; i < head->joints; i++)
+        if (part->joints[i].bone >= character->bone_count || !within(part->joints[i].from_mesh.row[0], 12, kFarthest))
+            return refuse(why, "part %s hangs on a bone that is not there.", head->name.text);
+    if (!check_vertices(part, why))
+        return false;
+    for (uint32_t i = 0; i < head->indices; i++)
+        if (part->indices[i] >= head->vertices)
+            return refuse(why, "part %s has a triangle with a corner that is not there.", head->name.text);
+    for (uint32_t i = 0; i < head->sections; i++) {
+        const Section *section = &part->sections[i];
+        if (section->first > head->indices || section->count > head->indices - section->first || section->count % 3)
+            return refuse(why, "part %s has triangles that are not there.", head->name.text);
+        if (section->material != NO_MATERIAL && section->material >= character->material_count)
+            return refuse(why, "part %s has a material that is not there.", head->name.text);
+    }
+    return true;
+}
+
+static bool read_parts(Character *character, Reader *reader)
+{
+    for (uint32_t i = 0; i < character->part_count; i++) {
+        Part *part = &character->parts[i];
+        const PartHead *head = part->head = take(reader, 1, sizeof *head, "a part");
+        if (!head)
+            return false;
+        if (!good_name(&head->name) || head->shown > 1)
+            return refuse(reader->why, "part %u makes no sense.", i);
+        if (!(part->vertices = take(reader, head->vertices, sizeof *part->vertices, "a part")) ||
+            !(part->joints = take(reader, head->joints, sizeof *part->joints, "a part")) ||
+            !(part->indices = take(reader, head->indices, sizeof *part->indices, "a part")) ||
+            !(part->sections = take(reader, head->sections, sizeof *part->sections, "a part")) ||
+            !check_part(character, part, reader->why))
+            return false;
+    }
+    return true;
+}
+
+bool section_is_seen(const Part *part, const Section *section)
+{
+    return part->head->shown && section->count && section->material != NO_MATERIAL;
+}
+
+bool part_is_seen(const Part *part)
+{
+    for (uint32_t i = 0; i < part->head->sections; i++)
+        if (section_is_seen(part, &part->sections[i]))
+            return true;
+    return false;
+}
+
+static bool anything_to_see(const Character *character)
+{
+    for (uint32_t i = 0; i < character->part_count; i++)
+        if (part_is_seen(&character->parts[i]))
+            return true;
+    return false;
+}
+
+// All of what stands behind the file's head.
+static bool read_character(Character *character, Reader *reader)
+{
+    const Name *name = take(reader, 1, sizeof *name, "its name");
+    const uint32_t *counts = name ? take(reader, 4, sizeof *counts, "its first numbers") : nullptr;
+    if (!counts)
+        return false;
+    if (!good_name(name))
+        return refuse(reader->why, "nobody is named in it.");
+    if (counts[0] > MOST_BONES || counts[1] > MOST_TEXTURES || counts[2] > MOST_MATERIALS || counts[3] > MOST_PARTS)
+        return refuse(reader->why, "it claims to hold more than any character has.");
+    character->name = name->text;
+    character->bone_count = counts[0];
+    character->texture_count = counts[1];
+    character->material_count = counts[2];
+    character->part_count = counts[3];
+    character->textures = calloc((size_t)character->texture_count + 1, sizeof *character->textures);
+    character->parts = calloc((size_t)character->part_count + 1, sizeof *character->parts);
+    if (!character->textures || !character->parts)
+        return refuse(reader->why, "there is no memory for it.");
+
+    if (!(character->bones = take(reader, character->bone_count, sizeof *character->bones, "the bones")) ||
+        !check_bones(character, reader->why) || !read_textures(character, reader) ||
+        !(character->materials = take(reader, character->material_count, sizeof *character->materials, "the materials")) ||
+        !check_materials(character, reader->why) || !read_parts(character, reader))
+        return false;
+    if (reader->left)
+        return refuse(reader->why, "there is more in it than belongs there.");
+    return anything_to_see(character) || refuse(reader->why, "nothing of %s is to be seen.", character->name);
+}
+
+// The whole file, to be freed by the caller; null if it cannot be read.
+static uint8_t *read_file(const char *path, size_t *size, Reason *why)
+{
+    wchar_t wide[MAX_PATH];
+    HANDLE file = INVALID_HANDLE_VALUE;
+    if (MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, MAX_PATH))
+        file = CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    LARGE_INTEGER length;
+    if (file == INVALID_HANDLE_VALUE || !GetFileSizeEx(file, &length)) {
+        refuse(why, "it cannot be opened (error %lu).", GetLastError());
+        if (file != INVALID_HANDLE_VALUE)
+            CloseHandle(file);
+        return nullptr;
+    }
+    uint8_t *bytes = nullptr;
+    DWORD read = 0;
+    if (length.QuadPart > INT32_MAX)
+        refuse(why, "it is larger than any character's file is.");
+    else if (!(bytes = malloc((size_t)length.QuadPart + 1)))
+        refuse(why, "there is no memory for it.");
+    else if (!ReadFile(file, bytes, (DWORD)length.QuadPart, &read, nullptr) || read != (DWORD)length.QuadPart) {
+        refuse(why, "it cannot be read to its end (error %lu).", GetLastError());
+        free(bytes);
+        bytes = nullptr;
+    }
+    CloseHandle(file);
+    *size = read;
+    return bytes;
+}
+
+static bool check_head(const uint8_t *file, size_t size, Reason *why)
+{
+    const FileHead *head = (const FileHead *)file;
+    if (size < sizeof *head || memcmp(head->kind, "CHARACTR", sizeof head->kind))
+        return refuse(why, "it is not a character's data file.");
+    if (head->version != CHARACTER_VERSION)
+        return refuse(why, "it is of version %" PRIu32 ", and this viewer reads version %d. Make it anew.", head->version,
+            CHARACTER_VERSION);
+    if (size < head->length)
+        return refuse(why, "it is cut off: %zu of its %" PRIu32 " bytes are there.", size, head->length);
+    if (size > head->length)
+        return refuse(why, "there is more in it than belongs there.");
+    if (checksum_of(file + sizeof *head, size - sizeof *head) != head->checksum)
+        return refuse(why, "it is damaged: its checksum is wrong.");
+    return true;
+}
+
+bool character_load(const char *path, Character *character, Reason *why)
+{
+    *character = (Character){};
+    size_t size = 0;
+    uint8_t *file = read_file(path, &size, why);
+    if (!file)
+        return false;
+    character->file = file;
+    if (check_head(file, size, why)) {
+        Reader reader = {file + sizeof(FileHead), size - sizeof(FileHead), why};
+        if (read_character(character, &reader))
+            return true;
+    }
+    character_free(character);
+    return false;
+}
+
+void character_free(Character *character)
+{
+    free(character->textures);
+    free(character->parts);
+    free(character->file);
+    *character = (Character){};
+}

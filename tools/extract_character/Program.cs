@@ -1,0 +1,456 @@
+// Takes one character out of the game into a data file for the viewer. Started by tools/extract_character.cmd, which says how.
+//
+// Nothing here is about any one character. The figure is the one the game's menus show, in the outfit of that name, and the game's
+// own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it.
+//
+// Things in the game's bundles refer to one another by the file they lie in (its "cab") and a number. A bundle is read when
+// something first refers to what is in it.
+//
+// The file is written as src/character.h describes it. All values stay as the game has them (left-handed, y up, metres).
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using AnimeStudio;
+using Newtonsoft.Json;
+
+static class ExtractCharacter
+{
+    const uint Version = 1;
+    const uint NoMaterial = uint.MaxValue;
+    const int NameSize = 64;
+
+    static Exception Wrong(string what) => new InvalidDataException(what);
+
+    sealed class Errors : ILogger
+    {
+        public void Log(LoggerEvent e, string message)
+        {
+            if (e == LoggerEvent.Error) Console.Error.WriteLine(message);
+        }
+    }
+
+    // The game's bundles, read as they are needed.
+    sealed class Bundles
+    {
+        readonly string data;
+        readonly Dictionary<string, string> bundleOfCab = new(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, SerializedFile> cabs = new(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, List<SerializedFile>> read = new(StringComparer.OrdinalIgnoreCase);
+
+        // The map is AnimeStudio's: which cab is in which bundle.
+        public Bundles(string data, string map)
+        {
+            this.data = data;
+            using var reader = new BinaryReader(File.OpenRead(map));
+            reader.ReadString();  // the folder it was made of
+            for (int left = reader.ReadInt32(); left > 0; left--)
+            {
+                var cab = reader.ReadString();
+                bundleOfCab[cab] = reader.ReadString();
+                reader.ReadInt64();  // where in the bundle
+                for (int others = reader.ReadInt32(); others > 0; others--) reader.ReadString();
+            }
+        }
+
+        // The game looks for a bundle among its updates first.
+        string Find(string bundle)
+        {
+            var name = Path.GetFileName(bundle);
+            return new[] { "Persistent", "StreamingAssets" }.Select(d => Path.Combine(data, d, "Blocks", name)).FirstOrDefault(File.Exists)
+                ?? throw Wrong($"the game's data has no bundle {name}");
+        }
+
+        public bool IsUpdate(string bundle) => File.Exists(Path.Combine(data, "Persistent", "Blocks", Path.GetFileName(bundle)));
+
+        public List<SerializedFile> Read(string bundle)
+        {
+            var path = Find(bundle);
+            if (read.TryGetValue(path, out var files)) return files;
+            var manager = new AssetsManager { Game = GameManager.GetGame("ZZZ"), Silent = true };
+            manager.LoadFiles(new[] { path }, false);
+            foreach (var file in manager.assetsFileList) cabs.TryAdd(file.fileName, file);
+            return read[path] = manager.assetsFileList;
+        }
+
+        // What a reference in that file leads to; null if it leads nowhere.
+        public AnimeStudio.Object Follow(SerializedFile from, int file, long number)
+        {
+            if (number == 0 || file < 0 || file > from.m_Externals.Count) return null;
+            if (file > 0)
+            {
+                var cab = from.m_Externals[file - 1].fileName;
+                if (!cabs.ContainsKey(cab) && bundleOfCab.TryGetValue(cab, out var bundle)) Read(bundle);
+                if (!cabs.TryGetValue(cab, out from)) return null;
+            }
+            return from.ObjectsDic.GetValueOrDefault(number);
+        }
+
+        public T Follow<T>(AnimeStudio.Object from, PPtr<T> to) where T : AnimeStudio.Object => Follow(from.assetsFile, to.m_FileID, to.m_PathID) as T;
+    }
+
+    // The bundles each figure and each mesh lies in, by its name, updates first. The index is AnimeStudio's as well.
+    static Dictionary<(string Kind, string Name), List<string>> ReadIndex(string path, Bundles bundles)
+    {
+        var found = new Dictionary<(string, string), List<string>>();
+        using var reader = new JsonTextReader(File.OpenText(path));
+        string name = null, bundle = null, kind = null;
+        while (reader.Read())
+        {
+            if (reader.TokenType == JsonToken.PropertyName)
+            {
+                var property = (string)reader.Value;
+                var value = property is "Name" or "Source" or "Type" ? reader.ReadAsString() : null;
+                if (property == "Name") name = value;
+                if (property == "Source") bundle = value;
+                if (property == "Type") kind = value;
+            }
+            else if (reader.TokenType == JsonToken.EndObject && kind is "Animator" or "Mesh")
+            {
+                if (!found.TryGetValue((kind, name), out var all)) found[(kind, name)] = all = new();
+                if (!all.Contains(bundle)) all.Add(bundle);
+                kind = null;
+            }
+        }
+        foreach (var key in found.Keys.ToList())
+            found[key] = found[key].OrderBy(b => !bundles.IsUpdate(b)).ThenBy(b => b, StringComparer.Ordinal).ToList();
+        return found;
+    }
+
+    static GameObject Object(Component c) => c.m_GameObject.TryGet(out var o) ? o : throw Wrong("a part of the figure is missing");
+    static string NameOf(Transform t) => Object(t).m_Name;
+    static IEnumerable<Component> Components(Transform t) => Object(t).m_Components.Select(p => p.TryGet(out var c) ? c : null).Where(c => c != null);
+    static Transform Parent(Transform t) => t.m_Father.TryGet(out var parent) ? parent : null;
+
+    static IEnumerable<Transform> Tree(Transform t)
+    {
+        yield return t;
+        foreach (var p in t.m_Children)
+            if (p.TryGet(out var child)) foreach (var below in Tree(child)) yield return below;
+    }
+
+    // AnimeStudio reads past both: whether an object is switched on is its last byte, and whether a renderer is, the first
+    // after the reference to its object.
+    static bool IsOn(Transform t) => Object(t).GetRawData()[^1] != 0;
+    static bool IsOn(Renderer r) => r.GetRawData()[12] != 0;
+
+    static bool Shown(Transform top, Transform t, Renderer r)
+    {
+        for (var at = t; at != null && at != top; at = Parent(at)) if (!IsOn(at)) return false;
+        return IsOn(r);
+    }
+
+    // ---- What a part is made of ----
+
+    sealed class Part
+    {
+        public string Name;
+        public bool Shown;
+        public Mesh Mesh;
+        public List<Transform> Joints;
+        public List<Stuff> Stuffs;  // null for what is never seen as it is
+
+        // Each is on the mesh's section of the same number. If there are more of them, the rest lie on the last section as well; if
+        // there are fewer, the game does not draw the sections that are left.
+        public IEnumerable<(Stuff Stuff, int First, int Count)> Sections()
+        {
+            for (int i = 0; i < Stuffs.Count; i++)
+            {
+                int section = Math.Min(i, Mesh.m_SubMeshes.Count - 1);
+                yield return (Stuffs[i], (int)Mesh.m_SubMeshes.Take(section).Sum(s => s.indexCount), (int)Mesh.m_SubMeshes[section].indexCount);
+            }
+        }
+    }
+
+    // Texture is null for what has one colour only.
+    sealed record Stuff(string Name, Texture2D Texture, bool LaidOver, bool BothSides, bool BackHasOwnUv, float[] Colour, float[] Piece);
+
+    // A part's renderer does not say which mesh it has. The game attaches it when the figure appears, by a component beside the
+    // renderer that has the mesh file's name in it.
+    static Mesh FindMesh(Bundles bundles, Dictionary<(string, string), List<string>> index, Transform t, SkinnedMeshRenderer r)
+    {
+        if (bundles.Follow(r, r.m_Mesh) is Mesh given) return given;
+        var name = Components(t).OfType<MonoBehaviour>().Select(b => Regex.Match(Encoding.UTF8.GetString(b.GetRawData()), @"([^/\0]+)\.mesh"))
+            .FirstOrDefault(m => m.Success)?.Groups[1].Value ?? throw Wrong($"{NameOf(t)}: nothing says which mesh it has");
+        foreach (var bundle in index.GetValueOrDefault(("Mesh", name)) ?? throw Wrong($"{NameOf(t)}: the index has no mesh {name}"))
+            foreach (var mesh in bundles.Read(bundle).SelectMany(f => f.Objects).OfType<Mesh>())
+                if (mesh.m_Name == name && mesh.m_BindPose.Length == r.m_Bones.Count) return mesh;
+        throw Wrong($"{NameOf(t)}: no mesh {name} fits it");
+    }
+
+    // A screen shows a sheet of pictures, which the component that plays them names, and behind it how many there are across and down.
+    // Without such a component it is off.
+    static (Texture2D Sheet, float[] Piece) FindScreen(Bundles bundles, Transform t)
+    {
+        foreach (var component in Components(t).OfType<MonoBehaviour>())
+        {
+            var raw = component.GetRawData();
+            for (int at = 0; at + 20 <= raw.Length; at += 4)
+            {
+                if (bundles.Follow(component.assetsFile, BitConverter.ToInt32(raw, at), BitConverter.ToInt64(raw, at + 4)) is not Texture2D sheet) continue;
+                float across = BitConverter.ToSingle(raw, at + 12), down = BitConverter.ToSingle(raw, at + 16);
+                if (across is < 1 or > 64 || down is < 1 or > 64) throw Wrong($"{NameOf(t)}: the pictures of {sheet.m_Name} are not laid out as expected");
+                return (sheet, new[] { 1 / across, 1 / down, 0, 1 - 1 / down });  // the first picture, at the upper left; v goes up
+            }
+        }
+        return (null, null);
+    }
+
+    // A colour as it is seen (sRGB), as light.
+    static float Light(float seen) => seen <= .04045f ? seen / 12.92f : MathF.Pow((seen + .055f) / 1.055f, 2.4f);
+
+    static Stuff StuffOf(Bundles bundles, Transform t, Material m)
+    {
+        var saved = m.m_SavedProperties;
+        var slots = saved.m_TexEnvs.ToDictionary(x => x.Key, x => x.Value.m_Texture);
+        float Value(string key) => saved.m_Floats.FirstOrDefault(x => x.Key == key).Value;
+        bool Has(string slot) => slots.TryGetValue(slot, out var p) && p.m_PathID != 0;
+        Texture2D Texture(string slot) => bundles.Follow<AnimeStudio.Texture>(m, slots[slot].Cast<AnimeStudio.Texture>()) as Texture2D
+            ?? throw Wrong($"{m.m_Name}: its texture {slot} is missing");
+        float[] plain = { 1, 1, 1, 1 }, whole = { 1, 1, 0, 0 };
+
+        // The figures' own materials all have their light and shadow painted in _LightTex beside their colours.
+        if (Has("_MainTex") && Has("_LightTex"))
+            return new(m.m_Name, Texture("_MainTex"), LaidOver: Has("_EyeColorMap"),  // of those only eyes are see-through
+                BothSides: saved.m_Floats.Any(x => x.Key == "_Cull" && x.Value == 0), BackHasOwnUv: Value("_DoubleSided") > .5f, plain, whole);
+        if (slots.ContainsKey("_ScreenMap"))
+        {
+            var (sheet, piece) = FindScreen(bundles, t);
+            var off = saved.m_Colors.First(x => x.Key == "_BaseColor").Value;
+            return sheet != null ? new(m.m_Name, sheet, false, false, false, plain, piece)
+                : new(m.m_Name, null, false, false, false, new[] { Light(off.R), Light(off.G), Light(off.B), 1 }, whole);
+        }
+        Console.WriteLine($"  left out: {m.m_Name} on {NameOf(t)}, which only marks a place or is an effect");
+        return null;
+    }
+
+    // A material is the same wherever it is, but for a screen, which shows what its part says.
+    static readonly Dictionary<Material, Stuff> known = new();
+    static Stuff StuffOnce(Bundles bundles, Transform t, Material m)
+    {
+        if (m.m_SavedProperties.m_TexEnvs.Any(x => x.Key == "_ScreenMap")) return StuffOf(bundles, t, m);
+        return known.TryGetValue(m, out var stuff) ? stuff : known[m] = StuffOf(bundles, t, m);
+    }
+
+    static Part PartOf(Bundles bundles, Dictionary<(string, string), List<string>> index, Transform top, Transform t, SkinnedMeshRenderer r)
+    {
+        var stuffs = r.m_Materials.Select(p => StuffOnce(bundles, t, bundles.Follow(r, p) ?? throw Wrong($"{NameOf(t)}: a material is missing"))).ToList();
+        return new Part
+        {
+            Name = NameOf(t),
+            Shown = Shown(top, t, r) && stuffs.Any(x => x != null),
+            Mesh = FindMesh(bundles, index, t, r),
+            Joints = r.m_Bones.Select(p => p.TryGet(out var bone) ? bone : throw Wrong($"{NameOf(t)}: a bone is missing")).ToList(),
+            Stuffs = stuffs,
+        };
+    }
+
+    // ---- Writing it down ----
+
+    static void WriteName(BinaryWriter w, string name)
+    {
+        var bytes = Encoding.UTF8.GetBytes(name);
+        if (bytes.Length is 0 or >= NameSize) throw Wrong($"the name \"{name}\" is empty or too long");
+        w.Write(bytes);
+        w.Write(new byte[NameSize - bytes.Length]);
+    }
+
+    static void WriteNumbers(BinaryWriter w, params float[] numbers)
+    {
+        foreach (float x in numbers) w.Write(x);
+    }
+
+    static void WriteBone(BinaryWriter w, Transform t, int parent)
+    {
+        var (p, q, s) = (t.m_LocalPosition, t.m_LocalRotation, t.m_LocalScale);
+        WriteName(w, NameOf(t));
+        w.Write(parent);
+        WriteNumbers(w, p.X, p.Y, p.Z, q.X, q.Y, q.Z, q.W, s.X, s.Y, s.Z);
+    }
+
+    // AnimeStudio reads past the colour space. It is the fifth number from the end, before the image's size (0, as it is
+    // streamed), its mip index, and the stream's offset, size and path.
+    static bool IsAsSeen(Texture2D t)
+    {
+        if (string.IsNullOrEmpty(t.m_StreamData?.path)) throw Wrong($"{t.m_Name} is not streamed");
+        var raw = t.GetRawData();
+        int path = 4 + (Encoding.UTF8.GetByteCount(t.m_StreamData.path) + 3 & ~3);
+        int Number(int fromEnd) => BitConverter.ToInt32(raw, raw.Length - path - 4 * fromEnd);
+        if (Number(1) != t.m_StreamData.size || Number(4) != 0 || Number(5) is not (0 or 1)) throw Wrong($"{t.m_Name} is not laid out as expected");
+        return Number(5) == 1;
+    }
+
+    static void WriteTexture(BinaryWriter w, Texture2D t)
+    {
+        bool asSeen = IsAsSeen(t);
+        int format = asSeen ? 29 : 28, mips = t.m_MipCount;  // DXGI_FORMAT: RGBA
+        byte[] bytes;
+        if (t.m_TextureFormat is TextureFormat.BC7 or TextureFormat.RGBA32)
+        {
+            bytes = t.image_data.GetData();
+            if (t.m_TextureFormat == TextureFormat.BC7) format = asSeen ? 99 : 98;
+        }
+        else  // packed in some other way: the largest size of it, unpacked
+        {
+            bytes = new byte[t.m_Width * t.m_Height * 4];  // blue, green, red, alpha
+            if (!new Texture2DConverter(t).DecodeTexture2D(bytes)) throw Wrong($"{t.m_Name} cannot be unpacked");
+            for (int i = 0; i < bytes.Length; i += 4) (bytes[i], bytes[i + 2]) = (bytes[i + 2], bytes[i]);
+            mips = 1;
+        }
+        WriteName(w, t.m_Name);
+        foreach (int x in new[] { format, t.m_Width, t.m_Height, mips, bytes.Length }) w.Write(x);
+        w.Write(bytes);
+        w.Write(new byte[-bytes.Length & 3]);
+    }
+
+    static void WriteStuff(BinaryWriter w, Stuff stuff, List<Texture2D> textures)
+    {
+        WriteName(w, stuff.Name);
+        w.Write(textures.IndexOf(stuff.Texture));
+        w.Write(stuff.LaidOver ? 1 : 0);
+        w.Write(stuff.BothSides ? 1 : 0);
+        WriteNumbers(w, stuff.Colour);
+        WriteNumbers(w, stuff.Piece);
+    }
+
+    static void WritePart(BinaryWriter w, Part part, List<Transform> bones, List<Stuff> stuffs)
+    {
+        var mesh = part.Mesh;
+        int count = mesh.m_VertexCount;
+        if (mesh.m_Skin.Count != count || mesh.m_SubMeshes.Sum(s => s.indexCount) != mesh.m_Indices.Count) throw Wrong($"{part.Name}: its mesh is not whole");
+        if (mesh.m_UV0 == null && part.Stuffs.Any(x => x?.Texture != null)) throw Wrong($"{part.Name}: its mesh does not say where its texture goes");
+        var uv = mesh.m_UV0 ?? new float[count * 2];
+
+        // Vertices that materials see from behind by another piece of the texture have it in their fourth pair of coordinates.
+        var backHasOwnUv = new bool[count];
+        foreach (var (stuff, first, length) in part.Sections())
+            if (stuff?.BackHasOwnUv == true && mesh.m_UV3 != null)
+                foreach (uint v in mesh.m_Indices.Skip(first).Take(length)) backHasOwnUv[v] = true;
+
+        WriteName(w, part.Name);
+        foreach (int x in new[] { part.Shown ? 1 : 0, count, part.Joints.Count, mesh.m_Indices.Count, part.Stuffs.Count }) w.Write(x);
+        void Some(float[] from, int vertex, int numbers)
+        {
+            int stride = from.Length / count;
+            for (int k = 0; k < numbers; k++) w.Write(from[vertex * stride + k]);
+        }
+        for (int i = 0; i < count; i++)
+        {
+            Some(mesh.m_Vertices, i, 3);
+            Some(uv, i, 2);
+            Some(backHasOwnUv[i] ? mesh.m_UV3 : uv, i, 2);
+            foreach (int joint in mesh.m_Skin[i].boneIndex) w.Write((ushort)joint);
+            float all = mesh.m_Skin[i].weight.Sum();
+            if (MathF.Abs(all - 1) > .02f) throw Wrong($"{part.Name}: vertex {i} hangs on nothing");
+            foreach (float weight in mesh.m_Skin[i].weight) w.Write(weight / all);
+        }
+        for (int i = 0; i < part.Joints.Count; i++)
+        {
+            w.Write(bones.IndexOf(part.Joints[i]));
+            for (int k = 0; k < 12; k++) w.Write(mesh.m_BindPose[i][k]);  // row after row; the fourth is 0 0 0 1
+        }
+        foreach (uint index in mesh.m_Indices) w.Write(index);
+        foreach (var (stuff, first, length) in part.Sections())
+        {
+            w.Write(first);
+            w.Write(length);
+            w.Write(stuff == null ? NoMaterial : (uint)stuffs.IndexOf(stuff));
+        }
+    }
+
+    static uint Checksum(byte[] bytes)  // CRC-32
+    {
+        var table = Enumerable.Range(0, 256).Select(i => Enumerable.Range(0, 8).Aggregate((uint)i, (x, _) => x >> 1 ^ ((x & 1) != 0 ? 0xEDB88320 : 0))).ToArray();
+        return ~bytes.Aggregate(~0u, (sum, b) => sum >> 8 ^ table[(sum ^ b) & 255]);
+    }
+
+    // Beside the old file first, so that a run that fails leaves that as it was.
+    static void Replace(string path, byte[] body)
+    {
+        var unfinished = path + ".unfinished";
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
+        try
+        {
+            using (var w = new BinaryWriter(File.Create(unfinished)))
+            {
+                w.Write("CHARACTR"u8);
+                w.Write(Version);
+                w.Write(20 + body.Length);
+                w.Write(Checksum(body));
+                w.Write(body);
+            }
+            File.Move(unfinished, path, true);
+        }
+        finally
+        {
+            File.Delete(unfinished);
+        }
+    }
+
+    static void Extract(string wanted, string called, string path, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
+    {
+        var figures = index.Keys.Where(k => k.Kind == "Animator" && Regex.IsMatch(k.Name, $"^Avatar_[A-Za-z]+_Size[0-9]+_{Regex.Escape(wanted)}_UI$")).ToList();
+        if (figures.Count != 1) throw Wrong($"the game has {(figures.Count == 0 ? "no" : "more than one")} figure in its menus for \"{wanted}\"");
+        var bundle = index[figures[0]][0];
+        Console.WriteLine($"{figures[0].Name} in {Path.GetFileName(bundle)}");
+        var top = Object(bundles.Read(bundle).SelectMany(f => f.Objects).OfType<Animator>().First(a => a.Name == figures[0].Name)).m_Transform;
+        var (p, q, s) = (top.m_LocalPosition, top.m_LocalRotation, top.m_LocalScale);
+        if (new[] { p.X, p.Y, p.Z, q.X, q.Y, q.Z, s.X - 1, s.Y - 1, s.Z - 1 }.Any(x => MathF.Abs(x) > 1e-5f)) throw Wrong("the figure does not stand at the middle");
+
+        var parts = new List<Part>();
+        foreach (var t in Tree(top))
+            if (Components(t).OfType<SkinnedMeshRenderer>().FirstOrDefault() is { } renderer) parts.Add(PartOf(bundles, index, top, t, renderer));
+
+        // The bones are all that carries a vertex, and what that hangs from.
+        var needed = new HashSet<Transform>();
+        foreach (var joint in parts.SelectMany(x => x.Joints))
+            for (var at = joint; at != null && at != top && needed.Add(at); at = Parent(at)) { }
+        var bones = Tree(top).Where(needed.Contains).ToList();
+        if (bones.Count != needed.Count) throw Wrong("a bone does not belong to the figure");
+        var stuffs = parts.SelectMany(x => x.Stuffs).Where(x => x != null).Distinct().ToList();
+        var textures = stuffs.Select(x => x.Texture).Where(x => x != null).Distinct().ToList();
+
+        var body = new MemoryStream();
+        var w = new BinaryWriter(body);
+        WriteName(w, called);
+        foreach (int count in new[] { bones.Count, textures.Count, stuffs.Count, parts.Count }) w.Write(count);
+        foreach (var bone in bones) WriteBone(w, bone, bones.IndexOf(Parent(bone)));
+        foreach (var texture in textures) WriteTexture(w, texture);
+        foreach (var stuff in stuffs) WriteStuff(w, stuff, textures);
+        foreach (var part in parts)
+        {
+            WritePart(w, part, bones, stuffs);
+            Console.WriteLine($"  {(part.Shown ? "shown " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
+        }
+        w.Flush();
+        Replace(path, body.ToArray());
+        Console.WriteLine($"{called}: {bones.Count} bones, {parts.Count} parts, {textures.Count} textures, {new FileInfo(path).Length / 1e6:F0} MB in {path}");
+    }
+
+    static int Main(string[] given)
+    {
+        if (given.Length != 6)
+        {
+            Console.Error.WriteLine("usage: extract_character NAME-IN-THE-GAME NAME OUTPUT GAME-DATA-FOLDER INDEX.json MAP.bin");
+            return 1;
+        }
+        Logger.Default = new Errors();
+        TypeFlags.SetTypes(new Dictionary<ClassIDType, (bool, bool)>());
+        foreach (var kind in new[] { ClassIDType.Animator, ClassIDType.GameObject, ClassIDType.Transform, ClassIDType.Mesh, ClassIDType.Material,
+                     ClassIDType.Texture2D, ClassIDType.SkinnedMeshRenderer, ClassIDType.MonoBehaviour })
+            TypeFlags.SetType(kind, true, true);
+        try
+        {
+            var bundles = new Bundles(given[3], given[5]);
+            Extract(given[0], given[1], given[2], bundles, ReadIndex(given[4], bundles));
+            return 0;
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"{given[1]} was not taken out of the game, and no file was changed: {(e is InvalidDataException or IOException or UnauthorizedAccessException ? e.Message : e)}");
+            return 1;
+        }
+    }
+}

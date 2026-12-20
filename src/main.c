@@ -5,6 +5,7 @@
 // Either may have:
 //     --processor                      draw on the processor alone, without the graphics card
 //     --assets FOLDER                  take the game data from there, not from the project's folder "assets"
+//     --character NAME                 show the one whose file is NAME.character, not the first of all
 #include "script.h"
 #include "window.h"
 
@@ -13,9 +14,10 @@
 #include <string.h>
 
 typedef struct Options {
-    const char *script;  // null for the window
-    const char *assets;  // null for the project's own
-    bool in_window;      // of a script
+    const char *script;     // null for the window
+    const char *assets;     // null for the project's own
+    const char *character;  // null for the first
+    bool in_window;         // of a script
     bool on_processor;
 } Options;
 
@@ -23,9 +25,10 @@ static bool read_options(int count, char **arguments, Options *options, Reason *
 {
     for (int i = 1; i < count; i++) {
         const char *option = arguments[i];
-        const char **value = !strcmp(option, "--script")   ? &options->script
-                             : !strcmp(option, "--assets") ? &options->assets
-                                                           : nullptr;
+        const char **value = !strcmp(option, "--script")      ? &options->script
+                             : !strcmp(option, "--assets")    ? &options->assets
+                             : !strcmp(option, "--character") ? &options->character
+                                                              : nullptr;
         if (value) {
             if (++i == count)
                 return refuse(why, "%s needs a name after it.", option);
@@ -35,7 +38,8 @@ static bool read_options(int count, char **arguments, Options *options, Reason *
         } else if (!strcmp(option, "--window")) {
             options->in_window = true;
         } else {
-            return refuse(why, "The viewer has no option %s. It has --script FILE, --window, --processor and --assets FOLDER.",
+            return refuse(why,
+                "The viewer has no option %s. It has --script FILE, --window, --processor, --assets FOLDER and --character NAME.",
                 option);
         }
     }
@@ -65,7 +69,7 @@ int main(int count, char **arguments)
     Reason why = {};
     bool good = read_options(count, arguments, &options, &why);
     if (good) {
-        Viewer viewer = viewer_create(options.assets);
+        Viewer viewer = viewer_create(options.assets, options.character);
         good = options.script ? script_run(options.script, &viewer, options.in_window, options.on_processor, &why)
                               : window_run(&viewer, options.on_processor, &why);
         viewer_free(&viewer);

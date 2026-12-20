@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <math.h>
 #include <stdlib.h>
 #include <windowsx.h>
 
@@ -16,6 +17,7 @@ struct Window {
     bool failed;
     Reason *why;  // if it failed
     LARGE_INTEGER frequency, last;
+    POINT mouse;  // where it was last, while a button is held
 };
 
 static const DWORD kStyle = WS_OVERLAPPEDWINDOW;
@@ -62,6 +64,8 @@ static void follow_full_screen(Window *window)
         return;
     window->full_screen = window->viewer->full_screen;
     HWND handle = window->handle;
+    if (GetCapture() == handle)
+        ReleaseCapture();  // a drag ends here: the window is about to move away under the mouse
     if (window->full_screen) {
         GetWindowPlacement(handle, &window->placement);
         if (!IsWindowVisible(handle))
@@ -90,6 +94,17 @@ static Key key_of(WPARAM code)
     return KEY_NONE;
 }
 
+// The mouse has moved to there with these buttons held.
+static void follow_mouse(Window *window, WPARAM held, POINT to)
+{
+    float right = (float)(to.x - window->mouse.x), down = (float)(to.y - window->mouse.y);
+    window->mouse = to;
+    if (held & MK_LBUTTON)
+        viewer_drag(window->viewer, BUTTON_LEFT, right, down);
+    else if (held & MK_RBUTTON)
+        viewer_drag(window->viewer, BUTTON_RIGHT, right, down);
+}
+
 static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l)
 {
     Window *window = (Window *)GetWindowLongPtrW(handle, GWLP_USERDATA);
@@ -107,6 +122,23 @@ static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l
             viewer_press(window->viewer, key_of(w));
             follow_full_screen(window);
         }
+        return 0;
+    case WM_LBUTTONDOWN:
+    case WM_RBUTTONDOWN:
+        window->mouse = (POINT){GET_X_LPARAM(l), GET_Y_LPARAM(l)};
+        SetCapture(handle);  // so that a drag goes on beyond the edge
+        return 0;
+    case WM_MOUSEMOVE:
+        if (GetCapture() == handle)
+            follow_mouse(window, w, (POINT){GET_X_LPARAM(l), GET_Y_LPARAM(l)});
+        return 0;
+    case WM_LBUTTONUP:
+    case WM_RBUTTONUP:
+        if (!(w & (MK_LBUTTON | MK_RBUTTON)))  // the other may still be held
+            ReleaseCapture();
+        return 0;
+    case WM_MOUSEWHEEL:
+        viewer_scroll(window->viewer, (float)GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA);
         return 0;
     case WM_GETMINMAXINFO: {
         int dpi = (int)GetDpiForWindow(handle);
@@ -267,6 +299,24 @@ bool window_press(Window *window, Key key)
         if (kKeys[i].key == key)
             return window_send(window, kKeys[i].code);
     return true;
+}
+
+bool window_drag(Window *window, Button button, int right, int down)
+{
+    bool left = button == BUTTON_LEFT;
+    WPARAM held = left ? MK_LBUTTON : MK_RBUTTON;
+    int x = window->viewer->width / 2, y = window->viewer->height / 2;
+    PostMessageW(window->handle, left ? WM_LBUTTONDOWN : WM_RBUTTONDOWN, held, MAKELPARAM(x, y));
+    PostMessageW(window->handle, WM_MOUSEMOVE, held, MAKELPARAM(x + right, y + down));
+    PostMessageW(window->handle, left ? WM_LBUTTONUP : WM_RBUTTONUP, 0, MAKELPARAM(x + right, y + down));
+    PostMessageW(window->handle, WM_MOUSEMOVE, 0, MAKELPARAM(x, y));  // not held any more: nothing comes of it
+    return do_messages(window);
+}
+
+bool window_scroll(Window *window, float notches)
+{
+    PostMessageW(window->handle, WM_MOUSEWHEEL, MAKEWPARAM(0, (short)lroundf(notches * WHEEL_DELTA)), 0);
+    return do_messages(window);
 }
 
 Drawing *window_drawing(Window *window) { return window->drawing; }

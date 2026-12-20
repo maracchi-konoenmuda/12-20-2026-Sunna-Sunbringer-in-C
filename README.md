@@ -3,7 +3,8 @@
 A desktop viewer of Sunna and Sunbringer from Zenless Zone Zero, for Windows, written in C (C23) with Direct3D 11. They do what
 you pick, and nothing by their own choice: how they look, move and sound comes from the game's own data.
 
-It is at its beginning: a window opens on a bright stage, and nobody stands on it yet. What it is to become is in
+It is at its beginning: Sunna stands on a bright stage in her default outfit, still and without light and shadow of her own yet, and you
+can look at her from any side. What it is to become is in
 [the spec](docs/spec-sunna-and-sunbringer-viewer.md); the words used for it are in [the glossary](GLOSSARY.md).
 
 ## Build
@@ -26,16 +27,40 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 |---|---|
 | **F11** | full screen, and back |
 | **Esc** | back from full screen |
+| **Drag** with the left button | go round her, and look from above or below |
+| **Drag** with the right button | raise or lower the camera |
+| **Wheel** | come closer, or go back |
 
 ## Game data
 
 **Game data is needed and is not included.** The models, textures, clips, sounds and music belong to HoYoverse. This repository holds only
 code and tools of our own, and they work on your own copy of the game.
 
-The viewer looks for a data file for each character in `assets\characters`, with a name that ends in `.character`. The tool that makes
-these files out of the game does not exist yet; it comes with the next step,
-["Sunna: Show her on the stage with her own textures, from any side" (#3)](https://github.com/maracchi-konoenmuda/12-20-2026-Sunna-in-C/issues/3). Until then the viewer shows its stage and
-says what is missing.
+The viewer looks for a data file for each character in `assets\characters`, with a name that ends in `.character`, and shows the first, or
+the one you name with `--character NAME`. Without any it shows its stage and says what is missing, and a file that is damaged it refuses
+with the reason.
+
+`tools\extract_character.cmd` makes these files out of the game. It needs the
+[.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0), and a build of [AnimeStudio](https://github.com/Escartem/AnimeStudio) that reads
+your version of the game. Have AnimeStudio list what is in the game's bundles, once; that takes up to an hour:
+
+```
+AnimeStudio.CLI.exe "PATH\ZenlessZoneZero_Data" "FOLDER" --game ZZZ --map_op Both --map_type JSON --map_name zzz --types Animator Mesh
+```
+
+It writes `zzz.json` into that folder, and `zzz.bin` into a folder `Maps` where you are. Say where everything is, and name the character as the
+game's files do, then as the viewer is to:
+
+```
+set GAME_DATA=PATH\ZenlessZoneZero_Data
+set ANIME_STUDIO=the folder with AnimeStudio.dll
+set GAME_INDEX=FOLDER\zzz.json
+set GAME_MAP=Maps\zzz.bin
+tools\extract_character.cmd Summer Sunna
+```
+
+This writes `assets\characters\Sunna.character` (42 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
+What is in such a file is written down in `src\character.h`. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
 
 A check holds back commits, merges and pushes with game data in them, or files made from it: the hooks in `.githooks` run
 `tools/check_commit.py`, which lets only small text files of our own kinds through, and none that look like data written out.
@@ -51,7 +76,7 @@ It cannot tell words or code copied out of the game from ours: that stays with w
 
 The second runs only the tests with NAME in their names, and lists them. Every test of the viewer runs it as it is, hidden, with a
 script of what the owner would do, and looks at the picture and the report it gives back. They draw on the processor alone, so no graphics
-card is needed. GitHub runs them too, after each push
+card is needed, and use characters made up of a few boxes (`tests/made_up.py`), so no game data is either. GitHub runs them too, after each push
 (`.github/workflows/tests.yml`). Those in `tests/test_window.py` open the viewer's real window, which is never shown: nothing appears on your screen while they run.
 What only a shown window does they do not see. After a change to `window.c`, open the viewer and drag its edge, maximize it, go full screen
 and back, and move it to a screen with other scaling, if you have one.
@@ -71,6 +96,13 @@ picture stage.png
 report stage.txt
 ```
 
+If you have the same figure as an FBX file, as AnimeStudio exports it, this compares how a character stands here with how
+[Blender](https://www.blender.org/) reads it, bone by bone:
+
+```
+python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe"
+```
+
 ## Where things are
 
 | In `src/` | What |
@@ -80,6 +112,9 @@ report stage.txt
 | `window.c`, `script.c` | the two that run the viewer: the window, and a script without one |
 | `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and `drawing.hlsl` are it for Direct3D 11 |
 | `game_data.c` | whether the game data is there |
+| `character.c` | a character's data file: what is in it, and whether it is whole |
+| `pose.c` | where a character's bones are, and what hangs on them |
+| `camera.c`, `vector.h` | the camera that goes round, and places and turns in space |
 | `notice.c`, `picture.c`, `reason.c` | a card of words, a picture and its PNG, why something could not be done |
 
 | In `tools/` | What |
@@ -87,3 +122,5 @@ report stage.txt
 | `get_compiler.ps1` | fetches the compiler |
 | `compile_shader.c` | compiles the shaders while the viewer is built |
 | `check_commit.py` | keeps game data out of commits |
+| `extract_character.cmd`, `extract_character/` | take a character out of the game, into a data file |
+| `compare_with_blender.py` | holds how a character stands against Blender |

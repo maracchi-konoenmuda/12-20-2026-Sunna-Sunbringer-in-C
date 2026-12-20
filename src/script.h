@@ -5,6 +5,9 @@
 //     wait 2.5               seconds
 //     press F11              a key, by its name in viewer.c
 //     send 0x7A              any key, by the number Windows has for it; only to the real window
+//     drag 300 -20           the mouse, with its left button held: so many pixels to the right and down
+//     drag right 0 100       the same with its right button
+//     scroll 3               the mouse's wheel, so many notches forwards; back if less than 0
 //     picture NAME.png       saves what is to be seen at this moment
 //     report NAME.txt        writes down what is so at this moment
 //
