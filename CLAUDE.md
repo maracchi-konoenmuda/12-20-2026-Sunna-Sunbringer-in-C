@@ -15,6 +15,11 @@ How the characters look, move, sound and behave comes from the game's own data. 
 
 `12-05-2026 Robin Rebuild`, `12-10-2026 Robin Rebuild` and the public Robin in C are references. Read them; change nothing in them.
 
+## Building and writing files on this machine
+
+Build and test from Git Bash: `cmd //c ".\\build.cmd test"`.
+Create source files with the Write tool, one call per file: a long shell command is refused whole.
+
 ## Agent skills
 
 ### Issue tracker
