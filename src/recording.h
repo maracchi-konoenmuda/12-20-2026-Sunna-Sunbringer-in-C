@@ -27,8 +27,8 @@ typedef struct Recording {
 bool recording_create(const Character *character, Recording *recording);  // with nothing in it; false if there is no memory for it
 void recording_free(Recording *recording);
 
-// Takes in how they are now. At the same time as the last it takes the place of that. The earliest go when they are too long ago, or
-// there is no more room.
+// Takes in how they are now. At the same time as the last they are left out, as that is how they were seen then. The earliest go
+// when they are too long ago, or there is no more room.
 void recording_add(Recording *recording, const Playing *playing, const Pose *pose);
 
 // Once there is something in it. Moments go by their time (Playing), and are numbered from the earliest.

@@ -101,7 +101,9 @@ class LookingBack(Time):
         """Her bones, what swings on her, her face and her clip, in all 40 pictures."""
         back = "press Backspace\n" + "".join(f"report back {i}.txt\nwait 0.02\n" for i in reversed(range(40)))
         ahead = "press Comma\n" * 39 + "press Space\n" + "".join(f"report ahead {i}.txt\nwait 0.02\n" for i in range(40))
-        self.after(self.lived() + back + "press End\npress Space\n" + ahead)
+        # Right after one of them she is asked for something else, which is not seen before the next.
+        lived = self.lived().replace("report live 29.txt\n", "report live 29.txt\npress 3\n")
+        self.after(lived + back + "press End\npress Space\n" + ahead)
         live = self.told("live")
         self.assertGreater(len({report["bone bell"] for report in live}), 35)
         self.assertGreater(len({report["shape body eyes"] for report in live}), 3)

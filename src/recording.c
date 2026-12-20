@@ -56,8 +56,6 @@ static Recorded *next_slot(Recording *recording)
     if (recording->count == recording->room)
         drop_first(recording);
     Recorded **next = slot(recording, recording->count);
-    if (*next)
-        return *next;
     if (!recording->spare && (recording->spare = malloc(recording->size)))
         recording->taken += recording->size;
     if (!recording->spare) {
@@ -74,7 +72,7 @@ void recording_add(Recording *recording, const Playing *playing, const Pose *pos
     const Character *character = recording->character;
     int64_t time = playing->time;
     if (recording->count && recording_last(recording) >= time)
-        recording->count--;
+        return;
     while (recording->count && recording_first(recording) < time - RECORDING_KEEPS)
         drop_first(recording);
     Recorded *now = next_slot(recording);
