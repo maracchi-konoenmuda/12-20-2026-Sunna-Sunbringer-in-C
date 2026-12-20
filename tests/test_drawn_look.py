@@ -46,9 +46,13 @@ GREY, EVEN, DULL = plain(150, 150, 150, 255), plain(128, 128, 128, 255, form=mad
 class DrawnLook(OnStage):
     """The ball is 91 pixels wide in a picture of 240 x 240, its middle in the middle."""
 
+    light_on_stage = True
+
     def run_viewer(self, script, *options, **more):
-        """Without the glow, which is laid over the whole picture and would blur what is told apart here; test_stage.py is about it."""
-        return super().run_viewer(script, *options, "--without-glow", **more)
+        """Without the glow, which is laid over the whole picture and would blur what is told apart here; test_stage.py is about it. With the
+        light kept where it is on the stage, so that its shaded side is seen by going round to it."""
+        on_stage = ("--light-on-stage",) if self.light_on_stage else ()
+        return super().run_viewer(script, *options, "--without-glow", *on_stage, **more)
 
     def look(self, script="", textures=(), shape=None, **more):
         """A picture of the ball, or of other vertices and indices. Its textures are its colours, normals, stuffs, finish and matcap."""
@@ -260,3 +264,25 @@ class SmoothEdges(DrawnLook):
         changes = [max(abs(a - b) for a, b in zip(one, other)) for one, other in zip(seen, seen[1:])]
         self.assertLess(max(changes), 0.35)
         self.assertGreater(sum(changes), 0.8, "it did not move at all")
+
+
+class TheLightGoesRoundWithTheCamera(DrawnLook):
+    light_on_stage = False
+
+    def differing(self, script):
+        """How many points of the ball look otherwise from there than from before it."""
+        inside = [(x, y) for y in range(80, 161) for x in range(80, 161) if (x - 120) ** 2 + (y - 120) ** 2 < 40 ** 2]
+        before, there = self.look(), self.look(script)
+        return sum(max(abs(a - b) for a, b in zip(before.pixel(x, y), there.pixel(x, y))) > 6 for x, y in inside), len(inside)
+
+    def test_from_every_side_what_is_seen_is_lit_alike(self):
+        for pixels in (80, 240, -160):
+            with self.subTest(pixels=pixels):
+                differing, all_of_it = self.differing(f"drag {pixels} 0\n")
+                self.assertLess(differing, all_of_it / 50)
+
+    def test_kept_on_the_stage_it_is_not(self):
+        self.light_on_stage = True
+        differing, all_of_it = self.differing("drag 240 0\n")
+        self.assertGreater(differing, all_of_it / 2)
+

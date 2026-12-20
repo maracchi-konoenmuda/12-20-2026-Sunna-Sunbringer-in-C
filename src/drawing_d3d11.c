@@ -138,8 +138,19 @@ static const DXGI_FORMAT kDepthFormat = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
 enum { HAIR_SHADE_CELLS = 1024 };  // of hair_shade from side to side: each is half a millimetre
 enum { POINTS_IN_PIXEL = 4 };  // at which each pixel is drawn, so that edges are smooth
 
-// Before her, above, on her right; set by eye, beside the trailer.
+// Before her, above, on her right, as seen from the camera; set by eye, beside the trailer. It goes round her with the camera, so that
+// whichever way she faces, what is seen of her is lit alike.
 static const Vector kToLight = {0.470f, 0.470f, 0.747f};
+
+// Where the light comes from on the stage, for who looks from there; or where it is, if it stays on the stage.
+static Vector light_seen_from(const Sight *sight, bool on_stage)
+{
+    if (on_stage)
+        return kToLight;
+    float round = atan2f(sight->position.x - sight->target.x, sight->position.z - sight->target.z);
+    float c = cosf(round), s = sinf(round);
+    return (Vector){kToLight.x * c + kToLight.z * s, kToLight.y, kToLight.z * c - kToLight.x * s};
+}
 
 // A picture of how far away she is, for her shadows.
 typedef struct Shadow {
@@ -907,8 +918,7 @@ static void surround(Constants *constants, const OnCard *on_card, const Figure *
     // In steps, or the edges of the shadows would crawl as she moves; and with room for how far they spread.
     float width = ceilf((length_of(size) + 0.4f) * 4) / 4;
     constants->shadow_width = width;
-    constants->to_light = kToLight;
-    constants->to_shadow = to_picture(middle, scaled(kToLight, -1), (Vector){0, 1, 0}, width);
+    constants->to_shadow = to_picture(middle, scaled(constants->to_light, -1), (Vector){0, 1, 0}, width);
     constants->to_below = to_picture((Vector){middle.x, width / 2, middle.z}, (Vector){0, 1, 0}, (Vector){0, 0, 1}, width);
 }
 
@@ -923,7 +933,7 @@ static Constants constants_of(const Frame *frame)
         .forward = forward,
         .to_right = scaled(right, half_height * (float)frame->width / (float)frame->height),
         .to_top = scaled(cross(forward, right), half_height),
-        .to_light = kToLight,
+        .to_light = light_seen_from(sight, frame->light_on_stage),
         .shadow_width = 1,
         .middle = frame->middle,
         .marks = frame->marks,

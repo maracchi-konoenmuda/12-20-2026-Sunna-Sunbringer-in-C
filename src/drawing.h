@@ -36,6 +36,7 @@ typedef struct Frame {
     Vector middle;  // of the stage, on its ground: there is its ring
     float marks;    // how strong the marks on the ground are, which stay where they are: from 0 to 1
     bool without_glow;
+    bool light_on_stage;  // the light stays where it is on the stage, and does not go round with the camera
     Overlay overlays[MOST_OVERLAYS];  // each over those before it
 } Frame;
 

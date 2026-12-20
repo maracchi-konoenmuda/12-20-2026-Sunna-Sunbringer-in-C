@@ -48,6 +48,7 @@ typedef struct Viewer {
     Somebody them;  // who is on the stage
     Stage stage;    // where they are
     bool without_glow;
+    bool light_on_stage;  // where it is on the stage, and not as seen from the camera
 
     Controls controls;  // without any if nobody is there to be controlled
     ClipList list;

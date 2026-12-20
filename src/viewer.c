@@ -758,6 +758,7 @@ Frame viewer_frame(const Viewer *viewer)
         .middle = stands_at(viewer),
         .marks = viewer->them.seen->under_way,
         .without_glow = viewer->without_glow,
+        .light_on_stage = viewer->light_on_stage,
         .backdrop = viewer->stage == STAGE_ULTIMATE ? &viewer->them.backdrop.texture : nullptr,
         .overlays = {
             overlay_of(&viewer->controls.picture, viewer->controls.version,

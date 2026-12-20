@@ -46,7 +46,11 @@ def is_shaded(pixel):
 
 
 class OnAFace(OnStage):
-    """A metre is 90.7 pixels, the middle of the plate that of the picture."""
+    """A metre is 90.7 pixels, the middle of the plate that of the picture. The light is kept where it is on the stage, so that a face
+    is seen in it from all sides."""
+
+    def run_viewer(self, script, *options, **more):
+        return super().run_viewer(script, *options, "--light-on-stage", **more)
 
     def face(self, script="", textures=(), shape=None, degrees=0, more=(), **look):
         """A picture of a plate on a head that is turned so far. Its textures are its colours and its map."""

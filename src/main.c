@@ -9,6 +9,7 @@
 //     --pictures FOLDER                save there what the owner asks for with F12; without it a script saves none of those
 //     --character NAME                 show the one whose file is NAME.character, not the first of all
 //     --without-glow                   draw everything but the glow about what is bright, to look at what is beneath it
+//     --light-on-stage                 keep the light where it is on the stage, and not where it is as seen from the camera
 #include "saved_picture.h"
 #include "script.h"
 #include "window.h"
@@ -26,6 +27,7 @@ typedef struct Options {
     bool in_window;         // of a script
     bool on_processor;
     bool without_glow;
+    bool light_on_stage;
 } Options;
 
 static bool read_options(int count, char **arguments, Options *options, Reason *why)
@@ -46,13 +48,15 @@ static bool read_options(int count, char **arguments, Options *options, Reason *
             options->on_processor = true;
         } else if (!strcmp(option, "--without-glow")) {
             options->without_glow = true;
+        } else if (!strcmp(option, "--light-on-stage")) {
+            options->light_on_stage = true;
         } else if (!strcmp(option, "--window")) {
             options->in_window = true;
         } else {
             return refuse(why,
                 "The viewer has no option %s. It has --script FILE, --window, --processor, --assets FOLDER, --choices FILE, "
                 "--pictures FOLDER, "
-                "--character NAME and --without-glow.",
+                "--character NAME, --without-glow and --light-on-stage.",
                 option);
         }
     }
@@ -96,6 +100,7 @@ int main(int count, char **arguments)
         viewer_create(&viewer, options.assets, options.character, options.choices);
         viewer.pictures = options.pictures;
         viewer.without_glow = options.without_glow;
+        viewer.light_on_stage = options.light_on_stage;
         good = options.script ? script_run(options.script, &viewer, options.in_window, options.on_processor, &why)
                               : window_run(&viewer, options.on_processor, &why);
         viewer_free(&viewer);
