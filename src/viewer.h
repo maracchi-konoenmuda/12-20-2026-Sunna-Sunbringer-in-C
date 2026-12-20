@@ -8,7 +8,9 @@
 #include "clip_list.h"
 #include "controls.h"
 #include "drawing.h"
+#include "framing.h"
 #include "game_data.h"
+#include "outside.h"
 #include "playing.h"
 
 #include <stdint.h>
@@ -31,7 +33,11 @@ typedef struct Viewer {
     float scale;       // of letters and buttons: 1 on a screen of 96 dots to the inch
     bool full_screen;  // asked for by the owner; whoever runs the viewer sees to it and gives the new size
 
-    Camera camera;
+    Camera camera;  // as the owner wants it
+    Frames frames;  // how each view has whoever is on the stage
+    Outside outside;  // of them the camera stays,
+    Sight sight;      // and so is here,
+    float distance;   // so far from the point it looks at
 
     GameData game_data;
     Character character;  // who is on the stage; without bones if nobody is
@@ -52,6 +58,14 @@ typedef struct Viewer {
 
     Picture notice;  // what the owner is to read, if anything
     unsigned notice_version;
+
+    const char *pictures;  // the folder the owner's pictures are saved in; null for none. It stays for as long as the viewer does
+    bool picture_asked;    // for one of what is seen now: saved_picture.h, for whoever runs the viewer, sees to it
+    bool picture_saved;    // what came of it last,
+    Reason about_picture;  // and where it is, or why there is none
+    int64_t told_until;    // the time until which the owner is told so
+    Picture card;
+    unsigned card_version;
 } Viewer;
 
 // With the game data of that folder, or of the project's own for null, and of it that character, or the first for null. What the owner
@@ -79,6 +93,7 @@ Key key_named(const char *name);  // KEY_NONE if there is none of that name
 // to be pressed there: then a drag may begin.
 void viewer_point(Viewer *viewer, int x, int y);
 bool viewer_touch(Viewer *viewer, int x, int y);
+void viewer_lift(Viewer *viewer);    // the button goes up: what it held is let go, not what a key holds
 void viewer_let_go(Viewer *viewer);  // of whatever is held, by key or mouse
 
 // The mouse: moved by so many pixels, right and down, while a button is held; and its wheel, forwards and back.
@@ -87,6 +102,9 @@ void viewer_scroll(Viewer *viewer, float notches);
 
 // Where in their clip whoever is on the stage is now. Sound that is to go with a clip goes by this.
 Moment viewer_moment(const Viewer *viewer);
+
+// What came of the picture that was asked for: where it is, or why there is none. The owner sees it on a card for a while.
+void viewer_tell_of_picture(Viewer *viewer, bool saved, const char *about);
 
 Frame viewer_frame(const Viewer *viewer);             // what is to be seen now
 void viewer_report(const Viewer *viewer, FILE *out);  // what is so now, "name: value" on each line

@@ -29,6 +29,8 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **3** to **7** | a mood: happy, sad, shy, surprised, thinking. It is played whole; hold the key and it goes on until you let go |
 | **R T Y U I O P** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking. Again, and it is off |
 | **0** | she stands again, facing the front; a mood ends by its own clip first |
+| **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves |
+| **F12** | saves a picture of what you see, without the buttons, in the folder `pictures`, and says where it is |
 | **B** | the other stage: the plain one, or the background of her ultimate |
 | **L** | the list of all her clips. Type to search it; **Up**, **Down** and **Enter** or a click pick one |
 | **H** | hides the buttons and the list, and shows them again |
@@ -36,7 +38,7 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **Esc** | empties the search, shuts the list, or goes back from full screen |
 | **Drag** with the left button | go round her, and look from above or below |
 | **Drag** with the right button | raise or lower the camera |
-| **Wheel** | come closer, or go back; over the list it moves that |
+| **Wheel** | come closer, as near as 5 cm and never into her, or go back; over the list it moves that |
 
 Each key has its button at the left edge. The viewer remembers the stage, the expression, the last clip and whether the buttons and the list are to
 be seen, in `%LOCALAPPDATA%\Sunna in C\choices.txt`. A clip that goes somewhere, such as a run, is played where she stands.
@@ -101,7 +103,7 @@ cmd /c start /wait build\sunna_viewer.exe --script steps.txt
 ```
 
 With `--window` after the script's name it goes through the real window, not shown. `src/script.h` lists what a script can say. A script neither reads nor changes
-what you chose last; `--choices FILE` has it keep that in a file of its own. Such a one saves the stage as it is after one second:
+what you chose last; `--choices FILE` has it keep that in a file of its own. What **F12** saves goes only where `--pictures FOLDER` says. Such a one saves the stage as it is after one second:
 
 ```
 resize 1280 720
@@ -139,7 +141,10 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `paper.c`, `key.h` | what those are painted on, and the keys |
 | `choices.c` | what you chose last |
 | `swing.c` | how what hangs on them swings where the clip leaves it still ([what does](docs/what-swings.md)) |
-| `camera.c`, `vector.h` | the camera that goes round, and places and turns in space |
+| `camera.c`, `vector.h` | the camera that goes round, glides and follows, and places and turns in space |
+| `framing.c` | where she, her upper body and her face are for the one-key views, and which way they face |
+| `outside.c` | how far the camera has to stay away so as not to be inside her |
+| `saved_picture.c` | the pictures you save, and their names |
 | `notice.c`, `picture.c`, `reason.c` | a card of words, a picture and its PNG, why something could not be done |
 
 | In `tools/` | What |

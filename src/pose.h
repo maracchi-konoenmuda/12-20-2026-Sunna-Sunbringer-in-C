@@ -27,6 +27,9 @@ void pose_place(const Character *character, Pose *pose);
 // Puts the bones on the stage anew, after how some are placed as seen from their parents has changed.
 void pose_place(const Character *character, Pose *pose);
 
+// Where on the stage a vertex of a part is.
+Vector pose_point(const Pose *pose, const Part *part, const Vertex *vertex);
+
 typedef struct Box {
     Vector low, high;
 } Box;

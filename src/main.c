@@ -6,8 +6,10 @@
 //     --processor                      draw on the processor alone, without the graphics card
 //     --assets FOLDER                  take the game data from there, not from the project's folder "assets"
 //     --choices FILE                   keep what the owner chooses there; without it a script neither reads nor changes the owner's own
+//     --pictures FOLDER                save there what the owner asks for with F12; without it a script saves none of those
 //     --character NAME                 show the one whose file is NAME.character, not the first of all
 //     --without-glow                   draw everything but the glow about what is bright, to look at what is beneath it
+#include "saved_picture.h"
 #include "script.h"
 #include "window.h"
 
@@ -20,6 +22,7 @@ typedef struct Options {
     const char *assets;     // null for the project's own
     const char *character;  // null for the first
     const char *choices;    // null for the owner's own, or for none with a script
+    const char *pictures;   // the same
     bool in_window;         // of a script
     bool on_processor;
     bool without_glow;
@@ -32,6 +35,7 @@ static bool read_options(int count, char **arguments, Options *options, Reason *
         const char **value = !strcmp(option, "--script")      ? &options->script
                              : !strcmp(option, "--assets")    ? &options->assets
                              : !strcmp(option, "--choices")   ? &options->choices
+                             : !strcmp(option, "--pictures")  ? &options->pictures
                              : !strcmp(option, "--character") ? &options->character
                                                               : nullptr;
         if (value) {
@@ -47,6 +51,7 @@ static bool read_options(int count, char **arguments, Options *options, Reason *
         } else {
             return refuse(why,
                 "The viewer has no option %s. It has --script FILE, --window, --processor, --assets FOLDER, --choices FILE, "
+                "--pictures FOLDER, "
                 "--character NAME and --without-glow.",
                 option);
         }
@@ -82,8 +87,14 @@ int main(int count, char **arguments)
             choices_own_file(own, sizeof own);
             options.choices = own;
         }
+        char pictures[1024];
+        if (!options.script && !options.pictures) {
+            saved_pictures_own_folder(pictures, sizeof pictures);
+            options.pictures = pictures;
+        }
         static Viewer viewer;
         viewer_create(&viewer, options.assets, options.character, options.choices);
+        viewer.pictures = options.pictures;
         viewer.without_glow = options.without_glow;
         good = options.script ? script_run(options.script, &viewer, options.in_window, options.on_processor, &why)
                               : window_run(&viewer, options.on_processor, &why);

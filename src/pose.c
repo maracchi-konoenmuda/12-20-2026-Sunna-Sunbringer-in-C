@@ -123,7 +123,7 @@ void pose_place(const Character *character, Pose *pose)
     }
 }
 
-static Vector place_of(const Part *part, const Vertex *vertex, const Matrix *places)
+Vector pose_point(const Pose *pose, const Part *part, const Vertex *vertex)
 {
     Vector place = {};
     for (int i = 0; i < 4; i++) {
@@ -131,7 +131,7 @@ static Vector place_of(const Part *part, const Vertex *vertex, const Matrix *pla
             continue;
         const Joint *joint = &part->joints[vertex->joints[i]];
         Vector from_bone = moved(&joint->from_mesh, vertex->position);
-        place = sum(place, scaled(moved(&places[joint->bone], from_bone), vertex->weights[i]));
+        place = sum(place, scaled(moved(&pose->places[joint->bone], from_bone), vertex->weights[i]));
     }
     return place;
 }
@@ -155,7 +155,7 @@ bool pose_box(const Character *character, const Pose *pose, uint32_t number, Box
     for (uint32_t k = 0; k < part->head->sections; k++) {
         const Section *section = &part->sections[k];
         for (uint32_t n = 0; section_is_seen(part, section) && n < section->count; n++) {
-            Vector at = place_of(part, &vertices[part->indices[section->first + n]], pose->places);
+            Vector at = pose_point(pose, part, &vertices[part->indices[section->first + n]]);
             *box = box_round(box, &(Box){at, at});
         }
     }
