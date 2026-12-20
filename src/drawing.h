@@ -25,12 +25,14 @@ typedef struct Overlay {
     int left, top;
 } Overlay;
 
+enum { MOST_OVERLAYS = 4 };
+
 // One picture to be drawn.
 typedef struct Frame {
     int width, height;
     Sight sight;
     Figure figure;
-    Overlay overlay;
+    Overlay overlays[MOST_OVERLAYS];  // each over those before it
 } Frame;
 
 typedef struct Drawing Drawing;

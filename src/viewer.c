@@ -8,56 +8,321 @@
 static const struct {
     const char *name;
     Key key;
-} kKeys[] = {{"Escape", KEY_ESCAPE}, {"F11", KEY_F11}, {"0", KEY_STAND}, {"1", KEY_FIRST_DANCE}, {"2", KEY_SECOND_DANCE}};
+} kNamedKeys[] = {{"Escape", KEY_ESCAPE}, {"Enter", KEY_ENTER}, {"Up", KEY_UP}, {"Down", KEY_DOWN}, {"PageUp", KEY_PAGE_UP},
+    {"PageDown", KEY_PAGE_DOWN}, {"F11", KEY_F11}};
 
 Key key_named(const char *name)
 {
-    for (size_t i = 0; i < sizeof kKeys / sizeof *kKeys; i++)
-        if (!strcmp(name, kKeys[i].name))
-            return kKeys[i].key;
+    if (!name[1] && ((*name >= '0' && *name <= '9') || (*name >= 'A' && *name <= 'Z')))
+        return *name;
+    for (size_t i = 0; i < sizeof kNamedKeys / sizeof *kNamedKeys; i++)
+        if (!strcmp(name, kNamedKeys[i].name))
+            return kNamedKeys[i].key;
     return KEY_NONE;
 }
+
+// ---- The buttons ----
+
+// One for each clip of that use that has a button, with one of these keys after the other.
+static void add_clips(Viewer *viewer, const char *group, ClipUse use, const char *keys)
+{
+    const Clip *clip;
+    for (uint32_t i = 0; (clip = clip_find(&viewer->character, use, i)); i++)
+        if (*clip->head->button.text)
+            controls_add(&viewer->controls, group, clip->head->button.text, *keys ? *keys++ : KEY_NONE, DO_PLAY, clip);
+}
+
+// W, A, S and D are for driving her and stay free.
+static void add_controls(Viewer *viewer)
+{
+    Controls *controls = &viewer->controls;
+    controls_add(controls, "Dance", "Stand", '0', DO_STAND, nullptr);
+    add_clips(viewer, "Dance", CLIP_DANCE, "12");
+    add_clips(viewer, "Mood  \u00b7  hold to go on", CLIP_MOOD, "3456789");
+    add_clips(viewer, "Face, with any clip", CLIP_EXPRESSION, "ZXCVBNM");
+    controls_add(controls, nullptr, "All clips", 'L', DO_LIST, nullptr);
+    controls_add(controls, nullptr, "Hide", 'H', DO_HIDE, nullptr);
+}
+
+// Whether what a button does is so now.
+static bool is_on(const Viewer *viewer, const Control *control)
+{
+    const Clip *now = viewer->playing.clip;
+    switch (control->deed) {
+    case DO_STAND:
+        return now && now->head->use == CLIP_STAND;
+    case DO_PLAY:
+        if (control->clip == viewer->playing.expression.clip)
+            return true;
+        for (const Clip *clip = control->clip; clip; clip = clip_after(&viewer->character, clip))
+            if (clip == now)
+                return true;
+        return false;
+    case DO_LIST:
+        return viewer->list.open;
+    case DO_HIDE:
+        return false;
+    }
+    return false;
+}
+
+static void lay_out(Viewer *viewer)
+{
+    if (!viewer->width)
+        return;
+    controls_lay_out(&viewer->controls, viewer->width, viewer->height, viewer->scale, viewer->hidden);
+    clip_list_lay_out(&viewer->list, viewer->hidden ? 0 : viewer->width, viewer->height, viewer->scale);
+    if (viewer->list.area.right && viewer->list.area.left < viewer->controls.area.right)  // there is room for one of them
+        controls_lay_out(&viewer->controls, 0, 0, viewer->scale, false);
+}
+
+// Sees to it that the buttons and the list show what is so.
+static void repaint(Viewer *viewer)
+{
+    if (!viewer->pose.places)
+        return;
+    Controls *controls = &viewer->controls;
+    for (int i = 0; i < controls->count; i++)
+        controls->all[i].on = is_on(viewer, &controls->all[i]);
+    bool over_list = area_holds(viewer->list.area, viewer->mouse_x, viewer->mouse_y);
+    controls_point(controls, over_list ? -1 : viewer->mouse_x, viewer->mouse_y);
+    clip_list_playing(&viewer->list, viewer->playing.clip);
+    controls_paint(controls);
+    clip_list_paint(&viewer->list);
+}
+
+// ---- What is remembered ----
+
+static const Clip *clip_named(const Character *character, const char *name)
+{
+    for (uint32_t i = 0; i < character->clip_count; i++)
+        if (!strcmp(character->clips[i].head->name.text, name) && clip_can_be_played(&character->clips[i]))
+            return &character->clips[i];
+    return nullptr;
+}
+
+// The expression and the last clip are this character's own.
+static void name_choice(const Viewer *viewer, const char *what, char name[CHOICE_SIZE])
+{
+    snprintf(name, CHOICE_SIZE, "%s of %s", what, viewer->character.name);
+}
+
+static void remember(Viewer *viewer)
+{
+    const Clip *expression = viewer->playing.expression.clip;
+    char name[CHOICE_SIZE];
+    name_choice(viewer, "expression", name);
+    if (!expression || expression->head->goes_round)  // not one that is over in a moment
+        choices_set(&viewer->choices, name, expression ? expression->head->name.text : "none");
+    choices_set(&viewer->choices, "buttons", viewer->hidden ? "hidden" : "shown");
+    choices_set(&viewer->choices, "list", viewer->list.open ? "open" : "shut");
+}
+
+static void take_up_choices(Viewer *viewer)
+{
+    char name[CHOICE_SIZE];
+    viewer->hidden = !strcmp(choices_get(&viewer->choices, "buttons"), "hidden");
+    clip_list_open(&viewer->list, !strcmp(choices_get(&viewer->choices, "list"), "open"));
+    viewer->list.typing = false;
+    name_choice(viewer, "last clip", name);
+    clip_list_show(&viewer->list, clip_named(&viewer->character, choices_get(&viewer->choices, name)));
+    name_choice(viewer, "expression", name);
+    const Clip *expression = clip_named(&viewer->character, choices_get(&viewer->choices, name));
+    if (expression && expression->head->use == CLIP_EXPRESSION)
+        playing_wear(&viewer->playing, expression);
+}
+
+// ---- What the owner does ----
 
 // How whoever is on the stage is at this time.
 static void follow_clip(Viewer *viewer)
 {
-    Moment now = viewer_moment(viewer);
-    if (viewer->pose.places)
-        pose_take(&viewer->character, &now, &viewer->pose);
+    if (!viewer->pose.places)
+        return;
+    playing_take(&viewer->playing, &viewer->pose);
+    repaint(viewer);
 }
 
-// Begins a clip; null changes nothing.
-static void play(Viewer *viewer, const Clip *clip)
+static void pick(Viewer *viewer, const Clip *clip, bool held)
 {
     if (!clip)
         return;
-    viewer->clip = clip;
-    viewer->clip_began = viewer->time;
+    char name[CHOICE_SIZE];
+    name_choice(viewer, "last clip", name);
+    playing_pick(&viewer->playing, clip, held);
+    choices_set(&viewer->choices, name, clip->head->name.text);
+}
+
+static void show_list(Viewer *viewer, bool open)
+{
+    if (open)
+        clip_list_search(&viewer->list, "");
+    clip_list_open(&viewer->list, open);
+    viewer->hidden = viewer->hidden && !open;
+    lay_out(viewer);
+}
+
+static void do_deed(Viewer *viewer, const Control *control)
+{
+    switch (control->deed) {
+    case DO_STAND:
+        playing_stand(&viewer->playing);
+        break;
+    case DO_PLAY:
+        pick(viewer, control->clip, true);
+        break;
+    case DO_LIST:
+        show_list(viewer, !viewer->list.open || viewer->hidden);
+        break;
+    case DO_HIDE:
+        viewer->hidden = !viewer->hidden;
+        viewer->list.typing = false;
+        lay_out(viewer);
+        break;
+    }
+}
+
+static void press_escape(Viewer *viewer)
+{
+    if (viewer_is_typing(viewer) && *viewer->list.search)
+        clip_list_search(&viewer->list, "");
+    else if (viewer->list.area.right)
+        show_list(viewer, false);
+    else
+        viewer->full_screen = false;
+}
+
+static bool press_in_list(Viewer *viewer, Key key)
+{
+    if (!viewer->list.area.right)
+        return false;
+    switch (key) {
+    case KEY_UP:
+    case KEY_DOWN:
+        clip_list_move(&viewer->list, key == KEY_DOWN ? 1 : -1);
+        return true;
+    case KEY_PAGE_UP:
+    case KEY_PAGE_DOWN:
+        clip_list_move(&viewer->list, key == KEY_PAGE_DOWN ? 10 : -10);
+        return true;
+    case KEY_ENTER:
+        pick(viewer, clip_list_enter(&viewer->list), true);
+        return true;
+    default:
+        return false;
+    }
+}
+
+void viewer_press(Viewer *viewer, Key key)
+{
+    if (key == KEY_F11) {
+        viewer->full_screen = !viewer->full_screen;
+    } else if (key == KEY_ESCAPE) {
+        press_escape(viewer);
+    } else if (!(viewer_is_typing(viewer) && key_writes(key))) {
+        const Control *control = controls_by_key(&viewer->controls, key);
+        if (control || (viewer->list.area.right && key == KEY_ENTER)) {
+            viewer_let_go(viewer);  // two things are not held at once
+            viewer->held = key;
+        }
+        if (!press_in_list(viewer, key) && control)
+            do_deed(viewer, control);
+    }
+    if (viewer->pose.places)
+        remember(viewer);
     follow_clip(viewer);
 }
 
-Viewer viewer_create(const char *assets, const char *character)
+void viewer_release(Viewer *viewer, Key key)
 {
-    Viewer viewer = {.camera = camera_create(), .game_data = game_data_find(assets, character)};
-    if (!viewer.game_data.found)
-        return viewer;
+    if (key && key == viewer->held)
+        viewer_let_go(viewer);
+}
+
+void viewer_let_go(Viewer *viewer)
+{
+    viewer->held = KEY_NONE;
+    viewer->touching = false;
+    if (viewer->pose.places)
+        playing_let_go(&viewer->playing);
+}
+
+bool viewer_is_typing(const Viewer *viewer) { return viewer->list.typing && viewer->list.area.right; }
+
+void viewer_type(Viewer *viewer, uint32_t letter)
+{
+    if (!viewer_is_typing(viewer))
+        return;
+    clip_list_type(&viewer->list, letter);
+    repaint(viewer);
+}
+
+void viewer_point(Viewer *viewer, int x, int y)
+{
+    viewer->mouse_x = x;
+    viewer->mouse_y = y;
+    clip_list_point(&viewer->list, x, y);
+    repaint(viewer);
+}
+
+bool viewer_touch(Viewer *viewer, int x, int y)
+{
+    bool in_list = area_holds(viewer->list.area, x, y);
+    const Control *control = in_list ? nullptr : controls_at(&viewer->controls, x, y);
+    viewer_point(viewer, x, y);
+    if (!in_list)
+        viewer->list.typing = false;
+    viewer->list.changed = true;
+    if (in_list || control) {
+        viewer_let_go(viewer);
+        viewer->touching = true;
+        if (in_list)
+            pick(viewer, clip_list_touch(&viewer->list, x, y), true);
+        else
+            do_deed(viewer, control);
+        remember(viewer);
+    }
+    follow_clip(viewer);
+    return in_list || control || (controls_are_seen(&viewer->controls) && area_holds(viewer->controls.area, x, y));
+}
+
+// What goes with the character that was loaded; false if there is no memory for it.
+static bool bring_on_stage(Viewer *viewer)
+{
+    const Character *character = &viewer->character;
+    if (!playing_create(character, &viewer->playing) || !clip_list_create(character, &viewer->list) ||
+        !pose_create(character, &viewer->pose))
+        return false;
+    add_controls(viewer);
+    take_up_choices(viewer);
+    follow_clip(viewer);
+    return true;
+}
+
+void viewer_create(Viewer *viewer, const char *assets, const char *character, const char *choices)
+{
+    *viewer = (Viewer){.camera = camera_create(), .game_data = game_data_find(assets, character), .mouse_x = -1, .mouse_y = -1};
+    choices_read(choices, &viewer->choices);
     Reason why = {};
-    if (character_load(viewer.game_data.file, &viewer.character, &why)) {
-        if (pose_create(&viewer.character, &viewer.pose)) {
-            follow_clip(&viewer);
-            play(&viewer, clip_find(&viewer.character, CLIP_STAND, 0));
-            return viewer;
-        }
-        character_free(&viewer.character);
+    if (!viewer->game_data.found)
+        return;
+    if (character_load(viewer->game_data.file, &viewer->character, &why)) {
+        if (bring_on_stage(viewer))
+            return;
+        GameData data = viewer->game_data;
+        viewer_free(viewer);
+        viewer->game_data = data;
         refuse(&why, "there is no memory for it.");
     }
-    game_data_refuse(&viewer.game_data, why.text);
-    return viewer;
+    game_data_refuse(&viewer->game_data, why.text);
 }
 
 void viewer_free(Viewer *viewer)
 {
+    controls_free(&viewer->controls);
+    clip_list_free(&viewer->list);
     picture_free(&viewer->notice);
+    playing_free(&viewer->playing);
     pose_free(&viewer->pose);
     character_free(&viewer->character);
 }
@@ -65,10 +330,12 @@ void viewer_free(Viewer *viewer)
 void viewer_wait(Viewer *viewer, int64_t microseconds)
 {
     viewer->time += microseconds;
+    if (viewer->pose.places)
+        playing_wait(&viewer->playing, microseconds);
     follow_clip(viewer);
 }
 
-Moment viewer_moment(const Viewer *viewer) { return clip_moment(viewer->clip, viewer->time - viewer->clip_began); }
+Moment viewer_moment(const Viewer *viewer) { return playing_moment(&viewer->playing); }
 
 void viewer_resize(Viewer *viewer, int width, int height, float scale)
 {
@@ -77,35 +344,15 @@ void viewer_resize(Viewer *viewer, int width, int height, float scale)
     viewer->width = width;
     viewer->height = height;
     viewer->scale = scale;
+    if (viewer->pose.places) {
+        lay_out(viewer);
+        repaint(viewer);
+    }
     if (!viewer->game_data.found) {
         const char *title = *viewer->game_data.file ? "The game data cannot be used" : "There is no game data yet";
         picture_free(&viewer->notice);
         viewer->notice = notice_write(title, viewer->game_data.told, width, scale);
         viewer->notice_version++;
-    }
-}
-
-void viewer_press(Viewer *viewer, Key key)
-{
-    switch (key) {
-    case KEY_F11:
-        viewer->full_screen = !viewer->full_screen;
-        break;
-    case KEY_ESCAPE:
-        viewer->full_screen = false;
-        break;
-    case KEY_STAND:
-        if (!viewer->clip || viewer->clip->head->use != CLIP_STAND)  // who stands already goes on as they are
-            play(viewer, clip_find(&viewer->character, CLIP_STAND, 0));
-        break;
-    case KEY_FIRST_DANCE:
-        play(viewer, clip_find(&viewer->character, CLIP_DANCE, 0));
-        break;
-    case KEY_SECOND_DANCE:
-        play(viewer, clip_find(&viewer->character, CLIP_DANCE, 1));
-        break;
-    case KEY_NONE:
-        break;
     }
 }
 
@@ -122,11 +369,26 @@ void viewer_drag(Viewer *viewer, Button button, float right, float down)
     }
 }
 
-void viewer_scroll(Viewer *viewer, float notches) { camera_come_closer(&viewer->camera, notches); }
+void viewer_scroll(Viewer *viewer, float notches)
+{
+    if (area_holds(viewer->list.area, viewer->mouse_x, viewer->mouse_y)) {
+        clip_list_scroll(&viewer->list, notches);
+        repaint(viewer);
+    } else {
+        camera_come_closer(&viewer->camera, notches);
+    }
+}
+
+static Overlay overlay_of(const Picture *picture, unsigned version, Area area)
+{
+    bool seen = picture->pixels && area.right;
+    return (Overlay){.picture = seen ? picture : nullptr, .version = version, .left = area.left, .top = area.top};
+}
 
 Frame viewer_frame(const Viewer *viewer)
 {
-    const Picture *notice = viewer->notice.pixels ? &viewer->notice : nullptr;
+    const Picture *notice = &viewer->notice;
+    int left = (viewer->width - notice->width) / 2, top = (viewer->height - notice->height) / 2;
     return (Frame){
         .width = viewer->width,
         .height = viewer->height,
@@ -140,11 +402,11 @@ Frame viewer_frame(const Viewer *viewer)
             .places = viewer->pose.places,
             .shapes = viewer->pose.shapes,
         },
-        .overlay = {
-            .picture = notice,
-            .version = viewer->notice_version,
-            .left = (viewer->width - viewer->notice.width) / 2,
-            .top = (viewer->height - viewer->notice.height) / 2,
+        .overlays = {
+            overlay_of(&viewer->controls.picture, viewer->controls.version,
+                controls_are_seen(&viewer->controls) ? viewer->controls.area : (Area){}),
+            overlay_of(&viewer->list.picture, viewer->list.version, viewer->list.area),
+            overlay_of(notice, viewer->notice_version, (Area){left, top, left + notice->width, top + notice->height}),
         },
     };
 }
@@ -182,16 +444,55 @@ static void report_boxes(const Character *character, const Pose *pose, FILE *out
         report_box(&all, out);
 }
 
-static void report_character(const Character *character, const Moment *now, const Pose *pose, FILE *out)
+static void report_playing(const Playing *playing, const Moment *now, FILE *out)
 {
-    fprintf(out, "character: %s\n", character->name);
-    report_parts(character, true, out);
-    report_parts(character, false, out);
     if (now->clip) {
         const ClipHead *clip = now->clip->head;
         fprintf(out, "clip: %s\n", clip->name.text);
         fprintf(out, "moment: %.4f of %.4f s, round %lld\n", now->seconds, clip->length, (long long)now->round);
     }
+    if (playing->time < playing->began)
+        fprintf(out, "passing into it: %.6f of %.6f s\n", (double)(playing->time - playing->picked) / 1e6,
+            (double)(playing->began - playing->picked) / 1e6);
+    fprintf(out, "facing: %.1f degrees\n", playing->facing * 180 / 3.14159265f);
+    fprintf(out, "expression: %s\n", playing->expression.clip ? playing->expression.clip->head->name.text : "that of the clip");
+}
+
+static void report_area(Area area, FILE *out) { fprintf(out, "%d %d %d %d", area.left, area.top, area.right, area.bottom); }
+
+static void report_controls(const Viewer *viewer, FILE *out)
+{
+    fprintf(out, "buttons: %s\n", viewer->hidden ? "hidden" : "shown");
+    for (int i = 0; i < viewer->controls.count; i++) {
+        const Control *control = &viewer->controls.all[i];
+        fprintf(out, "button %s%s%s: ", control->group ? control->group : "", control->group ? " - " : "", control->label.text);
+        report_area(control->area, out);
+        fprintf(out, ", key %c, %s\n", control->key ? control->key : '-', control->on ? "on" : "off");
+    }
+    const ClipList *list = &viewer->list;
+    fprintf(out, "list: %s%s\n", list->area.right ? "open" : "shut", viewer_is_typing(viewer) ? ", typing" : "");
+    if (!list->area.right)
+        return;
+    fprintf(out, "list fills: ");
+    report_area(list->area, out);
+    fprintf(out, "\nsearch: %s\nfound: %d of %u\n", list->search, list->found, list->character->clip_count);
+    for (int i = 0; i < list->row_count; i++) {
+        const Clip *clip = list->rows[i].clip;
+        fprintf(out, "row %d: ", i);
+        report_area(clip_list_row_area(list, i), out);
+        fprintf(out, "%s | ", i == list->chosen ? ", chosen" : "");
+        if (clip)
+            fprintf(out, "%s | %s | %s\n", clip->head->plain.text, clip->head->name.text, clip->head->why_not.text);
+        else
+            fprintf(out, "heading\n");
+    }
+}
+
+static void report_character(const Character *character, const Pose *pose, FILE *out)
+{
+    fprintf(out, "character: %s\n", character->name);
+    report_parts(character, true, out);
+    report_parts(character, false, out);
     report_boxes(character, pose, out);
     for (uint32_t i = 0; i < character->shape_count; i++) {
         const ShapeHead *shape = character->shapes[i].head;
@@ -221,6 +522,8 @@ void viewer_report(const Viewer *viewer, FILE *out)
     }
     if (viewer->pose.places) {
         Moment now = viewer_moment(viewer);
-        report_character(&viewer->character, &now, &viewer->pose, out);
+        report_playing(&viewer->playing, &now, out);
+        report_controls(viewer, out);
+        report_character(&viewer->character, &viewer->pose, out);
     }
 }

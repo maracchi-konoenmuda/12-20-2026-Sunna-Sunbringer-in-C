@@ -3,22 +3,15 @@
 #pragma once
 
 #include "camera.h"
-#include "clip.h"
+#include "choices.h"
+#include "clip_list.h"
+#include "controls.h"
 #include "drawing.h"
 #include "game_data.h"
-#include "pose.h"
+#include "playing.h"
 
 #include <stdint.h>
 #include <stdio.h>
-
-typedef enum Key {
-    KEY_NONE,
-    KEY_ESCAPE,
-    KEY_F11,
-    KEY_STAND,
-    KEY_FIRST_DANCE,
-    KEY_SECOND_DANCE,
-} Key;
 
 typedef enum Button {
     BUTTON_LEFT,   // dragged with it, the camera goes round whoever is on the stage
@@ -35,21 +28,42 @@ typedef struct Viewer {
 
     GameData game_data;
     Character character;  // who is on the stage; without bones if nobody is
-    const Clip *clip;     // what they do; null for nothing: then they are as they were built
-    int64_t clip_began;   // at that time
+    Playing playing;      // what they do
     Pose pose;            // how they are now
+
+    Controls controls;  // without any if nobody is there to be controlled
+    ClipList list;
+    bool hidden;           // the buttons and the list
+    Choices choices;       // to be remembered
+    int mouse_x, mouse_y;  // in the picture; -1 for nowhere
+    Key held;              // the key that holds what it has begun
+    bool touching;         // the mouse does so
+
     Picture notice;  // what the owner is to read, if anything
     unsigned notice_version;
 } Viewer;
 
-// With the game data of that folder, or of the project's own for null, and of it that character, or the first for null.
-Viewer viewer_create(const char *assets, const char *character);
+// With the game data of that folder, or of the project's own for null, and of it that character, or the first for null. What the owner
+// chooses is remembered in that file, and taken up again from it; for null it is not. The viewer stays where it is from then on.
+void viewer_create(Viewer *viewer, const char *assets, const char *character, const char *choices);
 void viewer_free(Viewer *viewer);
 
 void viewer_wait(Viewer *viewer, int64_t microseconds);
 void viewer_resize(Viewer *viewer, int width, int height, float scale);
+
+// A key goes down, and up again. While the owner types, what writes a letter does nothing else: that letter is then given to
+// viewer_type, by its number in Unicode.
 void viewer_press(Viewer *viewer, Key key);
+void viewer_release(Viewer *viewer, Key key);
+void viewer_type(Viewer *viewer, uint32_t letter);
+bool viewer_is_typing(const Viewer *viewer);
 Key key_named(const char *name);  // KEY_NONE if there is none of that name
+
+// The mouse is at that pixel, or with -1 nowhere; its left button goes down there, and up again. False if there is nothing
+// to be pressed there: then a drag may begin.
+void viewer_point(Viewer *viewer, int x, int y);
+bool viewer_touch(Viewer *viewer, int x, int y);
+void viewer_let_go(Viewer *viewer);  // of whatever is held, by key or mouse
 
 // The mouse: moved by so many pixels, right and down, while a button is held; and its wheel, forwards and back.
 void viewer_drag(Viewer *viewer, Button button, float right, float down);

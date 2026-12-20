@@ -9,7 +9,7 @@
 // The file holds these as they are, so none may have gaps, and all begin at a multiple of 4.
 static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 108);
 static_assert(sizeof(Vertex) == 52 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 84);
-static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 84 && sizeof(TrackHead) == 12);
+static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 476 && sizeof(TrackHead) == 12);
 
 enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096 };
 enum { LARGEST_TEXTURE = 16384 };
@@ -61,16 +61,18 @@ static bool within(const float *numbers, size_t count, float most)
 }
 
 // A name is to be shown and written down: it ends, and has no line breaks or the like in it.
-static bool good_name(const Name *name)
+static bool good_words(const char *text, size_t size)
 {
-    size_t length = strnlen(name->text, NAME_SIZE);
-    if (!length || length == NAME_SIZE || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name->text, -1, nullptr, 0))
+    size_t length = strnlen(text, size);
+    if (length == size || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, nullptr, 0))
         return false;
     for (size_t i = 0; i < length; i++)
-        if ((unsigned char)name->text[i] < ' ')
+        if ((unsigned char)text[i] < ' ')
             return false;
     return true;
 }
+
+static bool good_name(const Name *name) { return *name->text && good_words(name->text, NAME_SIZE); }
 
 static bool check_bones(const Character *character, Reason *why)
 {
@@ -222,14 +224,23 @@ uint32_t numbers_in_key(uint32_t moves)
     switch (moves) {
     case TRACK_POSITION:
     case TRACK_SCALE:
+    case TRACK_WAY:
         return 3;
     case TRACK_ROTATION:
+    case TRACK_TURN:
         return 4;
     case TRACK_SHAPE:
+    case TRACK_BLINK:
         return 1;
     default:
         return 0;
     }
+}
+
+// How many things there are that such a track can move.
+static uint32_t targets_of(const Character *character, uint32_t moves)
+{
+    return moves == TRACK_SHAPE ? character->shape_count : moves < TRACK_SHAPE ? character->bone_count : 1;
 }
 
 static bool read_track(const Character *character, const ClipHead *clip, Track *track, Reader *reader)
@@ -238,7 +249,7 @@ static bool read_track(const Character *character, const ClipHead *clip, Track *
     if (!head)
         return false;
     uint32_t numbers = numbers_in_key(head->moves);
-    if (!numbers || head->target >= (head->moves == TRACK_SHAPE ? character->shape_count : character->bone_count))
+    if (!numbers || head->target >= targets_of(character, head->moves))
         return refuse(reader->why, "clip %s moves what is not there.", clip->name.text);
     if (head->keys != 1 && head->keys != clip->frames)
         return refuse(reader->why, "clip %s has not a key for each of its frames.", clip->name.text);
@@ -247,10 +258,33 @@ static bool read_track(const Character *character, const ClipHead *clip, Track *
     for (uint32_t i = 0; i < head->keys; i++) {
         const float *key = &track->keys[(size_t)i * numbers];
         bool good = within(key, numbers, kFarthest);
-        if (good && head->moves == TRACK_ROTATION)
+        if (good && numbers == 4)
             good = fabsf(key[0] * key[0] + key[1] * key[1] + key[2] * key[2] + key[3] * key[3] - 1) < 0.01f;
         if (!good)
             return refuse(reader->why, "clip %s leads nowhere at frame %u.", clip->name.text, i);
+    }
+    return true;
+}
+
+// Whether a clip's head says what can be, as far as can be told without the other clips.
+static bool good_clip(const ClipHead *head)
+{
+    return *head->name.text && good_words(head->name.text, WORDS_SIZE) && good_name(&head->plain) && good_name(&head->group) &&
+           good_words(head->button.text, NAME_SIZE) && good_words(head->why_not.text, WORDS_SIZE) && head->use >= CLIP_STAND &&
+           head->use <= CLIP_OTHER && head->goes_round <= 1 && (head->use != CLIP_STAND || (head->goes_round && head->then < 0));
+}
+
+// What comes after a clip can be played, and comes to an end: after it there is at most one more.
+static bool check_then(const Character *character, Reason *why)
+{
+    for (uint32_t i = 0; i < character->clip_count; i++) {
+        const Clip *clip = &character->clips[i];
+        int32_t next = clip->head->then;
+        for (int after = 0; next != -1; after++) {
+            if (next < 0 || (uint32_t)next >= character->clip_count || after == 2 || *character->clips[next].head->why_not.text)
+                return refuse(why, "clip %s is followed by what cannot be.", clip->head->name.text);
+            next = character->clips[next].head->then;
+        }
     }
     return true;
 }
@@ -262,8 +296,13 @@ static bool read_clips(Character *character, Reader *reader)
         const ClipHead *head = clip->head = take(reader, 1, sizeof *head, "a clip");
         if (!head)
             return false;
-        if (!good_name(&head->name) || (head->use != CLIP_STAND && head->use != CLIP_DANCE))
+        if (!good_clip(head))
             return refuse(reader->why, "clip %u makes no sense.", i);
+        if (*head->why_not.text) {
+            if (head->frames || head->tracks || head->then != -1 || head->use == CLIP_STAND)
+                return refuse(reader->why, "clip %s cannot be played, and yet can.", head->name.text);
+            continue;
+        }
         if (!head->frames || !(head->rate > 0 && head->rate <= kFastest) || !(head->length >= kShortest) ||
             !((double)head->length * head->rate < head->frames))
             return refuse(reader->why, "clip %s has not as many frames as it is long.", head->name.text);
@@ -276,7 +315,7 @@ static bool read_clips(Character *character, Reader *reader)
             if (!read_track(character, head, &clip->tracks[k], reader))
                 return false;
     }
-    return true;
+    return check_then(character, reader->why);
 }
 
 bool section_is_seen(const Part *part, const Section *section)

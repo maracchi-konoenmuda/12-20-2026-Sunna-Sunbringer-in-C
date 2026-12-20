@@ -3,8 +3,8 @@
 A desktop viewer of Sunna and Sunbringer from Zenless Zone Zero, for Windows, written in C (C23) with Direct3D 11. They do what
 you pick, and nothing by their own choice: how they look, move and sound comes from the game's own data.
 
-It is at its beginning: Sunna stands on a bright stage in her default outfit and dances both her dances, without light and shadow of her
-own yet and without a song, and you can look at her from any side. What it is to become is in
+It is at its beginning: Sunna stands on a bright stage in her default outfit and does what you pick from all the clips the game has for her,
+both her dances and her moods among them, without light and shadow of her own yet and without a song, and you can look at her from any side. What it is to become is in
 [the spec](docs/spec-sunna-and-sunbringer-viewer.md); the words used for it are in [the glossary](GLOSSARY.md).
 
 ## Build
@@ -26,12 +26,19 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | In the window | |
 |---|---|
 | **1**, **2** | her first and her second dance, from the beginning; she goes on until you pick something else |
-| **0** | she stands again |
+| **3** to **7** | a mood: happy, sad, shy, surprised, thinking. It is played whole; hold the key and it goes on until you let go |
+| **Z X C V B N M** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking. Again, and it is off |
+| **0** | she stands again, facing the front; a mood ends by its own clip first |
+| **L** | the list of all her clips. Type to search it; **Up**, **Down** and **Enter** or a click pick one |
+| **H** | hides the buttons and the list, and shows them again |
 | **F11** | full screen, and back |
-| **Esc** | back from full screen |
+| **Esc** | empties the search, shuts the list, or goes back from full screen |
 | **Drag** with the left button | go round her, and look from above or below |
 | **Drag** with the right button | raise or lower the camera |
-| **Wheel** | come closer, or go back |
+| **Wheel** | come closer, or go back; over the list it moves that |
+
+Each key has its button at the left edge. The viewer remembers the expression, the last clip and whether the buttons and the list are to
+be seen, in `%LOCALAPPDATA%\Sunna in C\choices.txt`. A clip that goes somewhere, such as a run, is played where she stands.
 
 ## Game data
 
@@ -61,9 +68,10 @@ set GAME_MAP=Maps\zzz.bin
 tools\extract_character.cmd Summer Sunna
 ```
 
-This writes `assets\characters\Sunna.character` (52 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
+This writes `assets\characters\Sunna.character` (191 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
 What is in such a file is written down in `src\character.h`.
-The tool also names what the clips move that is left out, as nothing hangs on it. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
+All clips that bear the character's name are in it; of those that cannot be played, such as those for another outfit, only the name and the
+reason. The tool also names what the clips move that is left out, as nothing hangs on it. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
 
 A check holds back commits, merges and pushes with game data in them, or files made from it: the hooks in `.githooks` run
 `tools/check_commit.py`, which lets only small text files of our own kinds through, and none that look like data written out.
@@ -90,7 +98,8 @@ You can do the same by hand (`start /wait`, since a prompt does not wait for a p
 cmd /c start /wait build\sunna_viewer.exe --script steps.txt
 ```
 
-With `--window` after the script's name it goes through the real window, not shown. `src/script.h` lists what a script can say. Such a one saves the stage as it is after one second:
+With `--window` after the script's name it goes through the real window, not shown. `src/script.h` lists what a script can say. A script neither reads nor changes
+what you chose last; `--choices FILE` has it keep that in a file of its own. Such a one saves the stage as it is after one second:
 
 ```
 resize 1280 720
@@ -99,7 +108,7 @@ picture stage.png
 report stage.txt
 ```
 
-If you have the same figure as an FBX file and her clips as `.anim` files, as AnimeStudio exports them, this compares how a character
+If you have the same figure as an FBX file and some of her clips as `.anim` files, as AnimeStudio exports them, this compares how a character
 moves here with how [Blender](https://www.blender.org/) plays the same clips, at moments throughout each:
 
 ```
@@ -118,6 +127,11 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `character.c` | a character's data file: what is in it, and whether it is whole |
 | `clip.c` | which clip is which, and where in one a moment lies: what a song would be kept in time by |
 | `pose.c` | how a character is at that moment: the bones, what hangs on them, and the face |
+| `playing.c` | what a character plays: what follows what, and what is held and let go |
+| `passage.c`, `expression.c` | what passes them from one clip into the next, and the expression laid over it |
+| `controls.c`, `clip_list.c` | the buttons, and the list of clips with its search |
+| `paper.c`, `key.h` | what those are painted on, and the keys |
+| `choices.c` | what you chose last |
 | `camera.c`, `vector.h` | the camera that goes round, and places and turns in space |
 | `notice.c`, `picture.c`, `reason.c` | a card of words, a picture and its PNG, why something could not be done |
 

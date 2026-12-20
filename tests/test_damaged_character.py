@@ -10,8 +10,8 @@ import unittest
 
 import made_up
 from hidden_run import ROOT, VIEWER, HiddenRun
-from made_up import (DANCE, POSITION, ROTATION, SCALE, SHAPE, STAND, bone, box, character, clip, joint, material, part, plain, sealed,
-                     shape, texture, track, vertex)
+from made_up import (BLINK, DANCE, EXPRESSION, MOOD, OTHER, POSITION, ROTATION, SCALE, SHAPE, STAND, TURN, WAY, bone, box, character, clip,
+                     clip_not_to_be_played, joint, material, part, plain, sealed, shape, texture, track, vertex)
 
 HEAD = made_up.HEAD.size
 NAN, INFINITE = float("nan"), float("inf")
@@ -30,7 +30,11 @@ def whole():
     shapes = [shape("smile", [(0, (0, 0.1, 0)), (23, (0.1, 0, 0))]), shape("spin", [], 1)]
     turns = [(0, 0, 0, 1), (0, 1, 0, 0), (0, 0, 0, -1)]
     clips = [clip("stand", STAND, [track(POSITION, 1, (0, 1, 0)), track(ROTATION, 1, *turns), track(SHAPE, 0, (0,), (1.5,), (-1,))], 3),
-             clip("dance", DANCE, [track(SCALE, 2, (1, 1, 1), (2, 2, 2)), track(SHAPE, 1, (1,))], 2), clip("nothing", DANCE, [], 1, length=0.05)]
+             clip("dance", DANCE, [track(SCALE, 2, (1, 1, 1), (2, 2, 2)), track(SHAPE, 1, (1,))], 2), clip("nothing", DANCE, [], 1, length=0.05),
+             clip("glad", MOOD, [track(POSITION, 1, (0, 2, 0))], 2, goes_round=0, then=4), clip("glad on", OTHER, [], 2, then=5),
+             clip("glad no more", OTHER, [track(WAY, 0, (1, 0, 0)), track(TURN, 0, (0, 1, 0, 0))], 2, goes_round=0),
+             clip("face", EXPRESSION, [track(SHAPE, 0, (1,))], 2, then=7), clip("shut", EXPRESSION, [track(BLINK, 0, (0,), (1,))], 2, goes_round=0),
+             clip_not_to_be_played("lost", "It cannot be read.")]
     return character("Somebody", bones, textures, materials, parts, shapes, clips)
 
 
@@ -122,10 +126,25 @@ class Damaged(HiddenRun):
             "a clip of no speed at all": dict(clips=[clip("c", STAND, [], 2, rate=NAN, length=1)]),
             "a bone that is not there, moved": dict(clips=[clip("c", STAND, [track(POSITION, 1, (0, 0, 0))], 2)]),
             "a shape that is not there, moved": dict(clips=[clip("c", STAND, [track(SHAPE, 0, (0,))], 2)]),
-            "something else moved": dict(clips=[clip("c", STAND, [track(4, 0, (0,))], 2)]),
+            "something else moved": dict(clips=[clip("c", STAND, [track(7, 0, (0,))], 2)]),
             "too few keys": dict(clips=[clip("c", STAND, [track(POSITION, 0, (0, 0, 0), (0, 0, 0))], 3)]),
             "no key": dict(clips=[clip("c", STAND, [track(POSITION, 0)], 3)]),
             "a key nowhere": dict(clips=[clip("c", STAND, [track(POSITION, 0, (0, 0, 0), (0, NAN, 0))], 2)]),
+            "a clip without a plain name": dict(clips=[clip("c", STAND, [], 2, plain="")]),
+            "a clip in no group": dict(clips=[clip("c", STAND, [], 2, group="")]),
+            "a button with a line break": dict(clips=[clip("c", STAND, [], 2, button="a\nb")]),
+            "a clip that goes round more than round": dict(clips=[clip("c", DANCE, [], 2, goes_round=2)]),
+            "an idle clip that ends": dict(clips=[clip("c", STAND, [], 2, goes_round=0)]),
+            "a clip that is followed by none there is": dict(clips=[clip("c", OTHER, [], 2, then=1)]),
+            "a clip that is followed by one before the first": dict(clips=[clip("c", OTHER, [], 2, then=-2)]),
+            "a clip that is followed by itself": dict(clips=[clip("c", OTHER, [], 2, goes_round=0, then=0)]),
+            "clips that follow one another for ever": dict(clips=[clip("a", OTHER, [], 2, goes_round=0, then=1),
+                                                                  clip("b", OTHER, [], 2, goes_round=0, then=0)]),
+            "a clip that is followed by what cannot be played": dict(clips=[clip("c", OTHER, [], 2, then=1), clip_not_to_be_played("d", "Why.")]),
+            "an idle clip that cannot be played": dict(clips=[clip_not_to_be_played("c", "Why.", STAND)]),
+            "one with frames that cannot be played": dict(clips=[clip_not_to_be_played("c", "Why.", frames=2)]),
+            "a second way to go": dict(clips=[clip("c", STAND, [track(WAY, 1, (0, 0, 0))], 2)]),
+            "a way that turns by nothing": dict(clips=[clip("c", STAND, [track(TURN, 0, (0, 0, 0, 0))], 2)]),
             "a key that is no turn": dict(clips=[clip("c", STAND, [track(ROTATION, 0, (0, 0, 0, 0))], 2)]),
         }
         for name, wrong in cases.items():
@@ -158,7 +177,8 @@ class Damaged(HiddenRun):
             folder = self.folder / str(number)
             (folder / "characters").mkdir(parents=True)
             (folder / "characters" / "somebody.character").write_bytes(cases[number])
-            (folder / "script.txt").write_text("resize 64 64\npicture seen.png\npress 1\nwait 0.05\npicture seen.png\nreport seen.txt\n")
+            (folder / "script.txt").write_text("resize 480 360\npress 1\nwait 0.05\npress L\npicture seen.png\ntype a\npress Enter\nwait 2\npress Escape\n"
+                                              "press Z\npress 3\nwait 0.05\npicture seen.png\nreport seen.txt\n")
             done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", folder], cwd=folder,
                                   capture_output=True, text=True, encoding="utf-8", timeout=60)
             return number, done, dict(line.split(": ", 1) for line in (folder / "seen.txt").read_text("utf-8").splitlines()) \
@@ -183,7 +203,7 @@ class ThoseThatAreHere(HiddenRun):
             self.skipTest("there is no game data here")
         for file in files:
             with self.subTest(file.stem):
-                (self.folder / "script.txt").write_text("resize 320 240\npicture seen.png\nreport seen.txt\n")
+                (self.folder / "script.txt").write_text("resize 320 240\npress H\npicture seen.png\nreport seen.txt\n")
                 done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--character", file.stem], cwd=self.folder,
                                       capture_output=True, text=True, encoding="utf-8", timeout=60)
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
@@ -199,7 +219,8 @@ class ThoseThatAreHere(HiddenRun):
             for key in "12":
                 self.see(file.stem, f"press {key}\nreport begin.txt\n")
                 length = float(self.report("begin.txt")["moment"].split()[2])
-                self.see(file.stem, f"press {key}\nwait {length - 0.0001:.4f}\nreport before.txt\nwait 0.0002\nreport after.txt\n")
+                passage = self.report("begin.txt")["passing into it"].split()[2]
+                self.see(file.stem, f"press {key}\nwait {passage}\nwait {length - 0.0001:.4f}\nreport before.txt\nwait 0.0002\nreport after.txt\n")
                 if "Dancing" not in self.report("begin.txt")["clip"]:
                     continue
                 before, after = self.report("before.txt"), self.report("after.txt")

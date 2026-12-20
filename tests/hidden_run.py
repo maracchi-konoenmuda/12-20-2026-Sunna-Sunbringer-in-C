@@ -81,14 +81,18 @@ class HiddenRun(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
 
-    def run_viewer(self, script, *options, game_data=True, character=None):
+    def run_viewer(self, script, *options, game_data=True, character=None, buttons=False):
         """What the viewer said, after doing the script. Its game data is a made-up folder, with or without a character in it: that of
-        these bytes, or one too small to be seen."""
+        these bytes, or one too small to be seen. The buttons are out of the picture, unless they are asked for; nothing of what the
+        owner of this machine has chosen is read or changed."""
         assets = self.folder / ("with data" if game_data else "without data")
         (assets / "characters").mkdir(parents=True, exist_ok=True)
         if game_data:
             (assets / "characters" / "somebody.character").write_bytes(made_up.speck() if character is None else character)
         (self.folder / "script.txt").write_text(script, encoding="utf-8")
+        if not buttons:
+            (self.folder / "choices.txt").write_text("buttons: hidden\n", encoding="utf-8")
+            options = ("--choices", "choices.txt", *options)
         return subprocess.run(
             [VIEWER, "--script", "script.txt", "--processor", "--assets", assets, *options],
             cwd=self.folder, capture_output=True, text=True, encoding="utf-8", timeout=60,
