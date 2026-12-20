@@ -10,8 +10,9 @@
 static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 108);
 static_assert(sizeof(Vertex) == 52 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 84);
 static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 84 && sizeof(TrackHead) == 12);
+static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 88 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36);
 
-enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096 };
+enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024 };
 enum { LARGEST_TEXTURE = 16384 };
 static const float kFarthest = 1000;  // metres; also the most that anything is scaled by
 static const float kFastest = 1000;     // frames a second
@@ -279,6 +280,67 @@ static bool read_clips(Character *character, Reader *reader)
     return true;
 }
 
+// Whether these are all shares of something: from none of it to less than all.
+static bool shares(const float *numbers, size_t count)
+{
+    for (size_t i = 0; i < count; i++)
+        if (!(numbers[i] >= 0 && numbers[i] < 1))
+            return false;
+    return true;
+}
+
+static bool hangs_below(const Character *character, uint32_t bone, uint32_t above)
+{
+    int32_t at = character->bones[bone].parent;
+    while (at >= 0 && (uint32_t)at != above)
+        at = character->bones[at].parent;
+    return at >= 0;
+}
+
+static bool good_point(const Character *character, const Cloth *cloth, uint32_t number)
+{
+    const ClothPoint *point = &cloth->points[number];
+    if (point->bone >= character->bone_count || point->hangs_from < -1 || point->hangs_from >= (int32_t)number || point->is_end > 1 ||
+        !within(&point->end.x, 3, kFarthest) || !within(&point->facing.x, 3, kFarthest) || !within(&point->radius, 3, kFarthest) ||
+        point->radius < 0 || !(point->mass >= 0.001f) || !shares(&point->slowing, 1) || !within(&point->follows, 1, 1) ||
+        !shares(&point->to_pose, 3) || !(point->furthest > 0 && point->furthest < 4) || !shares(&point->turn_back, 1))
+        return false;
+    if (point->hangs_from < 0)
+        return !point->is_end;
+    const ClothPoint *before = &cloth->points[point->hangs_from];
+    if (before->is_end)
+        return false;
+    return point->is_end ? point->bone == before->bone : hangs_below(character, point->bone, before->bone);
+}
+
+static bool read_cloths(Character *character, Reader *reader)
+{
+    const Felt *felt = character->felt = take(reader, 1, sizeof *felt, "what is felt of her movement");
+    if (!felt)
+        return false;
+    if ((felt->bone != NO_BONE && felt->bone >= character->bone_count) || !within(&felt->way, 2, kFarthest) || felt->way < 0 || felt->turn < 0)
+        return refuse(reader->why, "what is felt of her movement makes no sense.");
+    for (uint32_t i = 0; i < character->cloth_count; i++) {
+        Cloth *cloth = &character->cloths[i];
+        const ClothHead *head = cloth->head = take(reader, 1, sizeof *head, "what swings");
+        if (!head)
+            return false;
+        if (!good_name(&head->name) || !within(&head->weight, 4, kFarthest))
+            return refuse(reader->why, "cloth %u makes no sense.", i);
+        if (!(cloth->points = take(reader, head->points, sizeof *cloth->points, "what swings")) ||
+            !(cloth->bodies = take(reader, head->bodies, sizeof *cloth->bodies, "what swings")))
+            return false;
+        for (uint32_t k = 0; k < head->points; k++)
+            if (!good_point(character, cloth, k))
+                return refuse(reader->why, "point %u of cloth %s cannot swing as it says.", k, head->name.text);
+        for (uint32_t k = 0; k < head->bodies; k++)
+            if (cloth->bodies[k].bone >= character->bone_count || !within(&cloth->bodies[k].a.x, 8, kFarthest) ||
+                cloth->bodies[k].radius_a < 0 || cloth->bodies[k].radius_b < 0)
+                return refuse(reader->why, "cloth %s keeps out of what is not there.", head->name.text);
+    }
+    return true;
+}
+
 bool section_is_seen(const Part *part, const Section *section)
 {
     return part->head->shown && section->count && section->material != NO_MATERIAL;
@@ -326,13 +388,13 @@ static bool anything_to_see(const Character *character)
 static bool read_character(Character *character, Reader *reader)
 {
     const Name *name = take(reader, 1, sizeof *name, "its name");
-    const uint32_t *counts = name ? take(reader, 6, sizeof *counts, "its first numbers") : nullptr;
+    const uint32_t *counts = name ? take(reader, 7, sizeof *counts, "its first numbers") : nullptr;
     if (!counts)
         return false;
     if (!good_name(name))
         return refuse(reader->why, "nobody is named in it.");
     if (counts[0] > MOST_BONES || counts[1] > MOST_TEXTURES || counts[2] > MOST_MATERIALS || counts[3] > MOST_PARTS ||
-        counts[4] > MOST_SHAPES || counts[5] > MOST_CLIPS)
+        counts[4] > MOST_SHAPES || counts[5] > MOST_CLIPS || counts[6] > MOST_CLOTHS)
         return refuse(reader->why, "it claims to hold more than any character has.");
     character->name = name->text;
     character->bone_count = counts[0];
@@ -341,18 +403,20 @@ static bool read_character(Character *character, Reader *reader)
     character->part_count = counts[3];
     character->shape_count = counts[4];
     character->clip_count = counts[5];
+    character->cloth_count = counts[6];
     character->textures = calloc((size_t)character->texture_count + 1, sizeof *character->textures);
     character->parts = calloc((size_t)character->part_count + 1, sizeof *character->parts);
     character->shapes = calloc((size_t)character->shape_count + 1, sizeof *character->shapes);
     character->clips = calloc((size_t)character->clip_count + 1, sizeof *character->clips);
-    if (!character->textures || !character->parts || !character->shapes || !character->clips)
+    character->cloths = calloc((size_t)character->cloth_count + 1, sizeof *character->cloths);
+    if (!character->textures || !character->parts || !character->shapes || !character->clips || !character->cloths)
         return refuse(reader->why, "there is no memory for it.");
 
     if (!(character->bones = take(reader, character->bone_count, sizeof *character->bones, "the bones")) ||
         !check_bones(character, reader->why) || !read_textures(character, reader) ||
         !(character->materials = take(reader, character->material_count, sizeof *character->materials, "the materials")) ||
         !check_materials(character, reader->why) || !read_parts(character, reader) ||
-        !read_shapes(character, reader) || !read_clips(character, reader))
+        !read_shapes(character, reader) || !read_clips(character, reader) || !read_cloths(character, reader))
         return false;
     if (reader->left)
         return refuse(reader->why, "there is more in it than belongs there.");
@@ -428,6 +492,7 @@ void character_free(Character *character)
     for (uint32_t i = 0; character->clips && i < character->clip_count; i++)
         free(character->clips[i].tracks);
     free(character->clips);
+    free(character->cloths);
     free(character->shapes);
     free(character->textures);
     free(character->parts);

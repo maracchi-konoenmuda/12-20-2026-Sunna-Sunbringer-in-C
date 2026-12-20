@@ -118,6 +118,7 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `character.c` | a character's data file: what is in it, and whether it is whole |
 | `clip.c` | which clip is which, and where in one a moment lies: what a song would be kept in time by |
 | `pose.c` | how a character is at that moment: the bones, what hangs on them, and the face |
+| `swing.c` | how what hangs on them swings where the clip leaves it still ([what does](docs/what-swings.md)) |
 | `camera.c`, `vector.h` | the camera that goes round, and places and turns in space |
 | `notice.c`, `picture.c`, `reason.c` | a card of words, a picture and its PNG, why something could not be done |
 

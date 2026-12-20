@@ -15,6 +15,9 @@ void pose_free(Pose *pose);
 // Between two frames they are in between. Without a clip they are as they were built.
 void pose_take(const Character *character, const Moment *moment, Pose *pose);
 
+// Puts the bones on the stage anew, after how some are placed as seen from their parents has changed.
+void pose_place(const Character *character, Pose *pose);
+
 typedef struct Box {
     Vector low, high;
 } Box;

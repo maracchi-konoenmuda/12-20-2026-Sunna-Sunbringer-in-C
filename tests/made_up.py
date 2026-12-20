@@ -2,12 +2,14 @@
 
 Nothing of the game is in them: a character here is a few boxes, each of one colour."""
 
+import math
 import struct
 import zlib
 
 NO_MATERIAL = 0xFFFFFFFF
+NO_BONE = 0xFFFFFFFF
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 2
+VERSION = 3
 
 STAND, DANCE = 1, 2  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE = 0, 1, 2, 3  # what a track moves
@@ -94,10 +96,30 @@ def clip(called, use, tracks, frames, rate=10, length=None):
     return name(called) + struct.pack("<3I2f", use, frames, len(tracks), rate, length) + b"".join(tracks)
 
 
-def character(called="Somebody", bones=None, textures=None, materials=None, parts=(), shapes=(), clips=()):
+def point(of_bone, hangs_from=-1, tip=None, facing=(0, 0, 1), radius=0.01, mass=0.3, drop=1, slowing=0.2, follows=0.5, to_pose=0.5,
+          straight=0, flat=0, furthest=math.pi, turn_back=0.5):
+    """A point of something that swings: a bone, or with a tip, the end of that bone, as seen from it."""
+    return struct.pack("<IiI16f", of_bone, hangs_from, tip is not None, *(tip or (0, 0, 0)), *facing, radius, mass, drop, slowing, follows,
+                       to_pose, straight, flat, furthest, turn_back)
+
+
+def body(of_bone, a, radius_a, b, radius_b):
+    """What the points stay out of: round, from one end to the other, as seen from that bone."""
+    return struct.pack("<I8f", of_bone, *a, radius_a, *b, radius_b)
+
+
+def cloth(called, points, bodies=(), weight=0, carried=(0, 0), carried_turn=0):
+    return name(called) + struct.pack("<2I4f", len(points), len(bodies), weight, *carried, carried_turn) + b"".join([*points, *bodies])
+
+
+def character(called="Somebody", bones=None, textures=None, materials=None, parts=(), shapes=(), clips=(), cloths=(),
+              felt=(NO_BONE, 0, 0)):
+    """What is felt of a bone's movement: which, and how many metres and radians of it within a thirtieth of a second."""
     lists = [[bone("root")] if bones is None else bones, [plain(255, 255, 255, 255)] if textures is None else textures,
-             [material(0)] if materials is None else materials, parts, shapes, clips]
-    return sealed(name(called) + struct.pack("<6I", *map(len, lists)) + b"".join(item for some in lists for item in some))
+             [material(0)] if materials is None else materials, parts, shapes, clips, cloths]
+    everything = [b"".join(some) for some in lists]
+    everything.insert(-1, struct.pack("<I2f", *felt))
+    return sealed(name(called) + struct.pack("<7I", *map(len, lists)) + b"".join(everything))
 
 
 def speck():

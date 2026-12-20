@@ -80,6 +80,14 @@ _Avoid_: Default pose, rest pose
 Where in their clip a character is: which clip, how many seconds into it, and which time round.
 _Avoid_: Frame, playhead, animation time
 
+**Keyed**:
+Moved by a clip, as the animators set it. What is keyed is never altered.
+_Avoid_: Animated, baked
+
+**Swing**:
+How hair, clothes, wings and what dangles move by themselves, by the game's settings, where a clip leaves them still.
+_Avoid_: Physics, cloth simulation, secondary motion
+
 **Shape**:
 Something a part can do in itself without a bone, such as a face shutting its eyes or lifting a brow.
 _Avoid_: Blend shape, morph, shape key
