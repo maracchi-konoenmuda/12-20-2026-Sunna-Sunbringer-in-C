@@ -9,12 +9,14 @@ import zlib
 NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 3
+VERSION = 4
 
 STAND, DANCE = 1, 2  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE = 0, 1, 2, 3  # what a track moves
 
-RGBA8, RGBA8_SRGB, BC7, BC7_SRGB = 28, 29, 98, 99  # as Direct3D numbers them (DXGI_FORMAT)
+AS_PAINTED, DRAWN = 0, 1  # how a material is drawn
+
+RGBA8, RGBA8_SRGB, BC6H, BC7, BC7_SRGB = 28, 29, 95, 98, 99  # as Direct3D numbers them (DXGI_FORMAT)
 
 
 def name(text):
@@ -36,12 +38,29 @@ def plain(*colour, **more):
     return texture(bytes(colour), 1, 1, **more)
 
 
-def material(of_texture=-1, over=0, both_sides=0, colour=(1, 1, 1, 1), piece=(1, 1, 0, 0), called="stuff"):
-    return name(called) + struct.pack("<i2I8f", of_texture, over, both_sides, *colour, *piece)
+def stuff(half_shadow=(1, 1, 1), softness=0.05, shadow=(1, 1, 1), streaks=0, highlight=(0, 0, 0), reach=1, glow=(0, 0, 0),
+          streak_softness=0.1, line=(1, 1, 1), spot=0.01, rim=(0, 0, 0), matcap_opacity=1, sun=(1, 1, 1), matcap_strength=1,
+          matcap_tint=(1, 1, 1), matcap_blend=0):
+    """What one part of a texture is like. Left as it is, it has no shadow, highlight, glow or light along its edges."""
+    return struct.pack("<4f3fI4f4f4f4f4f3fI", *half_shadow, softness, *shadow, streaks, *highlight, reach, *glow, streak_softness,
+                       *line, spot, *rim, matcap_opacity, *sun, matcap_strength, *matcap_tint, matcap_blend)
 
 
-def vertex(position, uv=(0, 0), back_uv=None, joints=(0, 0, 0, 0), weights=(1, 0, 0, 0)):
-    return struct.pack("<7f4H4f", *position, *uv, *(uv if back_uv is None else back_uv), *joints, *weights)
+def material(of_texture=-1, over=0, both_sides=0, colour=(1, 1, 1, 1), piece=(1, 1, 0, 0), called="stuff", look=AS_PAINTED,
+             normals=-1, made_of=-1, finish=-1, matcaps=(-1,) * 5, skin=5, glows=0, matcaps_painted=0, bumps=1, metallic=1,
+             glossiness=1, highlights=0.1, line_width=1, line_back=0, stuffs=None):
+    return b"".join([
+        name(called), struct.pack("<i2I8f", of_texture, over, both_sides, *colour, *piece),
+        struct.pack("<I8i3I6f", look, normals, made_of, finish, *matcaps, skin, glows, matcaps_painted, bumps, metallic, glossiness,
+                    highlights, line_width, line_back),
+        *(stuffs or [stuff()] * 5),
+    ])
+
+
+def vertex(position, uv=(0, 0), back_uv=None, joints=(0, 0, 0, 0), weights=(1, 0, 0, 0), normal=(0, 0, 1), tangent=(-1, 0, 0, 1),
+           marks=(255, 128, 0, 0), line_normal=(0, 0)):
+    return struct.pack("<7f4H4f7f4B2f", *position, *uv, *(uv if back_uv is None else back_uv), *joints, *weights, *normal, *tangent,
+                       *marks, *line_normal)
 
 
 def joint(of_bone=0, from_stage=(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)):
@@ -57,8 +76,8 @@ def part(called, vertices, indices, sections=None, joints=None, shown=1):
     ])
 
 
-def box(low, high, joints=(0, 0, 0, 0), weights=(1, 0, 0, 0)):
-    """The vertices and indices of a box, its faces seen from outside."""
+def box(low, high, joints=(0, 0, 0, 0), weights=(1, 0, 0, 0), marks=(255, 128, 0, 0)):
+    """The vertices and indices of a box, its faces seen from outside. Its outline is pushed the way its corners point."""
     vertices, indices = [], []
     for axis in range(3):
         for far in (0, 1):
@@ -68,7 +87,11 @@ def box(low, high, joints=(0, 0, 0, 0), weights=(1, 0, 0, 0)):
                 at[axis], at[(axis + 1) % 3], at[(axis + 2) % 3] = far, a, b
                 corners.append([high[i] if at[i] else low[i] for i in range(3)])
             first = len(vertices)
-            vertices += [vertex(corner, (a, b), joints=joints, weights=weights)
+            normal, tangent = [0, 0, 0], [0, 0, 0]
+            normal[axis], tangent[(axis + 1) % 3] = 2 * far - 1, 1
+            aside = 3 ** -0.5
+            vertices += [vertex(corner, (a, b), None, joints, weights, normal, (*tangent, 2 * far - 1), marks,
+                                (aside * (2 * a - 1), aside * (2 * b - 1)))
                          for corner, (a, b) in zip(corners, ((0, 0), (0, 1), (1, 1), (1, 0)))]
             turns = (0, 1, 2, 0, 2, 3) if not far else (0, 2, 1, 0, 3, 2)
             indices += [first + i for i in turns]

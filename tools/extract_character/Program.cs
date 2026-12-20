@@ -19,7 +19,7 @@ using Newtonsoft.Json;
 
 static partial class ExtractCharacter
 {
-    const uint Version = 3;
+    const uint Version = 4;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 
@@ -167,7 +167,7 @@ static partial class ExtractCharacter
     }
 
     // Texture is null for what has one colour only.
-    sealed record Stuff(string Name, Texture2D Texture, bool LaidOver, bool BothSides, bool BackHasOwnUv, float[] Colour, float[] Piece);
+    sealed record Stuff(string Name, Texture2D Texture, bool LaidOver, bool BothSides, bool BackHasOwnUv, float[] Colour, float[] Piece, DrawnLook Look = null);
 
     // A part's renderer does not say which mesh it has. The game attaches it when the figure appears, by a component beside the
     // renderer that has the mesh file's name in it.
@@ -201,7 +201,7 @@ static partial class ExtractCharacter
     }
 
     // A colour as it is seen (sRGB), as light.
-    static float Light(float seen) => seen <= .04045f ? seen / 12.92f : MathF.Pow((seen + .055f) / 1.055f, 2.4f);
+    public static float Light(float seen) => seen <= .04045f ? seen / 12.92f : MathF.Pow((seen + .055f) / 1.055f, 2.4f);
 
     static Stuff StuffOf(Bundles bundles, Transform t, Material m)
     {
@@ -215,8 +215,13 @@ static partial class ExtractCharacter
 
         // The figures' own materials all have their light and shadow painted in _LightTex beside their colours.
         if (Has("_MainTex") && Has("_LightTex"))
+        {
+            var look = DrawnLook.Has(Has) ? DrawnLook.Read(m, Texture, Has, NameOf(t)) : null;
+            var tint = saved.m_Colors.FirstOrDefault(x => x.Key == "_Color").Value;
             return new(m.m_Name, Texture("_MainTex"), LaidOver: Has("_EyeColorMap"),  // of those only eyes are see-through
-                BothSides: saved.m_Floats.Any(x => x.Key == "_Cull" && x.Value == 0), BackHasOwnUv: Value("_DoubleSided") > .5f, plain, whole);
+                BothSides: saved.m_Floats.Any(x => x.Key == "_Cull" && x.Value == 0), BackHasOwnUv: Value("_DoubleSided") > .5f,
+                look == null ? plain : new[] { Light(tint.R), Light(tint.G), Light(tint.B), tint.A }, whole, look);
+        }
         if (slots.ContainsKey("_ScreenMap"))
         {
             var (sheet, piece) = FindScreen(bundles, t);
@@ -290,10 +295,17 @@ static partial class ExtractCharacter
         bool asSeen = IsAsSeen(t);
         int format = asSeen ? 29 : 28, mips = t.m_MipCount;  // DXGI_FORMAT: RGBA
         byte[] bytes;
-        if (t.m_TextureFormat is TextureFormat.BC7 or TextureFormat.RGBA32)
+        if (t.m_TextureFormat is TextureFormat.BC7 or TextureFormat.RGBA32 || t.m_TextureFormat == TextureFormat.BC6H && !asSeen)
         {
             bytes = t.image_data.GetData();
             if (t.m_TextureFormat == TextureFormat.BC7) format = asSeen ? 99 : 98;
+            if (t.m_TextureFormat == TextureFormat.BC6H) format = 95;
+        }
+        else if (t.m_TextureFormat == TextureFormat.RGB24)
+        {
+            var three = t.image_data.GetData();
+            bytes = new byte[three.Length / 3 * 4];
+            for (int i = 0; i < bytes.Length; i++) bytes[i] = i % 4 == 3 ? (byte)255 : three[i / 4 * 3 + i % 4];
         }
         else  // packed in some other way: the largest size of it, unpacked
         {
@@ -316,6 +328,16 @@ static partial class ExtractCharacter
         w.Write(stuff.BothSides ? 1 : 0);
         WriteNumbers(w, stuff.Colour);
         WriteNumbers(w, stuff.Piece);
+        DrawnLook.Write(w, stuff.Look, textures);
+    }
+
+    // A way in space, one long. Where a mesh has none, it is along the axis of that number.
+    static void WriteWay(BinaryWriter w, float[] ways, int vertex, int count, int axis)
+    {
+        int at = ways == null ? 0 : vertex * (ways.Length / count);
+        var way = ways == null ? Vector3.Zero : new Vector3(ways[at], ways[at + 1], ways[at + 2]);
+        float length = way.Length();
+        for (int k = 0; k < 3; k++) w.Write(length < 1e-6f ? (k == axis ? 1f : 0) : way[k] / length);
     }
 
     static void WritePart(BinaryWriter w, Part part, List<Transform> bones, List<Stuff> stuffs)
@@ -339,6 +361,8 @@ static partial class ExtractCharacter
             int stride = from.Length / count;
             for (int k = 0; k < numbers; k++) w.Write(from[vertex * stride + k]);
         }
+        if (part.Stuffs.Any(x => x?.Look != null) && new[] { mesh.m_Normals, mesh.m_Tangents, mesh.m_Colors, mesh.m_UV1 }.Any(x => x == null || x.Length < count * 2))
+            throw Wrong($"{part.Name}: its mesh has not all that the drawn look needs");
         for (int i = 0; i < count; i++)
         {
             Some(mesh.m_Vertices, i, 3);
@@ -348,6 +372,11 @@ static partial class ExtractCharacter
             float all = mesh.m_Skin[i].weight.Sum();
             if (MathF.Abs(all - 1) > .02f) throw Wrong($"{part.Name}: vertex {i} hangs on nothing");
             foreach (float weight in mesh.m_Skin[i].weight) w.Write(weight / all);
+            WriteWay(w, mesh.m_Normals, i, count, 2);
+            WriteWay(w, mesh.m_Tangents, i, count, 0);
+            w.Write(mesh.m_Tangents != null && mesh.m_Tangents[i * 4 + 3] < 0 ? -1f : 1f);
+            for (int k = 0; k < 4; k++) w.Write((byte)(mesh.m_Colors == null ? 0 : MathF.Round(Math.Clamp(mesh.m_Colors[i * (mesh.m_Colors.Length / count) + k], 0, 1) * 255)));
+            if (mesh.m_UV1 == null) w.Write(0L); else Some(mesh.m_UV1, i, 2);
         }
         for (int i = 0; i < part.Joints.Count; i++)
         {
@@ -516,7 +545,7 @@ static partial class ExtractCharacter
         var bones = Tree(top).Where(needed.Contains).ToList();
         if (bones.Count != needed.Count) throw Wrong("a bone does not belong to the figure");
         var stuffs = parts.SelectMany(x => x.Stuffs).Where(x => x != null).Distinct().ToList();
-        var textures = stuffs.Select(x => x.Texture).Where(x => x != null).Distinct().ToList();
+        var textures = stuffs.Select(x => x.Texture).Concat(stuffs.Where(x => x.Look != null).SelectMany(x => x.Look.Textures)).Where(x => x != null).Distinct().ToList();
         var shapes = parts.SelectMany(ShapesOf).ToList();
         var clips = FindClips(bundles, index, figures[0].Name[..^"_UI".Length]);
 

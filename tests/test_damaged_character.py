@@ -11,10 +11,14 @@ import unittest
 import made_up
 from hidden_run import ROOT, VIEWER, HiddenRun
 from made_up import (DANCE, POSITION, ROTATION, SCALE, SHAPE, STAND, body, bone, box, character, clip, cloth, joint, material, part, plain,
-                     point, sealed, shape, texture, track, vertex)
+                     point, sealed, shape, stuff, texture, track, vertex)
 
 HEAD = made_up.HEAD.size
 NAN, INFINITE = float("nan"), float("inf")
+
+
+def drawn(of_texture=0, **more):
+    return material(of_texture, **{"look": made_up.DRAWN, "normals": 0, "made_of": 0, "finish": 0, **more})
 
 
 def whole():
@@ -22,7 +26,8 @@ def whole():
     bones = [bone("root"), bone("arm", 0, (0, 1, 0)), bone("hand", 1, (0.2, 0, 0))]
     textures = [plain(255, 0, 0, 255), texture(bytes(range(84)), 4, 4, mips=3, called="with mips"),
                 texture(bytes([0x40]) + bytes(47), 8, 4, made_up.BC7, mips=2, called="packed")]
-    materials = [material(0), material(1, over=1, both_sides=1), material(2), material()]
+    materials = [material(0), material(1, over=1, both_sides=1),
+                 drawn(2, made_of=1, matcaps=(0, 1, 2, -1, -1), glows=1), material()]
     vertices, indices = box((-0.2, -0.2, -0.2), (0.2, 0.2, 0.2), (0, 1, 0, 0), (0.75, 0.25, 0, 0))
     parts = [part("body", vertices, indices, joints=[joint(0), joint(1)],
                   sections=[(0, 12, 0), (12, 12, 1), (24, 6, 2), (30, 6, made_up.NO_MATERIAL)]),
@@ -94,6 +99,17 @@ class Damaged(HiddenRun):
             "a texture before the first": dict(materials=[material(-2)]),
             "a colour that is none": dict(materials=[material(colour=(NAN, 0, 0, 1))]),
             "neither laid over nor not": dict(materials=[material(over=2)]),
+            "a look nobody knows": dict(materials=[material(0, look=2)]),
+            "the drawn look without its textures": dict(materials=[material(0, look=1)]),
+            "a drawn look's texture that is not there": dict(materials=[material(0, look=1, normals=0, made_of=0, finish=1)]),
+            "a matcap that is not there": dict(materials=[drawn(matcaps=(-1, -1, 1, -1, -1))]),
+            "a matcap laid on in no known way": dict(materials=[drawn(stuffs=[stuff()] * 4 + [stuff(matcap_blend=3)])]),
+            "a highlight of no known shape": dict(materials=[drawn(stuffs=[stuff(streaks=2)] + [stuff()] * 4)]),
+            "a shadow that is no colour": dict(materials=[drawn(stuffs=[stuff()] * 3 + [stuff(shadow=(1, NAN, 1))] + [stuff()])]),
+            "a highlight that is none": dict(materials=[drawn(highlights=NAN)]),
+            "skin beyond the last stuff": dict(materials=[drawn(skin=6)]),
+            "a vertex that faces nowhere": dict(parts=[part("p", [vertex((0, 0, 0), normal=(0, 0, 0))] * 4, turn)]),
+            "a vertex with its texture askew": dict(parts=[part("p", [vertex((0, 0, 0), tangent=(1, 0, 0, 0))] * 4, turn)]),
             "a corner that is not there": dict(parts=[part("p", plate, [0, 1, 3])]),
             "a corner nowhere": dict(parts=[part("p", [vertex((0, INFINITE, 0))] * 3, turn)]),
             "a texture's place nowhere": dict(parts=[part("p", [vertex((0, 0, 0), (NAN, 0))] * 3, turn)]),
