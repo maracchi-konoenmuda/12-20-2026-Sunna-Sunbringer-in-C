@@ -182,6 +182,19 @@ class TwoStages(OnStage):
                 self.assertRegex(report["ultimate background"], f"refused: .*{what.strip()}")
                 self.assertEqual((report["stage"], report["character"]), ("dream world", "Somebody"))
 
+    def test_the_owner_is_told_on_a_card_why_one_is_refused_for_a_while(self):
+        script = "resize 640 480\nwait 1\npicture {0}.png\nreport {0}.txt\nwait 60\npicture {0} later.png\nreport {0} later.txt\n"
+        self.do(script.format("bad"), stage=self.background()[:-9])
+        self.do(script.format("missing"))
+        told = self.report("bad.txt")["card"]
+        for words in ("somebody.stage", "cut off", "README.md"):
+            self.assertIn(words, told)
+        for name in ("missing", "bad later"):
+            self.assertNotIn("card", self.report(f"{name}.txt"))
+        dark = [self.picture(f"{name}.png").box_of(lambda *colour: max(colour) < 150) for name in ("bad", "missing", "bad later")]
+        self.assertIsNotNone(dark[0])
+        self.assertEqual(dark[1:], [None, None])
+
 
 if __name__ == "__main__":
     unittest.main()

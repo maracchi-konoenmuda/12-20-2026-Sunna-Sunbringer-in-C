@@ -19,7 +19,9 @@ static const float kRoundPerCount = 0.05f / 180;  // half turns for each count o
 
 static const char *const kStages[STAGES] = {[STAGE_DREAM_WORLD] = "dream world", [STAGE_ULTIMATE] = "ultimate background"};
 
-static const int64_t kTold = 8 * 1000000;  // microseconds for which the owner is told of a picture
+static const int64_t kTold = 8 * 1000000, kToldAtFirst = 20 * 1000000;  // microseconds for which a card is seen: of a picture, and of what is wrong at the start
+
+static const char kSaved[] = "The picture is saved", kNotSaved[] = "No picture was saved";
 
 static const char *const kViews[VIEWS] = {"stage", "whole body", "upper body", "face", "back"};
 
@@ -82,6 +84,10 @@ static void add_controls(Viewer *viewer)
     controls_add(controls, nullptr, "All clips", 'L', DO_LIST, nullptr);
 }
 
+static bool card_is_seen(const Viewer *viewer) { return viewer->time < viewer->card.until && viewer->card.picture.pixels; }
+
+static const char *picture_title(const Viewer *viewer) { return viewer->picture_saved ? kSaved : kNotSaved; }
+
 static View view_of(Deed deed) { return VIEW_WHOLE + (View)(deed - DO_SEE_WHOLE); }
 
 // Whether it is about the camera alone: then who holds something goes on holding it.
@@ -114,7 +120,7 @@ static bool is_on(const Viewer *viewer, const Control *control)
     case DO_SEE_BACK:
         return viewer->camera.view == view_of(control->deed) && !viewer->camera.moved;
     case DO_PICTURE:
-        return viewer->time < viewer->told_until;  // while the owner is told what came of it
+        return viewer->card.title == picture_title(viewer) && card_is_seen(viewer);  // while the owner is told what came of it
     case DO_LIST:
         return viewer->list.open;
     case DO_HIDE:
@@ -139,7 +145,52 @@ static void lay_out(Viewer *viewer)
     replay_bar_lay_out(&viewer->bar, left, viewer->hidden ? left : right, viewer->height, viewer->scale);
 }
 
-// Sees to it that the buttons and the list show what is so.
+// ---- The card ----
+
+// The stage between the buttons and the list, from the left to the right, or all of it if that is too narrow.
+static Area room_for_card(const Viewer *viewer)
+{
+    const Area *buttons = &viewer->controls.area, *list = &viewer->list.area;
+    Area room = {controls_are_seen(&viewer->controls) ? buttons->right : 0, 0, list->right ? list->left : viewer->width, viewer->height};
+    return (float)(room.right - room.left) < 240 * viewer->scale ? (Area){0, 0, viewer->width, viewer->height} : room;
+}
+
+static Area area_of_card(const Viewer *viewer)
+{
+    const Picture *card = &viewer->card.picture;
+    Area room = room_for_card(viewer);
+    int left = (room.left + room.right - card->width) / 2, top = (int)(16 * viewer->scale);
+    return card_is_seen(viewer) ? (Area){left, top, left + card->width, top + card->height} : (Area){};
+}
+
+// Writes it for the room there is.
+static void write_card(Viewer *viewer)
+{
+    Card *card = &viewer->card;
+    Area room = room_for_card(viewer);
+    card->width = room.right - room.left;
+    picture_free(&card->picture);
+    card->picture = notice_write(card->title, card->text.text, card->width, viewer->scale);
+    card->version++;
+}
+
+static void tell(Viewer *viewer, const char *title, int64_t how_long)
+{
+    viewer->card.title = title;
+    viewer->card.until = viewer->time + how_long;
+    if (viewer->width)  // or else once it is known how large everything is
+        write_card(viewer);
+}
+
+// The buttons and the list come and go: then it is to fit the room that is left.
+static void fit_card(Viewer *viewer)
+{
+    Area room = room_for_card(viewer);
+    if (card_is_seen(viewer) && viewer->card.width != room.right - room.left)
+        write_card(viewer);
+}
+
+// Sees to it that the buttons, the list and the card show what is so.
 static void repaint(Viewer *viewer)
 {
     if (!viewer->pose.places)
@@ -154,6 +205,7 @@ static void repaint(Viewer *viewer)
     replay_bar_paint(&viewer->bar, &viewer->replay);
     controls_paint(controls);
     clip_list_paint(&viewer->list);
+    fit_card(viewer);
 }
 
 // ---- What is remembered ----
@@ -565,7 +617,11 @@ static bool bring_on_stage(Viewer *viewer)
         !clip_list_create(character, &viewer->list) || !pose_create(character, &viewer->pose) ||
         !frames_create(character, &viewer->frames) || !outside_create(character, &viewer->outside))
         return false;
-    backdrop_load(viewer->game_data.file, &viewer->backdrop, &viewer->no_backdrop);
+    if (!backdrop_load(viewer->game_data.file, &viewer->backdrop, &viewer->no_backdrop)) {
+        refuse(&viewer->card.text, "The file of the second stage cannot be used, so there is only the plain one:\n%s\nWhat is wrong: %.1000s\n"
+            "How to make it anew: README.md, under \"Game data\".", viewer->backdrop.path, viewer->no_backdrop.text);
+        tell(viewer, "The second stage cannot be shown", kToldAtFirst);
+    }
     add_controls(viewer);
     take_up_choices(viewer);
     follow_clip(viewer);
@@ -598,7 +654,7 @@ void viewer_free(Viewer *viewer)
     replay_bar_free(&viewer->bar);
     clip_list_free(&viewer->list);
     picture_free(&viewer->notice);
-    picture_free(&viewer->card);
+    picture_free(&viewer->card.picture);
     backdrop_free(&viewer->backdrop);
     replay_free(&viewer->replay);
     playing_free(&viewer->playing);
@@ -640,29 +696,12 @@ void viewer_wait(Viewer *viewer, int64_t microseconds)
         replay_record(&viewer->replay, &viewer->playing, &viewer->pose);
 }
 
-// The stage between the buttons and the list, from the left to the right, or all of it if that is too narrow.
-static Area room_for_card(const Viewer *viewer)
-{
-    const Area *buttons = &viewer->controls.area, *list = &viewer->list.area;
-    Area room = {controls_are_seen(&viewer->controls) ? buttons->right : 0, 0, list->right ? list->left : viewer->width, viewer->height};
-    return (float)(room.right - room.left) < 240 * viewer->scale ? (Area){0, 0, viewer->width, viewer->height} : room;
-}
-
-static void write_card(Viewer *viewer)
-{
-    Area room = room_for_card(viewer);
-    const char *title = viewer->picture_saved ? "The picture is saved" : "No picture was saved";
-    picture_free(&viewer->card);
-    viewer->card = notice_write(title, viewer->about_picture.text, room.right - room.left, viewer->scale);
-    viewer->card_version++;
-}
-
 void viewer_tell_of_picture(Viewer *viewer, bool saved, const char *about)
 {
     viewer->picture_saved = saved;
     refuse(&viewer->about_picture, "%s", about);
-    viewer->told_until = viewer->time + kTold;
-    write_card(viewer);
+    viewer->card.text = viewer->about_picture;
+    tell(viewer, picture_title(viewer), kTold);
     repaint(viewer);
 }
 
@@ -679,7 +718,7 @@ void viewer_resize(Viewer *viewer, int width, int height, float scale)
         lay_out(viewer);
         repaint(viewer);
     }
-    if (viewer->time < viewer->told_until)
+    if (viewer->time < viewer->card.until)
         write_card(viewer);
     if (!viewer->game_data.found) {
         const char *title = *viewer->game_data.file ? "The game data cannot be used" : "There is no game data yet";
@@ -743,10 +782,6 @@ Frame viewer_frame(const Viewer *viewer)
 {
     const Picture *notice = &viewer->notice;
     int left = (viewer->width - notice->width) / 2, top = (viewer->height - notice->height) / 2;
-    const Picture *card = &viewer->card;
-    Area room = room_for_card(viewer);
-    int beside = (room.left + room.right - card->width) / 2, above = (int)(16 * viewer->scale);
-    Area told = {beside, above, beside + card->width, above + card->height};
     return (Frame){
         .width = viewer->width,
         .height = viewer->height,
@@ -766,7 +801,7 @@ Frame viewer_frame(const Viewer *viewer)
             overlay_of(&viewer->list.picture, viewer->list.version, viewer->list.area),
             overlay_of(&viewer->bar.picture, viewer->bar.version, viewer->bar.area),
             overlay_of(notice, viewer->notice_version, (Area){left, top, left + notice->width, top + notice->height}),
-            overlay_of(card, viewer->card_version, viewer->time < viewer->told_until ? told : (Area){}),
+            overlay_of(&viewer->card.picture, viewer->card.version, area_of_card(viewer)),
         },
     };
 }
@@ -836,6 +871,24 @@ static void report_playing(const Playing *playing, const Moment *now, FILE *out)
 
 static void report_area(Area area, FILE *out) { fprintf(out, "%d %d %d %d", area.left, area.top, area.right, area.bottom); }
 
+static void report_words(const char *text, FILE *out)  // on one line
+{
+    for (; *text; text++)
+        fputc(*text == '\n' ? ' ' : *text, out);
+    fputc('\n', out);
+}
+
+static void report_card(const Viewer *viewer, FILE *out)
+{
+    Area area = area_of_card(viewer);
+    if (!area.right)
+        return;
+    fprintf(out, "card: ");
+    report_area(area, out);
+    fprintf(out, ", %s: ", viewer->card.title);
+    report_words(viewer->card.text.text, out);
+}
+
 static void report_controls(const Viewer *viewer, FILE *out)
 {
     fprintf(out, "buttons: %s\n", viewer->hidden ? "hidden" : "shown");
@@ -900,10 +953,9 @@ void viewer_report(const Viewer *viewer, FILE *out)
     fprintf(out, "game data: %s\n", data->found ? "found" : *data->file ? "refused" : "missing");
     if (!viewer->game_data.found) {
         fprintf(out, "told: ");
-        for (const char *letter = viewer->game_data.told; *letter; letter++)
-            fputc(*letter == '\n' ? ' ' : *letter, out);
-        fputc('\n', out);
+        report_words(viewer->game_data.told, out);
     }
+    report_card(viewer, out);
     if (viewer->pose.places) {
         Moment now = viewer_moment(viewer);
         report_time(&viewer->replay, viewer->seen, out);

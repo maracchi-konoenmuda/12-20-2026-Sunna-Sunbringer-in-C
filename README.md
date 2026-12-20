@@ -88,7 +88,8 @@ tools\extract_character.cmd Summer Sunna
 
 This writes `assets\characters\Sunna.character` (285 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
 What is in such a file is written down in `src\character.h`.
-Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage.
+Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage;
+if it is damaged, a card says so for a while, with the reason.
 All clips that bear the character's name are in it; of those that cannot be played, such as those for another outfit, only the name and the
 reason. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
 

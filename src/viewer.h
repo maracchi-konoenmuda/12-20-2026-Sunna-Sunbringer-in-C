@@ -30,6 +30,16 @@ typedef enum Stage {
     STAGES,             // how many
 } Stage;
 
+// A few words for the owner over the stage, for a while.
+typedef struct Card {
+    const char *title;
+    Reason text;
+    int64_t until;  // that time it is seen
+    Picture picture;
+    unsigned version;
+    int width;  // of the room it was written for
+} Card;
+
 typedef struct Viewer {
     int64_t time;  // since the start, in microseconds
     int width, height;
@@ -72,9 +82,7 @@ typedef struct Viewer {
     bool picture_asked;    // for one of what is seen now: saved_picture.h, for whoever runs the viewer, sees to it
     bool picture_saved;    // what came of it last,
     Reason about_picture;  // and where it is, or why there is none
-    int64_t told_until;    // the time until which the owner is told so
-    Picture card;
-    unsigned card_version;
+    Card card;             // which says so, or what else there is to be told
 } Viewer;
 
 // With the game data of that folder, or of the project's own for null, and of it that character, or the first for null. What the owner

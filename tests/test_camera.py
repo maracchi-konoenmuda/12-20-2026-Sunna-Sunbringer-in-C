@@ -270,6 +270,22 @@ class SavedPictures(Seen):
         after = [row[300 * 3:] for row in self.picture("seen.png").rows]
         self.assertTrue(after == [row[300 * 3:] for row in before], "the card stays for good")
 
+    def test_the_card_stays_within_the_window_and_clear_of_buttons_and_list(self):
+        """Whatever of these comes or goes while it is seen."""
+        for size in ("1920 1080 2.25", "1280 720", "640 480", "480 360"):
+            width, height, scale = (*map(float, size.split()), 1)[:3]
+            self.do(f"resize {size}\npress L\npress F12\nwait 0.1\nreport 0.txt\npress Escape\nreport 1.txt\npress H\nreport 2.txt\n"
+                    f"point 20 {height / 2:.0f}\nreport 3.txt\npress H\nreport 4.txt\n", character=somebody(), buttons=True)
+            for number in range(5):
+                with self.subTest(size=size, number=number):
+                    report = self.report(f"{number}.txt")
+                    left, top, right, bottom = map(int, report["card"].split(",")[0].split())
+                    self.assertTrue(0 <= left < right <= width and 0 <= top < bottom <= height, report["card"])
+                    areas = [list(map(int, value.split(",")[0].split())) for name, value in report.items() if name.startswith("button ")]
+                    beside = max((area[2] for area in areas if area[2]), default=0)
+                    if number != 2 and report["list"] == "shut" and width - beside >= 240 * scale:  # else it lies over them; and in 2 they are hidden
+                        self.assertGreaterEqual(left, beside)
+
     def test_no_picture_takes_the_place_of_another(self):
         for wanted in (["Somebody 1.png"], ["Somebody 1.png", "Somebody 2.png"]):
             self.save(self.SCRIPT.format("press F12"), "--pictures", "kept")

@@ -31,9 +31,10 @@ static bool is_there(const char *path)
 bool backdrop_load(const char *character_file, Backdrop *backdrop, Reason *why)
 {
     *backdrop = (Backdrop){};
-    char path[MAX_PATH];
+    char path[sizeof backdrop->path];
     if (!find(character_file, path, sizeof path) || !is_there(path))
         return true;
+    memcpy(backdrop->path, path, sizeof path);
     size_t size = 0;
     uint8_t *file = read_data_file(path, &(DataKind){"BACKDROP", BACKDROP_VERSION, "a stage's"}, &size, why);
     if (!file)
@@ -46,7 +47,8 @@ bool backdrop_load(const char *character_file, Backdrop *backdrop, Reason *why)
         free(file);
         return refuse(why, "there is no picture in it that can be shown.");
     }
-    *backdrop = (Backdrop){file, {head, next + sizeof *head}};
+    backdrop->file = file;
+    backdrop->texture = (Texture){head, next + sizeof *head};
     return true;
 }
 

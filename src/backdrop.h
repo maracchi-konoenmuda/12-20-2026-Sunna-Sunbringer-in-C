@@ -13,6 +13,7 @@ enum { BACKDROP_VERSION = 1 };
 typedef struct Backdrop {
     void *file;       // null if there is none
     Texture texture;  // lies in it
+    char path[260];   // where it is, or the one that cannot be used; empty if there is none
 } Backdrop;
 
 // Of the character of that file. False if there is one that cannot be used, and why; if there is none that is no fault.
