@@ -140,7 +140,8 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | In `src/` | What |
 |---|---|
 | `main.c` | the command line |
-| `viewer.c` | what the owner asked for, and what comes of it |
+| `viewer.c` | what the owner asked for, and what comes of it; `viewer_report.c` writes it down for a script |
+| `somebody.c` | all that belongs to one character who is on the stage |
 | `window.c`, `script.c` | the two that run the viewer: the window, and a script without one |
 | `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and the `.hlsl` files are it for Direct3D 11 |
 | `drawing.hlsl`, `view.hlsl` | the two stages, and what all shaders need |
@@ -158,7 +159,7 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `controls.c`, `clip_list.c` | the buttons, and the list of clips with its search |
 | `replay.c`, `recording.c` | how fast her time passes and what is looked back at; the last while, picture by picture |
 | `replay_bar.c` | the bar along the lower edge |
-| `paper.c`, `key.h` | what those are painted on, and the keys |
+| `paper.c`, `key.c` | what those are painted on, and the keys |
 | `choices.c` | what you chose last |
 | `driving.c` | drives a character over the stage by their own clips ([how](docs/driving.md)) |
 | `feet.c` | keeps a foot where it came down meanwhile |

@@ -2,18 +2,13 @@
 // nor how anything is drawn, so a script can do with it all the owner can.
 #pragma once
 
-#include "backdrop.h"
 #include "camera.h"
 #include "choices.h"
 #include "clip_list.h"
 #include "controls.h"
 #include "drawing.h"
-#include "framing.h"
-#include "game_data.h"
-#include "outside.h"
-#include "playing.h"
-#include "replay.h"
 #include "replay_bar.h"
+#include "somebody.h"
 #include "drive_keys.h"
 
 #include <stdint.h>
@@ -47,20 +42,11 @@ typedef struct Viewer {
     bool full_screen;  // asked for by the owner; whoever runs the viewer sees to it and gives the new size
 
     Camera camera;  // as the owner wants it
-    Frames frames;  // how each view has whoever is on the stage
-    Outside outside;  // of them the camera stays,
-    Sight sight;      // and so is here,
-    float distance;   // so far from the point it looks at
+    Sight sight;    // and as it is: it stays outside of whoever is on the stage,
+    float distance;  // so far from the point it looks at
 
-    GameData game_data;
-    Character character;  // who is on the stage; without bones if nobody is
-    Playing playing;      // what they do
-    Replay replay;        // how their time passes, and what is looked back at
-    const Playing *seen;  // what they do in what is seen: that above, or what they did then
-    Pose pose;            // how they are in what is seen
-    Stage stage;          // where they are
-    Backdrop backdrop;    // theirs; without a file if there is none
-    Reason no_backdrop;   // why, if it cannot be used
+    Somebody them;  // who is on the stage
+    Stage stage;    // where they are
     bool without_glow;
 
     Controls controls;  // without any if nobody is there to be controlled
@@ -101,10 +87,9 @@ void viewer_type(Viewer *viewer, uint32_t letter);
 bool viewer_is_typing(const Viewer *viewer);
 
 // Where they stand. One that is not there is not chosen; DO_STAGE goes on to the next that is.
+const char *stage_name(Stage stage);
 bool viewer_has_stage(const Viewer *viewer, Stage stage);
 void viewer_choose_stage(Viewer *viewer, Stage stage);
-
-Key key_named(const char *name);  // KEY_NONE if there is none of that name
 
 // The mouse is at that pixel, or with -1 nowhere; its left button goes down there, and up again. False if there is nothing
 // to be pressed there: then a drag may begin.
@@ -125,8 +110,11 @@ Moment viewer_moment(const Viewer *viewer);
 // What came of the picture that was asked for: where it is, or why there is none. The owner sees it on a card for a while.
 void viewer_tell_of_picture(Viewer *viewer, bool saved, const char *about);
 
-Frame viewer_frame(const Viewer *viewer);             // what is to be seen now
-void viewer_report(const Viewer *viewer, FILE *out);  // what is so now, "name: value" on each line
+Area viewer_card_area(const Viewer *viewer);  // where the card is in the picture; empty while it is not seen
+Frame viewer_frame(const Viewer *viewer);     // what is to be seen now
+
+// What is so now, "name: value" on each line (viewer_report.c).
+void viewer_report(const Viewer *viewer, FILE *out);
 
 // One line of where whoever is there is: seconds; clip, seconds into it; place (x, z), the way they face in degrees; and for the left and the
 // right foot the place of its ball (x, y, z), the height of its ankle, and whether the clip has it down and staying, and it takes no quick step of its own (1 or 0);

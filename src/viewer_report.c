@@ -1,0 +1,183 @@
+#include "viewer.h"
+
+static const char *const kViews[VIEWS] = {"stage", "whole body", "upper body", "face", "back"};
+
+static void report_parts(const Character *character, bool shown, FILE *out)
+{
+    const char *between = "";
+    fprintf(out, "%s parts: ", shown ? "shown" : "hidden");
+    for (uint32_t i = 0; i < character->part_count; i++)
+        if (part_is_seen(&character->parts[i]) == shown) {
+            fprintf(out, "%s%s", between, character->parts[i].head->name.text);
+            between = ", ";
+        }
+    fputc('\n', out);
+}
+
+static void report_box(const Box *box, FILE *out)
+{
+    fprintf(out, "fills: %.4f %.4f %.4f to %.4f %.4f %.4f\n", box->low.x, box->low.y, box->low.z, box->high.x, box->high.y,
+        box->high.z);
+}
+
+static void report_boxes(const Character *character, const Pose *pose, FILE *out)
+{
+    Box all = {}, box;
+    bool any = false;
+    for (uint32_t i = 0; i < character->part_count; i++)
+        if (pose_box(character, pose, i, &box)) {
+            all = any ? box_round(&all, &box) : box;
+            any = true;
+            fprintf(out, "part %s ", character->parts[i].head->name.text);
+            report_box(&box, out);
+        }
+    if (any)
+        report_box(&all, out);
+}
+
+static void report_time(const Replay *replay, const Playing *seen, FILE *out)
+{
+    const Recording *recording = &replay->recording;
+    bool at_last = replay->at == recording_last(recording);
+    fprintf(out, "their time: %.6f s\n", (double)(replay->looking ? replay->at : seen->time) / 1e6);
+    fprintf(out, "seen: %s%s\n", !replay->looking ? "" : !replay->plays ? "paused, " : replay->backwards ? "backwards, " : "forwards, ",
+        !replay->looking || (!replay->plays && at_last) ? "live" : "looking back");
+    fprintf(out, "speed: %s\n", replay_speed(replay));
+    fprintf(out, "recorded: %.6f to %.6f s, %zu pictures, %zu bytes\n", (double)recording_first(recording) / 1e6,
+        (double)recording_last(recording) / 1e6, recording->count, recording->taken);
+}
+
+static void report_playing(const Playing *playing, const Moment *now, FILE *out)
+{
+    if (now->clip) {
+        const ClipHead *clip = now->clip->head;
+        fprintf(out, "clip: %s\n", clip->name.text);
+        fprintf(out, "moment: %.4f of %.4f s, round %lld\n", now->seconds, clip->length, (long long)now->round);
+    }
+    if (playing->time < playing->began)
+        fprintf(out, "passing into it: %.6f of %.6f s\n", (double)(playing->time - playing->picked) / 1e6,
+            (double)(playing->began - playing->picked) / 1e6);
+    fprintf(out, "facing: %.1f degrees\n", playing->spot.turned * 180 / 3.14159265f);
+    fprintf(out, "place: %.4f %.4f\n", playing->spot.x, playing->spot.z);
+    fprintf(out, "driven: %s\n", playing->is_driven ? "yes" : "no");
+    fprintf(out, "marks on the ground: %.2f\n", playing->under_way);
+    fprintf(out, "looks at the camera: %s\n", playing->gaze.on ? "yes" : "no");
+    fprintf(out, "expression: %s\n", playing->expression.clip ? playing->expression.clip->head->name.text : "that of the clip");
+}
+
+static void report_area(Area area, FILE *out) { fprintf(out, "%d %d %d %d", area.left, area.top, area.right, area.bottom); }
+
+static void report_words(const char *text, FILE *out)  // on one line
+{
+    for (; *text; text++)
+        fputc(*text == '\n' ? ' ' : *text, out);
+    fputc('\n', out);
+}
+
+static void report_card(const Viewer *viewer, FILE *out)
+{
+    Area area = viewer_card_area(viewer);
+    if (!area.right)
+        return;
+    fprintf(out, "card: ");
+    report_area(area, out);
+    fprintf(out, ", %s: ", viewer->card.title);
+    report_words(viewer->card.text.text, out);
+}
+
+static void report_controls(const Viewer *viewer, FILE *out)
+{
+    fprintf(out, "buttons: %s\n", viewer->hidden ? "hidden" : "shown");
+    for (int i = 0; i < viewer->controls.count; i++) {
+        const Control *control = &viewer->controls.all[i];
+        fprintf(out, "button %s%s%s: ", control->group ? control->group : "", control->group ? " - " : "", control->label.text);
+        report_area(control->area, out);
+        char letter[2];
+        fprintf(out, ", key %s, %s\n", control->key ? key_name(control->key, letter) : "-", control->on ? "on" : "off");
+    }
+    const ClipList *list = &viewer->list;
+    fprintf(out, "list: %s%s\n", list->area.right ? "open" : "shut", viewer_is_typing(viewer) ? ", typing" : "");
+    if (!list->area.right)
+        return;
+    fprintf(out, "list fills: ");
+    report_area(list->area, out);
+    fprintf(out, "\nsearch: %s\nfound: %d of %u\n", list->search, list->found, list->character->clip_count);
+    for (int i = 0; i < list->row_count; i++) {
+        const Clip *clip = list->rows[i].clip;
+        fprintf(out, "row %d: ", i);
+        report_area(clip_list_row_area(list, i), out);
+        fprintf(out, "%s | ", i == list->chosen ? ", chosen" : "");
+        if (clip)
+            fprintf(out, "%s | %s | %s\n", clip->head->plain.text, clip->head->name.text, clip->head->why_not.text);
+        else
+            fprintf(out, "heading\n");
+    }
+}
+
+static void report_character(const Character *character, const Pose *pose, FILE *out)
+{
+    fprintf(out, "character: %s\n", character->name);
+    report_parts(character, true, out);
+    report_parts(character, false, out);
+    report_boxes(character, pose, out);
+    for (uint32_t i = 0; i < character->shape_count; i++) {
+        const ShapeHead *shape = character->shapes[i].head;
+        fprintf(out, "shape %s %s: %.4f\n", character->parts[shape->part].head->name.text, shape->name.text, pose->shapes[i]);
+    }
+    for (uint32_t i = 0; i < character->bone_count; i++)
+        fprintf(out, "bone %s: %.4f %.4f %.4f\n", character->bones[i].name.text, pose->places[i].row[0][3],
+            pose->places[i].row[1][3], pose->places[i].row[2][3]);
+}
+
+void viewer_report(const Viewer *viewer, FILE *out)
+{
+    int64_t milliseconds = (viewer->time + 500) / 1000;
+    fprintf(out, "time: %lld.%03lld s\n", (long long)(milliseconds / 1000), (long long)(milliseconds % 1000));
+    fprintf(out, "picture size: %d x %d\n", viewer->width, viewer->height);
+    fprintf(out, "full screen: %s\n", viewer->full_screen ? "yes" : "no");
+    Vector eye = viewer->sight.position, target = viewer->sight.target;
+    fprintf(out, "camera: %.3f %.3f %.3f\n", eye.x, eye.y, eye.z);
+    fprintf(out, "camera looks at: %.3f %.3f %.3f\n", target.x, target.y, target.z);
+    fprintf(out, "looking round with the mouse: %s\n", viewer->takes_mouse ? "asked for" : "not asked for");
+    fprintf(out, "view: %s\n", viewer->camera.moved ? "the owner's own" : kViews[viewer->camera.view]);
+    if (*viewer->about_picture.text)
+        fprintf(out, "%s: %s\n", viewer->picture_saved ? "saved picture" : "no picture saved", viewer->about_picture.text);
+    fprintf(out, "stage: %s\n", stage_name(viewer->stage));
+    fprintf(out, "ultimate background: %s%s\n", viewer->them.backdrop.file ? "found" : *viewer->them.no_backdrop.text ? "refused: " : "missing",
+        viewer->them.no_backdrop.text);
+    const GameData *data = &viewer->them.game_data;
+    fprintf(out, "game data: %s\n", data->found ? "found" : *data->file ? "refused" : "missing");
+    if (!viewer->them.game_data.found) {
+        fprintf(out, "told: ");
+        report_words(viewer->them.game_data.told, out);
+    }
+    report_card(viewer, out);
+    if (somebody_is_there(&viewer->them)) {
+        Moment now = viewer_moment(viewer);
+        report_time(&viewer->them.replay, viewer->them.seen, out);
+        report_playing(viewer->them.seen, &now, out);
+        report_controls(viewer, out);
+        replay_bar_report(&viewer->bar, &viewer->them.replay, out);
+        report_character(&viewer->them.character, &viewer->them.pose, out);
+        swing_report(&viewer->them.playing.swing, viewer->them.seen->clip, &viewer->them.pose, out);
+    }
+}
+
+void viewer_watch(const Viewer *viewer, FILE *out)
+{
+    const Character *character = &viewer->them.character;
+    if (!somebody_is_there(&viewer->them) || !driving_can(character))
+        return;
+    Moment now = viewer_moment(viewer);
+    const Spot *spot = &viewer->them.seen->spot;
+    fprintf(out, "%.4f %s %.4f %.5f %.5f %.3f", (double)viewer->time / 1e6, now.clip->head->name.text, now.seconds, spot->x, spot->z,
+        spot->turned * 180 / 3.14159265f);
+    for (int side = 0; side < 2; side++) {
+        const uint32_t *leg = character->driving->legs[side];
+        const Matrix *ball = &viewer->them.pose.places[leg[3]], *ankle = &viewer->them.pose.places[leg[2]];
+        fprintf(out, " %.5f %.5f %.5f %.5f %d", ball->row[0][3], ball->row[1][3], ball->row[2][3], ankle->row[1][3],
+            viewer->them.seen->down[side]);
+    }
+    const Matrix *hips = &viewer->them.pose.places[character->bones[character->driving->legs[0][0]].parent];
+    fprintf(out, " %.5f %.5f %.5f\n", hips->row[0][3], hips->row[1][3], hips->row[2][3]);
+}
