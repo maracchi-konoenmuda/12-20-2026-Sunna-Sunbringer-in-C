@@ -113,9 +113,9 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `main.c` | the command line |
 | `viewer.c` | what the owner asked for, and what comes of it |
 | `window.c`, `script.c` | the two that run the viewer: the window, and a script without one |
-| `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and the three `.hlsl` files are it for Direct3D 11 |
+| `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and the `.hlsl` files are it for Direct3D 11 |
 | `drawing.hlsl`, `view.hlsl` | the stage, and what all shaders need |
-| `figure.hlsl` | who stands on it, in the game's drawn look: `docs/look.md` |
+| `figure.hlsl`, `face.hlsl` | who stands on it, in the game's drawn look: `docs/look.md` |
 | `game_data.c` | whether the game data is there |
 | `character.c` | a character's data file: what is in it, and whether it is whole |
 | `clip.c` | which clip is which, and where in one a moment lies: what a song would be kept in time by |

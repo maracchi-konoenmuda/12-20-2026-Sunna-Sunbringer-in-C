@@ -7,8 +7,8 @@
 #include <string.h>
 
 // The file holds these as they are, so none may have gaps, and all begin at a multiple of 4.
-static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 820);
-static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 84);
+static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 844);
+static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 112);
 static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 84 && sizeof(TrackHead) == 12);
 static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 88 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36);
 
@@ -141,16 +141,32 @@ static bool check_stuff(const Stuff *stuff)
            within(stuff->highlight, 23, kFarthest);
 }
 
+// The same for faces and eyes, of whose stuffs only the first few are used.
+static bool check_face(const Character *character, const Material *material, Reason *why)
+{
+    bool eyes = material->look == LOOK_EYES;
+    if (material->texture < 0 || material->face_map < 0 || no_such_texture(character, material->face_map) ||
+        (eyes && (material->eye_colours < 0 || no_such_texture(character, material->eye_colours))))
+        return refuse(why, "material %s has a texture that is not there.", material->name.text);
+    bool good = material->shows_through <= 1 && within(&material->line_width, 2, kFarthest) && within(material->nose_line, 2, kFarthest);
+    for (int i = 0; i < STUFFS; i++)
+        good = good && check_stuff(&material->stuffs[i]);
+    return good || refuse(why, "material %s makes no sense.", material->name.text);
+}
+
 static bool check_look(const Character *character, const Material *material, Reason *why)
 {
-    if (material->look != LOOK_AS_PAINTED && material->look != LOOK_DRAWN)
+    if (material->look > LOOK_EYES)
         return refuse(why, "material %s is drawn in a way that is not known.", material->name.text);
     if (material->look == LOOK_AS_PAINTED)
         return true;
+    if (material->look != LOOK_DRAWN)
+        return check_face(character, material, why);
     bool missing = material->texture < 0 || material->normals < 0 || material->made_of < 0 || material->finish < 0 ||
                    no_such_texture(character, material->normals) || no_such_texture(character, material->made_of) ||
                    no_such_texture(character, material->finish);
-    bool good = material->skin <= STUFFS && material->glows <= 1 && material->matcaps_painted <= 1 && within(&material->bumps, 6, kFarthest);
+    bool good = material->skin <= STUFFS && material->glows <= 1 && material->matcaps_painted <= 1 && material->fades <= 1 && !(material->fades && material->laid_over) &&
+                within(&material->bumps, 6, kFarthest);
     for (int i = 0; i < STUFFS; i++) {
         missing = missing || no_such_texture(character, material->matcaps[i]);
         good = good && check_stuff(&material->stuffs[i]);
@@ -203,6 +219,9 @@ static bool check_vertices(const Part *part, Reason *why)
 static bool check_part(const Character *character, const Part *part, Reason *why)
 {
     const PartHead *head = part->head;
+    if (head->head != NO_BONE &&
+        (head->head >= character->bone_count || !is_one_long(&head->faces.x) || !is_one_long(&head->top.x)))
+        return refuse(why, "part %s belongs to a face that is not there.", head->name.text);
     for (uint32_t i = 0; i < head->joints; i++)
         if (part->joints[i].bone >= character->bone_count || !within(part->joints[i].from_mesh.row[0], 12, kFarthest))
             return refuse(why, "part %s hangs on a bone that is not there.", head->name.text);
@@ -215,7 +234,7 @@ static bool check_part(const Character *character, const Part *part, Reason *why
         const Section *section = &part->sections[i];
         if (section->first > head->indices || section->count > head->indices - section->first || section->count % 3)
             return refuse(why, "part %s has triangles that are not there.", head->name.text);
-        if (section->material != NO_MATERIAL && section->material >= character->material_count)
+        if (section->material != NO_MATERIAL && section->material != SHADES_FACE && section->material >= character->material_count)
             return refuse(why, "part %s has a material that is not there.", head->name.text);
     }
     return true;
@@ -384,7 +403,7 @@ static bool read_cloths(Character *character, Reader *reader)
 
 bool section_is_seen(const Part *part, const Section *section)
 {
-    return part->head->shown && section->count && section->material != NO_MATERIAL;
+    return part->head->shown && section->count && section->material != NO_MATERIAL && section->material != SHADES_FACE;
 }
 
 bool part_is_seen(const Part *part)

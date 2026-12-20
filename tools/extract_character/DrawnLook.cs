@@ -10,7 +10,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using AnimeStudio;
 
-sealed class DrawnLook
+sealed partial class DrawnLook
 {
     const int Stuffs = 5;
 
@@ -20,9 +20,11 @@ sealed class DrawnLook
     float[] whole;                        // bumps ... line_back in src/character.h
     readonly List<byte[]> stuffs = new();
 
-    public IEnumerable<Texture2D> Textures => new[] { Normals, MadeOf, Finish }.Concat(Matcaps).Where(t => t != null);
+    public IEnumerable<Texture2D> Textures => new[] { Normals, MadeOf, Finish }.Concat(Matcaps).Append(faceMap).Append(eyeColours).Where(t => t != null);
 
-    // What has the drawn look has all three beside its colours. Faces and eyes, which are drawn in other ways, have not.
+    public bool IsFace => way == 2;
+
+    // What has the drawn look has all three beside its colours. Faces and eyes, which are drawn in other ways, have not (FaceLook.cs).
     public static bool Has(Func<string, bool> hasTexture) => hasTexture("_LightTex") && hasTexture("_OtherDataTex") && hasTexture("_OtherDataTex2");
 
     // The game has each value once for each stuff: _ShadowColor, _ShadowColor2 to _ShadowColor5.
@@ -32,20 +34,9 @@ sealed class DrawnLook
 
     public static DrawnLook Read(Material m, Func<string, Texture2D> texture, Func<string, bool> hasTexture, string on)
     {
-        var floats = m.m_SavedProperties.m_Floats.ToDictionary(x => x.Key, x => x.Value);
-        var colours = m.m_SavedProperties.m_Colors.ToDictionary(x => x.Key, x => x.Value);
-        float Number(string key)
-        {
-            used.Add(key);
-            return floats.TryGetValue(key, out float x) ? x : throw new InvalidDataException($"{m.m_Name}: it has no {key}");
-        }
-        // The game's shader takes these as they are seen (sRGB), and those that may be brighter than white as light.
-        float[] Colour(string key, bool asLight)
-        {
-            used.Add(key);
-            if (!colours.TryGetValue(key, out var c)) throw new InvalidDataException($"{m.m_Name}: it has no {key}");
-            return new[] { c.R, c.G, c.B }.Select(x => asLight ? x : ExtractCharacter.Light(x)).ToArray();
-        }
+        var values = new Values(m);
+        float Number(string key) => values.Number(key);
+        float[] Colour(string key, bool asLight) => values.Colour(key, asLight);
         Texture2D Picture(string key)
         {
             used.Add(key);
@@ -54,6 +45,7 @@ sealed class DrawnLook
 
         var look = new DrawnLook { Normals = Picture("_LightTex"), MadeOf = Picture("_OtherDataTex"), Finish = Picture("_OtherDataTex2") };
         look.skin = (uint)Math.Clamp(Number("_SkinMatId"), 0, Stuffs);
+        look.fades = Number("_RenderType") == 2 ? 1u : 0;  // the game's program for hair
         look.glows = Number("_Emission") >= .5f ? 1u : 0;
         look.matcapsPainted = Number("_UseMatCapMask") >= .5f ? 1u : 0;
         look.whole = new[]
@@ -95,15 +87,22 @@ sealed class DrawnLook
             w.Write(0);
             for (int i = 0; i < 3 + Stuffs; i++) w.Write(-1);
             w.Write(new byte[(3 + 6 + Stuffs * 32) * 4]);
+            w.Write(-1);
+            w.Write(-1);
+            w.Write(new byte[4 * 4]);
             return;
         }
-        w.Write(1);
+        w.Write(look.way);
         foreach (var t in new[] { look.Normals, look.MadeOf, look.Finish }.Concat(look.Matcaps)) w.Write(t == null ? -1 : textures.IndexOf(t));
         w.Write(look.skin);
         w.Write(look.glows);
         w.Write(look.matcapsPainted);
         foreach (float x in look.whole) w.Write(x);
         foreach (var stuff in look.stuffs) w.Write(stuff);
+        foreach (var t in new[] { look.faceMap, look.eyeColours }) w.Write(t == null ? -1 : textures.IndexOf(t));
+        foreach (float x in look.noseLine) w.Write(x);
+        w.Write(look.fades);
+        w.Write(look.showsThrough);
     }
 
     // ---- What is left out ----
@@ -129,11 +128,16 @@ sealed class DrawnLook
         ("_(Shallow|Shadow)FadeColor#|_ShadowColorFadeByZ|_UseShadowFadeMask|_DiffuseFade#", null, "shadows in the streets only"),
         ("_FrontColor#|_SssColor#|_SssWidth#|_BrightMultiplier#|_LocalIndirectColor#|_VolumeLutScale#|_Shape(Fresnel)(Offset|Scale)#|_Silk.*|_Anisotropy", null, "light in the streets only"),
         ("_AO.*|_DarkAOScale|_AmbientColor.*|_AdditionalLightIntensity|_ColorCorrectionIntensity|_SpecSocket.*|_HairMatId2?", null, "light in the streets only"),
-        ("_MaterialNum|_TabSelection|_RenderType|_CharacterSimplify|_LayerIDColor|_LightDirectionFromCamera|_CameraToLightRadian|_ModelSize|_ShowPartID", null, "for the game's editor and its own housekeeping"),
+        ("_MaterialNum|_TabSelection|_CharacterSimplify|_LayerIDColor|_LightDirectionFromCamera|_CameraToLightRadian|_ModelSize|_ShowPartID", null, "for the game's editor and its own housekeeping"),
         ("_ZTest|_ZTestPreZ|_ZWrite|_ZWritePreZ|_ZWriteOn|_ZOffset|_Surface|_.*Blend|_.*Stencil.*|_Cutoff|_CharacterRampTex|_RampTexParams.|_RampSource", null, "how the game's own passes are arranged; its ramp has no texture"),
         ("_ThreadMap", null, "threads seen from very near: empty"),
         ("_UseMatCapMask|_MultiplySrcColor|_WrapMode|_RigidAnimation|_Frame|_LastFrame|_Boundary(Min|Max)|_MatcapBrightnessAlpha|_NormalThreshold|_ReversePlaneXZ|_PlaneClipReverse", null, "for effects only"),
         ("_HeadMatrixWS2OS.|_CharacterMainLightData1?|_MainPunctualLightData|_PointPosition.*|_MiddlePointPosition|_DecolorizationContrast|_ColorOverrideAlbedo", null, "filled in by the running game"),
+
+        // Of faces and eyes. None of the game's programs for them reads these.
+        ("_FixNeck|_FixedLightDirection|_IterateOver|_LightMapUVFlip|_NoseLineScale|_NoseSpecularScale|_UseFaceShadowPoint|_FaceShadowPoint|_UseVertexMaterialID", null, "for the game's editor"),
+        ("_DetailNormalMapScale|_GlossMapScale|_GlossyReflections|_Mode|_OcclusionStrength|_Parallax|_SmoothnessTextureChannel|_SpecularHighlights|_UVSec", null, "left over from the shader Unity gives to every new material"),
+        ("_RenderType", null, "which of the game's programs a material has; read for what may be hair"),
 
         // These say what something of the above looks like while it is on.
         ("_Override.+|_Fresnel(Color|Width|Flashing|MaskWidth)|_DetailColor|_(Outline(Color|Width)|MatCap.*)F[Xx]|_OverrideRimGlowTexFX", null, "goes with _Override, _OutlineFX or _MatCapFX"),
