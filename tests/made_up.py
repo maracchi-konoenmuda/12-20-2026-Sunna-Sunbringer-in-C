@@ -8,13 +8,14 @@ import zlib
 
 NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
+SHADES_FACE = 0xFFFFFFFE  # instead of a material: what the shadow of the hair on the face has the form of
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 5
+VERSION = 6
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK = range(7)  # what a track moves
 
-AS_PAINTED, DRAWN = 0, 1  # how a material is drawn
+AS_PAINTED, DRAWN, FACE, EYES = 0, 1, 2, 3  # how a material is drawn
 
 RGBA8, RGBA8_SRGB, BC6H, BC7, BC7_SRGB = 28, 29, 95, 98, 99  # as Direct3D numbers them (DXGI_FORMAT)
 
@@ -48,12 +49,13 @@ def stuff(half_shadow=(1, 1, 1), softness=0.05, shadow=(1, 1, 1), streaks=0, hig
 
 def material(of_texture=-1, over=0, both_sides=0, colour=(1, 1, 1, 1), piece=(1, 1, 0, 0), called="stuff", look=AS_PAINTED,
              normals=-1, made_of=-1, finish=-1, matcaps=(-1,) * 5, skin=5, glows=0, matcaps_painted=0, bumps=1, metallic=1,
-             glossiness=1, highlights=0.1, line_width=1, line_back=0, stuffs=None):
+             glossiness=1, highlights=0.1, line_width=1, line_back=0, stuffs=None,
+             face_map=-1, eye_colours=-1, nose_line=(0.62, 0.92), fades=0, shows_through=0):
     return b"".join([
         name(called), struct.pack("<i2I8f", of_texture, over, both_sides, *colour, *piece),
         struct.pack("<I8i3I6f", look, normals, made_of, finish, *matcaps, skin, glows, matcaps_painted, bumps, metallic, glossiness,
                     highlights, line_width, line_back),
-        *(stuffs or [stuff()] * 5),
+        *(stuffs or [stuff()] * 5), struct.pack("<2i2f2I", face_map, eye_colours, *nose_line, fades, shows_through),
     ])
 
 
@@ -67,11 +69,13 @@ def joint(of_bone=0, from_stage=(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)):
     return struct.pack("<I12f", of_bone, *from_stage)
 
 
-def part(called, vertices, indices, sections=None, joints=None, shown=1):
+def part(called, vertices, indices, sections=None, joints=None, shown=1, head=NO_BONE, faces=(0, 0, 1), top=(0, 1, 0)):
+    """The head is the bone its face turns with, if it has or goes with one; that faces +z if that bone is not turned."""
     joints = joints or [joint()]
     sections = sections or [(0, len(indices), 0)]
     return b"".join([
         name(called), struct.pack("<5I", shown, len(vertices), len(joints), len(indices), len(sections)),
+        struct.pack("<I6f", head, *faces, *top),
         *vertices, *joints, struct.pack(f"<{len(indices)}I", *indices), *(struct.pack("<3I", *s) for s in sections),
     ])
 

@@ -19,7 +19,7 @@ using Newtonsoft.Json;
 
 static partial class ExtractCharacter
 {
-    const uint Version = 5;
+    const uint Version = 6;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 
@@ -153,6 +153,7 @@ static partial class ExtractCharacter
         public Mesh Mesh;
         public List<Transform> Joints;
         public List<Stuff> Stuffs;  // null for what is never seen as it is
+        public bool ShadesFace;     // and such a thing has the form of the hair's shadow on the face
 
         // Each is on the mesh's section of the same number. If there are more of them, the rest lie on the last section as well; if
         // there are fewer, the game does not draw the sections that are left.
@@ -216,10 +217,10 @@ static partial class ExtractCharacter
         // The figures' own materials all have their light and shadow painted in _LightTex beside their colours.
         if (Has("_MainTex") && Has("_LightTex"))
         {
-            var look = DrawnLook.Has(Has) ? DrawnLook.Read(m, Texture, Has, NameOf(t)) : null;
+            var look = DrawnLook.Has(Has) ? DrawnLook.Read(m, Texture, Has, NameOf(t)) : DrawnLook.HasFace(Has) ? DrawnLook.ReadFace(m, Texture, Has, NameOf(t)) : null;
             var tint = saved.m_Colors.FirstOrDefault(x => x.Key == "_Color").Value;
             return new(m.m_Name, Texture("_MainTex"), LaidOver: Has("_EyeColorMap"),  // of those only eyes are see-through
-                BothSides: saved.m_Floats.Any(x => x.Key == "_Cull" && x.Value == 0), BackHasOwnUv: Value("_DoubleSided") > .5f,
+                BothSides: saved.m_Floats.Any(x => x.Key == "_Cull" && x.Value == 0), BackHasOwnUv: Value("_DoubleSided") > .5f || DrawnLook.HasFace(Has),  // of a face they say where it is in shadow
                 look == null ? plain : new[] { Light(tint.R), Light(tint.G), Light(tint.B), tint.A }, whole, look);
         }
         if (slots.ContainsKey("_ScreenMap"))
@@ -243,15 +244,18 @@ static partial class ExtractCharacter
 
     static Part PartOf(Bundles bundles, Dictionary<(string, string), List<string>> index, Transform top, Transform t, SkinnedMeshRenderer r)
     {
-        var stuffs = r.m_Materials.Select(p => StuffOnce(bundles, t, bundles.Follow(r, p) ?? throw Wrong($"{NameOf(t)}: a material is missing"))).ToList();
+        var materials = r.m_Materials.Select(p => bundles.Follow(r, p) ?? throw Wrong($"{NameOf(t)}: a material is missing")).ToList();
+        bool shades = materials.Count == 1 && IsShadeOfHair(materials[0]);
+        var stuffs = shades ? new List<Stuff> { null } : materials.Select(m => StuffOnce(bundles, t, m)).ToList();
         return new Part
         {
             Name = NameOf(t),
             Thing = t,
-            Shown = Shown(top, t, r) && stuffs.Any(x => x != null),
+            Shown = Shown(top, t, r) && (shades || stuffs.Any(x => x != null)),
             Mesh = FindMesh(bundles, index, t, r),
             Joints = r.m_Bones.Select(p => p.TryGet(out var bone) ? bone : throw Wrong($"{NameOf(t)}: a bone is missing")).ToList(),
             Stuffs = stuffs,
+            ShadesFace = shades,
         };
     }
 
@@ -340,7 +344,7 @@ static partial class ExtractCharacter
         for (int k = 0; k < 3; k++) w.Write(length < 1e-6f ? (k == axis ? 1f : 0) : way[k] / length);
     }
 
-    static void WritePart(BinaryWriter w, Part part, List<Transform> bones, List<Stuff> stuffs)
+    static void WritePart(BinaryWriter w, Part part, List<Transform> heads, List<Transform> bones, List<Stuff> stuffs)
     {
         var mesh = part.Mesh;
         int count = mesh.m_VertexCount;
@@ -356,6 +360,7 @@ static partial class ExtractCharacter
 
         WriteName(w, part.Name);
         foreach (int x in new[] { part.Shown ? 1 : 0, count, part.Joints.Count, mesh.m_Indices.Count, part.Stuffs.Count }) w.Write(x);
+        WriteHead(w, part, heads, bones);
         void Some(float[] from, int vertex, int numbers)
         {
             int stride = from.Length / count;
@@ -388,7 +393,7 @@ static partial class ExtractCharacter
         {
             w.Write(first);
             w.Write(length);
-            w.Write(stuff == null ? NoMaterial : (uint)stuffs.IndexOf(stuff));
+            w.Write(part.ShadesFace ? ShadesFace : stuff == null ? NoMaterial : (uint)stuffs.IndexOf(stuff));
         }
     }
 
@@ -488,6 +493,9 @@ static partial class ExtractCharacter
         var cloths = new MemoryStream();
         int clothCount = WriteCloths(new BinaryWriter(cloths), bundles, top, inTown == null ? null : Object(inTown).m_Transform, bones);
 
+        var heads = FindHeads(parts);
+        foreach (var head in heads) Console.WriteLine($"  a face turns with {NameOf(head)}");
+
         var body = new MemoryStream();
         var w = new BinaryWriter(body);
         WriteName(w, called);
@@ -497,8 +505,8 @@ static partial class ExtractCharacter
         foreach (var stuff in stuffs) WriteStuff(w, stuff, textures);
         foreach (var part in parts)
         {
-            WritePart(w, part, bones, stuffs);
-            Console.WriteLine($"  {(part.Shown ? "shown " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
+            WritePart(w, part, heads, bones, stuffs);
+            Console.WriteLine($"  {(part.ShadesFace ? "shade " : part.Shown ? "shown " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
         }
         foreach (var shape in shapes) WriteShape(w, shape);
         foreach (var clip in clips) WriteClip(w, clip, clips);
