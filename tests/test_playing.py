@@ -73,6 +73,52 @@ class FromOneToTheNext(Playing):
         before, after = self.along(jumping + "press 1\n", 0.002, 1)
         self.assertGreater(self.at(after)[1] - self.at(before)[1], 0.001)
 
+    def test_a_bone_that_turns_far_arrives_turning_as_the_clip_goes_on(self):
+        """In her dance her hip is turned a quarter round to the side; as she stands it turns about the upright at 1.57 rad/s. Where the
+        passage hands over to standing, her hand, 5 m out, goes on at the speed and in the direction it had: it does not kink. How fast it
+        goes on each side is worked out for the moment of the handing over, from the three reports nearest to it on that side."""
+        def about(x, y, z, angle):
+            return (x * math.sin(angle / 2), y * math.sin(angle / 2), z * math.sin(angle / 2), math.cos(angle / 2))
+
+        def speed_at(when, reports):  # of the curve through three of them
+            times, places = [float(report["their time"].split()[0]) for report in reports], [self.at(report, "hand") for report in reports]
+            weights = [sum(when - times[k] for k in range(3) if k != i) / math.prod(times[i] - times[k] for k in range(3) if k != i)
+                       for i in range(3)]
+            return [sum(weight * place[axis] for weight, place in zip(weights, places)) for axis in range(3)]
+
+        small = box((-0.1, -0.1, -0.1), (0.1, 0.1, 0.1))
+        clips = [clip("stand", STAND, [track(ROTATION, 0, *[about(0, 1, 0, k * math.pi / 20) for k in range(81)])], 81),
+                 clip("dance", DANCE, [track(ROTATION, 0, about(0, 0, 1, math.pi / 2))], 2)]
+        body = character(bones=[bone("hip"), bone("hand", 0, (5, 0, 0))], clips=clips, parts=[part("body", *small)])
+        dancing = "press 1\nwait 1\npress 0\n"
+        passage = float(self.after(dancing, body)["passing into it"].split()[2])
+        reports = self.along(dancing + f"wait {passage - 0.02:.6f}\n", 0.04, 20, body)
+        over = next(i for i, report in enumerate(reports) if "passing into it" not in report)
+        self.assertGreater(over, 3)
+        last = reports[over - 1]
+        gone, whole = (float(x) for x in last["passing into it"].split()[0:3:2])
+        handed_over = float(last["their time"].split()[0]) + whole - gone
+        before, after = speed_at(handed_over, reports[over - 3:over]), speed_at(handed_over, reports[over:over + 3])
+        self.assertAlmostEqual(math.hypot(*after), 5 * math.pi / 2, delta=0.1)
+        self.assertLess(math.dist(before, after), 0.3, f"{before} then {after}")
+
+    def test_a_bone_that_was_turning_is_not_thrown_past_where_she_goes(self):
+        """In her dance her hip turns round at 3.14 rad/s; as she stands it does not turn. She is asked to stand when the dance has it
+        just as standing has it: it sets out as fast as it was going, but soon stops, and does not go out 8 degrees and back."""
+        def about_up(angle):
+            return (0, math.sin(angle / 2), 0, math.cos(angle / 2))
+        small = box((-0.1, -0.1, -0.1), (0.1, 0.1, 0.1))
+        clips = [clip("stand", STAND, [track(POSITION, 0, (0, 0.3, 0))], 2),
+                 clip("dance", DANCE, [track(ROTATION, 0, *[about_up(k * math.pi / 10) for k in range(41)])], 41)]
+        body = character(bones=[bone("hip"), bone("hand", 0, (1, 0, 0))], clips=clips, parts=[part("body", *small)])
+        passage = float(self.after("press 1\n", body)["passing into it"].split()[2])
+        reports = self.along(f"press 1\nwait {passage + 2:.6f}\npress 0\n", 0.4, 40, body)
+        self.assertIn("passing into it", reports[1])
+        out = [[a - b for a, b in zip(self.at(report, "hand"), self.at(report))] for report in reports]
+        turned = [math.degrees(abs(math.atan2(-z, x))) for x, _, z in out]
+        self.assertGreater(turned[1], 0.5)  # it does set out
+        self.assertLess(max(turned), 4, turned)
+
     def test_the_clip_is_played_from_its_beginning_once_the_passage_is_over(self):
         passage = float(self.after("press 1\n")["passing into it"].split()[2])
         self.assertLess(passage, 0.4)

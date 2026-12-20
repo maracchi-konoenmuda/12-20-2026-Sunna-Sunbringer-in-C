@@ -80,8 +80,10 @@ void passage_lay(const Character *character, Going from, Going to, Passage *pass
         passage->from[i] = a->rotation;
         lay(course, a->position, b->position, scaled(from_to(earlier->position, a->position), before),
             scaled(from_to(b->position, later->position), after), kMostSwing * kMetresFar);
-        lay(course + 3, (Vector){}, turn_from_to(a->rotation, b->rotation), scaled(turn_from_to(earlier->rotation, a->rotation), before),
-            scaled(turn_from_to(b->rotation, later->rotation), after), kMostSwing);
+        // The turn is laid as seen from where the bone was; so is how fast it turns at both ends, or it would arrive turning another way.
+        Vector all_the_way = turn_from_to(a->rotation, b->rotation);
+        lay(course + 3, (Vector){}, all_the_way, scaled(turn_from_to(earlier->rotation, a->rotation), before),
+            scaled(from_to(all_the_way, turn_from_to(a->rotation, later->rotation)), after), kMostSwing);
         lay(course + 6, a->scale, b->scale, (Vector){}, (Vector){}, 0);
     }
     for (uint32_t i = 0; i < character->shape_count; i++)
@@ -89,11 +91,13 @@ void passage_lay(const Character *character, Going from, Going to, Passage *pass
     passage->blink = from.at->blink;
 }
 
-// Where it is at that share of the passage, from 0 to 1.
+// Where it is at that share of the passage, from 0 to 1. How fast it was going is soon lost, and how fast it will go is taken up late: so
+// within the first and the last eighth or so. Kept up for longer, it would throw a bone well past where any clip has it, and back.
 static float at(const Course *course, float share)
 {
     float s = share, rest = 1 - share, settled = s * s * (3 - 2 * s);
-    return course->from + (course->to - course->from) * settled + course->leaving * s * rest * rest - course->arriving * s * s * rest;
+    float rest_7 = rest * rest * rest * rest * rest * rest * rest, s_7 = s * s * s * s * s * s * s;
+    return course->from + (course->to - course->from) * settled + course->leaving * s * rest_7 - course->arriving * s_7 * rest;
 }
 
 static Vector three_at(const Course course[3], float share)
