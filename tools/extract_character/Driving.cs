@@ -31,7 +31,10 @@ static partial class ExtractCharacter
 
     // Before the search, for a character that nobody has searched for yet.
     static readonly Found unsearched = new(new[] { 18f, 11, 12, 10 }, new[] { 14f, 7, 8.5f, 6.5f }, .05f, .15f, .16f, .16f, .065f);
-    static readonly Dictionary<string, Found> found = new();
+    static readonly Dictionary<string, Found> found = new()
+    {
+        ["Summer"] = new(new[] { 26f, 18, 17.36f, 16 }, new[] { 11.5f, 8.8f, 11.4f, 10 }, .0546f, .115f, .128f, .15f, .0884f),
+    };
 
     // One of the clips they are driven by: its name after the figure's, what they do in it and how fast, and what follows at its end.
     static readonly (string Name, int Kind, int Pace, string Then)[] driven =

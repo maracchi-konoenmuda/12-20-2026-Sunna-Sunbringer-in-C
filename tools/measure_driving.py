@@ -5,7 +5,7 @@
 CHARACTER is the name of a file in assets/characters, without its ending. The viewer (build.cmd) is run by a script for each row of random
 keys, the same for the same number, and says 60 times a second where the feet are. The same is worked out here from the clips alone.
 
-A foot stands for as long as the clip has it down and it is on the ground. How far it shifts meanwhile is the furthest that its ball
+A foot stands for as long as the clip has it down and it is on the ground, and takes no quick step to get to where the clip has it. How far it shifts meanwhile is the furthest that its ball
 gets from any place where it was in that time. The clips' feet shift too, as they roll off and turn.
 """
 

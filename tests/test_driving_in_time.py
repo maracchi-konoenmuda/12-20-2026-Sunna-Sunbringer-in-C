@@ -24,6 +24,15 @@ class DrivingInTime(Driving):
             self.same(then, now)
             self.assertGreater(float(then["marks on the ground"]), 0)
 
+    def test_the_camera_and_the_ring_go_back_to_her(self):
+        script = "hold D\n" + PICTURES * 100 + "let go D\n" + PICTURES * 120 + "press Space\n" + "press Comma\n" * 150 + PICTURES * 50 + "picture then.png\n"
+        then = self.after(script)
+        self.assertLess(math.dist(self.looks_at(then), self.place(then)), 0.002)
+        self.assertGreater(math.dist(self.place(then), self.place(self.after(script + "press End\n"))), 1)
+        on_ring = [self.picture("then.png").pixel(x, y) for x, y in ((240, 338), (84, 297), (395, 297))]  # as the one she stands on at first
+        for red, green, _ in on_ring:
+            self.assertGreater(red - green, 25)
+
     def test_the_marks_are_seen_again_though_she_has_stopped(self):
         script = "drag 0 170\nscroll -3\nhold D\n" + PICTURES * 100 + "let go D\n" + PICTURES * 120
         for back, seen in ((0, False), (150, True)):

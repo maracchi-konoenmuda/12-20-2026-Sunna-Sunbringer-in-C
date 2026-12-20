@@ -614,7 +614,7 @@ const Clip *driving_clip(const Driving *driving, const DrivingState *state) { re
 
 bool driving_has_down(const Driving *driving, const DrivingState *state, int side)
 {
-    return is_down(&driving->gaits[state->now], state->seconds, side);
+    return is_down(&driving->gaits[state->now], state->seconds, side) && state->feet.foot[side].stepping < 0;
 }
 
 Moment driving_moment(const Driving *driving, const DrivingState *state)

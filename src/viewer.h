@@ -121,5 +121,6 @@ Frame viewer_frame(const Viewer *viewer);             // what is to be seen now
 void viewer_report(const Viewer *viewer, FILE *out);  // what is so now, "name: value" on each line
 
 // One line of where whoever is there is: seconds; clip, seconds into it; place (x, z), the way they face in degrees; and for the left and the
-// right foot the place of its ball (x, y, z), the height of its ankle, and whether the clip has it down and staying (1 or 0); their hips.
+// right foot the place of its ball (x, y, z), the height of its ankle, and whether the clip has it down and staying, and it takes no quick step of its own (1 or 0);
+// their hips.
 void viewer_watch(const Viewer *viewer, FILE *out);

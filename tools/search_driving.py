@@ -10,10 +10,13 @@ the viewer by 24 rows of random keys, and by turns of a known size. What counts 
     for each 5 mm           that the hips are rough at most, as a mean over the rows
     for each 0.05 s         that they take to come round by the known turns, on average
 
+Quicker turns cost little else, so the numbers for those end at what they are bounded by: no faster than the fastest turn in their own clips.
+
 The best is proved on 24 rows that the search has never seen: it is only worth having if it is better there too. It then goes into
 found, in tools/extract_character/Driving.cs.
 """
 
+import math
 import random
 import sys
 import tempfile
@@ -26,6 +29,17 @@ NAMES = ["comes round from standing", "walking", "running", "sprinting", "at mos
 LEAST = [10, 6, 7, 6, 8, 4, 5, 4, 0.02, 0.06, 0.07, 0.10, 0.03]
 MOST = [26, 18, 18, 16, 18, 11, 13, 10, 0.09, 0.155, 0.16, 0.24, 0.12]
 PACES = {"walk": "Ctrl", "run": None, "sprint": "Shift"}
+
+
+def fastest_turn(data):
+    """Of all in the clips they are driven by, in radians to the second."""
+    fastest = 0
+    for which, *_ in data.driven:
+        clip = data.clips[which]
+        keys = [data.key(clip, 5, 0, pose, 4) for pose in range(clip["frames"])] if (5, 0) in clip["tracks"] else []
+        ways = [2 * math.atan2(key[1], key[3]) for key in keys]
+        fastest = max([fastest, *(abs(math.remainder(b - a, 2 * math.pi)) * clip["rate"] for a, b in zip(ways, ways[1:]))])
+    return fastest
 
 
 def turns():
@@ -69,7 +83,9 @@ def main():
     if not data.driven:
         sys.exit(f"{sys.argv[1]} cannot be driven.")
     most = max(shift for shifts in shifts_in_clips(data).values() for shift in shifts)
-    began = best = data.numbers[:len(NAMES)]
+    at_most = [*MOST[:4], *(min(x, fastest_turn(data)) for x in MOST[4:8]), *MOST[8:]]
+    began = data.numbers[:len(NAMES)]
+    best = [min(x, high) for x, high in zip(began, at_most)]
     rows, unseen = range(1000, 1000 + ROWS), range(2000, 2000 + ROWS)
     least = judge(data, best, rows, most)
     print("as it is:", told(*least), flush=True)
@@ -78,7 +94,7 @@ def main():
     for number in range(tries):
         far = 0.35 * (1 - number / tries) + 0.03  # of what there is between the least and the most
         numbers = [min(max(x + lot.gauss(0, far) * (high - low), low), high) if lot.random() < 0.35 else x
-                   for x, low, high in zip(best, LEAST, MOST)]
+                   for x, low, high in zip(best, LEAST, at_most)]
         numbers[10] = max(numbers[9:11])
         if numbers == best:
             continue

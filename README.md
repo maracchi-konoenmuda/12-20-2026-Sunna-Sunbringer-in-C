@@ -30,7 +30,7 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **R T Y U I O P** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking. Again, and it is off |
 | **G** | she looks at the camera, whatever she does; again, and she no longer does. Off whenever the viewer starts |
 | **W A S D** | drive her over the stage, as you see her: she runs. **Shift** to sprint, **Ctrl** to walk. Let go, and she comes to stand |
-| **Tab** | looks round with the mouse, as in a game; **Tab** or **Esc** gives the cursor back |
+| **Tab** | the mouse looks round, as in a game; **Tab** or **Esc** gives the cursor back |
 | **0** | she stands again where she is, facing the front; a mood ends by its own clip first |
 | **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves |
 | **F12** | saves a picture of what you see, without the buttons, in the folder `pictures`, and says where it is |

@@ -167,15 +167,17 @@ void feet_pass(const Character *character, const Pose *pose, const Tread treads[
         if (foot->stepping < 0 && (!foot->down || tread->turns))
             foot->turned = own + foot->off_turned;
         float astray = hypotf(tread->ball.x - foot->x, tread->ball.z - foot->z);
+        // One that is down and is to come down again in a moment, as another clip has it, is not lifted for that.
+        bool stands = tread->stands || (foot->down && tread->lands && ball.y < kOnTheGround);
         bool other_steps = feet->foot[1 - side].stepping >= 0;
         bool too_far = astray > (!foot->down ? numbers->astray : other_steps ? numbers->left_far : numbers->left_behind);
         if (at_rest && foot->down && !other_steps)
             too_far = astray > kAstrayAtRest || fabsf(way_round(foot->turned - own)) > kTurnedAtRest;
         if (foot->stepping >= 0) {
             // It goes on to its end, even if the clip has the foot up meanwhile.
-        } else if ((foot->down ? tread->stands : tread->lands && ball.y < kNearTheGround) && too_far) {
+        } else if ((foot->down ? stands : tread->lands && ball.y < kNearTheGround) && too_far) {
             begin_step(foot, astray);
-        } else if (!tread->stands || (!foot->down && ball.y >= kOnTheGround)) {
+        } else if (!stands || (!foot->down && ball.y >= kOnTheGround)) {
             foot->down = false;  // or not yet down, as it was higher in the clip before
         } else {
             foot->down = true;
