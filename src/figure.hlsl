@@ -116,7 +116,7 @@ Texture2DMS<float> depths : register(t10);      // of all that hides what is beh
 SamplerState smooth : register(s0);
 SamplerState bounded : register(s1);
 
-static const float kNearest = 0.05, kFarthest = 100;    // metres before the camera; nothing else is seen
+static const float kNearest = 0.02, kFarthest = 100;    // metres before the camera; nothing else is seen. outside.c keeps it further off
 
 struct Corner
 {

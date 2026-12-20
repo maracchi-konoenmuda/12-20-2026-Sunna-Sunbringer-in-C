@@ -85,7 +85,7 @@ class HerDriving(unittest.TestCase):
             ("hold Ctrl\nhold D\nwatch 3 watched.txt\n", ["TurnAround_L", "Walk_Start", "Walk_Loop"]),
             ("hold Ctrl\nhold A\nwatch 3 watched.txt\n", ["TurnAround_R", "Walk_Start", "Walk_Loop"]),
             ("hold S\nwait 2.5\nlet go S\nhold W\nwatch 2 watched.txt\n", ["Run_Loop", "Run_TurnBack", "Run_Loop"]),
-            ("hold S\nwait 2.5\nhold Ctrl\nwatch 3 watched.txt\n", ["Run_Loop", "RunToWalk", "Walk_Loop"]),
+            ("hold S\nwait 2.5\nwatch 0.02 watched.txt\nhold Ctrl\nwatch 3 watched.txt\n", ["Run_Loop", "RunToWalk", "Walk_Loop"]),
         ]
         for script, names in expected:
             for watched in self.each(script):

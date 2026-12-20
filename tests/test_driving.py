@@ -69,7 +69,7 @@ class ByKeys(Driving):
     def test_she_goes_the_way_the_keys_say_as_the_camera_sees_her(self):
         """In the picture she has got to that side of the middle, or looks smaller for being further away, or larger. The camera comes after her."""
         def seen(held):
-            self.after("".join(f"hold {key}\n" for key in held) + "wait 1.6\npicture now.png\n")
+            self.after("hold Shift\n" + "".join(f"hold {key}\n" for key in held) + "wait 1.6\npicture now.png\n")
             left, top, right, bottom = self.picture("now.png").box_of(lambda r, g, b: b > 120 and r < 150 and g < 110)
             return (left + right) / 2 - 240, bottom - top
 
@@ -147,11 +147,12 @@ class ByButtons(Driving):
     def test_each_way_has_a_button_that_is_held(self):
         report = self.after("", size="1280 720", buttons=True)
         names = {name.split(" - ")[-1]: value for name, value in report.items() if name.startswith("button Drive")}
-        self.assertEqual(sorted(names), ["Ahead", "Back", "Left", "Look round", "Right"])
-        left, top, *_ = map(int, names["Right"].split(",")[0].split())
+        self.assertEqual(sorted(names), ["Mouse", "\u2190", "\u2191", "\u2192", "\u2193"])
+        self.assertTrue(names["Mouse"].endswith("key Tab, off"))
+        left, top, *_ = map(int, names["\u2192"].split(",")[0].split())
         held = self.after(f"touch {left + 5} {top + 5}\nwait 1\n", size="1280 720", buttons=True)
         self.assertEqual(held["driven"], "yes")
-        self.assertTrue(next(value for name, value in held.items() if name.endswith("- Right")).endswith("on"))
+        self.assertTrue(next(value for name, value in held.items() if name.endswith("- \u2192")).endswith("on"))
         let_go = self.after(f"touch {left + 5} {top + 5}\nwait 1\nlet go\nwait 2.5\n", size="1280 720", buttons=True)
         self.assertEqual(let_go["driven"], "no")
 

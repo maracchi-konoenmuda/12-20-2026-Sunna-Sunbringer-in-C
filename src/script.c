@@ -1,5 +1,6 @@
 #include "script.h"
 
+#include "saved_picture.h"
 #include "window.h"
 
 #include <math.h>
@@ -230,7 +231,7 @@ static bool let_go(Run *run)
     if (held)
         viewer_release(run->viewer, held);
     else
-        viewer_let_go(run->viewer);
+        viewer_lift(run->viewer);
     return true;
 }
 
@@ -367,7 +368,8 @@ bool script_run(const char *path, Viewer *viewer, bool in_window, bool on_proces
     }
     bool good = run.drawing && resize(&run, 1280, 720, 1);
     for (size_t i = 0; good && i < script.count; i++)
-        good = do_step(&run, &script.steps[i]);
+        if ((good = do_step(&run, &script.steps[i])))
+            saved_picture_if_asked(viewer, run.drawing);
 
     if (in_window)
         window_close(run.window);

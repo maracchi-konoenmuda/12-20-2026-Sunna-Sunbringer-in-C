@@ -1,5 +1,7 @@
 #include "window.h"
 
+#include "saved_picture.h"
+
 #include <windows.h>
 
 #include <math.h>
@@ -49,6 +51,7 @@ static void draw(Window *window)
     if (!window->by_script)
         pass_time(window);
 
+    saved_picture_if_asked(window->viewer, window->drawing);
     Frame frame = viewer_frame(window->viewer);
     if (!drawing_draw(window->drawing, &frame, window->why) ||
         !drawing_show(window->drawing, &window->seen, window->why)) {
@@ -146,7 +149,8 @@ static const struct {
     unsigned code;  // as Windows has it
     Key key;
 } kKeys[] = {{VK_ESCAPE, KEY_ESCAPE}, {VK_RETURN, KEY_ENTER}, {VK_UP, KEY_UP}, {VK_DOWN, KEY_DOWN}, {VK_PRIOR, KEY_PAGE_UP},
-    {VK_NEXT, KEY_PAGE_DOWN}, {VK_F11, KEY_F11}, {VK_SHIFT, KEY_SHIFT}, {VK_CONTROL, KEY_CONTROL}, {VK_TAB, KEY_TAB}};
+    {VK_NEXT, KEY_PAGE_DOWN}, {VK_F1, KEY_F1}, {VK_F2, KEY_F2}, {VK_F3, KEY_F3}, {VK_F4, KEY_F4},
+    {VK_F11, KEY_F11}, {VK_F12, KEY_F12}, {VK_SHIFT, KEY_SHIFT}, {VK_CONTROL, KEY_CONTROL}, {VK_TAB, KEY_TAB}};
 
 static Key key_of(WPARAM code)
 {
@@ -247,7 +251,7 @@ static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l
         viewer_point(window->viewer, -1, -1);
         return 0;
     case WM_LBUTTONUP:
-        viewer_let_go(window->viewer);
+        viewer_lift(window->viewer);
         [[fallthrough]];
     case WM_RBUTTONUP:
         if (!(w & (MK_LBUTTON | MK_RBUTTON)))  // the other may still be held

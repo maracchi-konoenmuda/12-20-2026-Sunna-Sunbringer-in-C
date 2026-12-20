@@ -13,6 +13,11 @@ typedef enum Deed {
     DO_PLAY,  // the control's clip, for as long as it is held
     DO_LOOK,  // has them look at the camera, or no longer
     DO_STAGE,  // the next stage there is
+    DO_SEE_WHOLE,  // from here on the views, in the order of View
+    DO_SEE_UPPER,
+    DO_SEE_FACE,
+    DO_SEE_BACK,
+    DO_PICTURE,  // saves what is seen
     DO_LIST,  // opens the list of clips, or shuts it
     DO_HIDE,  // the buttons, or shows them again
     DO_GO,    // the way of the control's key, for as long as it is held
@@ -34,7 +39,9 @@ typedef struct Controls {
     int count;
     int under;  // the one under the mouse; -1 for none
     float scale;
-    int heading;  // how high one is
+    int heading;  // how high one is,
+    int inside;   // and how wide a column
+    bool without_keys;  // there is no room to say which key each has
     bool hidden;
     bool near;  // the mouse is where they are, or would be
     Area area;

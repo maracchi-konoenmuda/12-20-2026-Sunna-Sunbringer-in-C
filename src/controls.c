@@ -20,23 +20,15 @@ void controls_add(Controls *controls, const char *group, const char *label, Key 
     snprintf(control->label.text, NAME_SIZE, "%s", label);
 }
 
-// What stands on a button for its key.
-static const char *written(Key key, char letter[2])
-{
-    letter[0] = key_writes(key) ? (char)key : 0;
-    letter[1] = 0;
-    return key == KEY_TAB ? "Tab" : letter;
-}
-
 void controls_free(Controls *controls) { picture_free(&controls->picture); }
 
 static int scaled_to(int length, float scale) { return (int)lroundf((float)length * scale); }
 
-static int width_of(const Control *control, float scale)
+static int width_of(const Control *control, float scale, bool without_keys)
 {
     int width = 2 * scaled_to(SIDE, scale) + paper_measure(control->label.text, kLabelSize * scale, SEMIBOLD, 0, ONE_LINE).width;
-    if (control->key)
-        width += scaled_to(KEY_GAP, scale) + paper_measure(written(control->key, (char[2]){}), kKeySize * scale, REGULAR, 0, ONE_LINE).width;
+    if (control->key && !without_keys)
+        width += scaled_to(KEY_GAP, scale) + paper_measure(key_name(control->key, (char[2]){}), kKeySize * scale, REGULAR, 0, ONE_LINE).width;
     return width;
 }
 
@@ -48,20 +40,41 @@ static bool begins_group(const Controls *controls, int number)
 
 // How close together they are, in pixels.
 typedef struct Room {
-    int margin, padding, between_groups, heading;
+    int margin, padding, between_groups, heading, gap, inside;
+    bool without_keys;
 } Room;
+
+// The closer, the less there is.
+static Room room_for(int closeness, int width, float scale)
+{
+    Room room = {scaled_to(MARGIN, scale), scaled_to(PADDING, scale), scaled_to(BETWEEN_GROUPS, scale), scaled_to(HEADING, scale),
+        scaled_to(GAP, scale), scaled_to(INSIDE, scale), false};
+    if (closeness > 0) {
+        room.margin /= 3;
+        room.padding = room.padding * 2 / 3;
+        room.between_groups /= 2;
+        room.heading = room.heading * 5 / 6;
+    }
+    if (closeness > 1) {  // and wider, but the greater half of the window stays free
+        int widest = width * 9 / 20 - 2 * (room.margin + room.padding);
+        room.gap = room.between_groups = scaled_to(2, scale);
+        room.inside = widest > room.inside ? widest : room.inside;
+        room.without_keys = true;
+    }
+    return room;
+}
 
 // Puts each group under the one before it, its buttons in rows; one that does not fit any more begins a column beside them.
 // Gives how many columns there are.
 static int place(Controls *controls, int height, const Room *room)
 {
     float scale = controls->scale;
-    int high = scaled_to(HIGH, scale), gap = scaled_to(GAP, scale), inside = scaled_to(INSIDE, scale), first = room->margin + room->padding;
+    int high = scaled_to(HIGH, scale), gap = room->gap, inside = room->inside, first = room->margin + room->padding;
     int left = first, top = first, columns = 1;
     for (int i = 0, end; i < controls->count; i = end) {
         int heading = controls->all[i].group ? room->heading : 0, x = 0, y = heading;
         for (end = i; end < controls->count && (end == i || !begins_group(controls, end)); end++) {
-            int wide = width_of(&controls->all[end], scale);
+            int wide = width_of(&controls->all[end], scale, room->without_keys);
             if (x && x + wide > inside) {
                 x = 0;
                 y += high + gap;
@@ -85,22 +98,23 @@ static int place(Controls *controls, int height, const Room *room)
 
 void controls_lay_out(Controls *controls, int width, int height, float scale, bool hidden)
 {
-    Room room = {scaled_to(MARGIN, scale), scaled_to(PADDING, scale), scaled_to(BETWEEN_GROUPS, scale), scaled_to(HEADING, scale)};
+    Room room;
     controls->scale = scale;
     controls->hidden = hidden;
     controls->under = -1;
     controls->area = (Area){};
     picture_free(&controls->picture);
-    if (place(controls, height, &room) > 1) {  // closer together, they may do with one
-        room = (Room){room.margin / 3, room.padding * 2 / 3, room.between_groups / 2, room.heading * 5 / 6};
-        place(controls, height, &room);
-    }
-    int right = room.margin + room.padding + (hidden ? 0 : scaled_to(INSIDE, scale)), bottom = 0;
+    int closeness = 0, columns;
+    do {  // closer together, they may do with one column
+        room = room_for(closeness, width, scale);
+        columns = place(controls, height, &room);
+    } while (columns > 1 && ++closeness < 3);
+    int right = room.margin + room.padding + (hidden ? 0 : room.inside), bottom = 0;
     for (int i = 0; i < controls->count; i++) {
         Control *control = &controls->all[i];
         int corner = room.margin + room.padding;
         if (hidden && control->deed == DO_HIDE)
-            control->area = (Area){corner, corner, corner + width_of(control, scale), corner + scaled_to(HIGH, scale)};
+            control->area = (Area){corner, corner, corner + width_of(control, scale, false), corner + scaled_to(HIGH, scale)};
         else if (hidden)
             control->area = (Area){};
         right = right > control->area.right ? right : control->area.right;
@@ -112,6 +126,8 @@ void controls_lay_out(Controls *controls, int width, int height, float scale, bo
         for (int i = 0; i < controls->count; i++)
             controls->all[i].area = (Area){};
     controls->heading = room.heading;
+    controls->inside = room.inside;
+    controls->without_keys = room.without_keys && !hidden;
 }
 
 void controls_point(Controls *controls, int x, int y)
@@ -154,14 +170,14 @@ static void paint_control(const Controls *controls, int number, Paper *paper)
     float scale = controls->scale;
     Area area = from_corner(controls, control->area);
     if (control->group && begins_group(controls, number)) {
-        Area heading = {area.left + scaled_to(2, scale), area.top - controls->heading, area.left + scaled_to(INSIDE, scale), area.top};
+        Area heading = {area.left + scaled_to(2, scale), area.top - controls->heading, area.left + controls->inside, area.top};
         paper_write(paper, heading, control->group, kHeadingSize * scale, SEMIBOLD, kQuiet, ONE_LINE);
     }
     paper_card(paper, area, 8 * scale, control->on ? kOn : number == controls->under ? kUnder : kButton);
     area.left += scaled_to(SIDE, scale);
     paper_write(paper, area, control->label.text, kLabelSize * scale, SEMIBOLD, control->on ? kOnLetters : kLetters, ONE_LINE);
-    if (control->key) {
-        const char *key = written(control->key, (char[2]){});
+    if (control->key && !controls->without_keys) {
+        const char *key = key_name(control->key, (char[2]){});
         area.right -= scaled_to(SIDE, scale);
         area.left = area.right - paper_measure(key, kKeySize * scale, REGULAR, 0, ONE_LINE).width;
         area.right += scaled_to(2, scale);

@@ -30,6 +30,9 @@ void pose_shift(const Character *character, Vector by, Pose *pose);
 // Where a bone is, and how it is turned, by placed alone; its scale is its own.
 Placement pose_bone(const Character *character, const Pose *pose, uint32_t bone);
 
+// Where on the stage a vertex of a part is.
+Vector pose_point(const Pose *pose, const Part *part, const Vertex *vertex);
+
 typedef struct Box {
     Vector low, high;
 } Box;

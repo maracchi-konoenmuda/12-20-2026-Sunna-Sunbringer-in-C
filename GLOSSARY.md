@@ -67,6 +67,10 @@ A picture of a ball, from which metal and gloss take what they mirror.
 The space around the characters.
 _Avoid_: Scene, background, level
 
+**View**:
+What one key brings the camera to: the whole body, the upper body, the face or the back.
+_Avoid_: Shot, camera preset
+
 **Dream world**:
 Sunna's first stage: white, mint, pink and lilac, with gentle hearts, stars and notes, after the trailer's.
 _Avoid_: Pastel scene, theme space
