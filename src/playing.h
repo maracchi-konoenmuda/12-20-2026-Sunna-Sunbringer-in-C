@@ -24,7 +24,8 @@ typedef struct Playing {
     Spot spot;        // where they stand, and which way they face
     Passage passage;
     Expression expression;
-    Gaze gaze;          // whether they look at the camera
+    Gaze gaze;          // whether they look at the camera,
+    Gazed gazed;        // and what that made of them when they were taken last
     Swing swing;        // what hangs on them,
     SwingState *swung;  // and how it does
     bool is_driven;        // instead of all that: then their clip is the one they are driven by,

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "camera.h"
+#include "gaze.h"
 #include "pose.h"
 
 // One point of a mesh, and how much it counts.
@@ -26,9 +27,12 @@ typedef struct Sampled {
 typedef struct Frames {
     Sampled whole, upper, face;
     float middle;  // of all of them, above the ground
+    const Character *character;
+    Matrix *ahead;  // the places of their bones if they looked at nothing, to work with
 } Frames;
 
 bool frames_create(const Character *character, Frames *frames);  // false if there is no memory for it
+void frames_free(Frames *frames);
 
-// In a picture so many times as wide as it is high.
-Framing frames_take(const Frames *frames, const Pose *pose, View view, float shape);
+// In a picture so many times as wide as it is high. The way they face is that of their clip, whatever looking at the camera adds.
+Framing frames_take(const Frames *frames, const Pose *pose, const Gazed *gazed, View view, float shape);

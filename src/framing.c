@@ -1,5 +1,7 @@
 #include "framing.h"
 
+#include <stdlib.h>
+
 // All shares are of how high they are built.
 static const float kMiddle = 0.12f;       // so near to the line up through their middle a point counts
 static const float kWaist = 0.5f;         // above that is the upper body,
@@ -103,8 +105,8 @@ static void weigh(const Pose *built, Vector middle, Sampled *sampled)
 bool frames_create(const Character *character, Frames *frames)
 {
     Pose pose;
-    *frames = (Frames){};
-    if (!pose_create(character, &pose))
+    *frames = (Frames){.character = character, .ahead = calloc(character->bone_count, sizeof *frames->ahead)};
+    if (!frames->ahead || !pose_create(character, &pose))
         return false;
     pose_take(character, &(Moment){}, &pose);
     pose_place(character, &pose);
@@ -130,14 +132,27 @@ bool frames_create(const Character *character, Frames *frames)
     return true;
 }
 
-Framing frames_take(const Frames *frames, const Pose *pose, View view, float shape)
+void frames_free(Frames *frames)
+{
+    free(frames->ahead);
+    *frames = (Frames){};
+}
+
+Framing frames_take(const Frames *frames, const Pose *pose, const Gazed *gazed, View view, float shape)
 {
     const Sampled *sampled = view == VIEW_FACE ? &frames->face : view == VIEW_UPPER ? &frames->upper : &frames->whole;
     Vector at = {}, facing = {};
+    Pose ahead = *pose;
+    if (gazed->any) {
+        gaze_take_off(frames->character, gazed, pose, frames->ahead);
+        ahead.places = frames->ahead;
+    }
     for (int i = 0; i < sampled->count; i++) {
         const Sample *one = &sampled->samples[i];
         Vector place = pose_point(pose, one->part, one->vertex);
         at = sum(at, scaled(place, one->at));
+        if (gazed->any)
+            place = pose_point(&ahead, one->part, one->vertex);
         facing = sum(facing, scaled(place, one->facing));
     }
     if (sampled == &frames->whole)

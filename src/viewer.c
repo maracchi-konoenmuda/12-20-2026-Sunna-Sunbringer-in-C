@@ -258,7 +258,7 @@ static Framing framing(const Viewer *viewer, View view)
         return (Framing){.at = at};
     }
     float shape = viewer->height ? (float)viewer->width / (float)viewer->height : 1;
-    return frames_take(&viewer->frames, &viewer->pose, view, shape);
+    return frames_take(&viewer->frames, &viewer->pose, &viewer->seen->gazed, view, shape);
 }
 
 // Sees to it that the camera is where it is to be.
@@ -670,6 +670,7 @@ void viewer_free(Viewer *viewer)
     replay_free(&viewer->replay);
     playing_free(&viewer->playing);
     pose_free(&viewer->pose);
+    frames_free(&viewer->frames);
     outside_free(&viewer->outside);
     character_free(&viewer->character);
 }

@@ -183,13 +183,50 @@ static void turn_eyes(const Character *character, const GazeSettings *settings, 
         turn_bone(character, settings->eyes[i], end, share, placed);
 }
 
-void gaze_lay(const Character *character, const Gaze *gaze, int64_t time, Vector stand, Pose *pose)
+// What takes a point that was turned so about this place, which has itself come to that one, back to where it was.
+static Matrix way_back(Quaternion was, Quaternion is, Vector from, Vector to)
+{
+    Quaternion by = both(was, back(is));
+    Vector x = turned(by, (Vector){1, 0, 0}), y = turned(by, (Vector){0, 1, 0}), z = turned(by, (Vector){0, 0, 1});
+    Vector shift = from_to(turned(by, to), from);
+    return (Matrix){{{x.x, y.x, z.x, shift.x}, {x.y, y.y, z.y, shift.y}, {x.z, y.z, z.z, shift.z}}};
+}
+
+// The same, and says how to undo it.
+static void turn_head_and_tell(const Character *character, const GazeSettings *settings, Vector at, float share, Pose *pose, Gazed *gazed)
+{
+    Placement neck = pose_bone(character, pose, settings->neck), head = pose_bone(character, pose, settings->head);
+    turn_head(character, settings, at, share, pose->placed);
+    Placement neck_now = pose_bone(character, pose, settings->neck), head_now = pose_bone(character, pose, settings->head);
+    *gazed = (Gazed){true, way_back(neck.rotation, neck_now.rotation, neck.position, neck_now.position),
+        way_back(head.rotation, head_now.rotation, head.position, head_now.position)};
+}
+
+static bool is_on(const Character *character, int32_t bone, uint32_t other)
+{
+    while (bone >= 0 && (uint32_t)bone != other)
+        bone = character->bones[bone].parent;
+    return bone >= 0;
+}
+
+void gaze_take_off(const Character *character, const Gazed *gazed, const Pose *pose, Matrix *places)
+{
+    for (uint32_t i = 0; i < character->bone_count; i++) {
+        bool on_head = is_on(character, (int32_t)i, character->gaze->head), on_neck = is_on(character, (int32_t)i, character->gaze->neck);
+        places[i] = gazed->any && on_neck ? combined(on_head ? &gazed->head : &gazed->neck, &pose->places[i]) : pose->places[i];
+    }
+}
+
+void gaze_lay(const Character *character, const Gaze *gaze, int64_t time, Vector stand, Pose *pose, Gazed *gazed)
 {
     const GazeSettings *settings = character->gaze;
     Looking head = head_at(gaze, time), eyes = eyes_at(gaze, time);
     Vector end = eyes.share.is > 0 ? eyes_end(character, settings, sum(stand, place_of(&eyes)), pose->placed) : (Vector){};
+    Gazed unused;
+    gazed = gazed ? gazed : &unused;
+    gazed->any = false;
     if (head.share.is > 0)
-        turn_head(character, settings, sum(stand, place_of(&head)), share_of(&head), pose->placed);
+        turn_head_and_tell(character, settings, sum(stand, place_of(&head)), share_of(&head), pose, gazed);
     if (eyes.share.is > 0)
         turn_eyes(character, settings, end, share_of(&eyes), pose->placed);
 }

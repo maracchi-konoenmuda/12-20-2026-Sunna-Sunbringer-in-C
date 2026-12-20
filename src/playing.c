@@ -42,7 +42,7 @@ static void stand_there(Playing *playing, int64_t time, Pose *pose)
         take_clip(playing, time, pose);
         set_down(playing, pose);
     }
-    gaze_lay(playing->character, &playing->gaze, time, over(playing->is_driven ? playing->drives->spot : playing->spot), pose);
+    gaze_lay(playing->character, &playing->gaze, time, over(playing->is_driven ? playing->drives->spot : playing->spot), pose, nullptr);
     pose_place(playing->character, pose);
 }
 
@@ -370,6 +370,6 @@ void playing_take(Playing *playing, Pose *pose)
     expression_lay(playing->character, playing->time, &playing->expression, pose);
     if (!playing->is_driven)
         set_down(playing, pose);
-    gaze_lay(playing->character, &playing->gaze, playing->time, over(playing->spot), pose);
+    gaze_lay(playing->character, &playing->gaze, playing->time, over(playing->spot), pose, &playing->gazed);
     swing_show(&playing->swing, playing->clip, playing->swung, playing->time, pose);
 }

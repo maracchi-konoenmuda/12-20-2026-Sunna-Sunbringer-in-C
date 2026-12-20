@@ -4,7 +4,7 @@ import math
 import unittest
 
 from hidden_run import HiddenRun
-from made_up import (BLINK, DANCE, EXPRESSION, NO_GAZE, POSITION, ROTATION, SHAPE, STAND, bone, box, character, clip, cloth, gaze, part,
+from made_up import (BLINK, DANCE, EXPRESSION, NO_GAZE, POSITION, ROTATION, SHAPE, STAND, bone, box, character, clip, cloth, gaze, joint, part,
                      point, shape, track)
 
 HIP, NECK, HEAD, LEFT, RIGHT, NAPE, NOSE, LEFT_SIGHT, RIGHT_SIGHT, HAIR, PENDANT = range(11)
@@ -26,7 +26,7 @@ def somebody(looks=None, clips=None, **more):
              bone("pendant", 2, (0, 0, -0.5))]
     looks = gaze(NECK, HEAD, (LEFT, RIGHT)) if looks is None else looks
     clips = clips or [clip("stand", STAND, [track(POSITION, 0, (0, 0.7, 0))], 2)]
-    return character(bones=bones, parts=[part("body", *box((-0.1, 0, -0.1), (0.1, 0.5, 0.1)))], clips=clips, looks=looks, **more)
+    return character(**{"bones": bones, "parts": [part("body", *box((-0.1, 0, -0.1), (0.1, 0.5, 0.1)))], "clips": clips, "looks": looks, **more})
 
 
 class Gaze(HiddenRun):
@@ -100,6 +100,18 @@ class WhereSheLooks(Gaze):
         there = self.after(round_her(60) + "press G\nwait 5\n")
         came = self.after("press G\nwait 1\n" + round_her(60) + "wait 5\n")
         self.assertEqual(self.bones(came), self.bones(there))
+
+
+class SeenFromTheFront(Gaze):
+    def test_the_camera_comes_to_her_front_and_not_to_where_she_has_turned_her_head(self):
+        """By one key, from the side, while she looks at the camera; also where she is looked back at."""
+        with_face = dict(parts=[part("head", *box((-0.1, 0.9, -0.1), (0.1, 1.1, 0.1)), joints=[joint(HEAD, (1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 1, 0))], head=HEAD)],
+                         shapes=[shape("smile", [(0, (0, 0.01, 0))])])
+        for aside, then, key in ((60, "", "F3"), (80, "press Space\n", "F3"), (-80, "", "F3"), (80, "", "F1"), (80, "", "F2"), (80, "press Space\n", "F2")):
+            with self.subTest(aside=aside, then=then, key=key):
+                report = self.after(round_her(aside) + f"press G\nwait 3\n{then}press {key}\nwait 3\n", somebody(**with_face))
+                x, _, z = (a - b for a, b in zip(self.at(report, "camera"), map(float, report["camera looks at"].split())))
+                self.assertAlmostEqual(math.degrees(math.atan2(x, z)), 0, delta=0.5)
 
 
 class HowSheBeginsAndEnds(Gaze):
