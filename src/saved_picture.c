@@ -16,7 +16,7 @@ void saved_pictures_own_folder(char *path, int size)
     snprintf(path, (size_t)size, "%s\\..\\pictures", program);
 }
 
-// A name for the next one after all there are: "Sunna 1.png", "Sunna 2.png". Too long a one is refused by Windows.
+// A name for the next one after all there are: "NAME 1.png", "NAME 2.png". Too long a one is refused by Windows.
 static bool find_name(const char *folder, const char *whose, char path[MAX_PATH], Reason *why)
 {
     char given[NAME_SIZE], full[MAX_PATH], wanted[MAX_PATH + NAME_SIZE + 8];

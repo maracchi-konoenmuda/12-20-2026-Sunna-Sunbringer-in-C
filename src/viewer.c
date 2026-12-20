@@ -62,6 +62,8 @@ static void add_controls(Viewer *viewer)
     controls_add(controls, "Camera", "Face", KEY_F3, DO_SEE_FACE, nullptr);
     controls_add(controls, "Camera", "Back", KEY_F4, DO_SEE_BACK, nullptr);
     controls_add(controls, "Camera", "Save picture", KEY_F12, DO_PICTURE, nullptr);
+    if (gaze_is_possible(&viewer->character))
+        controls_add(controls, nullptr, "Look at camera", 'G', DO_LOOK, nullptr);
     if (viewer_has_stage(viewer, STAGE_ULTIMATE))
         controls_add(controls, nullptr, "Ultimate stage", 'B', DO_STAGE, nullptr);
     controls_add(controls, nullptr, "All clips", 'L', DO_LIST, nullptr);
@@ -87,6 +89,8 @@ static bool is_on(const Viewer *viewer, const Control *control)
             if (clip == now)
                 return true;
         return false;
+    case DO_LOOK:
+        return viewer->playing.gaze.on;
     case DO_STAGE:
         return viewer->stage != STAGE_DREAM_WORLD;
     case DO_SEE_WHOLE:
@@ -95,7 +99,7 @@ static bool is_on(const Viewer *viewer, const Control *control)
     case DO_SEE_BACK:
         return viewer->camera.view == view_of(control->deed) && !viewer->camera.moved;
     case DO_PICTURE:
-        return viewer->time < viewer->told_until && viewer->picture_saved;
+        return viewer->time < viewer->told_until;  // while the owner is told what came of it
     case DO_LIST:
         return viewer->list.open;
     case DO_HIDE:
@@ -247,6 +251,9 @@ static void do_deed(Viewer *viewer, const Control *control)
         break;
     case DO_PLAY:
         pick(viewer, control->clip, true);
+        break;
+    case DO_LOOK:  // never remembered: off is how they begin
+        playing_look(&viewer->playing, !viewer->playing.gaze.on, viewer->sight.position);
         break;
     case DO_STAGE:
         go_to_next_stage(viewer);
@@ -439,6 +446,7 @@ static void pass_time(Viewer *viewer, int64_t microseconds)
     viewer->time += microseconds;
     if (!viewer->pose.places)
         return;
+    playing_look(&viewer->playing, viewer->playing.gaze.on, viewer->sight.position);
     playing_wait(&viewer->playing, microseconds);
     follow_clip(viewer);
     if (viewer->camera.view != VIEW_STAGE) {
@@ -622,6 +630,7 @@ static void report_playing(const Playing *playing, const Moment *now, FILE *out)
         fprintf(out, "passing into it: %.6f of %.6f s\n", (double)(playing->time - playing->picked) / 1e6,
             (double)(playing->began - playing->picked) / 1e6);
     fprintf(out, "facing: %.1f degrees\n", playing->facing * 180 / 3.14159265f);
+    fprintf(out, "looks at the camera: %s\n", playing->gaze.on ? "yes" : "no");
     fprintf(out, "expression: %s\n", playing->expression.clip ? playing->expression.clip->head->name.text : "that of the clip");
 }
 

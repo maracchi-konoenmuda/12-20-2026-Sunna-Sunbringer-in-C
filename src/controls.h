@@ -11,6 +11,7 @@ enum { MOST_CONTROLS = 64 };
 typedef enum Deed {
     DO_STAND,
     DO_PLAY,  // the control's clip, for as long as it is held
+    DO_LOOK,  // has them look at the camera, or no longer
     DO_STAGE,  // the next stage there is
     DO_SEE_WHOLE,  // from here on the views, in the order of View
     DO_SEE_UPPER,

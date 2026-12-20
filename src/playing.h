@@ -8,6 +8,7 @@
 #pragma once
 
 #include "expression.h"
+#include "gaze.h"
 #include "passage.h"
 #include "swing.h"
 
@@ -22,6 +23,7 @@ typedef struct Playing {
     float facing;     // which way they are turned, in radians from the front, seen from above to the right
     Passage passage;
     Expression expression;
+    Gaze gaze;          // whether they look at the camera
     Swing swing;        // what hangs on them,
     SwingState *swung;  // and how it does
     Pose now, near, next, after, seen;  // to work with
@@ -38,6 +40,9 @@ void playing_pick(Playing *playing, const Clip *clip, bool held);
 void playing_let_go(Playing *playing);
 void playing_stand(Playing *playing);  // facing the front again; a gesture ends by its own clip first, if it has not yet
 void playing_wear(Playing *playing, const Clip *expression);  // null for the face of their clip
+
+// Whether they are to look there, the camera, from now on. Off until they are asked, and whenever they cannot.
+void playing_look(Playing *playing, bool on, Vector at);
 
 Moment playing_moment(const Playing *playing);  // during the passage to a clip it is at its beginning
 void playing_take(Playing *playing, Pose *pose);  // how they are now
