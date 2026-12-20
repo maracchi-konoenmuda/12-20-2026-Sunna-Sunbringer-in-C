@@ -1,30 +1,11 @@
 #include "playing.h"
 
+#include <stdlib.h>
+
+// After so many steps all that swings has settled, whatever was before.
+enum { STEPS_TO_SETTLE = 10 * 1000000 / SWING_STEP };
+
 static const int64_t kNear = 4000;  // microseconds by which it is found out how fast something goes
-
-bool playing_create(const Character *character, Playing *playing)
-{
-    *playing = (Playing){.character = character};
-    if (pose_create(character, &playing->now) && pose_create(character, &playing->near) && pose_create(character, &playing->next) &&
-        pose_create(character, &playing->after) && passage_create(character, &playing->passage) &&
-        expression_create(character, &playing->expression)) {
-        playing->clip = clip_find(character, CLIP_STAND, 0);
-        return true;
-    }
-    playing_free(playing);
-    return false;
-}
-
-void playing_free(Playing *playing)
-{
-    expression_free(&playing->expression);
-    passage_free(&playing->passage);
-    pose_free(&playing->now);
-    pose_free(&playing->near);
-    pose_free(&playing->next);
-    pose_free(&playing->after);
-    *playing = (Playing){};
-}
 
 Moment playing_moment(const Playing *playing) { return clip_moment(playing->clip, playing->time - playing->began); }
 
@@ -39,13 +20,52 @@ static void take_clip(const Playing *playing, int64_t time, Pose *pose)
     pose_take(playing->character, &moment, pose);
 }
 
+// The same on the stage, the way they face; what swings is still where the clip has it.
+static void stand_there(const Playing *playing, int64_t time, Pose *pose)
+{
+    take_clip(playing, time, pose);
+    pose_turn(playing->character, playing->facing, pose);
+    pose_place(playing->character, pose);
+}
+
+// Works out what hangs on them up to this time, through the clip they are in. What was before the last ten seconds no longer
+// matters: so it takes no longer than that, however long the viewer was held up.
+static void swing_until(Playing *playing, int64_t time)
+{
+    const Swing *swing = &playing->swing;
+    SwingState *swung = playing->swung;
+    int64_t last = time / SWING_STEP;
+    if (!swing_has_any(swing, playing->clip))
+        swung->step = last;
+    if (last - swung->step > STEPS_TO_SETTLE) {
+        stand_there(playing, playing->time, &playing->seen);
+        swing_show(swing, playing->clip, swung, playing->time, &playing->seen);
+        swing_let_go(swing, playing->clip, &playing->seen, swung);
+        swung->step = last - STEPS_TO_SETTLE;
+        stand_there(playing, swung->step * SWING_STEP, &playing->seen);
+        swing_take_up(swing, &playing->seen, swung);
+    }
+    while (swung->step < last) {
+        stand_there(playing, (swung->step + 1) * SWING_STEP, &playing->seen);
+        swing_step(swing, playing->clip, &playing->seen, swung);
+    }
+    playing->time = time;
+}
+
 // Begins a clip, with the passage to it, facing that way.
 static void begin(Playing *playing, const Clip *clip, float facing)
 {
     const Character *character = playing->character;
-    int64_t since = playing->time - playing->picked, back = since < kNear ? since : kNear;
+    const Swing *swing = &playing->swing;
+    stand_there(playing, playing->time, &playing->seen);
+    swing_show(swing, playing->clip, playing->swung, playing->time, &playing->seen);
+    swing_let_go(swing, playing->clip, &playing->seen, playing->swung);
+
+    int64_t since = playing->time - playing->picked, earlier = since < kNear ? since : kNear;
     take_clip(playing, playing->time, &playing->now);
-    take_clip(playing, playing->time - back, &playing->near);
+    take_clip(playing, playing->time - earlier, &playing->near);
+    swing_hand_over(swing, playing->clip, clip, &playing->seen, &playing->now);
+    swing_hand_over(swing, playing->clip, clip, &playing->seen, &playing->near);
 
     // Both as seen by who faces that way and has not turned within the clip yet.
     float turn = playing->facing - facing;
@@ -54,13 +74,52 @@ static void begin(Playing *playing, const Clip *clip, float facing)
     pose_take(character, &(Moment){.clip = clip, .round = 1}, &playing->next);
     Moment later = clip_moment(clip, kNear);
     pose_take(character, &later, &playing->after);
-    passage_lay(character, (Going){&playing->now, &playing->near, (float)back / 1e6f},
+    passage_lay(character, (Going){&playing->now, &playing->near, (float)earlier / 1e6f},
         (Going){&playing->next, &playing->after, (float)later.seconds}, &playing->passage);
 
     playing->clip = clip;
     playing->facing = facing;
     playing->picked = playing->time;
     playing->began = playing->time + llroundf(playing->passage.seconds * 1e6f);
+    stand_there(playing, playing->time, &playing->seen);
+    swing_take_up(swing, &playing->seen, playing->swung);
+}
+
+bool playing_create(const Character *character, Playing *playing)
+{
+    *playing = (Playing){.character = character};
+    if (!pose_create(character, &playing->now) || !pose_create(character, &playing->near) || !pose_create(character, &playing->next) ||
+        !pose_create(character, &playing->after) || !pose_create(character, &playing->seen) || !passage_create(character, &playing->passage) ||
+        !expression_create(character, &playing->expression) || !swing_create(character, &playing->swing) ||
+        !(playing->swung = calloc(1, swing_state_size(&playing->swing)))) {
+        playing_free(playing);
+        return false;
+    }
+    const Swing *swing = &playing->swing;
+    const Clip *clip = playing->clip = clip_find(character, CLIP_STAND, 0);
+    stand_there(playing, 0, &playing->seen);
+    swing_let_go(swing, clip, &playing->seen, playing->swung);
+    swing_take_up(swing, &playing->seen, playing->swung);
+    for (int i = 0; i < STEPS_TO_SETTLE; i++) {  // all that hangs on them is at rest from the first
+        stand_there(playing, 0, &playing->seen);
+        swing_step(swing, clip, &playing->seen, playing->swung);
+    }
+    playing->swung->step = 0;
+    return true;
+}
+
+void playing_free(Playing *playing)
+{
+    free(playing->swung);
+    swing_free(&playing->swing);
+    expression_free(&playing->expression);
+    passage_free(&playing->passage);
+    pose_free(&playing->now);
+    pose_free(&playing->near);
+    pose_free(&playing->next);
+    pose_free(&playing->after);
+    pose_free(&playing->seen);
+    *playing = (Playing){};
 }
 
 // Which way they face once the turn within their clip is done with, as far as it has come.
@@ -102,13 +161,13 @@ void playing_wait(Playing *playing, int64_t microseconds)
         int64_t next = clip < expression ? clip : expression;
         if (next > until)
             break;
-        playing->time = next;
+        swing_until(playing, next);
         if (next == expression)
             playing_wear(playing, nullptr);
         else
             go_on(playing);
     }
-    playing->time = until;
+    swing_until(playing, until);
 }
 
 void playing_pick(Playing *playing, const Clip *clip, bool held)
@@ -162,5 +221,5 @@ void playing_take(Playing *playing, Pose *pose)
     take_clip(playing, playing->time, pose);
     expression_lay(playing->character, playing->time, &playing->expression, pose);
     pose_turn(playing->character, playing->facing, pose);
-    pose_place(playing->character, pose);
+    swing_show(&playing->swing, playing->clip, playing->swung, playing->time, pose);
 }

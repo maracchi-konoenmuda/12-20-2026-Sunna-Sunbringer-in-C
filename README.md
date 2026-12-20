@@ -68,10 +68,10 @@ set GAME_MAP=Maps\zzz.bin
 tools\extract_character.cmd Summer Sunna
 ```
 
-This writes `assets\characters\Sunna.character` (191 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
+This writes `assets\characters\Sunna.character` (285 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
 What is in such a file is written down in `src\character.h`.
 All clips that bear the character's name are in it; of those that cannot be played, such as those for another outfit, only the name and the
-reason. The tool also names what the clips move that is left out, as nothing hangs on it. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
+reason. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
 
 A check holds back commits, merges and pushes with game data in them, or files made from it: the hooks in `.githooks` run
 `tools/check_commit.py`, which lets only small text files of our own kinds through, and none that look like data written out.
@@ -122,7 +122,9 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `main.c` | the command line |
 | `viewer.c` | what the owner asked for, and what comes of it |
 | `window.c`, `script.c` | the two that run the viewer: the window, and a script without one |
-| `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and `drawing.hlsl` are it for Direct3D 11 |
+| `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and the three `.hlsl` files are it for Direct3D 11 |
+| `drawing.hlsl`, `view.hlsl` | the stage, and what all shaders need |
+| `figure.hlsl` | who stands on it, in the game's drawn look: `docs/look.md` |
 | `game_data.c` | whether the game data is there |
 | `character.c` | a character's data file: what is in it, and whether it is whole |
 | `clip.c` | which clip is which, and where in one a moment lies: what a song would be kept in time by |
@@ -132,6 +134,7 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `controls.c`, `clip_list.c` | the buttons, and the list of clips with its search |
 | `paper.c`, `key.h` | what those are painted on, and the keys |
 | `choices.c` | what you chose last |
+| `swing.c` | how what hangs on them swings where the clip leaves it still ([what does](docs/what-swings.md)) |
 | `camera.c`, `vector.h` | the camera that goes round, and places and turns in space |
 | `notice.c`, `picture.c`, `reason.c` | a card of words, a picture and its PNG, why something could not be done |
 

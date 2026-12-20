@@ -48,6 +48,19 @@ _Avoid_: Maid skin
 Sunna's pink top and denim shorts, named after the game's own files.
 _Avoid_: Casual, summer outfit
 
+### How she is drawn
+
+**Drawn look**:
+How the game draws its characters: steps from lit to shadowed, outlines, shine and light along the edges.
+_Avoid_: Cel shading, toon shading
+
+**Stuff**:
+One of up to five parts a texture is divided into, each taking the light in its own way, such as skin or cloth.
+_Avoid_: Material slot, material ID
+
+**Matcap**:
+A picture of a ball, from which metal and gloss take what they mirror.
+
 ### Where she is seen
 
 **Stage**:
@@ -95,6 +108,14 @@ _Avoid_: Emotion
 **Expression**:
 A clip of the face alone, laid over whatever the body does.
 _Avoid_: Facial, face preset
+
+**Keyed**:
+Moved by a clip, as the animators set it. What is keyed is never altered.
+_Avoid_: Animated, baked
+
+**Swing**:
+How hair, clothes, wings and what dangles move by themselves, by the game's settings, where a clip leaves them still.
+_Avoid_: Physics, cloth simulation, secondary motion
 
 **Shape**:
 Something a part can do in itself without a bone, such as a face shutting its eyes or lifting a brow.

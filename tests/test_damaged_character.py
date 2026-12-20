@@ -10,11 +10,15 @@ import unittest
 
 import made_up
 from hidden_run import ROOT, VIEWER, HiddenRun
-from made_up import (BLINK, DANCE, EXPRESSION, MOOD, OTHER, POSITION, ROTATION, SCALE, SHAPE, STAND, TURN, WAY, bone, box, character, clip,
-                     clip_not_to_be_played, joint, material, part, plain, sealed, shape, texture, track, vertex)
+from made_up import (BLINK, DANCE, EXPRESSION, MOOD, OTHER, POSITION, ROTATION, SCALE, SHAPE, STAND, TURN, WAY, body, bone, box, character, clip,
+                     clip_not_to_be_played, cloth, joint, material, part, plain, point, sealed, shape, stuff, texture, track, vertex)
 
 HEAD = made_up.HEAD.size
 NAN, INFINITE = float("nan"), float("inf")
+
+
+def drawn(of_texture=0, **more):
+    return material(of_texture, **{"look": made_up.DRAWN, "normals": 0, "made_of": 0, "finish": 0, **more})
 
 
 def whole():
@@ -22,7 +26,8 @@ def whole():
     bones = [bone("root"), bone("arm", 0, (0, 1, 0)), bone("hand", 1, (0.2, 0, 0))]
     textures = [plain(255, 0, 0, 255), texture(bytes(range(84)), 4, 4, mips=3, called="with mips"),
                 texture(bytes([0x40]) + bytes(47), 8, 4, made_up.BC7, mips=2, called="packed")]
-    materials = [material(0), material(1, over=1, both_sides=1), material(2), material()]
+    materials = [material(0), material(1, over=1, both_sides=1),
+                 drawn(2, made_of=1, matcaps=(0, 1, 2, -1, -1), glows=1), material()]
     vertices, indices = box((-0.2, -0.2, -0.2), (0.2, 0.2, 0.2), (0, 1, 0, 0), (0.75, 0.25, 0, 0))
     parts = [part("body", vertices, indices, joints=[joint(0), joint(1)],
                   sections=[(0, 12, 0), (12, 12, 1), (24, 6, 2), (30, 6, made_up.NO_MATERIAL)]),
@@ -35,7 +40,9 @@ def whole():
              clip("glad no more", OTHER, [track(WAY, 0, (1, 0, 0)), track(TURN, 0, (0, 1, 0, 0))], 2, goes_round=0),
              clip("face", EXPRESSION, [track(SHAPE, 0, (1,))], 2, then=7), clip("shut", EXPRESSION, [track(BLINK, 0, (0,), (1,))], 2, goes_round=0),
              clip_not_to_be_played("lost", "It cannot be read.")]
-    return character("Somebody", bones, textures, materials, parts, shapes, clips)
+    cloths = [cloth("tail", [point(0), point(1, 0), point(2, 1), point(2, 2, (0.1, 0, 0))], [body(0, (0, 0, 0), 0.1, (0, 1, 0), 0.2)], weight=0.5),
+              cloth("nothing", [])]
+    return character("Somebody", bones, textures, materials, parts, shapes, clips, cloths, felt=(0, 0.25, 0.5))
 
 
 class Damaged(HiddenRun):
@@ -96,6 +103,17 @@ class Damaged(HiddenRun):
             "a texture before the first": dict(materials=[material(-2)]),
             "a colour that is none": dict(materials=[material(colour=(NAN, 0, 0, 1))]),
             "neither laid over nor not": dict(materials=[material(over=2)]),
+            "a look nobody knows": dict(materials=[material(0, look=2)]),
+            "the drawn look without its textures": dict(materials=[material(0, look=1)]),
+            "a drawn look's texture that is not there": dict(materials=[material(0, look=1, normals=0, made_of=0, finish=1)]),
+            "a matcap that is not there": dict(materials=[drawn(matcaps=(-1, -1, 1, -1, -1))]),
+            "a matcap laid on in no known way": dict(materials=[drawn(stuffs=[stuff()] * 4 + [stuff(matcap_blend=3)])]),
+            "a highlight of no known shape": dict(materials=[drawn(stuffs=[stuff(streaks=2)] + [stuff()] * 4)]),
+            "a shadow that is no colour": dict(materials=[drawn(stuffs=[stuff()] * 3 + [stuff(shadow=(1, NAN, 1))] + [stuff()])]),
+            "a highlight that is none": dict(materials=[drawn(highlights=NAN)]),
+            "skin beyond the last stuff": dict(materials=[drawn(skin=6)]),
+            "a vertex that faces nowhere": dict(parts=[part("p", [vertex((0, 0, 0), normal=(0, 0, 0))] * 4, turn)]),
+            "a vertex with its texture askew": dict(parts=[part("p", [vertex((0, 0, 0), tangent=(1, 0, 0, 0))] * 4, turn)]),
             "a corner that is not there": dict(parts=[part("p", plate, [0, 1, 3])]),
             "a corner nowhere": dict(parts=[part("p", [vertex((0, INFINITE, 0))] * 3, turn)]),
             "a texture's place nowhere": dict(parts=[part("p", [vertex((0, 0, 0), (NAN, 0))] * 3, turn)]),
@@ -146,6 +164,24 @@ class Damaged(HiddenRun):
             "a second way to go": dict(clips=[clip("c", STAND, [track(WAY, 1, (0, 0, 0))], 2)]),
             "a way that turns by nothing": dict(clips=[clip("c", STAND, [track(TURN, 0, (0, 0, 0, 0))], 2)]),
             "a key that is no turn": dict(clips=[clip("c", STAND, [track(ROTATION, 0, (0, 0, 0, 0))], 2)]),
+            "felt of a bone that is not there": dict(felt=(1, 0, 0)),
+            "less than nothing felt": dict(felt=(0, -1, 0)),
+            "a cloth without a name": dict(cloths=[cloth("", [])]),
+            "a cloth of no weight that is a number": dict(cloths=[cloth("c", [], weight=NAN)]),
+            "a point on a bone that is not there": dict(cloths=[cloth("c", [point(1)])]),
+            "a point that hangs from a later one": dict(cloths=[cloth("c", [point(0, 1, (0, 1, 0)), point(0)])]),
+            "a point that hangs from itself": dict(cloths=[cloth("c", [point(0, 0, (0, 1, 0))])]),
+            "an end that hangs from nothing": dict(cloths=[cloth("c", [point(0, -1, (0, 1, 0))])]),
+            "something hanging from an end": dict(cloths=[cloth("c", [point(0), point(0, 0, (0, 1, 0)), point(0, 1, (0, 1, 0))])]),
+            "a point of a bone that does not hang below": dict(bones=[bone("root"), bone("other")], cloths=[cloth("c", [point(0), point(1, 0)])]),
+            "the end of another bone": dict(bones=[bone("root"), bone("other", 0)], cloths=[cloth("c", [point(0), point(1, 0, (0, 1, 0))])]),
+            "an end nowhere": dict(cloths=[cloth("c", [point(0), point(0, 0, (0, NAN, 0))])]),
+            "a point without a mass": dict(cloths=[cloth("c", [point(0, mass=0)])]),
+            "a pull without end": dict(cloths=[cloth("c", [point(0, to_pose=1)])]),
+            "slowed by more than all": dict(cloths=[cloth("c", [point(0, slowing=1.5)])]),
+            "a limit that is no angle": dict(cloths=[cloth("c", [point(0, furthest=0)])]),
+            "kept out of a bone that is not there": dict(cloths=[cloth("c", [point(0)], [body(1, (0, 0, 0), 1, (0, 0, 0), 1)])]),
+            "kept out of less than nothing": dict(cloths=[cloth("c", [point(0)], [body(0, (0, 0, 0), -1, (0, 0, 0), 1)])]),
         }
         for name, wrong in cases.items():
             with self.subTest(name):
@@ -153,7 +189,7 @@ class Damaged(HiddenRun):
 
     def test_numbers_of_things_that_cannot_be(self):
         good = whole()
-        for at in range(HEAD + 64, HEAD + 88, 4):
+        for at in range(HEAD + 64, HEAD + 92, 4):
             for number in (0x7FFFFFFF, 0xFFFFFFFF, 0x10000):
                 with self.subTest(at=at, number=number):
                     self.told(sealed(good[HEAD:at] + struct.pack("<I", number) + good[at + 4:]))
@@ -235,6 +271,27 @@ class ThoseThatAreHere(HiddenRun):
             self.assertEqual(lengths.get("Sunna"), [12.3, 13.5], "the game has two dances for her, of these lengths")
         if not lengths:
             self.skipTest("there is no game data with dances here")
+
+    def test_what_hangs_on_them_neither_stretches_nor_trembles(self):
+        """As long as ever, and at rest again soon after they stop dancing. Of Sunna's the animators moved nearly all by hand."""
+        files = sorted((ROOT / "assets" / "characters").glob("*.character"))
+        if not files:
+            self.skipTest("there is no game data here")
+        for file in files:
+            times = [0.02 * i for i in range(50)] + [2 + i / 60 for i in range(60)]
+            waits = "".join(f"wait {b - a:.6f}\nreport {i}.txt\n" for i, (a, b) in enumerate(zip([0, *times], times)))
+            self.see(file.stem, f"resize 64 64\npress 1\nwait 11\nreport dance.txt\npress 0\n{waits}")
+            reports = [self.report(f"{i}.txt") for i in range(len(times))]
+            at = [{name[len("end of "):]: [float(x) for x in report[name].split()] for name in report if name.startswith("end of ")}
+                  for report in reports]
+            for name in at[0]:
+                lengths = [math.dist(ends[name], [float(x) for x in report[f"bone {name}"].split()]) for ends, report in zip(at, reports)]
+                self.assertLess(max(lengths) - min(lengths), 0.0004, f"{file.stem} {name}")
+                if name in reports[0]["swings"].split(", "):
+                    self.assertLess(max(math.dist(a[name], b[name]) for a, b in zip(at[50:], at[51:])), 0.002, f"{file.stem} {name}")
+            if file.stem == "Sunna":
+                keyed = [set(self.report(name)["keyed"].split(", ")) for name in ("dance.txt", "0.txt")]
+                self.assertEqual(keyed[0] - keyed[1], {"Ctr_Huan_01"})  # the ring on her backpack, which her idle clip leaves still
 
     def see(self, character, script):
         (self.folder / "script.txt").write_text(script)

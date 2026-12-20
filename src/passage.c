@@ -44,7 +44,7 @@ void passage_free(Passage *passage)
 // The turn that leads from one to the other the short way: its axis, as long as its angle.
 static Vector way_round(Quaternion from, Quaternion to)
 {
-    Quaternion by = turned(turned_back(from), to);
+    Quaternion by = both(back(from), to);
     if (by.w < 0)
         by = (Quaternion){-by.x, -by.y, -by.z, -by.w};
     float across = sqrtf(by.x * by.x + by.y * by.y + by.z * by.z);
@@ -121,7 +121,7 @@ void passage_take(const Character *character, const Passage *passage, float seco
         float angle = length_of(round), by = angle > 1e-9f ? sinf(angle / 2) / angle : 0.5f;
         pose->placed[i] = (Placement){
             .position = three_at(course, share),
-            .rotation = turned(passage->from[i], (Quaternion){round.x * by, round.y * by, round.z * by, cosf(angle / 2)}),
+            .rotation = both(passage->from[i], (Quaternion){round.x * by, round.y * by, round.z * by, cosf(angle / 2)}),
             .scale = three_at(course + 6, share),
         };
     }

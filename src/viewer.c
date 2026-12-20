@@ -525,5 +525,6 @@ void viewer_report(const Viewer *viewer, FILE *out)
         report_playing(&viewer->playing, &now, out);
         report_controls(viewer, out);
         report_character(&viewer->character, &viewer->pose, out);
+        swing_report(&viewer->playing.swing, viewer->playing.clip, &viewer->pose, out);
     }
 }

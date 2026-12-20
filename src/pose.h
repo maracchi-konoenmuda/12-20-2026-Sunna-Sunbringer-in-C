@@ -24,6 +24,9 @@ void pose_copy(const Character *character, const Pose *from, Pose *to);
 void pose_turn(const Character *character, float radians, Pose *pose);
 void pose_place(const Character *character, Pose *pose);
 
+// Puts the bones on the stage anew, after how some are placed as seen from their parents has changed.
+void pose_place(const Character *character, Pose *pose);
+
 typedef struct Box {
     Vector low, high;
 } Box;

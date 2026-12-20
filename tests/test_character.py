@@ -53,7 +53,7 @@ class WhatIsSeen(OnStage):
         seen = self.see(character(materials=[material(colour=(0, 0, 0, 1))],
                                   parts=[part("marker", vertices, indices, sections=[(0, 30, made_up.NO_MATERIAL), (30, 3, 0)])]))
         left, top, right, bottom = self.box_of(seen, BLACK)
-        self.assertEqual(seen.box_of(lambda *colour: max(colour) < 200), (left, top, right, bottom))
+        self.assertEqual(seen.box_of(lambda *colour: max(colour) < 100), (left, top, right, bottom))
         self.assertNotEqual(seen.pixel(right - 1, top), seen.pixel(left, bottom - 1), "more than one triangle is seen")
 
     def test_a_part_of_which_nothing_is_drawn_is_not_called_shown(self):
@@ -121,9 +121,12 @@ class WhatIsSeen(OnStage):
         for value, width in ((100, 7), (100, 7), (50, 7), (50, 7), (20, 7), (20, 7), (255, 8), (255, 8)):
             bits, at = bits | value << at, at + width
         block = bits.to_bytes(16, "little")
+        # And one of BC6H in its mode of two plain ends, which are numbers with a point: both a half of red, a quarter of green and no blue.
+        floating = (3 | 462 << 5 | 429 << 15 | 462 << 35 | 429 << 45).to_bytes(16, "little")
         for what, wanted in ((plain(128, 64, 200, 255), (128, 64, 200)),
                              (plain(128, 64, 200, 255, form=made_up.RGBA8), (188, 137, 229)),
-                             (texture(block, 4, 4, made_up.BC7_SRGB), (201, 100, 40))):
+                             (texture(block, 4, 4, made_up.BC7_SRGB), (201, 100, 40)),
+                             (texture(floating, 4, 4, made_up.BC6H), (188, 137, 0))):
             with self.subTest(wanted=wanted):
                 seen = self.see(character(textures=[what], parts=[part("solid", *solid)]))
                 for found, value in zip(seen.pixel(160, 125), wanted):

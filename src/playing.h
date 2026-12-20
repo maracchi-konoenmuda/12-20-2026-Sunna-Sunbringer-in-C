@@ -1,6 +1,7 @@
 // What a character plays: which clip, since when, what follows it, how one passes into the next, and the expression laid over it all.
 // Everyone on the stage has their own. It goes by the times at which something was asked for or came to its end, never by how often
-// it is looked at, so it is the same at any number of pictures a second.
+// it is looked at, so it is the same at any number of pictures a second. What
+// hangs on them swings in steps of its own (swing.h), which go through the passages too.
 //
 // A clip that does not go round is followed by the one its data names, and without one the character stands again. The middle of a
 // gesture goes round: at least once, and until they are let go.
@@ -8,6 +9,7 @@
 
 #include "expression.h"
 #include "passage.h"
+#include "swing.h"
 
 typedef struct Playing {
     const Character *character;
@@ -20,7 +22,9 @@ typedef struct Playing {
     float facing;     // which way they are turned, in radians from the front, seen from above to the right
     Passage passage;
     Expression expression;
-    Pose now, near, next, after;  // to work with
+    Swing swing;        // what hangs on them,
+    SwingState *swung;  // and how it does
+    Pose now, near, next, after, seen;  // to work with
 } Playing;
 
 bool playing_create(const Character *character, Playing *playing);  // standing, as from the first; false if there is no memory for it

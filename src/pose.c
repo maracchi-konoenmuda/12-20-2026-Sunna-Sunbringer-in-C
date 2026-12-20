@@ -109,8 +109,8 @@ void pose_turn(const Character *character, float radians, Pose *pose)
     Quaternion by = {.y = sinf(radians / 2), .w = cosf(radians / 2)};
     for (uint32_t i = 0; i < character->bone_count; i++)
         if (character->bones[i].parent < 0) {
-            pose->placed[i].position = turned_by(by, pose->placed[i].position);
-            pose->placed[i].rotation = turned(by, pose->placed[i].rotation);
+            pose->placed[i].position = turned(by, pose->placed[i].position);
+            pose->placed[i].rotation = both(by, pose->placed[i].rotation);
         }
 }
 

@@ -21,14 +21,23 @@ static const BYTE kStagePs[] = {
 static const BYTE kFigureVs[] = {
 #embed "figure_vs.cso"
 };
-static const BYTE kFigurePs[] = {
-#embed "figure_ps.cso"
+static const BYTE kPaintedPs[] = {
+#embed "painted_ps.cso"
+};
+static const BYTE kDrawnPs[] = {
+#embed "drawn_ps.cso"
+};
+static const BYTE kLineVs[] = {
+#embed "line_vs.cso"
+};
+static const BYTE kLinePs[] = {
+#embed "line_ps.cso"
 };
 static const BYTE kOverlayPs[] = {
 #embed "overlay_ps.cso"
 };
 
-// As the shaders have them, in drawing.hlsl: each vector begins a row of four.
+// As the shaders have them, in view.hlsl: each vector begins a row of four.
 typedef struct Constants {
     Vector eye;
     float gap1;
@@ -44,10 +53,15 @@ typedef struct Place {
     int left, top, gap[2];
 } Place;
 
+// In figure.hlsl.
 typedef struct MaterialConstants {
     float colour[4], piece[4];
-    uint32_t first_joint, gap[3];  // of the part, among all joints
+    uint32_t first_joint;  // of the part, among all joints
+    uint32_t skin, glows, matcaps_painted;
+    float bumps, metallic, glossiness, highlights, line_width, line_back, gap[2];
+    Stuff stuffs[STUFFS];
 } MaterialConstants;
+static_assert(sizeof(MaterialConstants) % 16 == 0 && offsetof(MaterialConstants, stuffs) % 16 == 0 && sizeof(Stuff) % 16 == 0);
 
 // What the graphics card has of a character.
 typedef struct OnCard {
@@ -60,19 +74,23 @@ typedef struct OnCard {
     uint32_t joint_count;
 } OnCard;
 
+static const DXGI_FORMAT kColourFormat = DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+static const UINT kDepthSlot = 10;  // where figure.hlsl has depths
 static const DXGI_FORMAT kDepthFormat = DXGI_FORMAT_D32_FLOAT;
+enum { POINTS_IN_PIXEL = 4 };  // at which each pixel is drawn, so that edges are smooth
 
 struct Drawing {
     bool on_processor;
     ID3D11Device *device;
     ID3D11DeviceContext *context;
-    ID3D11VertexShader *full_vs, *figure_vs;
-    ID3D11PixelShader *stage_ps, *figure_ps, *overlay_ps;
+    ID3D11VertexShader *full_vs, *figure_vs, *line_vs;
+    ID3D11PixelShader *stage_ps, *painted_ps, *drawn_ps, *line_ps, *overlay_ps;
     ID3D11InputLayout *vertex_layout;
     ID3D11Buffer *constants, *place, *material;
-    ID3D11SamplerState *smooth;
+    ID3D11SamplerState *smooth, *bounded;  // the second does not go round at a texture's edge
     ID3D11ShaderResourceView *white;         // for what has no texture
     ID3D11RasterizerState *from_both_sides;  // also what is seen from behind
+    ID3D11RasterizerState *from_behind;      // only that
     ID3D11DepthStencilState *behind_nothing; // hidden by what is before it, and hides nothing itself
     ID3D11RasterizerState *within_bounds;  // draws only within the scissor rectangle
     ID3D11BlendState *laid_over;
@@ -80,7 +98,10 @@ struct Drawing {
     int width, height;  // of the picture that was drawn last
     ID3D11Texture2D *picture;
     ID3D11RenderTargetView *picture_target;
-    ID3D11DepthStencilView *depth;
+    ID3D11Texture2D *points;  // the picture before the points of each pixel are made one
+    ID3D11RenderTargetView *points_target;
+    ID3D11DepthStencilView *depth, *depth_to_read;  // both of the points; the second lets it be read while it hides things
+    ID3D11ShaderResourceView *depth_view;
 
     OnCard on_card;
 
@@ -177,7 +198,7 @@ static HRESULT create_constants(ID3D11Device *device, UINT size, ID3D11Buffer **
 static HRESULT create_texture(ID3D11Device *device, const Texture *texture, ID3D11ShaderResourceView **view)
 {
     const TextureHead *head = texture->head;
-    bool blocks = head->format == TEXTURE_BC7 || head->format == TEXTURE_BC7_AS_SEEN;
+    bool blocks = is_packed(head->format);
     D3D11_SUBRESOURCE_DATA mips[32] = {};
     const uint8_t *next = texture->bytes;
     for (uint32_t i = 0; i < head->mips; i++) {
@@ -215,7 +236,13 @@ static bool create_what_draws(Drawing *drawing, Reason *why)
     if (SUCCEEDED(result))
         result = ID3D11Device_CreateVertexShader(device, kFigureVs, sizeof kFigureVs, nullptr, &drawing->figure_vs);
     if (SUCCEEDED(result))
-        result = ID3D11Device_CreatePixelShader(device, kFigurePs, sizeof kFigurePs, nullptr, &drawing->figure_ps);
+        result = ID3D11Device_CreateVertexShader(device, kLineVs, sizeof kLineVs, nullptr, &drawing->line_vs);
+    if (SUCCEEDED(result))
+        result = ID3D11Device_CreatePixelShader(device, kPaintedPs, sizeof kPaintedPs, nullptr, &drawing->painted_ps);
+    if (SUCCEEDED(result))
+        result = ID3D11Device_CreatePixelShader(device, kDrawnPs, sizeof kDrawnPs, nullptr, &drawing->drawn_ps);
+    if (SUCCEEDED(result))
+        result = ID3D11Device_CreatePixelShader(device, kLinePs, sizeof kLinePs, nullptr, &drawing->line_ps);
     if (SUCCEEDED(result)) {
         const D3D11_INPUT_ELEMENT_DESC vertex[] = {
             {.SemanticName = "POSITION", .Format = DXGI_FORMAT_R32G32B32_FLOAT, .AlignedByteOffset = offsetof(Vertex, position)},
@@ -223,6 +250,10 @@ static bool create_what_draws(Drawing *drawing, Reason *why)
             {.SemanticName = "BACK_UV", .Format = DXGI_FORMAT_R32G32_FLOAT, .AlignedByteOffset = offsetof(Vertex, back_uv)},
             {.SemanticName = "JOINTS", .Format = DXGI_FORMAT_R16G16B16A16_UINT, .AlignedByteOffset = offsetof(Vertex, joints)},
             {.SemanticName = "WEIGHTS", .Format = DXGI_FORMAT_R32G32B32A32_FLOAT, .AlignedByteOffset = offsetof(Vertex, weights)},
+            {.SemanticName = "NORMAL", .Format = DXGI_FORMAT_R32G32B32_FLOAT, .AlignedByteOffset = offsetof(Vertex, normal)},
+            {.SemanticName = "TANGENT", .Format = DXGI_FORMAT_R32G32B32A32_FLOAT, .AlignedByteOffset = offsetof(Vertex, tangent)},
+            {.SemanticName = "MARKS", .Format = DXGI_FORMAT_R8G8B8A8_UNORM, .AlignedByteOffset = offsetof(Vertex, marks)},
+            {.SemanticName = "LINE_NORMAL", .Format = DXGI_FORMAT_R32G32_FLOAT, .AlignedByteOffset = offsetof(Vertex, line_normal)},
         };
         result = ID3D11Device_CreateInputLayout(
             device, vertex, ARRAYSIZE(vertex), kFigureVs, sizeof kFigureVs, &drawing->vertex_layout);
@@ -242,6 +273,9 @@ static bool create_what_draws(Drawing *drawing, Reason *why)
             .MaxLOD = D3D11_FLOAT32_MAX,
         };
         result = ID3D11Device_CreateSamplerState(device, &wanted, &drawing->smooth);
+        wanted.AddressU = wanted.AddressV = wanted.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        if (SUCCEEDED(result))
+            result = ID3D11Device_CreateSamplerState(device, &wanted, &drawing->bounded);
     }
     if (SUCCEEDED(result)) {
         static const uint8_t white[4] = {255, 255, 255, 255};
@@ -251,6 +285,9 @@ static bool create_what_draws(Drawing *drawing, Reason *why)
     if (SUCCEEDED(result)) {
         D3D11_RASTERIZER_DESC wanted = {.FillMode = D3D11_FILL_SOLID, .CullMode = D3D11_CULL_NONE, .DepthClipEnable = TRUE};
         result = ID3D11Device_CreateRasterizerState(device, &wanted, &drawing->from_both_sides);
+        wanted.CullMode = D3D11_CULL_FRONT;
+        if (SUCCEEDED(result))
+            result = ID3D11Device_CreateRasterizerState(device, &wanted, &drawing->from_behind);
     }
     if (SUCCEEDED(result)) {
         D3D11_DEPTH_STENCIL_DESC wanted = {
@@ -309,6 +346,17 @@ static void let_go(OnCard *on_card)
     *on_card = (OnCard){};
 }
 
+static void let_go_of_picture(Drawing *drawing)
+{
+    RELEASE(drawing->depth_view);
+    RELEASE(drawing->depth_to_read);
+    RELEASE(drawing->depth);
+    RELEASE(drawing->points_target);
+    RELEASE(drawing->points);
+    RELEASE(drawing->picture_target);
+    RELEASE(drawing->picture);
+}
+
 void drawing_free(Drawing *drawing)
 {
     if (!drawing)
@@ -317,16 +365,19 @@ void drawing_free(Drawing *drawing)
     for (size_t i = 0; i < MOST_OVERLAYS; i++)
         RELEASE(drawing->overlays[i]);
     let_go(&drawing->on_card);
-    RELEASE(drawing->depth);
-    RELEASE(drawing->picture_target);
-    RELEASE(drawing->picture);
+    let_go_of_picture(drawing);
     RELEASE(drawing->behind_nothing);
+    RELEASE(drawing->from_behind);
     RELEASE(drawing->from_both_sides);
     RELEASE(drawing->white);
+    RELEASE(drawing->bounded);
     RELEASE(drawing->smooth);
     RELEASE(drawing->material);
     RELEASE(drawing->vertex_layout);
-    RELEASE(drawing->figure_ps);
+    RELEASE(drawing->line_ps);
+    RELEASE(drawing->drawn_ps);
+    RELEASE(drawing->painted_ps);
+    RELEASE(drawing->line_vs);
     RELEASE(drawing->figure_vs);
     RELEASE(drawing->laid_over);
     RELEASE(drawing->within_bounds);
@@ -340,35 +391,50 @@ void drawing_free(Drawing *drawing)
     free(drawing);
 }
 
+static HRESULT create_target(
+    ID3D11Device *device, D3D11_TEXTURE2D_DESC wanted, UINT points, ID3D11Texture2D **texture, ID3D11RenderTargetView **target)
+{
+    wanted.Format = kColourFormat;
+    wanted.SampleDesc.Count = points;
+    wanted.BindFlags = D3D11_BIND_RENDER_TARGET;
+    HRESULT result = ID3D11Device_CreateTexture2D(device, &wanted, nullptr, texture);
+    if (SUCCEEDED(result))
+        result = ID3D11Device_CreateRenderTargetView(device, (ID3D11Resource *)*texture, nullptr, target);
+    return result;
+}
+
+static HRESULT create_depth(Drawing *drawing, D3D11_TEXTURE2D_DESC wanted)
+{
+    ID3D11Device *device = drawing->device;
+    wanted.Format = DXGI_FORMAT_R32_TYPELESS;
+    wanted.SampleDesc.Count = POINTS_IN_PIXEL;
+    wanted.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+    D3D11_DEPTH_STENCIL_VIEW_DESC hides = {.Format = kDepthFormat, .ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2DMS};
+    D3D11_SHADER_RESOURCE_VIEW_DESC is_read = {.Format = DXGI_FORMAT_R32_FLOAT, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DMS};
+    ID3D11Texture2D *depth = nullptr;
+    HRESULT result = ID3D11Device_CreateTexture2D(device, &wanted, nullptr, &depth);
+    if (SUCCEEDED(result))
+        result = ID3D11Device_CreateDepthStencilView(device, (ID3D11Resource *)depth, &hides, &drawing->depth);
+    hides.Flags = D3D11_DSV_READ_ONLY_DEPTH;
+    if (SUCCEEDED(result))
+        result = ID3D11Device_CreateDepthStencilView(device, (ID3D11Resource *)depth, &hides, &drawing->depth_to_read);
+    if (SUCCEEDED(result))
+        result = ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource *)depth, &is_read, &drawing->depth_view);
+    RELEASE(depth);
+    return result;
+}
+
 static bool fit_picture(Drawing *drawing, int width, int height, Reason *why)
 {
-    if (drawing->depth && drawing->width == width && drawing->height == height)
+    if (drawing->depth_view && drawing->width == width && drawing->height == height)
         return true;
-    RELEASE(drawing->depth);
-    RELEASE(drawing->picture_target);
-    RELEASE(drawing->picture);
-    D3D11_TEXTURE2D_DESC wanted = {
-        .Width = (UINT)width,
-        .Height = (UINT)height,
-        .MipLevels = 1,
-        .ArraySize = 1,
-        .Format = DXGI_FORMAT_B8G8R8A8_UNORM_SRGB,
-        .SampleDesc.Count = 1,
-        .BindFlags = D3D11_BIND_RENDER_TARGET,
-    };
-    HRESULT result = ID3D11Device_CreateTexture2D(drawing->device, &wanted, nullptr, &drawing->picture);
+    let_go_of_picture(drawing);
+    D3D11_TEXTURE2D_DESC wanted = {.Width = (UINT)width, .Height = (UINT)height, .MipLevels = 1, .ArraySize = 1};
+    HRESULT result = create_target(drawing->device, wanted, 1, &drawing->picture, &drawing->picture_target);
     if (SUCCEEDED(result))
-        result = ID3D11Device_CreateRenderTargetView(
-            drawing->device, (ID3D11Resource *)drawing->picture, nullptr, &drawing->picture_target);
-    if (SUCCEEDED(result)) {
-        wanted.Format = kDepthFormat;
-        wanted.BindFlags = D3D11_BIND_DEPTH_STENCIL;
-        ID3D11Texture2D *depth = nullptr;
-        result = ID3D11Device_CreateTexture2D(drawing->device, &wanted, nullptr, &depth);
-        if (SUCCEEDED(result))
-            result = ID3D11Device_CreateDepthStencilView(drawing->device, (ID3D11Resource *)depth, nullptr, &drawing->depth);
-        RELEASE(depth);
-    }
+        result = create_target(drawing->device, wanted, POINTS_IN_PIXEL, &drawing->points, &drawing->points_target);
+    if (SUCCEEDED(result))
+        result = create_depth(drawing, wanted);
     if (failed(result, "make a picture of this size", why))
         return false;
     drawing->width = width;
@@ -499,22 +565,72 @@ static void fill(Drawing *drawing, ID3D11Buffer *buffer, const void *values)
     ID3D11DeviceContext_UpdateSubresource(drawing->context, (ID3D11Resource *)buffer, 0, nullptr, values, 0, 0);
 }
 
-static void draw_section(Drawing *drawing, const Section *section, uint32_t first_vertex, uint32_t first_index, uint32_t first_joint)
+// In what order a figure is drawn.
+typedef enum Pass {
+    PASS_DEPTH,      // what hides what is behind it, for the light along the edges to know where they are
+    PASS_COLOURS,    // the same, to be seen
+    PASS_LINES,      // and the outlines of what has the drawn look
+    PASS_LAID_OVER,  // what hides nothing
+} Pass;
+
+static bool belongs_to(const Material *material, Pass pass)
+{
+    if (pass == PASS_LINES)
+        return !material->laid_over && material->look == LOOK_DRAWN && material->line_width > 0;
+    return material->laid_over == (pass == PASS_LAID_OVER);
+}
+
+static void give_material(Drawing *drawing, const Material *material, uint32_t first_joint)
+{
+    OnCard *on_card = &drawing->on_card;
+    MaterialConstants values = {
+        .first_joint = first_joint,
+        .skin = material->skin,
+        .glows = material->glows,
+        .matcaps_painted = material->matcaps_painted,
+        .bumps = material->bumps,
+        .metallic = material->metallic,
+        .glossiness = material->glossiness,
+        .highlights = material->highlights,
+        .line_width = material->line_width,
+        .line_back = material->line_back,
+    };
+    memcpy(values.colour, material->colour, sizeof values.colour);
+    memcpy(values.piece, material->piece, sizeof values.piece);
+
+    // As figure.hlsl has them: t0, t2 to t4, and t5 to t9.
+    ID3D11ShaderResourceView *const *textures = on_card->textures;
+    ID3D11DeviceContext_PSSetShaderResources(
+        drawing->context, 0, 1, material->texture < 0 ? &drawing->white : &textures[material->texture]);
+    if (material->look == LOOK_DRAWN) {
+        memcpy(values.stuffs, material->stuffs, sizeof values.stuffs);
+        ID3D11ShaderResourceView *more[3 + STUFFS] = {
+            textures[material->normals], textures[material->made_of], textures[material->finish]};
+        for (int i = 0; i < STUFFS; i++) {
+            more[3 + i] = material->matcaps[i] < 0 ? drawing->white : textures[material->matcaps[i]];
+            if (material->matcaps[i] < 0)
+                values.stuffs[i].matcap_opacity = 0;
+        }
+        ID3D11DeviceContext_PSSetShaderResources(drawing->context, 2, ARRAYSIZE(more), more);
+    }
+    fill(drawing, drawing->material, &values);
+}
+
+static void draw_section(Drawing *drawing, Pass pass, const Section *section, uint32_t first_vertex, uint32_t first_index,
+    uint32_t first_joint)
 {
     ID3D11DeviceContext *context = drawing->context;
     const Material *material = &drawing->on_card.character->materials[section->material];
-    MaterialConstants values = {.first_joint = first_joint};
-    memcpy(values.colour, material->colour, sizeof values.colour);
-    memcpy(values.piece, material->piece, sizeof values.piece);
-    fill(drawing, drawing->material, &values);
-    ID3D11DeviceContext_RSSetState(context, material->both_sides ? drawing->from_both_sides : nullptr);
-    ID3D11DeviceContext_PSSetShaderResources(
-        context, 0, 1, material->texture < 0 ? &drawing->white : &drawing->on_card.textures[material->texture]);
+    give_material(drawing, material, first_joint);
+    ID3D11DeviceContext_RSSetState(
+        context, pass == PASS_LINES ? drawing->from_behind : material->both_sides ? drawing->from_both_sides : nullptr);
+    if (pass == PASS_COLOURS || pass == PASS_LAID_OVER)
+        ID3D11DeviceContext_PSSetShader(
+            context, material->look == LOOK_DRAWN ? drawing->drawn_ps : drawing->painted_ps, nullptr, 0);
     ID3D11DeviceContext_DrawIndexed(context, section->count, first_index + section->first, (INT)first_vertex);
 }
 
-// Those of the figure's materials that hide what is behind them, or those that are laid over it.
-static void draw_sections(Drawing *drawing, bool laid_over)
+static void draw_sections(Drawing *drawing, Pass pass)
 {
     const Character *character = drawing->on_card.character;
     uint32_t first_vertex = 0, first_index = 0, first_joint = 0;
@@ -522,8 +638,8 @@ static void draw_sections(Drawing *drawing, bool laid_over)
         const Part *part = &character->parts[i];
         for (uint32_t k = 0; k < part->head->sections; k++) {
             const Section *section = &part->sections[k];
-            if (section_is_seen(part, section) && character->materials[section->material].laid_over == laid_over)
-                draw_section(drawing, section, first_vertex, first_index, first_joint);
+            if (section_is_seen(part, section) && belongs_to(&character->materials[section->material], pass))
+                draw_section(drawing, pass, section, first_vertex, first_index, first_joint);
         }
         first_vertex += part->head->vertices;
         first_index += part->head->indices;
@@ -562,24 +678,40 @@ static void draw_figure(Drawing *drawing, const Figure *figure)
     shift_vertices(drawing, figure);
 
     ID3D11DeviceContext_ClearDepthStencilView(context, drawing->depth, D3D11_CLEAR_DEPTH, 1, 0);
-    ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->picture_target, drawing->depth);
     ID3D11DeviceContext_IASetInputLayout(context, drawing->vertex_layout);
     ID3D11DeviceContext_IASetVertexBuffers(context, 0, 1, &on_card->vertices, &(UINT){sizeof(Vertex)}, &(UINT){0});
     ID3D11DeviceContext_IASetIndexBuffer(context, on_card->indices, DXGI_FORMAT_R32_UINT, 0);
-    ID3D11DeviceContext_VSSetShader(context, drawing->figure_vs, nullptr, 0);
     ID3D11DeviceContext_VSSetConstantBuffers(context, 0, 1, &drawing->constants);
     ID3D11DeviceContext_VSSetConstantBuffers(context, 2, 1, &drawing->material);
     ID3D11DeviceContext_VSSetShaderResources(context, 1, 1, &on_card->joints_view);
-    ID3D11DeviceContext_PSSetShader(context, drawing->figure_ps, nullptr, 0);
+    ID3D11SamplerState *samplers[] = {drawing->smooth, drawing->bounded};
     ID3D11DeviceContext_PSSetConstantBuffers(context, 2, 1, &drawing->material);
-    ID3D11DeviceContext_PSSetSamplers(context, 0, 1, &drawing->smooth);
+    ID3D11DeviceContext_PSSetSamplers(context, 0, ARRAYSIZE(samplers), samplers);
 
-    draw_sections(drawing, false);
+    ID3D11DeviceContext_VSSetShader(context, drawing->figure_vs, nullptr, 0);
+    ID3D11DeviceContext_PSSetShader(context, nullptr, nullptr, 0);
+    ID3D11DeviceContext_OMSetRenderTargets(context, 0, nullptr, drawing->depth);
+    draw_sections(drawing, PASS_DEPTH);
+
+    ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->points_target, drawing->depth_to_read);
+    ID3D11DeviceContext_OMSetDepthStencilState(context, drawing->behind_nothing, 0);
+    ID3D11DeviceContext_PSSetShaderResources(context, kDepthSlot, 1, &drawing->depth_view);
+    draw_sections(drawing, PASS_COLOURS);
+
+    ID3D11DeviceContext_PSSetShaderResources(context, kDepthSlot, 1, &(ID3D11ShaderResourceView *){nullptr});
+    ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->points_target, drawing->depth);
+    ID3D11DeviceContext_OMSetDepthStencilState(context, nullptr, 0);
+    ID3D11DeviceContext_VSSetShader(context, drawing->line_vs, nullptr, 0);
+    ID3D11DeviceContext_PSSetShader(context, drawing->line_ps, nullptr, 0);
+    draw_sections(drawing, PASS_LINES);
+
+    ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->points_target, drawing->depth_to_read);
     ID3D11DeviceContext_OMSetDepthStencilState(context, drawing->behind_nothing, 0);
     ID3D11DeviceContext_OMSetBlendState(context, drawing->laid_over, nullptr, 0xffffffff);
-    draw_sections(drawing, true);
-
-    ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->picture_target, nullptr);
+    ID3D11DeviceContext_PSSetShaderResources(context, kDepthSlot, 1, &drawing->depth_view);
+    ID3D11DeviceContext_VSSetShader(context, drawing->figure_vs, nullptr, 0);
+    draw_sections(drawing, PASS_LAID_OVER);
+    ID3D11DeviceContext_OMSetBlendState(context, nullptr, nullptr, 0xffffffff);
     ID3D11DeviceContext_RSSetState(context, drawing->within_bounds);
     ID3D11DeviceContext_VSSetShader(context, drawing->full_vs, nullptr, 0);
 }
@@ -601,7 +733,7 @@ bool drawing_draw(Drawing *drawing, const Frame *frame, Reason *why)
     D3D11_RECT everywhere = {0, 0, frame->width, frame->height};
     ID3D11Buffer *buffers[] = {drawing->constants, drawing->place};
     ID3D11DeviceContext_ClearState(context);
-    ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->picture_target, nullptr);
+    ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->points_target, nullptr);
     ID3D11DeviceContext_RSSetState(context, drawing->within_bounds);
     ID3D11DeviceContext_RSSetViewports(context, 1, &view);
     ID3D11DeviceContext_RSSetScissorRects(context, 1, &everywhere);
@@ -614,6 +746,10 @@ bool drawing_draw(Drawing *drawing, const Frame *frame, Reason *why)
 
     if (frame->figure.character)
         draw_figure(drawing, &frame->figure);
+
+    ID3D11DeviceContext_ResolveSubresource(
+        context, (ID3D11Resource *)drawing->picture, 0, (ID3D11Resource *)drawing->points, 0, kColourFormat);
+    ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->picture_target, nullptr);
 
     for (size_t i = 0; i < MOST_OVERLAYS; i++) {
         const Overlay *overlay = &frame->overlays[i];

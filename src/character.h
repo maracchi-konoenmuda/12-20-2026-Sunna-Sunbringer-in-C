@@ -4,13 +4,15 @@
 // The file is little-endian and consists of the structures below as they are, each list without gaps:
 //     FileHead
 //     the character's name, as 64 letters, and how many bones, textures, materials, parts, shapes
-//         and clips there are
+//         clips and cloths there are
 //     Bone...
 //     textures: TextureHead, its bytes, and up to 3 more to make them a multiple of 4
 //     Material...
 //     parts: PartHead, Vertex..., Joint..., indices, Section...
 //     shapes: ShapeHead, Shift...
 //     clips: ClipHead, and its tracks: TrackHead and its keys
+//     Felt
+//     cloths: ClothHead, ClothPoint..., ClothBody...
 // Who changes any of it raises CHARACTER_VERSION, and follows in tools/extract_character/Program.cs and tests/made_up.py.
 #pragma once
 
@@ -19,12 +21,13 @@
 
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 3, NAME_SIZE = 64, WORDS_SIZE = 128, NO_MATERIAL = UINT32_MAX };
+enum { CHARACTER_VERSION = 5, NAME_SIZE = 64, WORDS_SIZE = 128, NO_MATERIAL = UINT32_MAX, NO_BONE = UINT32_MAX };
 
 // How a texture's bytes are to be read, by the numbers Direct3D has for it (DXGI_FORMAT). What is AS_SEEN is sRGB, not light.
 typedef enum TextureFormat {
     TEXTURE_RGBA = 28,
     TEXTURE_RGBA_AS_SEEN = 29,
+    TEXTURE_BC6H = 95,  // without negative numbers
     TEXTURE_BC7 = 98,
     TEXTURE_BC7_AS_SEEN = 99,
 } TextureFormat;
@@ -71,6 +74,28 @@ typedef struct Texture {
     const uint8_t *bytes;  // mip after mip, rows without gaps
 } Texture;
 
+// How a material is drawn. What uses more than its colours is in src/figure.hlsl.
+typedef enum Look {
+    LOOK_AS_PAINTED = 0,  // its colours as they are
+    LOOK_DRAWN = 1,       // in the game's drawn style: body, clothes and hair
+} Look;
+
+// What one part of a material's texture is like. Colours are light. The shaders take it as it is: rows of four.
+typedef struct Stuff {
+    float half_shadow[3], softness;    // the first step of shadow multiplies the colours by this; how softly the steps meet
+    float shadow[3];                   // and the second
+    uint32_t streaks;                  // 1: its highlight has the shape that is painted for it; 0: a round spot
+    float highlight[3], range;         // how far round the light the highlight goes
+    float glow[3], streak_softness;
+    float line[3], spot;               // what the outline's colour is multiplied by; how large the round spot is
+    float rim[3], matcap_opacity;      // the light along its edges
+    float sun[3], matcap_strength;     // the hue that light leans to
+    float matcap_tint[3];
+    uint32_t matcap_blend;             // 0: mixed in, 1: added, 2: overlaid
+} Stuff;
+
+enum { STUFFS = 5 };  // the parts a texture may be divided into
+
 typedef struct Material {
     Name name;
     int32_t texture;      // its colours; -1 for none: then it is colour alone
@@ -78,6 +103,18 @@ typedef struct Material {
     uint32_t both_sides;  // 1 if it is seen from behind too
     float colour[4];      // multiplies the texture
     float piece[4];       // the piece of the texture that is used: width and height, left and first row
+    uint32_t look;        // one of Look; the rest has a meaning only for LOOK_DRAWN
+
+    // Three more textures, which lie as the first does; -1 for none. docs/look.md says what is painted in them.
+    int32_t normals, made_of, finish;
+    int32_t matcaps[STUFFS];    // what each stuff mirrors: a picture of a ball; -1 for none
+    uint32_t skin;              // which stuff is skin; STUFFS for none
+    uint32_t glows;             // 1 if finish says what shines by itself
+    uint32_t matcaps_painted;   // 1 if finish says where the matcaps are seen; 0: everywhere
+    float bumps, metallic, glossiness;       // how much of what is painted counts
+    float highlights;                        // how bright they are
+    float line_width, line_back;  // of the outline: times its usual width, and how far it may be pushed back, in metres
+    Stuff stuffs[STUFFS];
 } Material;
 
 typedef struct Vertex {
@@ -85,6 +122,10 @@ typedef struct Vertex {
     float uv[2], back_uv[2];  // into the texture, as seen from the front and from behind
     uint16_t joints[4];       // into the joints of its part
     float weights[4];         // how much each of them carries it; together 1
+    Vector normal;
+    float tangent[4];     // the way u grows; the last is the sign of the way v does
+    uint8_t marks[4];     // painted on it for the drawn look: docs/look.md says what
+    float line_normal[2]; // the way the outline is pushed, along the tangent and across it
 } Vertex;
 
 // Ties a part to a bone.
@@ -182,17 +223,75 @@ typedef struct Clip {
     Track *tracks;
 } Clip;
 
+// How much of her own movement reaches what swings on her: only so much of that bone's within one of the game's steps
+// (swing.c). With more than that all goes along with her, as when she is suddenly elsewhere.
+typedef struct Felt {
+    uint32_t bone;  // or NO_BONE: all of it is felt
+    float way;      // in metres
+    float turn;     // in radians
+} Felt;
+
+// Something that swings where a clip leaves it still, such as a tail of hair or a skirt, by the settings the game has for it: lines from
+// point to point, each of which a bone lies along. What a share is of, and within which time, is in swing.c.
+typedef struct ClothHead {
+    Name name;  // as the game calls it
+    uint32_t points, bodies;  // how many
+    float weight;        // how much of its weight it feels
+    float sideways, up;  // the shares of the movement of what it hangs on that it goes along with, without swinging,
+    float turning;       // and of its turning
+} ClothHead;
+
+// One of its bones, or the end of the last one in a line, which is no bone.
+typedef struct ClothPoint {
+    uint32_t bone;       // of an end: the one it is the end of
+    int32_t hangs_from;  // an earlier point of the same cloth; -1 for none: then it stays where the clip has it
+    uint32_t is_end;     // 1 if it is one
+    Vector end;          // where that is, as seen from the bone
+    Vector facing;       // where the bone's flat side faces, as seen from it
+    float radius;        // how far it keeps from a body
+    float mass;          // which of two neighbours gives way more
+    float drop;          // the share of the cloth's weight that it feels
+    float slowing;       // the share it loses of the speed it has over against her,
+    float follows;       // for which so much of how she moves it counts
+    // Of the line to it from what it hangs from, the shares of the way to where it is drawn that it goes:
+    float to_pose;       // into the direction the clip gives it,
+    float straight;      // in line with the one before,
+    float flat;          // into the plane in which its flat side faces,
+    float furthest;      // and back if it is further than this from the direction of the clip, in radians:
+    float turn_back;     // so much of what is beyond that
+} ClothPoint;
+
+// What the points stay out of: round, from one end to the other.
+typedef struct ClothBody {
+    uint32_t bone;
+    Vector a;  // one end, as seen from the bone
+    float radius_a;
+    Vector b;
+    float radius_b;
+} ClothBody;
+
+typedef struct Cloth {
+    const ClothHead *head;
+    const ClothPoint *points;
+    const ClothBody *bodies;
+} Cloth;
+
 typedef struct Character {
     void *file;  // all that is pointed to below lies in it
     const char *name;
-    uint32_t bone_count, texture_count, material_count, part_count, shape_count, clip_count;
+    uint32_t bone_count, texture_count, material_count, part_count, shape_count, clip_count, cloth_count;
     const Bone *bones;
     Texture *textures;
     const Material *materials;
     Part *parts;
     Shape *shapes;
     Clip *clips;
+    const Felt *felt;
+    Cloth *cloths;
 } Character;
+
+// Whether such a texture is packed: 16 bytes for every 4 x 4.
+bool is_packed(uint32_t format);
 
 // Checks all of the file before anything of it is used. If it is not whole, makes no sense or has nothing to be seen, this says why
 // and gives nothing.

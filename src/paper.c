@@ -40,6 +40,11 @@ static void blend(uint8_t *pixel, Colour colour, float covered)
     if (over <= 0)
         return;
     const uint8_t channels[3] = {colour.blue, colour.green, colour.red};
+    if (!pixel[3] || over >= 1) {  // most of them: nothing shows through
+        memcpy(pixel, channels, 3);
+        pixel[3] = (uint8_t)(255 * over + 0.5f);
+        return;
+    }
     for (int i = 0; i < 3; i++)
         pixel[i] = (uint8_t)lroundf(((float)channels[i] * over + (float)pixel[i] * under) / all);
     pixel[3] = (uint8_t)lroundf(255 * all);
@@ -67,7 +72,7 @@ void paper_card(Paper *paper, Area area, float corner, Colour colour)
         for (int x = seen.left; x < seen.right; x++) {
             float dx = fmaxf(fabsf((float)(x - area.left) + 0.5f - half_width) - (half_width - corner), 0);
             float dy = fmaxf(fabsf((float)(y - area.top) + 0.5f - half_height) - (half_height - corner), 0);
-            blend(pixel_at(paper, x, y), colour, fminf(fmaxf(corner - hypotf(dx, dy) + 0.5f, 0), 1));
+            blend(pixel_at(paper, x, y), colour, fminf(fmaxf(corner - (dx > 0 && dy > 0 ? hypotf(dx, dy) : dx + dy) + 0.5f, 0), 1));
         }
 }
 
@@ -103,6 +108,10 @@ static float covered(const uint8_t *letters, size_t row, int x, int y)
 
 void paper_write(Paper *paper, Area area, const char *text, float size, Weight weight, Colour colour, Fit fit)
 {
+    if (fit == ONE_LINE) {  // what lies beyond its end need not be looked at
+        int end = area.left + paper_measure(text, size, weight, 0, fit).width + 1;
+        area.right = end < area.right ? end : area.right;
+    }
     Area seen = within_paper(paper, area);
     int width = area.right - area.left, height = area.bottom - area.top;
     if (seen.left >= seen.right || seen.top >= seen.bottom)
