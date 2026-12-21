@@ -1,6 +1,10 @@
 name: Tests
 
-on: [push, pull_request]
+# A commit on a branch is tested once, as part of its pull request.
+on:
+  push:
+    branches: [main]
+  pull_request:
 
 permissions:
   contents: read
