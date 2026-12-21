@@ -3,6 +3,7 @@
 #pragma once
 
 #include "character.h"
+#include "game_data.h"
 #include "paper.h"
 
 enum { LONGEST_SEARCH = 60 };  // letters
@@ -15,6 +16,8 @@ typedef struct ListRow {
 
 typedef struct ClipList {
     const Character *character;
+    const Character *outfits[1 + MOST_OUTFITS];  // all that the character can wear, for what is to be said of a dance
+    int outfit_count;
     bool open;
     bool typing;  // what is typed goes into the search
     char search[LONGEST_SEARCH + 1];
@@ -33,6 +36,11 @@ typedef struct ClipList {
 
 bool clip_list_create(const Character *character, ClipList *list);  // false if there is no memory for it
 void clip_list_free(ClipList *list);
+void clip_list_knows_outfit(ClipList *list, const Character *outfit);  // one that can be worn, too
+
+// What is to be known of a clip besides its names: why it cannot be played, or in which outfits a dance is, or that what only this outfit has is
+// left out in it. Often nothing.
+void clip_list_about(const ClipList *list, const Clip *clip, Reason *about);
 
 void clip_list_lay_out(ClipList *list, int width, int height, float scale);
 void clip_list_open(ClipList *list, bool open);

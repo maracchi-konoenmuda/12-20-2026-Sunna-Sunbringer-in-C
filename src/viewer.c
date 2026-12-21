@@ -673,6 +673,9 @@ void viewer_create(Viewer *viewer, const char *assets, const char *character, co
         somebody_refuse(them, "there is no memory for it.");
         there = false;
     }
+    for (int i = 0; there && i < them->outfit_count; i++)
+        if (!*them->outfits[i].why_not.text)
+            clip_list_knows_outfit(&viewer->list, &them->outfits[i].character);
     look(viewer);
     if (!there)
         return;

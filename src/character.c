@@ -9,8 +9,9 @@
 // The file holds these as they are, so none may have gaps, and all begin at a multiple of 4.
 static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 844);
 static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 112);
-static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 476 && sizeof(TrackHead) == 12);
-static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 88 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36);
+static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 480 && sizeof(TrackHead) == 12);
+static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 96 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36 && sizeof(ClothSpring) == 16 &&
+              sizeof(ClothSway) == 32);
 static_assert(sizeof(DrivingHead) == 152 && sizeof(DrivenHead) == 16 && sizeof(Crossing) == 40);
 
 enum { LARGEST_TEXTURE = 16384 };
@@ -18,6 +19,7 @@ static const float kFarthest = 1000;  // metres; also the most that anything is 
 static const uint32_t kMostPlayed = 100000;  // poses of a clip played before they may leave it
 static const float kLongestBlend = 10;       // seconds over which one clip is mixed into another
 static const float kFastest = 1000;     // frames a second
+static const float kFarthestRound = 10000;  // of a texture that goes on and on: the game has some vertices 1111 of it off
 static const float kShortest = 0.001f;  // seconds
 
 // What of the file has been read, and what it says is wrong.
@@ -210,8 +212,8 @@ static bool check_vertices(const Part *part, Reason *why)
     for (uint32_t i = 0; i < part->head->vertices; i++) {
         const Vertex *vertex = &part->vertices[i];
         float all = 0;
-        bool good = within(&vertex->position.x, 3, kFarthest) && within(vertex->uv, 2, kFarthest) &&
-                    within(vertex->back_uv, 2, kFarthest) && within(vertex->line_normal, 2, kFarthest) &&
+        bool good = within(&vertex->position.x, 3, kFarthest) && within(vertex->uv, 2, kFarthestRound) &&
+                    within(vertex->back_uv, 2, kFarthestRound) && within(vertex->line_normal, 2, kFarthest) &&
                     is_one_long(&vertex->normal.x) && is_one_long(vertex->tangent) && fabsf(vertex->tangent[3]) == 1;
         for (int k = 0; k < 4; k++) {
             good = good && vertex->joints[k] < part->head->joints && vertex->weights[k] >= 0;
@@ -337,7 +339,7 @@ static bool good_clip(const ClipHead *head)
 {
     return *head->name.text && good_words(head->name.text, WORDS_SIZE) && good_name(&head->plain) && good_name(&head->group) &&
            good_words(head->button.text, NAME_SIZE) && good_words(head->why_not.text, WORDS_SIZE) && head->use >= CLIP_STAND &&
-           head->use <= CLIP_OTHER && head->goes_round <= 1 && (head->use != CLIP_STAND || (head->goes_round && head->then < 0));
+           head->use <= CLIP_OTHER && head->goes_round <= 1 && head->leaves_outfit <= 1 && (head->use != CLIP_STAND || (head->goes_round && head->then < 0));
 }
 
 // Which of the outfit's things each of the default outfit's is; -1 for none.
@@ -495,6 +497,13 @@ static bool good_point(const Character *character, const Cloth *cloth, uint32_t 
     return point->is_end ? point->bone == before->bone : hangs_below(character, point->bone, before->bone);
 }
 
+// A bone sways that something hangs from, and not the end of one.
+static bool good_sway(const Cloth *cloth, const ClothSway *sway)
+{
+    return sway->point < cloth->head->points && !cloth->points[sway->point].is_end && sway->seconds >= kShortest && sway->seconds <= kFarthest &&
+           within(sway->up, 6, 4);
+}
+
 static bool read_cloths(Character *character, Reader *reader)
 {
     const Felt *felt = character->felt = take(reader, 1, sizeof *felt, "what is felt of her movement");
@@ -510,7 +519,9 @@ static bool read_cloths(Character *character, Reader *reader)
         if (!good_name(&head->name) || !within(&head->weight, 4, kFarthest))
             return refuse(reader->why, "cloth %u makes no sense.", i);
         if (!(cloth->points = take(reader, head->points, sizeof *cloth->points, "what swings")) ||
-            !(cloth->bodies = take(reader, head->bodies, sizeof *cloth->bodies, "what swings")))
+            !(cloth->bodies = take(reader, head->bodies, sizeof *cloth->bodies, "what swings")) ||
+            !(cloth->springs = take(reader, head->springs, sizeof *cloth->springs, "what swings")) ||
+            !(cloth->sways = take(reader, head->sways, sizeof *cloth->sways, "what swings")))
             return false;
         for (uint32_t k = 0; k < head->points; k++)
             if (!good_point(character, cloth, k))
@@ -519,6 +530,13 @@ static bool read_cloths(Character *character, Reader *reader)
             if (cloth->bodies[k].bone >= character->bone_count || !within(&cloth->bodies[k].a.x, 8, kFarthest) ||
                 cloth->bodies[k].radius_a < 0 || cloth->bodies[k].radius_b < 0)
                 return refuse(reader->why, "cloth %s keeps out of what is not there.", head->name.text);
+        for (uint32_t k = 0; k < head->springs; k++)
+            if (cloth->springs[k].a >= head->points || cloth->springs[k].b >= head->points || cloth->springs[k].a == cloth->springs[k].b ||
+                !shares(&cloth->springs[k].stretched, 2))
+                return refuse(reader->why, "cloth %s ties together what is not there.", head->name.text);
+        for (uint32_t k = 0; k < head->sways; k++)
+            if (!good_sway(cloth, &cloth->sways[k]))
+                return refuse(reader->why, "sway %u of cloth %s makes no sense.", k, head->name.text);
     }
     return true;
 }

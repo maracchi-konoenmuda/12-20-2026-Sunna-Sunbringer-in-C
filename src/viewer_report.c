@@ -107,10 +107,15 @@ static void report_controls(const Viewer *viewer, FILE *out)
         fprintf(out, "row %d: ", i);
         report_area(clip_list_row_area(list, i), out);
         fprintf(out, "%s | ", i == list->chosen ? ", chosen" : "");
-        if (clip)
-            fprintf(out, "%s | %s | %s\n", clip->head->plain.text, clip->head->name.text, clip->head->why_not.text);
-        else
+        if (!clip) {
             fprintf(out, "heading\n");
+            continue;
+        }
+        fprintf(out, "%s | %s | %s\n", clip->head->plain.text, clip->head->name.text, clip->head->why_not.text);
+        Reason about;
+        clip_list_about(list, clip, &about);
+        if (*about.text && clip_can_be_played(clip))
+            fprintf(out, "about row %d: %s\n", i, about.text);
     }
 }
 

@@ -86,7 +86,7 @@ static void drive(Playing *playing, DrivingState *state, float seconds, bool to_
             continue;
         playing->clip = driving_clip(driving, state);
         stand_there(playing, 0, &playing->seen);
-        swing_take_up(swing, &playing->seen, playing->swung);
+        swing_take_up(swing, playing->clip, &playing->seen, playing->swung);
     }
     driving_pass(driving, seconds, state);
 }
@@ -126,7 +126,7 @@ static float leave_for(Playing *playing, const Clip *next)
 static void arrive(Playing *playing)
 {
     stand_there(playing, playing->time, &playing->seen);
-    swing_take_up(&playing->swing, &playing->seen, playing->swung);
+    swing_take_up(&playing->swing, playing->clip, &playing->seen, playing->swung);
 }
 
 static void begin(Playing *playing, const Clip *clip, float facing);
@@ -156,7 +156,7 @@ static void swing_until(Playing *playing, int64_t time)
         swing_let_go(swing, playing->clip, &playing->seen, swung);
         swung->step = last - STEPS_TO_SETTLE;
         stand_there(playing, swung->step * SWING_STEP, &playing->seen);
-        swing_take_up(swing, &playing->seen, swung);
+        swing_take_up(swing, playing->clip, &playing->seen, swung);
     }
     while (swung->step < last) {
         if (playing->is_driven)
@@ -210,14 +210,14 @@ bool playing_create(const Character *character, Playing *playing)
     const Swing *swing = &playing->swing;
     playing->down[0] = playing->down[1] = true;
     const Clip *clip = playing->clip = clip_find(character, CLIP_STAND, 0);
+    playing->swung->step = -STEPS_TO_SETTLE;
     stand_there(playing, 0, &playing->seen);
     swing_let_go(swing, clip, &playing->seen, playing->swung);
-    swing_take_up(swing, &playing->seen, playing->swung);
+    swing_take_up(swing, playing->clip, &playing->seen, playing->swung);
     for (int i = 0; i < STEPS_TO_SETTLE; i++) {  // all that hangs on them is at rest from the first
         stand_there(playing, 0, &playing->seen);
         swing_step(swing, clip, &playing->seen, playing->swung);
     }
-    playing->swung->step = 0;
     return true;
 }
 

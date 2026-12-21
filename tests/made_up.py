@@ -10,7 +10,7 @@ NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
 SHADES_FACE = 0xFFFFFFFE  # instead of a material: what the shadow of the hair on the face has the form of
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 11
+VERSION = 13
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK = range(7)  # what a track moves
@@ -117,23 +117,24 @@ def track(moves, target, *keys):
     return struct.pack("<3I", moves, target, len(keys)) + b"".join(struct.pack(f"<{len(key)}f", *key) for key in keys)
 
 
-def clip(called, use, tracks, frames, rate=10, length=None, goes_round=1, then=-1, plain=None, group="Clips", button=None):
+def clip(called, use, tracks, frames, rate=10, length=None, goes_round=1, then=-1, plain=None, group="Clips", button=None, leaves_outfit=0):
     """Without a length it ends at its last frame, which is then to be like its first, if it goes round. The number in then is that of the
     clip that comes after it."""
     length = (frames - 1) / rate if length is None else length
     button = called if button is None else button
     return b"".join([name(called, 128), name(called if plain is None else plain), name(group), name(button), name("", 128),
-                     struct.pack("<2Ii2I2f", use, goes_round, then, frames, len(tracks), rate, length), *tracks])
+                     struct.pack("<2Ii2I2fI", use, goes_round, then, frames, len(tracks), rate, length, leaves_outfit), *tracks])
 
 
-def worn(of_clip, *own_tracks):
-    """A clip in the file of an outfit, which has the rest of it from the default outfit's."""
-    return of_clip[:464] + struct.pack("<I", len(own_tracks)) + of_clip[468:476] + b"".join(own_tracks)
+def worn(of_clip, *own_tracks, leaves_outfit=0):
+    """A clip in the file of an outfit, which has the rest of it from the default outfit's. It leaves the outfit if that has clips of its own, and none for
+    this one."""
+    return of_clip[:464] + struct.pack("<I", len(own_tracks)) + of_clip[468:476] + struct.pack("<I", leaves_outfit) + b"".join(own_tracks)
 
 
 def clip_not_to_be_played(called, why, use=OTHER, plain=None, group="Clips", then=-1, frames=0):
     return b"".join([name(called, 128), name(called if plain is None else plain), name(group), name(""), name(why, 128),
-                     struct.pack("<2Ii2I2f", use, 0, then, frames, 0, 0, 0)])
+                     struct.pack("<2Ii2I2fI", use, 0, then, frames, 0, 0, 0, 0)])
 
 
 def point(of_bone, hangs_from=-1, tip=None, facing=(0, 0, 1), radius=0.01, mass=0.3, drop=1, slowing=0.2, follows=0.5, to_pose=0.5,
@@ -148,8 +149,19 @@ def body(of_bone, a, radius_a, b, radius_b):
     return struct.pack("<I8f", of_bone, *a, radius_a, *b, radius_b)
 
 
-def cloth(called, points, bodies=(), weight=0, carried=(0, 0), carried_turn=0):
-    return name(called) + struct.pack("<2I4f", len(points), len(bodies), weight, *carried, carried_turn) + b"".join([*points, *bodies])
+def spring(a, b, stretched=0.5, squeezed=0.5):
+    """Holds two points of a cloth as far apart as the clip has them."""
+    return struct.pack("<2I2f", a, b, stretched, squeezed)
+
+
+def sway(of_point, seconds, up=(0, 0), sideways=(0, 0), starts=(0, 0)):
+    """A bone of a cloth that sways by itself, from one angle to the other, in degrees."""
+    return struct.pack("<I7f", of_point, seconds, *map(math.radians, (*up, *sideways)), *starts)
+
+
+def cloth(called, points, bodies=(), weight=0, carried=(0, 0), carried_turn=0, springs=(), sways=()):
+    return name(called) + struct.pack("<4I4f", len(points), len(bodies), len(springs), len(sways), weight, *carried, carried_turn) + \
+        b"".join([*points, *bodies, *springs, *sways])
 
 
 def driven(which, kind, pace, marks):

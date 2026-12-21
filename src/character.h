@@ -13,7 +13,7 @@
 //     shapes: ShapeHead, Shift...
 //     clips: ClipHead, and its tracks: TrackHead and its keys
 //     Felt
-//     cloths: ClothHead, ClothPoint..., ClothBody...
+//     cloths: ClothHead, ClothPoint..., ClothBody..., ClothSpring..., ClothSway...
 //     GazeSettings
 //     DrivingHead, driven clips: DrivenHead and its marks, Crossing...
 // The character's own file, whose name ends in .character, has the default outfit. Each other one has a file beside it that ends in .outfit
@@ -28,7 +28,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 11, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 13, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
 enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
@@ -213,6 +213,7 @@ typedef struct ClipHead {
     uint32_t frames, tracks;  // how many
     float rate;               // frames a second
     float length;             // in seconds; no frame further on than the last one is needed for it
+    uint32_t leaves_outfit;   // 1 if the outfit has clips of its own, and none for this one: then what only that outfit has is moved by no key
 } ClipHead;
 
 typedef enum TrackMoves {
@@ -255,7 +256,7 @@ typedef struct Felt {
 // point to point, each of which a bone lies along. What a share is of, and within which time, is in swing.c.
 typedef struct ClothHead {
     Name name;  // as the game calls it
-    uint32_t points, bodies;  // how many
+    uint32_t points, bodies, springs, sways;  // how many
     float weight;        // how much of its weight it feels
     float sideways, up;  // the shares of the movement of what it hangs on that it goes along with, without swinging,
     float turning;       // and of its turning
@@ -290,10 +291,27 @@ typedef struct ClothBody {
     float radius_b;
 } ClothBody;
 
+// Holds two points of a cloth as far apart as the clip has them, such as those of a skirt beside one another: the share of the way back that they go
+// if they are too far apart, and if they are too near.
+typedef struct ClothSpring {
+    uint32_t a, b;  // points
+    float stretched, squeezed;
+} ClothSpring;
+
+// One of its bones sways by itself, for ever: to and fro between two angles, about where the clip has it. Up is the way its flat side faces.
+typedef struct ClothSway {
+    uint32_t point;
+    float seconds;                // from one time to the next
+    float up[2], sideways[2];     // from which angle to which, in radians
+    float up_starts, side_starts; // at which share of the way there and back again it is at time 0
+} ClothSway;
+
 typedef struct Cloth {
     const ClothHead *head;
     const ClothPoint *points;
     const ClothBody *bodies;
+    const ClothSpring *springs;
+    const ClothSway *sways;
 } Cloth;
 
 // How they look at something, by the game's settings for it (LookAtIK): which bones turn to it, how much of the way, and from where on they give

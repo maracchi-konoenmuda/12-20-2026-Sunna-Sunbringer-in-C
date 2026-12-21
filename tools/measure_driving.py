@@ -55,8 +55,8 @@ class Data:
             at = self.read_clip(at)
         at += 12
         for _ in range(counts[6]):
-            points, bodies = struct.unpack_from("<2I", data, at + 64)
-            at += 88 + 76 * points + 36 * bodies
+            points, bodies, springs, sways = struct.unpack_from("<4I", data, at + 64)
+            at += 96 + 76 * points + 36 * bodies + 16 * springs + 32 * sways
         at += 40
         driven, crossings, *legs = struct.unpack_from("<10I", data, at)
         self.legs, self.numbers = (legs[:4], legs[4:]), list(struct.unpack_from("<28f", data, at + 40))
@@ -74,7 +74,7 @@ class Data:
     def read_clip(self, at):
         use, goes_round, _, frames, tracks, rate, length = struct.unpack_from("<2Ii2I2f", self.data, at + 448)
         clip = {"name": self.words(at, 128), "use": use, "round": goes_round, "frames": frames, "rate": rate, "length": length, "tracks": {}}
-        at += 476
+        at += 480
         for _ in range(tracks):
             moves, target, keys = struct.unpack_from("<3I", self.data, at)
             size = keys * 4 * (3, 4, 3, 1, 3, 4, 1)[moves]

@@ -5,6 +5,8 @@
 // step late. All that is worked out from one step to the next is in SwingState, one piece of memory without pointers: copied, it
 // is a moment that can be gone on from again, with the clip and the time that belong to it.
 //
+// Some of it sways by itself as well, for ever: to and fro about where the clip leaves it.
+//
 // It feels her move by where her bones are on the stage, which is why whoever sets her down elsewhere needs to say no more.
 #pragma once
 
@@ -47,7 +49,8 @@ bool swing_has_any(const Swing *swing, const Clip *clip);  // whether anything s
 // From one clip to another, or over a stretch of time that nobody works out: let go of it as it was seen, and take it up in the pose
 // she is in now. It hangs on her just as it did, however suddenly she is elsewhere.
 void swing_let_go(const Swing *swing, const Clip *clip, const Pose *seen, SwingState *state);
-void swing_take_up(const Swing *swing, const Pose *pose, SwingState *state);
+// The pose is as the clip has it; what sways by itself is then turned in it.
+void swing_take_up(const Swing *swing, const Clip *clip, Pose *pose, SwingState *state);
 
 // Has what swings in the one clip and is keyed in the other be in the pose as it was seen, so that a passage can begin there.
 void swing_hand_over(const Swing *swing, const Clip *from, const Clip *to, const Pose *seen, Pose *pose);

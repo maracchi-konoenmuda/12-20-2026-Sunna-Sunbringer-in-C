@@ -49,9 +49,46 @@ static bool is_found(const ClipHead *clip, const char *search)
     return true;
 }
 
+// "A", "A and B", "A, B and C": the names of the outfits that have the clip, or only of those that have none for what is theirs alone. Gives how many.
+static int name_outfits(const ClipList *list, const Clip *clip, bool left_out, Reason *names)
+{
+    const char *all[1 + MOST_OUTFITS];
+    int count = 0;
+    for (int i = 0; i < list->outfit_count; i++) {
+        const Clip *there = alike_clip(list->character, list->outfits[i], clip);
+        if (there && clip_can_be_played(there) && (!left_out || there->head->leaves_outfit))
+            all[count++] = list->outfits[i]->outfit;
+    }
+    size_t length = 0;
+    *names = (Reason){};
+    for (int i = 0; i < count; i++)
+        length += (size_t)snprintf(names->text + length, sizeof names->text - length, "%s%s", !i ? "" : i == count - 1 ? " and " : ", ", all[i]);
+    return count;
+}
+
+void clip_list_about(const ClipList *list, const Clip *clip, Reason *about)
+{
+    *about = (Reason){};
+    if (!clip_can_be_played(clip)) {
+        refuse(about, "%s", clip->head->why_not.text);
+    } else if (clip->head->use == CLIP_DANCE && list->outfit_count > 1) {
+        Reason in, without;
+        int count = name_outfits(list, clip, false, &in), left = name_outfits(list, clip, true, &without);
+        refuse(about, "In the outfit%s %.400s.", count == 1 ? "" : "s", in.text);
+        size_t length = strlen(about->text);
+        if (left)
+            snprintf(about->text + length, sizeof about->text - length, " In %.400s nothing moves its own clothes: they only swing.", without.text);
+    } else if (clip->head->leaves_outfit) {
+        refuse(about, "No clip moves what only %s has here: it only swings.", list->character->outfit);
+    }
+}
+
 static int height_of(const ClipList *list, const ListRow *row)
 {
-    return to_scale(list, !row->clip ? HEADING : clip_can_be_played(row->clip) ? ROW : ROW + WHY);
+    Reason about = {};
+    if (row->clip)
+        clip_list_about(list, row->clip, &about);
+    return to_scale(list, !row->clip ? HEADING : *about.text ? ROW + WHY : ROW);
 }
 
 static int top_of_rows(const ClipList *list) { return list->area.top + to_scale(list, PADDING + FIELD + BELOW_FIELD); }
@@ -122,6 +159,14 @@ void clip_list_free(ClipList *list)
     free(list->rows);
     picture_free(&list->picture);
     *list = (ClipList){};
+}
+
+void clip_list_knows_outfit(ClipList *list, const Character *outfit)
+{
+    if (list->outfit_count > MOST_OUTFITS)
+        return;
+    list->outfits[list->outfit_count++] = outfit;
+    list->changed = true;
 }
 
 void clip_list_lay_out(ClipList *list, int width, int height, float scale)
@@ -370,8 +415,10 @@ static void paint_row(const ClipList *list, int number, Area area, Paper *paper)
     paper_write(paper, (Area){text.left, area.top + to_scale(list, 2), text.right, middle}, clip->plain.text, 13 * scale, playing ? SEMIBOLD : REGULAR,
         !good ? kFaint : playing ? kAccent : kLetters, ONE_LINE);
     paper_write(paper, (Area){text.left, middle, text.right, below}, clip->name.text, 10 * scale, REGULAR, good ? kQuiet : kFaint, ONE_LINE);
-    if (!good)
-        paper_write(paper, (Area){text.left, below, text.right, area.bottom}, clip->why_not.text, 10 * scale, REGULAR, kWhyNot, WORDS_BREAK);
+    Reason about;
+    clip_list_about(list, row->clip, &about);
+    if (*about.text)
+        paper_write(paper, (Area){text.left, below, text.right, area.bottom}, about.text, 10 * scale, REGULAR, good ? kQuiet : kWhyNot, WORDS_BREAK);
 }
 
 void clip_list_paint(ClipList *list)
