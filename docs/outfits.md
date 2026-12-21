@@ -51,7 +51,7 @@ What is in one outfit and in another is found by `src/alike.c`. To change, the o
 Before each frame no more is worked out than ever: only the outfit she wears is played.
 
 **In the midst of a passage** what the first outfit has not is worked out anew from the clips that she left (`Playing.left`), and as she was driven, from those that were mixed (`DrivingState.mixed`).
-If the other outfit was worn as the passage began, as when she is changed all the way round, it still knows. So all that is keyed is where it would be, to a tenth of a millimetre, in each of her
+If the other outfit was worn as the passage began, as when she is changed all the way round, it still knows. So all that is keyed is where it would be, to a third of a millimetre, in each of her
 three outfits. That holds for as long as this is known:
 
 - up to eight clips, each left while she was still passing into it. After more, one on the other within a third of a second each, it may jump: by up to 4 mm when twelve or twenty were picked 0.08 s
@@ -59,9 +59,17 @@ three outfits. That holds for as long as this is known:
 - driving that began once. Picked, driven, picked and driven again, each within 0.3 s, it jumped by up to 22 mm.
 
 Two things no clip can tell, as the other outfit was not played then: how what swings swung, and from where a bone sets out that swung in the clip she left and is keyed in the next.
-Both begin from how they hang at rest. In Tea Break, the only one it was seen in, the lower half of the skirt is so up to 42 mm from where it would have swung, whenever she changes. That was seen
-once, as a clip was picked while she was driven, and up to 35 mm at
-400 moments, a millisecond apart about the ends of passages and mixings, and throughout the first dance.
+Both begin from how they hang at rest. So right after a change what swings is not where it would have swung to, had she worn that outfit all along, and a second later nothing is left to be seen
+of that. Its loose ends are the furthest off. Measured on 2026-12-21 at some 960 random moments for each outfit, in dances, passages and mixings and as she was driven, in millimetres:
+
+| Changed into | Half of the moments within, at once | All of them within, at once | 0.1 s later | 0.25 s | 0.5 s | 1 s |
+|---|---|---|---|---|---|---|
+| Tea Break: the hem of the skirt, and a bell | 21 | 116 | 75 | 39 | 12 | 2 |
+| Cuteness: the bows | 12 | 59 | 44 | 26 | 7 | 2 |
+| the default outfit: the tie at her leg | under 1 | 9 | 7 | 6 | 2 | under 1 |
+
+A passage takes the longer, the further apart its two poses are in the outfit it begins in, and a change leaves that as it is. So it may take up to 0.07 s more or less than it would in the other
+outfit. That was seen only where a dance was picked anew in the midst of itself.
 
 ### How long a change takes
 
