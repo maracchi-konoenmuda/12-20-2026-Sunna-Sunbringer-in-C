@@ -153,8 +153,7 @@ class HerOutfits(HiddenRun):
                 self.assertEqual(self.report(film[-1])["outfit"], outfit)
                 for name, was in zip(film, without):
                     now = self.places(self.report(name))
-                    swings = {f"bone {bone}" for bone in self.report(name)["swings"].split(", ")}
-                    for bone in was.keys() & now.keys() - swings:
+                    for bone in was.keys() & now.keys():
                         if "Elf" not in bone:
                             self.assertLess(math.dist(was[bone], now[bone]), 0.002, f"changed at {at}, {name}: {bone}")
 
