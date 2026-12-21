@@ -1,0 +1,373 @@
+// Which clips of the game belong to a character, what they are called here, what each is for and what follows it, and what each moves.
+// It goes by how the game names them, which is the same for all its characters: FIGURE_Ani_TOWN-OR-BATTLE_WHAT_Start, _Loop or _End.
+// A clip that cannot be played is written down all the same, with the reason, so that nothing is missing silently.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using AnimeStudio;
+
+static partial class ExtractCharacter
+{
+    // What a clip is for (ClipUse in src/character.h).
+    const int Stand = 1, Dance = 2, Mood = 3, Expression = 4, Other = 5;
+    const int NoteSize = 128;
+
+    sealed record Track(int Moves, int Target, int Numbers, float[] Keys);
+
+    sealed class Clip
+    {
+        public string Name, Plain, Group, Button = "", Why = "";  // Why it cannot be played; empty if it can
+        public string Rest;  // its name without that of the figure
+        public int Use = Other, Order, Frames;
+        public bool GoesRound;
+        public float Rate, Length;
+        public List<Track> Tracks = new();
+        public Clip Then;
+        public bool FaceOnly => Frames > 0 && Tracks.Any(t => t.Moves == 3) && Tracks.Where(t => t.Moves < 3).Select(t => t.Target).Distinct().Count() < 10;
+    }
+
+    // ---- What they are called ----
+
+    // The groups in the order they are listed in, by how a clip's name goes on after the figure's.
+    static readonly (string Group, string Pattern)[] groups =
+    {
+        ("Dances", "^(MainCity|MC)_Stand_Dancing"),
+        ("Moods", "^Galgame_(?!Facial)"),
+        ("Faces", "^Galgame_Facial"),
+        ("In town", "^(MainCity|MC)_"),
+        ("In menus", "^(UI|Gacha)_"),
+        ("Attacks", "^(Attack|CoAttack|SwitchIn_Attack)"),
+        ("Evades and parries", "^(Evade|ParryAid)"),
+        ("Hits and falls", "^(Hit|Death|Revive)"),
+        ("In battle", ""),
+    };
+
+    // The game's words that say little to who does not know them; the others are parted and kept. What is left out says nothing.
+    static readonly (string Word, string Plain)[] words =
+    {
+        ("^(MainCity|MC|UI|Galgame)_", ""), ("Stand_Dancing0*", "Dance_"), ("Stand_Idle0*", "Idle_"), ("Surprise$", "Surprised"), ("Think$", "Thinking"),
+        ("Facial_Blink_(.*)", "$1_face,_blinking"), ("Facial_(.*)", "$1_face"), ("Idle_AFK", "Waiting"), ("CoAttack_With", "Attack_with_"),
+        ("ExSpecial", "EX_special"), ("AssaultAid", "Assist"), ("ParryAid_H", "Hard_parry"), ("ParryAid_L", "Light_parry"), ("ParryAid", "Parry"), ("SwitchIn_Attack", "Coming_in,_attack"), ("SwitchIn_Normal", "Coming_in"), ("SwitchOut_Normal", "Going_out"),
+        ("_Ex(?=_|$)", "_EX"), ("HitFly", "Thrown,"), ("Hit_H", "Hit_hard,"), ("Hit_L", "Hit_lightly,"), ("Hit_Shake", "Shaken"), ("RunToWalk", "Run_to_walk"),
+        ("TurnBack", "Turn_back"), ("TurnAround", "Turn_around"), ("CharacterSelect", "Chosen"), ("MainPage", "Main_page"), ("DtoE", "Details_to_equipment"),
+        ("DtoS", "Details_to_skills"), ("EtoD", "Equipment_to_details"), ("EtoS", "Equipment_to_skills"), ("StoD", "Skills_to_details"),
+        ("StoE", "Skills_to_equipment"), ("Gacha", "Signal_search"), ("_0?([1-9])_0?([1-9])$", "_$1-$2"), ("(?<=[a-z])0*([1-9])", "_$1"), ("_0+([1-9])", "_$1"),
+    };
+
+    static string Words(string name) => Regex.Replace(name, "(?<=[a-z])(?=[A-Z])", " ").Replace('_', ' ');
+
+    // "Walk_Start" is "Walk, start"; a loop is called so only where it has a beginning or an end of its own.
+    static string PlainName(string rest, Func<string, bool> has)
+    {
+        var part = Regex.Match(rest, "^(.*)_(Start|Loop|End)(_0[0-9])?(_[LR])?$");
+        var (what, which) = part.Success ? (part.Groups[1].Value + part.Groups[3].Value, part.Groups[2].Value.ToLowerInvariant()) : (rest, "");
+        var side = part.Success ? part.Groups[4].Value : Regex.Match(rest, "(?<!ParryAid|Hit)_[LR]$").Value;
+        if (!part.Success) what = what[..^side.Length];
+        if (which == "loop" && !has(part.Groups[1].Value + "_Start") && !has(part.Groups[1].Value + "_End")) which = "";
+        foreach (var (word, plain) in words) what = Regex.Replace(what, word, plain);
+        bool name = false;  // whom she attacks with
+        what = string.Join(' ', Words(what).Split(' ', StringSplitOptions.RemoveEmptyEntries).Select((x, i) =>
+        {
+            bool asItIs = x == "EX" || name;
+            name |= x == "with";
+            return asItIs ? x : i == 0 ? char.ToUpperInvariant(x[0]) + x[1..] : x.ToLowerInvariant();
+        }));
+        return what + (which == "" ? "" : $", {which}") + (side == "" ? "" : side == "_L" ? ", left" : ", right");
+    }
+
+    // ---- What is in them ----
+
+    // All numbers of a clip, frame after frame. The game packs most by ACL; the small ones lie there as curves, and what does not change once.
+    static (int Frames, float[] Values) Unpack(AnimationClip clip, int across)
+    {
+        var what = clip.m_MuscleClip.m_Clip;
+        if (what.m_ACLClip.IsSet)
+        {
+            what.m_ACLClip.Process(GameManager.GetGame("ZZZ"), out var values, out var times);
+            for (int i = 0; i < times.Length; i++) if (MathF.Abs(times[i] * clip.m_SampleRate - i) > .01f) throw Wrong("its frames are not evenly spaced");
+            if (times.Length == 0 || values.Length != times.Length * across) throw Wrong("it is not laid out as expected");
+            return (times.Length, values);
+        }
+        int curves = (int)what.m_StreamedClip.curveCount, still = what.m_ConstantClip.data.Length;
+        if (what.m_DenseClip.m_CurveCount != 0 || curves + still != across) throw Wrong("it is not laid out as expected");
+        int frames = (int)MathF.Round(clip.m_MuscleClip.m_StopTime * clip.m_SampleRate) + 1;
+        var all = new float[frames * across];
+        var keys = what.m_StreamedClip.ReadData().SelectMany(f => f.keyList.Select(k => (f.time, k))).ToLookup(x => x.k.index);
+        for (int f = 0; f < frames; f++)
+        {
+            float time = f / clip.m_SampleRate;
+            for (int c = 0; c < curves; c++)
+            {
+                // From each key on, the curve is a polynomial of the time since then: its coefficients, the highest first.
+                var (from, key) = keys[c].Where(x => x.time <= time + 1e-5f).DefaultIfEmpty(keys[c].First()).Last();
+                float t = MathF.Max(time - from, 0);
+                var by = key.coeff;
+                all[f * across + c] = from < -1e6f ? by[3] : ((by[0] * t + by[1]) * t + by[2]) * t + by[3];
+            }
+            what.m_ConstantClip.data.CopyTo(all, f * across + curves);
+        }
+        return (frames, all);
+    }
+
+    // What of a figure the clips move, found by what they call it.
+    sealed class Movable
+    {
+        public Dictionary<uint, Transform> PathOf;
+        public Dictionary<Transform, int> BoneOf;
+        public List<Part> Parts;
+        public List<Shape> Shapes;
+        public SortedSet<string> LeftOut = new(StringComparer.Ordinal), Missed = new(StringComparer.Ordinal);
+    }
+
+    // A clip names what it moves by the checksum of its path below the figure, and a shape by that of its name. All its numbers stand
+    // frame after frame, in the order of what they move. What is moved and is no bone carries nothing that is seen: it is left out.
+    static void ReadTracks(Clip to, AnimationClip clip, Movable figure)
+    {
+        static int Numbers(GenericBinding b) => b.typeID != ClassIDType.Transform ? 1 : b.attribute == 2 ? 4 : 3;
+        var what = clip.m_MuscleClip;
+        var moved = clip.m_ClipBindingConstant.genericBindings;
+        int across = moved.Sum(Numbers);
+        if (what.m_StartTime != 0) throw Wrong("it does not begin at its beginning");
+        var (frames, values) = Unpack(clip, across);
+
+        // A clip of two frames is a single pose, which the game holds. The second is of no use: what is hidden is anywhere in it.
+        bool pose = what.m_StopTime * clip.m_SampleRate < 1.5f;
+        float[] Keys(int first, int numbers, float whole)
+        {
+            bool still = pose || Enumerable.Range(1, frames - 1).All(f => values.AsSpan(f * across + first, numbers).SequenceEqual(values.AsSpan(first, numbers)));
+            var keys = new float[(still ? 1 : frames) * numbers];
+            for (int i = 0; i < keys.Length; i++) keys[i] = values[i / numbers * across + first + i % numbers] / whole;
+            return keys;
+        }
+
+        var tracks = new List<Track>();
+        int at = 0, wayAt = -1, turnAt = -1;
+        foreach (var b in moved)
+        {
+            int numbers = Numbers(b), first = at;
+            at += numbers;
+            if (b.typeID == ClassIDType.Animator)  // the way the figure as a whole goes, which is in its bones as well
+            {
+                if (b.attribute == 0) wayAt = first;
+                if (b.attribute == 3) turnAt = first;
+                continue;
+            }
+            var thing = figure.PathOf.GetValueOrDefault(b.path);
+            if (thing == null)
+            {
+                figure.Missed.Add($"{b.path}");
+                continue;
+            }
+            if (b.typeID == ClassIDType.Transform)
+            {
+                if (b.attribute is not (1 or 2 or 3)) throw Wrong($"it turns {NameOf(thing)} in a way that is not expected");
+                if (figure.BoneOf.TryGetValue(thing, out int bone)) tracks.Add(new(b.attribute == 1 ? 0 : b.attribute == 2 ? 1 : 2, bone, numbers, Keys(first, numbers, 1)));
+                else figure.LeftOut.Add(NameOf(thing));
+            }
+            else if (b.typeID == ClassIDType.SkinnedMeshRenderer && b.customType == 20)  // a shape
+            {
+                int shape = figure.Shapes.FindIndex(x => x.Hash == b.attribute && figure.Parts[x.Part].Thing == thing);
+                if (shape >= 0) tracks.Add(new(3, shape, 1, Keys(first, 1, 100)));
+            }
+        }
+        foreach (var (moves, first, numbers) in new[] { (4, wayAt, 3), (5, turnAt, 4) })
+        {
+            if (first < 0) continue;
+            for (int i = 0; i < numbers; i++)  // they stand one after the other
+            {
+                int b = 0, sum = 0;
+                while (sum < first + i) sum += Numbers(moved[b++]);
+                if (moved[b].typeID != ClassIDType.Animator || moved[b].attribute != (moves == 4 ? 0 : 3) + i) throw Wrong("the way she goes is not laid out as expected");
+            }
+            var keys = Keys(first, numbers, 1);
+            if (keys.Length > numbers || keys.Take(3).Any(x => x != 0)) tracks.Add(new(moves, 0, numbers, keys));
+        }
+        if (!pose && BlinksIn(tracks, figure.Shapes, frames, clip.m_SampleRate) is { } blinks) tracks.Add(new(6, 0, 1, blinks));
+        (to.Frames, to.Rate, to.Length) = (pose ? 2 : frames, clip.m_SampleRate, pose ? 1 / clip.m_SampleRate : what.m_StopTime);
+        (to.GoesRound, to.Tracks) = (what.m_LoopTime || pose, tracks);
+        if (to.Length * to.Rate >= to.Frames) throw Wrong("it has not as many frames as it is long");
+    }
+
+    // How far her eyes are shut by a blink, frame by frame, so that she still blinks when she wears another face than the clip's. A blink
+    // is over within half a second; eyes shut for longer belong to the face. Null if she does not blink.
+    static float[] BlinksIn(List<Track> tracks, List<Shape> shapes, int frames, float rate)
+    {
+        const float shut = .6f, least = .3f, longest = .5f;  // how far they go, by how much more than before, in how many seconds
+        var eyes = tracks.Where(t => t.Moves == 3 && shapes[t.Target].Name.EndsWith("_Eye_Close") && t.Keys.Length == frames).Select(t => t.Keys).FirstOrDefault();
+        if (eyes == null) return null;
+        var blinks = new float[frames];
+        bool any = false;
+        for (int f = 1; f < frames - 1; f++)
+        {
+            if (eyes[f] < shut || eyes[f] < eyes[f - 1] || eyes[f] < eyes[f + 1]) continue;
+            int from = f, to = f;
+            while (from > 0 && eyes[from - 1] <= eyes[from] && f - from <= longest * rate) from--;
+            while (to < frames - 1 && eyes[to + 1] <= eyes[to] && to - f <= longest * rate) to++;
+            while (from < f && eyes[from + 1] - eyes[from] < .01f) from++;  // not what lies still before and after it
+            while (to > f && eyes[to - 1] - eyes[to] < .01f) to--;
+            float open = MathF.Max(eyes[from], eyes[to]);
+            if (eyes[f] - open < least || (to - from) / rate > longest) continue;
+            for (int k = from; k <= to; k++) (blinks[k], any) = (MathF.Max(blinks[k], Math.Clamp((eyes[k] - open) / (eyes[f] - open), 0, 1)), true);
+        }
+        return any ? blinks : null;
+    }
+
+    // ---- All that belong to a character ----
+
+    static bool Same(Clip a, Clip b) => a.Frames == b.Frames && a.Length == b.Length && a.Tracks.Count == b.Tracks.Count &&
+        a.Tracks.OrderBy(t => (t.Moves, t.Target)).Zip(b.Tracks.OrderBy(t => (t.Moves, t.Target)))
+            .All(x => (x.First.Moves, x.First.Target) == (x.Second.Moves, x.Second.Target) && x.First.Keys.AsSpan().SequenceEqual(x.Second.Keys));
+
+    static Clip ReadClip(string name, string rest, AnimationClip clip, Movable figure)
+    {
+        var read = new Clip { Name = name, Rest = rest };
+        try
+        {
+            ReadTracks(read, clip, figure);
+        }
+        catch (Exception e)  // what AnimeStudio cannot unpack it says in many ways; the rest of her is whole all the same
+        {
+            (read.Frames, read.Tracks) = (0, new());
+            read.Why = "It is packed in a way that the extractor cannot read.";
+            Console.WriteLine($"  cannot be played: {name}: {e.Message}");
+        }
+        return read;
+    }
+
+    // The clips made for the figure itself, or for the outfit it wears; the latter have "Default" or the like after its name.
+    static List<Clip> FindClips(Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, string figure, Movable movable)
+    {
+        const string wears = "Default";
+        var mine = new Regex($"^{Regex.Escape(figure)}_(?:(?<of>[A-Za-z0-9_]+?)_)?(?<kind>Ani|Cam)_(?<rest>.+)$");
+        var names = index.Keys.Where(k => k.Kind == "AnimationClip").Select(k => mine.Match(k.Name)).Where(m => m.Success).OrderBy(m => m.Value, StringComparer.Ordinal).ToList();
+        var restsOf = names.Where(m => m.Groups["kind"].Value == "Ani").ToLookup(m => m.Groups["of"].Value, m => m.Groups["rest"].Value);
+        var all = new List<Clip>();
+        foreach (var m in names)
+        {
+            var (name, of, rest) = (m.Value, m.Groups["of"].Value, m.Groups["rest"].Value);
+            var read = new List<(string Bundle, Clip Clip)>();
+            if (m.Groups["kind"].Value == "Cam")
+                read.Add(("", new Clip { Name = name, Rest = rest, Group = "Camera", Order = 1000, Why = "It moves the game's camera, and nobody on the stage." }));
+            else if (of != "" && of != wears)
+            {
+                bool outfit = index.ContainsKey(("Animator", $"{figure}{of}_UI"));  // who else there is has no figure in the menus
+                var whose = outfit ? $"{Words(of)} outfit" : Words(of);
+                read.Add(("", new Clip { Name = name, Rest = rest, Group = whose, Order = outfit ? 1001 : 1002,
+                    Why = $"It is made for the {(outfit ? whose : whose.ToLowerInvariant())}, which is not here yet." }));
+            }
+            else
+                foreach (var bundle in index[("AnimationClip", name)])
+                    foreach (var clip in bundles.Read(bundle).SelectMany(f => f.Objects).OfType<AnimationClip>().Where(c => c.m_Name == name))
+                        read.Add((bundle, ReadClip(name, rest, clip, movable)));
+
+            // What an outfit has of its own in a clip lies beside the rest of it, in the same bundle.
+            if (of == "" && m.Groups["kind"].Value == "Ani" && index.TryGetValue(("AnimationClip", $"{figure}_{wears}_Ani_{rest}"), out var others))
+                foreach (var (bundle, clip) in read.Where(x => x.Clip.Frames > 0 && others.Contains(x.Bundle)))
+                {
+                    var own = new Clip();
+                    ReadTracks(own, bundles.Read(bundle).SelectMany(f => f.Objects).OfType<AnimationClip>().First(c => c.m_Name == $"{figure}_{wears}_Ani_{rest}"), movable);
+                    if (own.Frames != clip.Frames && own.Tracks.Any(t => t.Keys.Length > t.Numbers)) throw Wrong($"{name} and what the outfit has of it do not go together");
+                    clip.Tracks.AddRange(own.Tracks.Where(t => !clip.Tracks.Any(x => (x.Moves, x.Target) == (t.Moves, t.Target))));
+                }
+            var different = new List<Clip>();
+            foreach (var (_, clip) in read) if (!different.Any(x => Same(x, clip))) different.Add(clip);
+            foreach (var clip in different)
+            {
+                clip.Plain = PlainName(rest, restsOf[of].Contains);
+                if (clip.Group == null)
+                {
+                    clip.Order = Array.FindIndex(groups, g => Regex.IsMatch(rest, g.Pattern));
+                    clip.Group = groups[clip.Order].Group;
+                }
+                if (of == wears)
+                {
+                    clip.Why = clip.Tracks.Count == 0 ? "It moves nothing that is hers." : "It moves the outfit alone, and is played as a part of the clip of that name.";
+                    clip.Plain += ", outfit";
+                    (clip.Frames, clip.Tracks) = (0, new());
+                }
+                else if (different.Any(x => x.FaceOnly) && !clip.FaceOnly) clip.Plain += ", with her body";
+                else if (clip != different[0] && !clip.FaceOnly) clip.Plain += ", second version";
+                if (clip.Frames > 0 && clip.Tracks.Count == 0) (clip.Why, clip.Frames) = ("It moves nothing that is hers.", 0);
+            }
+            all.AddRange(different);
+        }
+        all = all.OrderBy(c => c.Order).ThenBy(c => c.Group, StringComparer.Ordinal).ThenBy(c => InTurn(c.Name), StringComparer.Ordinal).ThenBy(c => !c.FaceOnly).ToList();
+        SayWhatFor(all);
+        AddChosenFace(all, movable.Shapes);
+        if (movable.LeftOut.Count > 0) Console.WriteLine($"  left out of the clips, as nothing hangs on them: {string.Join(", ", movable.LeftOut)}");
+        if (movable.Missed.Count > 0) Console.WriteLine($"  some clips move {movable.Missed.Count} things that the figure does not have, such as those of another outfit");
+        return all;
+    }
+
+    // A face that no clip of hers holds, which the owner chose to have (docs/adr/0002-a-happy-face-with-eyes-shut.md): her own happy face,
+    // with both of her own wink shapes shut. It is held until it is taken off, and listed after her faces, so that their keys stay.
+    static void AddChosenFace(List<Clip> all, List<Shape> shapes)
+    {
+        var happy = all.FirstOrDefault(c => c.Use == Expression && c.Rest == "Galgame_Facial_Happy");
+        int left = shapes.FindIndex(s => s.Name == "Fac_Eye_L_Wink"), right = shapes.FindIndex(s => s.Name == "Fac_Eye_R_Wink");
+        if (happy == null || left < 0 || right < 0) return;
+        var shut = new Clip
+        {
+            Name = happy.Name + "_EyesShut", Rest = happy.Rest + "_EyesShut", Plain = "Happy face, eyes shut (chosen, not the game's)", Group = happy.Group,
+            Order = happy.Order, Use = Expression, Button = "Happy, eyes shut", Frames = happy.Frames, Rate = happy.Rate, Length = happy.Length, GoesRound = true,
+            Tracks = happy.Tracks.Where(t => t.Moves != 6 && !(t.Moves == 3 && (t.Target == left || t.Target == right)))
+                .Append(new Track(3, left, 1, new[] { 1f })).Append(new Track(3, right, 1, new[] { 1f })).ToList(),
+        };
+        all.Insert(all.FindLastIndex(c => c.Use == Expression) + 1, shut);
+    }
+
+    // So that a beginning is listed before what it leads to, and a blink after its face.
+    static string InTurn(string name) => Regex.Replace(Regex.Replace(name, "_(Start|Loop|End)(?=_|$)", m => m.Value switch { "_Start" => "_1", "_Loop" => "_2", _ => "_3" }),
+        "_Blink_(.*)$", "_$1_4");
+
+    // Which clip she stands by, which are her dances, moods and expressions, and what comes after what.
+    static void SayWhatFor(List<Clip> all)
+    {
+        var own = all.Where(c => c.Order < groups.Length && c.Frames > 0).ToList();
+        Clip Called(string rest) => own.FirstOrDefault(c => c.Rest == rest);
+        var stands = own.Where(c => Regex.IsMatch(c.Rest, "^(MainCity|MC)_Idle_Loop$")).ToList();
+        if (stands.Count != 1) throw Wrong($"the index has {(stands.Count == 0 ? "no" : "more than one")} clip to stand by. Was it made with AnimationClip among its types?");
+        (stands[0].Use, stands[0].Button) = (Stand, "Stand");
+        foreach (var clip in own)
+        {
+            if (Regex.IsMatch(clip.Rest, "^(MainCity|MC)_Stand_Dancing[0-9]+_Loop$")) (clip.Use, clip.Button) = (Dance, clip.Plain);
+            if (clip.FaceOnly)
+            {
+                clip.Use = Expression;
+                clip.Then = own.FirstOrDefault(c => c.FaceOnly && c != clip && c.Rest == clip.Rest.Replace("_Facial_", "_Facial_Blink_"));
+                if (clip.Then != null) clip.Button = clip.Plain.Replace(" face", "");
+            }
+            var part = Regex.Match(clip.Rest, "^(.*)_(Start|Loop)$");
+            if (!part.Success) continue;
+            clip.Then = Called($"{part.Groups[1].Value}_{(part.Groups[2].Value == "Start" ? "Loop" : "End")}");
+            if (clip.Rest.StartsWith("Galgame_") && clip.Then?.Rest.EndsWith("_Loop") == true) (clip.Use, clip.Button) = (Mood, clip.Plain.Replace(", start", ""));
+        }
+    }
+
+    static void WriteWords(BinaryWriter w, string words, int size)  // which may be none
+    {
+        var bytes = Encoding.UTF8.GetBytes(words);
+        if (bytes.Length >= size) throw Wrong($"\"{words}\" is too long");
+        w.Write(bytes);
+        w.Write(new byte[size - bytes.Length]);
+    }
+
+    static void WriteClip(BinaryWriter w, Clip clip, List<Clip> all)
+    {
+        WriteWords(w, clip.Name, NoteSize);
+        WriteName(w, clip.Plain);
+        WriteName(w, clip.Group);
+        WriteWords(w, clip.Button, NameSize);
+        WriteWords(w, clip.Why, NoteSize);
+        foreach (int x in new[] { clip.Use, clip.GoesRound ? 1 : 0, clip.Then == null ? -1 : all.IndexOf(clip.Then), clip.Frames, clip.Tracks.Count }) w.Write(x);
+        WriteNumbers(w, clip.Rate, clip.Length);
+        foreach (var track in clip.Tracks)
+        {
+            foreach (int x in new[] { track.Moves, track.Target, track.Keys.Length / track.Numbers }) w.Write(x);
+            foreach (float x in track.Keys) w.Write(x);
+        }
+    }
+}

@@ -6,11 +6,14 @@ SHELL := cmd.exe
 
 CC := x86_64-w64-mingw32-clang
 CFLAGS := -std=c23 -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000006 -O2 -g -Wall -Wextra -Wpedantic -Wshadow -Wvla -Wimplicit-fallthrough -Werror
-LIBS := -ld3d11 -ldxgi -ldxguid -luuid -lole32 -lwindowscodecs -lgdi32 -luser32
+LIBS := -ld3d11 -ldxgi -ldxguid -luuid -lole32 -lwindowscodecs -lgdi32 -luser32 -lshell32
 
 OUT := build/objects
 OBJECTS := $(patsubst src/%.c,$(OUT)/%.o,$(wildcard src/*.c))
-SHADERS := $(OUT)/full_vs.cso $(OUT)/stage_ps.cso $(OUT)/figure_vs.cso $(OUT)/figure_ps.cso $(OUT)/overlay_ps.cso
+SHADERS := $(addprefix $(OUT)/,full_vs.cso stage_ps.cso backdrop_ps.cso overlay_ps.cso)
+FIGURE_SHADERS := $(addprefix $(OUT)/,figure_vs.cso painted_ps.cso drawn_ps.cso line_vs.cso line_ps.cso shadow_vs.cso)
+GLOW_SHADERS := $(addprefix $(OUT)/,gather_ps.cso smaller_ps.cso larger_ps.cso glow_ps.cso)
+FACE_SHADERS := $(addprefix $(OUT)/,face_ps.cso eyes_ps.cso face_line_ps.cso hair_shade_vs.cso hair_shade_ps.cso)
 
 build/sunna_viewer.exe: $(OBJECTS) $(OUT)/viewer_manifest.o
 	$(CC) -mwindows -Wl,--fatal-warnings $^ -o $@ $(LIBS)
@@ -20,11 +23,15 @@ $(OUT)/%.o: src/%.c Makefile
 
 # The compiled shaders are put into the program by #embed.
 $(OUT)/drawing_d3d11.o: private CFLAGS += --embed-dir=$(OUT)
-$(OUT)/drawing_d3d11.o: $(SHADERS)
+$(OUT)/drawing_d3d11.o: $(SHADERS) $(FIGURE_SHADERS) $(FACE_SHADERS) $(GLOW_SHADERS)
 
-# full_vs.cso is the function full_vs of drawing.hlsl, a vertex shader; stage_ps.cso is stage_ps, a pixel shader.
-$(OUT)/%.cso: src/drawing.hlsl $(OUT)/compile_shader.exe
-	build\objects\compile_shader.exe $< $* $@
+# full_vs.cso is the function full_vs, a vertex shader; stage_ps.cso is stage_ps, a pixel shader.
+$(SHADERS): src/drawing.hlsl src/marks.hlsl
+$(FIGURE_SHADERS): src/figure.hlsl
+$(FACE_SHADERS): src/face.hlsl src/figure.hlsl  # which it includes
+$(GLOW_SHADERS): src/glow.hlsl
+$(SHADERS) $(FIGURE_SHADERS) $(FACE_SHADERS) $(GLOW_SHADERS): $(OUT)/%.cso: src/view.hlsl src/shadow.hlsl $(OUT)/compile_shader.exe
+	build\objects\compile_shader.exe $(firstword $(filter-out src/view.hlsl src/shadow.hlsl src/marks.hlsl,$(filter %.hlsl,$^))) $* $@
 
 $(OUT)/compile_shader.exe: tools/compile_shader.c Makefile
 	$(CC) $(CFLAGS) $< -o $@ -ld3dcompiler_47

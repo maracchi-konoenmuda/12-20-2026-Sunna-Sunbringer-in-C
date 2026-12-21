@@ -1,16 +1,7 @@
-// The stage, who stands on it, and what is laid flat over the picture. Colours are written down as they look (sRGB) and given out as light.
+// The stage, and what is laid flat over the picture; who stands on it is in figure.hlsl. Colours are written down as they look (sRGB)
+// and given out as light.
 
-cbuffer Constants : register(b0)
-{
-    float3 eye;         // where the camera is
-    float gap1;
-    float3 forward;     // the way it looks
-    float gap2;
-    float3 to_right;    // from the middle of the view to its right edge, at a distance of 1
-    float gap3;
-    float3 to_top;      // and to its upper edge
-    float gap4;
-};
+#include "shadow.hlsl"
 
 struct Full
 {
@@ -27,105 +18,134 @@ Full full_vs(uint corner : SV_VertexID)
     return result;
 }
 
-float3 light_of(float3 colour)
-{
-    return colour <= 0.04045 ? colour / 12.92 : pow(max(colour + 0.055, 0) / 1.055, 2.4);
-}
-
 static const float3 kWhite = float3(1.000, 0.990, 1.000);
-static const float3 kMint = float3(0.860, 0.975, 0.935);
-static const float3 kPink = float3(1.000, 0.925, 0.955);
+static const float3 kMint = float3(0.840, 0.975, 0.940);
+static const float3 kPink = float3(1.000, 0.915, 0.950);
+static const float3 kDisc = float3(1.000, 0.962, 0.980);    // within the ring: white shoes are to be seen on it
 static const float3 kRing = float3(1.000, 0.760, 0.860);
-static const float3 kLilac = float3(0.905, 0.870, 0.990);
+static const float3 kLilac = float3(0.900, 0.865, 0.990);
 
 static const float kRingRadius = 1.1;       // metres, to the middle of the ring
 static const float kRingHalfWidth = 0.035;
+static const float kTile = 0.55;            // metres
+static const float kFigure = 0.15;          // half as wide as the hearts and stars on some of the tiles
+static const float kFigureLine = 0.028;
 
-// A plain bright stage: mint ground that fades into white far off, and above it white, pink and lilac. The ring marks the middle.
+// How much of a pixel lies where something is below 0 that grows by so much from one pixel to the next.
+float covered(float value, float pixel)
+{
+    return saturate(0.5 - value / pixel);
+}
+
+// How far outside a heart a place is, which fits between -1 and 1: two circles on two sides of a square that stands on its corner.
+float outside_heart(float2 at)
+{
+    at = float2(at.y + at.x, at.y - at.x) * 0.62 + 0.28;
+    float2 from_square = abs(at) - 0.5;
+    float square = length(max(from_square, 0)) + min(max(from_square.x, from_square.y), 0);
+    float circles = min(length(at - float2(0.5, 0)), length(at - float2(0, 0.5))) - 0.5;
+    return min(square, circles) / 0.877;
+}
+
+// The same for a star with five points, one of them up.
+float outside_star(float2 at)
+{
+    const float kPoint = 1.2566371;     // from one point to the next
+    float turn = abs(frac(atan2(at.x, at.y) / kPoint + 0.5) - 0.5) * kPoint;
+    float2 place = length(at) * float2(cos(turn), sin(turn));
+    const float2 tip = float2(0.95, 0), notch = 0.52 * float2(cos(kPoint / 2), sin(kPoint / 2));
+    float2 edge = normalize(notch - tip);
+    return dot(place - tip, float2(-edge.y, edge.x)) * -1;
+}
+
+#include "marks.hlsl"
+
+// Pale tiles in white and mint, on some of which lies the outline of a heart or a star. They are there about her, and further off there is
+// but their hue, which fades into white.
+float3 tiles(float2 place, float from_middle, float2 pixel)
+{
+    float2 tile = floor(place / kTile), within = (frac(place / kTile) - 0.5) * kTile;
+    float2 wave = (abs(frac(place / kTile / 2) - 0.5) - 0.25) * 2 * kTile;
+    float2 side = clamp(wave / max(pixel, 1e-4), -0.5, 0.5) * 2;
+    float near = 1 - smoothstep(1.6, 3.0, from_middle);
+    float3 colour = lerp(kWhite, kMint, 0.4 + 0.35 * side.x * side.y * near);
+
+    float lot = frac(sin(dot(tile, float2(12.9898, 78.233))) * 43758.5453);
+    if (lot < 0.16)
+    {
+        float2 way;
+        sincos(lot * 157, way.y, way.x);
+        float2 at = float2(dot(within, way), dot(within, float2(-way.y, way.x))) / kFigure;
+        bool heart = frac(lot * 97) < 0.5;
+        float outside = (heart ? outside_heart(at) : outside_star(at)) * kFigure;
+        float wide = max(pixel.x, pixel.y);
+        float there = covered(abs(outside) - kFigureLine / 2, wide) * saturate(1.5 - wide / kFigureLine);
+        colour = lerp(colour, frac(lot * 53) < 0.6 ? kRing : float3(0.830, 0.760, 0.985), 0.8 * there * near);
+    }
+    return lerp(colour, kWhite, smoothstep(2.5, 11.0, from_middle));
+}
+
+// A plain bright stage: pale tiles that fade into white far off, and above them white, pink and lilac. The ring marks the middle.
 float4 stage_ps(Full input) : SV_Target
 {
     float3 ray = normalize(forward + input.at.x * to_right + input.at.y * to_top);
 
     float up = saturate(ray.y);
-    float3 sky = lerp(lerp(kWhite, kPink, smoothstep(0.0, 0.22, up)), kLilac, smoothstep(0.15, 0.8, up));
+    float3 colour = lerp(lerp(kWhite, kPink, smoothstep(0.0, 0.22, up)), kLilac, smoothstep(0.15, 0.8, up));
 
     // The place on the ground is worked out for every pixel, so that the width of a pixel there is known everywhere.
-    float distance_to_ground = eye.y / max(-ray.y, 1e-4);
-    float from_middle = length(eye.xz + distance_to_ground * ray.xz);
+    float3 place = eye + eye.y / max(-ray.y, 1e-4) * ray;
+    float from_middle = length(place.xz - middle.xz);
     float pixel = max(fwidth(from_middle), 1e-5);
-    float inside = saturate((kRingRadius - kRingHalfWidth - from_middle) / pixel + 0.5);
-    float ring = saturate((kRingRadius + kRingHalfWidth - from_middle) / pixel + 0.5) - inside;
-    float3 ground = lerp(kMint, kWhite, smoothstep(1.5, 9.0, from_middle));
-    ground = ground * (1 - inside - ring) + kWhite * inside + kRing * ring;
-
-    float3 colour = ray.y < 0 ? ground : sky;
+    float2 tile_pixel = fwidth(place.xz);
+    if (ray.y < 0)
+    {
+        float inside = covered(from_middle - kRingRadius + kRingHalfWidth, pixel);
+        float ring = covered(from_middle - kRingRadius - kRingHalfWidth, pixel) - inside;
+        colour = tiles(place.xz, from_middle, tile_pixel) * (1 - inside - ring) + kDisc * inside + kRing * ring;
+        Mark mark = mark_at(place.xz, from_middle, tile_pixel);
+        colour = lerp(colour, mark.star ? kRing : float3(0.780, 0.690, 0.965), mark.there);
+        colour = shadowed_ground(colour, place);
+    }
 
     // Less than one step of colour, differing from pixel to pixel, so that the wide gradients show no bands.
     float noise = frac(52.9829189 * frac(dot(floor(input.position.xy), float2(0.06711056, 0.00583715))));
     return float4(light_of(saturate(colour + (noise - 0.5) / 255)), 1);
 }
 
-// ---- Who stands on the stage ----
+// ---- The background of an ultimate ----
 
-cbuffer Material : register(b2)
+Texture2D<float4> backdrop : register(t0);
+SamplerState bounded : register(s1);
+static const float kPool = 0.42;       // how much paler the ground is under her than its hue
+
+// The game holds it before the camera wherever that looks, and so it is here: it covers the whole view. There is no ground in it, so there is
+// one of ours under her, a pool of light in its own hue that fades out around her.
+float4 backdrop_ps(Full input) : SV_Target
 {
-    float4 colour_of_material; // multiplies the texture
-    float4 piece;           // the piece of the texture that is used: width and height, left and first row
-    uint first_joint;       // of the part, among all joints
-    uint3 gap6;
-};
+    uint width, height;
+    backdrop.GetDimensions(width, height);
+    float wide = length(to_right) / length(to_top) * height / width;    // how much of its width there is to see at its whole height
+    float2 at = input.at * float2(min(wide, 1), -min(1 / wide, 1)) * 0.5 + 0.5;
+    float4 behind = backdrop.Sample(bounded, at);
 
-struct Joint
-{
-    float4 row[3];          // each times (x, y, z, 1) gives one of the new x, y and z
-};
-
-Texture2D<float4> texture_of_material : register(t0);
-StructuredBuffer<Joint> joints : register(t1);  // from the mesh to the stage
-SamplerState smooth : register(s0);
-
-static const float kNearest = 0.05, kFarthest = 100;    // metres before the camera; nothing else is seen
-
-struct Corner
-{
-    float3 position : POSITION;
-    float2 uv : UV;
-    float2 back_uv : BACK_UV;
-    uint4 joint : JOINTS;
-    float4 weight : WEIGHTS;
-};
-
-struct Seen
-{
-    float4 position : SV_Position;
-    float2 uv : UV;
-    float2 back_uv : BACK_UV;
-};
-
-Seen figure_vs(Corner corner)
-{
-    float3 place = 0;
-    float4 position = float4(corner.position, 1);
-    [unroll] for (uint i = 0; i < 4; i++)
-    {
-        Joint by = joints[first_joint + corner.joint[i]];
-        place += corner.weight[i] * float3(dot(by.row[0], position), dot(by.row[1], position), dot(by.row[2], position));
-    }
-
-    float3 from_eye = place - eye;
-    float depth = dot(from_eye, forward);
-    Seen result;
-    result.position = float4(dot(from_eye, to_right) / dot(to_right, to_right), dot(from_eye, to_top) / dot(to_top, to_top),
-        (depth - kNearest) * kFarthest / (kFarthest - kNearest), depth);
-    result.uv = corner.uv * piece.xy + piece.zw;
-    result.back_uv = corner.back_uv * piece.xy + piece.zw;
-    return result;
-}
-
-// The texture as it is: the game's light and shadow are still to come.
-float4 figure_ps(Seen input, bool from_the_front : SV_IsFrontFace) : SV_Target
-{
-    return texture_of_material.Sample(smooth, from_the_front ? input.uv : input.back_uv) * colour_of_material;
+    float3 ray = forward + input.at.x * to_right + input.at.y * to_top;
+    float3 place = eye + eye.y / max(-ray.y, 1e-4) * ray;
+    float from_middle = length(place.xz - middle.xz);
+    float pixel = max(fwidth(from_middle), 1e-5);
+    float2 place_pixel = fwidth(place.xz);
+    if (ray.y >= 0)
+        return behind;
+    float there = 1 - smoothstep(0.9, 2.6, from_middle);
+    float3 hue = backdrop.SampleLevel(bounded, 0.5, 16).rgb;    // of all of it: its smallest size is a single pixel
+    float3 ground = 0.85 * lerp(hue / max(max(hue.r, max(hue.g, hue.b)), 0.01), 1, kPool * there);
+    float ring = covered(abs(from_middle - kRingRadius) - kRingHalfWidth, pixel);
+    ground = lerp(ground, 1, 0.75 * ring);
+    Mark mark = mark_at(place.xz, from_middle, place_pixel);
+    ground = lerp(ground, 1, mark.there);
+    ground = light_of(shadowed_ground(seen_of(ground), place));
+    float3 seen = lerp(lerp(behind.rgb, 1, 0.8 * mark.there), ground, there);
+    return float4(seen, lerp(behind.a, 1, there));
 }
 
 // ---- What is laid over the picture ----

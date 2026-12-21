@@ -25,12 +25,19 @@ typedef struct Overlay {
     int left, top;
 } Overlay;
 
+enum { MOST_OVERLAYS = 5 };
+
 // One picture to be drawn.
 typedef struct Frame {
     int width, height;
     Sight sight;
     Figure figure;
-    Overlay overlay;
+    const Texture *backdrop;  // behind them instead of the plain stage; null for that. Stays as it is for as long as anything is drawn
+    Vector middle;  // of the stage, on its ground: there is its ring
+    float marks;    // how strong the marks on the ground are, which stay where they are: from 0 to 1
+    bool without_glow;
+    bool light_on_stage;  // the light stays where it is on the stage, and does not go round with the camera
+    Overlay overlays[MOST_OVERLAYS];  // each over those before it
 } Frame;
 
 typedef struct Drawing Drawing;

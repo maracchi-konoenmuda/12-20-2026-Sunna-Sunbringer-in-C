@@ -48,15 +48,36 @@ _Avoid_: Maid skin
 Sunna's pink top and denim shorts, named after the game's own files.
 _Avoid_: Casual, summer outfit
 
+### How she is drawn
+
+**Drawn look**:
+How the game draws its characters: steps from lit to shadowed, outlines, shine and light along the edges.
+_Avoid_: Cel shading, toon shading
+
+**Stuff**:
+One of up to five parts a texture is divided into, each taking the light in its own way, such as skin or cloth.
+_Avoid_: Material slot, material ID
+
+**Matcap**:
+A picture of a ball, from which metal and gloss take what they mirror.
+
 ### Where she is seen
 
 **Stage**:
 The space around the characters.
 _Avoid_: Scene, background, level
 
+**View**:
+What one key brings the camera to: the whole body, the upper body, the face or the back.
+_Avoid_: Shot, camera preset
+
 **Dream world**:
 Sunna's first stage: white, mint, pink and lilac, with gentle hearts, stars and notes, after the trailer's.
 _Avoid_: Pastel scene, theme space
+
+**Ultimate background**:
+The picture the game shows behind a character as her ultimate begins; standing still, the second stage.
+_Avoid_: Ultimate stage, BG
 
 **Trailer**:
 The official character demo "Sampling Dreams", the reference for how bright and cute she looks.
@@ -79,6 +100,47 @@ _Avoid_: Default pose, rest pose
 **Moment**:
 Where in their clip a character is: which clip, how many seconds into it, and which time round.
 _Avoid_: Frame, playhead, animation time
+
+**Passage**:
+What brings a character from how they are into the beginning of the next clip. It lies between the two, and belongs to neither.
+_Avoid_: Blend, crossfade, transition
+
+**Gesture**:
+Clips that belong together: one to begin, one that goes round, one to end. It goes on while it is held, and ends when it is let go.
+_Avoid_: Emote
+
+**Driving**:
+Moving a character over the stage by keys; they do it by their own clips.
+_Avoid_: Locomotion, steering, controlling
+
+**Pace**:
+How fast a driven character is asked to go: to walk, to run or to sprint.
+_Avoid_: Gait, speed
+
+**Crossing**:
+Where one clip can be left for another while a character is driven, as the game's controller has it: from which poses, for what, into
+which pose of the other, and for how long the two are mixed.
+_Avoid_: Transition, meeting
+
+**Marks**:
+Dots, stars and hearts that lie still on the ground while a character is driven, so that they are seen to get somewhere.
+_Avoid_: Grid, markers
+
+**Mood**:
+A gesture by which the game shows what a character feels, such as happy, sad or shy.
+_Avoid_: Emotion
+
+**Expression**:
+A clip of the face alone, laid over whatever the body does.
+_Avoid_: Facial, face preset
+
+**Keyed**:
+Moved by a clip, as the animators set it. What is keyed is never altered.
+_Avoid_: Animated, baked
+
+**Swing**:
+How hair, clothes, wings and what dangles move by themselves, by the game's settings, where a clip leaves them still.
+_Avoid_: Physics, cloth simulation, secondary motion
 
 **Shape**:
 Something a part can do in itself without a bone, such as a face shutting its eyes or lifting a brow.

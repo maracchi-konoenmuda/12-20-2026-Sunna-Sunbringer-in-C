@@ -4,27 +4,34 @@
 // The file is little-endian and consists of the structures below as they are, each list without gaps:
 //     FileHead
 //     the character's name, as 64 letters, and how many bones, textures, materials, parts, shapes
-//         and clips there are
+//         clips and cloths there are
 //     Bone...
 //     textures: TextureHead, its bytes, and up to 3 more to make them a multiple of 4
 //     Material...
 //     parts: PartHead, Vertex..., Joint..., indices, Section...
 //     shapes: ShapeHead, Shift...
 //     clips: ClipHead, and its tracks: TrackHead and its keys
+//     Felt
+//     cloths: ClothHead, ClothPoint..., ClothBody...
+//     GazeSettings
+//     DrivingHead, driven clips: DrivenHead and its marks, Crossing...
 // Who changes any of it raises CHARACTER_VERSION, and follows in tools/extract_character/Program.cs and tests/made_up.py.
 #pragma once
 
 #include "reason.h"
 #include "vector.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 2, NAME_SIZE = 64, NO_MATERIAL = UINT32_MAX };
+enum { CHARACTER_VERSION = 10, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
 // How a texture's bytes are to be read, by the numbers Direct3D has for it (DXGI_FORMAT). What is AS_SEEN is sRGB, not light.
 typedef enum TextureFormat {
     TEXTURE_RGBA = 28,
     TEXTURE_RGBA_AS_SEEN = 29,
+    TEXTURE_BC6H = 95,  // without negative numbers
     TEXTURE_BC7 = 98,
     TEXTURE_BC7_AS_SEEN = 99,
 } TextureFormat;
@@ -33,6 +40,10 @@ typedef enum TextureFormat {
 typedef struct Name {
     char text[NAME_SIZE];
 } Name;
+
+typedef struct Words {  // the same, but longer, and there may be none
+    char text[WORDS_SIZE];
+} Words;
 
 typedef struct FileHead {
     char kind[8];       // "CHARACTR"
@@ -67,6 +78,30 @@ typedef struct Texture {
     const uint8_t *bytes;  // mip after mip, rows without gaps
 } Texture;
 
+// How a material is drawn. What uses more than its colours is in src/figure.hlsl.
+typedef enum Look {
+    LOOK_AS_PAINTED = 0,  // its colours as they are
+    LOOK_DRAWN = 1,       // in the game's drawn style: body, clothes and hair
+    LOOK_FACE = 2,        // and a face with its brows and mouth
+    LOOK_EYES = 3,        // and what lies in its eyes, piece upon piece
+} Look;
+
+// What one part of a material's texture is like. Colours are light. The shaders take it as it is: rows of four.
+typedef struct Stuff {
+    float half_shadow[3], softness;    // the first step of shadow multiplies the colours by this; how softly the steps meet
+    float shadow[3];                   // and the second
+    uint32_t streaks;                  // 1: its highlight has the shape that is painted for it; 0: a round spot
+    float highlight[3], range;         // how far round the light the highlight goes
+    float glow[3], streak_softness;
+    float line[3], spot;               // what the outline's colour is multiplied by; how large the round spot is
+    float rim[3], matcap_opacity;      // the light along its edges
+    float sun[3], matcap_strength;     // the hue that light leans to
+    float matcap_tint[3];
+    uint32_t matcap_blend;             // 0: mixed in, 1: added, 2: overlaid
+} Stuff;
+
+enum { STUFFS = 5 };  // the parts a texture may be divided into
+
 typedef struct Material {
     Name name;
     int32_t texture;      // its colours; -1 for none: then it is colour alone
@@ -74,6 +109,24 @@ typedef struct Material {
     uint32_t both_sides;  // 1 if it is seen from behind too
     float colour[4];      // multiplies the texture
     float piece[4];       // the piece of the texture that is used: width and height, left and first row
+    uint32_t look;        // one of Look. LOOK_AS_PAINTED uses nothing further
+
+    // For LOOK_DRAWN, three more textures, which lie as the first does. docs/look.md says what is painted in all these.
+    int32_t normals, made_of, finish;
+    int32_t matcaps[STUFFS];    // what each stuff mirrors: a picture of a ball; -1 for none
+    uint32_t skin;              // which stuff is skin; STUFFS for none
+    uint32_t glows;             // 1 if finish says what shines by itself
+    uint32_t matcaps_painted;   // 1 if finish says where the matcaps are seen; 0: everywhere
+    float bumps, metallic, glossiness;       // how much of what is painted counts
+    float highlights;                        // how bright they are
+    float line_width, line_back;  // of the outline: times its usual width, and how far it may be pushed back, in metres
+    Stuff stuffs[STUFFS];        // a face has three and eyes one, of which half_shadow, softness, shadow and line count
+
+    int32_t face_map;            // for LOOK_FACE and LOOK_EYES: how far round the light may go before a point is in shadow
+    int32_t eye_colours;         // for LOOK_EYES: a table of 16 by 16 colours; each piece of the eyes is multiplied by one
+    float nose_line[2];          // how squarely a face has to be looked at for its nose line to be seen: from below, and level
+    uint32_t fades;              // for LOOK_DRAWN: 1 if it lets brows and eyes through, as much as finish says
+    uint32_t shows_through;      // for LOOK_FACE: 1 if it is seen through what fades
 } Material;
 
 typedef struct Vertex {
@@ -81,6 +134,10 @@ typedef struct Vertex {
     float uv[2], back_uv[2];  // into the texture, as seen from the front and from behind
     uint16_t joints[4];       // into the joints of its part
     float weights[4];         // how much each of them carries it; together 1
+    Vector normal;
+    float tangent[4];     // the way u grows; the last is the sign of the way v does
+    uint8_t marks[4];     // painted on it for the drawn look: docs/look.md says what
+    float line_normal[2]; // the way the outline is pushed, along the tangent and across it
 } Vertex;
 
 // Ties a part to a bone.
@@ -92,13 +149,15 @@ typedef struct Joint {
 // Triangles that share a material.
 typedef struct Section {
     uint32_t first, count;  // indices
-    uint32_t material;      // or NO_MATERIAL: never seen as it is
+    uint32_t material;      // or NO_MATERIAL: never seen as it is; or SHADES_FACE: that too, but the hair's shadow on the face has its form
 } Section;
 
 typedef struct PartHead {
     Name name;
     uint32_t shown;  // 1 if it is seen while nothing says otherwise; what is only there at times, such as a weapon, is 0
     uint32_t vertices, joints, indices, sections;  // how many
+    uint32_t head;      // the bone that the face it belongs to turns with, or NO_BONE
+    Vector faces, top;  // the way that face looks, and the way its top is, as that bone has them
 } PartHead;
 
 typedef struct Part {
@@ -131,12 +190,21 @@ typedef struct Shape {
 typedef enum ClipUse {
     CLIP_STAND = 1,  // while nothing is asked of her
     CLIP_DANCE = 2,  // the first in the file is her first dance, and so on
+    CLIP_MOOD = 3,   // a mood's beginning; what comes after it is in then
+    CLIP_EXPRESSION = 4,  // for the face alone, to be laid over any other
+    CLIP_OTHER = 5,
 } ClipUse;
 
-// All clips go round: at its length a clip is where it was at 0.
 typedef struct ClipHead {
-    Name name;  // as the game calls it
+    Words name;   // as the game calls it
+    Name plain;   // what the owner is to read
+    Name group;   // those of one stand one after the other
+    Name button;  // what its button says, if it is to have one
+    Words why_not;  // it cannot be played; nothing if it can. It then has neither frames nor tracks
     uint32_t use;
+    uint32_t goes_round;  // 1 if at its length it is where it was at 0, and begins again; otherwise it ends there
+    int32_t then;         // the clip that comes after it, -1 for none. One that goes round is left for it when she is let go. An expression
+                          // has the same face here as it blinks
     uint32_t frames, tracks;  // how many
     float rate;               // frames a second
     float length;             // in seconds; no frame further on than the last one is needed for it
@@ -147,11 +215,14 @@ typedef enum TrackMoves {
     TRACK_ROTATION = 1,  // 4
     TRACK_SCALE = 2,     // 3
     TRACK_SHAPE = 3,     // how much of a shape there is, from 0 to 1 for the whole: 1. Clips are keyed beyond both, to no effect
+    TRACK_WAY = 4,       // where the figure as a whole has gone to on the stage: 3. This and the turn are in the bones as well
+    TRACK_TURN = 5,      // how it has turned as a whole: 4
+    TRACK_BLINK = 6,     // how far the eyes are shut by a blink, from 0 to 1: 1
 } TrackMoves;
 
 typedef struct TrackHead {
     uint32_t moves;   // one of TrackMoves
-    uint32_t target;  // which bone or shape
+    uint32_t target;  // which bone or shape; 0 for the others
     uint32_t keys;    // one for each frame, or a single one that holds for all
 } TrackHead;
 
@@ -166,17 +237,181 @@ typedef struct Clip {
     Track *tracks;
 } Clip;
 
+// How much of her own movement reaches what swings on her: only so much of that bone's within one of the game's steps
+// (swing.c). With more than that all goes along with her, as when she is suddenly elsewhere.
+typedef struct Felt {
+    uint32_t bone;  // or NO_BONE: all of it is felt
+    float way;      // in metres
+    float turn;     // in radians
+} Felt;
+
+// Something that swings where a clip leaves it still, such as a tail of hair or a skirt, by the settings the game has for it: lines from
+// point to point, each of which a bone lies along. What a share is of, and within which time, is in swing.c.
+typedef struct ClothHead {
+    Name name;  // as the game calls it
+    uint32_t points, bodies;  // how many
+    float weight;        // how much of its weight it feels
+    float sideways, up;  // the shares of the movement of what it hangs on that it goes along with, without swinging,
+    float turning;       // and of its turning
+} ClothHead;
+
+// One of its bones, or the end of the last one in a line, which is no bone.
+typedef struct ClothPoint {
+    uint32_t bone;       // of an end: the one it is the end of
+    int32_t hangs_from;  // an earlier point of the same cloth; -1 for none: then it stays where the clip has it
+    uint32_t is_end;     // 1 if it is one
+    Vector end;          // where that is, as seen from the bone
+    Vector facing;       // where the bone's flat side faces, as seen from it
+    float radius;        // how far it keeps from a body
+    float mass;          // which of two neighbours gives way more
+    float drop;          // the share of the cloth's weight that it feels
+    float slowing;       // the share it loses of the speed it has over against her,
+    float follows;       // for which so much of how she moves it counts
+    // Of the line to it from what it hangs from, the shares of the way to where it is drawn that it goes:
+    float to_pose;       // into the direction the clip gives it,
+    float straight;      // in line with the one before,
+    float flat;          // into the plane in which its flat side faces,
+    float furthest;      // and back if it is further than this from the direction of the clip, in radians:
+    float turn_back;     // so much of what is beyond that
+} ClothPoint;
+
+// What the points stay out of: round, from one end to the other.
+typedef struct ClothBody {
+    uint32_t bone;
+    Vector a;  // one end, as seen from the bone
+    float radius_a;
+    Vector b;
+    float radius_b;
+} ClothBody;
+
+typedef struct Cloth {
+    const ClothHead *head;
+    const ClothPoint *points;
+    const ClothBody *bodies;
+} Cloth;
+
+// How they look at something, by the game's settings for it (LookAtIK): which bones turn to it, how much of the way, and from where on they give
+// way again the further round it is, so that they look ahead when it is behind them. All are there, or none.
+typedef struct GazeSettings {
+    uint32_t neck, head, eyes[2];  // bones, the head on the neck and the eyes in the head; or NO_BONE
+    float neck_share, head_share, eyes_share;
+    float neck_clamp, head_clamp, eyes_clamp;  // that last part of half a turn: 0.5 for all that is further round than a quarter
+} GazeSettings;
+
+// How fast somebody who is driven is asked to go.
+typedef enum Pace {
+    PACE_WALK = 0,
+    PACE_RUN = 1,
+    PACE_SPRINT = 2,
+    PACES = 3,
+} Pace;
+
+// How somebody is driven by keys, by clips of their own; tools/extract_character/Driving.cs finds it all. Angles are radians, lengths
+// metres, times seconds.
+typedef struct DrivingHead {
+    uint32_t clips, crossings;  // how many; without any clip they cannot be driven
+    uint32_t legs[2][4];        // the bones of the left and the right: thigh, calf, foot, ball of the foot, each on the one before
+    float quickly[1 + PACES];   // how quickly they come round while they stand or set off, and at each pace: the share of the way to a second,
+    float at_most[1 + PACES];   // and no faster than this
+    float astray;       // a foot that comes down so far from where the clip has it steps on,
+    float left_behind;  // and so does one that they have got so far past,
+    float left_far;     // or while the other does so already, so far;
+    float step_takes;   // for so long
+    float lets_go;      // in which a foot that is up gets most of the way to where the clip has it
+    // What goes by their body. Of a foot and its leg:
+    float furthest, furthest_turned;  // a foot is kept no further than that from where the clip has it, nor turned further
+    float on_the_ground;    // no higher is the ball of one that stands,
+    float near_the_ground;  // and below this one that comes down astray begins to step
+    float comes_down_in;    // so far above the lowest one that goes lower is slowed
+    float lowest_step, highest_step;  // how high a step goes
+    float deepest;          // by which the hips give way at most
+    float astray_at_rest, turned_at_rest;  // at rest a foot steps that is further than this from where the clip has it
+    // And of their clips:
+    float sets_off_for;     // so long into one that sets off they turn as from standing
+    float turns_back_from, turns_round_from;  // asked to go further round than this, they do so by the clips for it: in their stride, or standing
+    float lowest_ball, lowest_ankle;  // how near the ground the clips have them
+} DrivingHead;
+
+typedef enum DrivenKind {
+    DRIVEN_STANDS = 0,       // the first of them, and only that one
+    DRIVEN_SETS_OFF = 1,
+    DRIVEN_GOES = 2,
+    DRIVEN_STOPS = 3,
+    DRIVEN_TURNS_BACK = 4,   // in their stride
+    DRIVEN_TURNS_ROUND = 5,  // where they stand
+} DrivenKind;
+
+// One of the clips they are driven by. Its marks are one for each pose, and say which feet are down there and stay: 1 for the left, 2 for
+// the right.
+typedef struct DrivenHead {
+    uint32_t clip;
+    uint32_t kind, pace;  // what they do in it, and which pace it belongs to
+    uint32_t poses;       // of one that goes round, without its last, which is its first again
+} DrivenHead;
+
+typedef struct Driven {
+    const DrivenHead *head;
+    const uint32_t *marks;
+} Driven;
+
+// What they are to do next.
+typedef enum Wish {
+    WISH_STAND = 1,
+    WISH_WALK = 2,
+    WISH_RUN = 4,
+    WISH_SPRINT = 8,
+    WISH_TURN_BACK = 16,
+    WISH_TURN_LEFT = 32,
+    WISH_TURN_RIGHT = 64,
+} Wish;
+
+// A place where one of the driven clips can be left for another. They stand by the clip they leave, and by the pose they leave it at.
+// Where they leave one clip for another, as the game's controller has it (Unity's transition). Those of one clip are in the order the game
+// tries them: the first that may be taken is.
+typedef struct Crossing {
+    uint32_t from;         // which clip,
+    uint32_t first, last;  // from which pose of it to which,
+    uint32_t played;       // once so many poses of it have been played since they went into it,
+    uint32_t when;         // for which wishes
+    uint32_t to;
+    uint32_t exits;        // 1: only just as that pose, the first, is passed
+    float start, by;       // they go into the other so many seconds in, and so many more for each second they were into this one
+    float blend;           // seconds over which the one is mixed into the other
+} Crossing;
+
 typedef struct Character {
     void *file;  // all that is pointed to below lies in it
     const char *name;
-    uint32_t bone_count, texture_count, material_count, part_count, shape_count, clip_count;
+    uint32_t bone_count, texture_count, material_count, part_count, shape_count, clip_count, cloth_count;
     const Bone *bones;
     Texture *textures;
     const Material *materials;
     Part *parts;
     Shape *shapes;
     Clip *clips;
+    const Felt *felt;
+    Cloth *cloths;
+    const GazeSettings *gaze;
+    const DrivingHead *driving;
+    Driven *driven;
+    const Crossing *crossings;
 } Character;
+
+// What a file is to say of itself in its FileHead, and in words: "a character's".
+typedef struct DataKind {
+    const char *kind;
+    uint32_t version;
+    const char *whose;
+} DataKind;
+
+// Reads a file that begins with a FileHead, to be freed by the caller; null if it is not whole or not of that kind, and why.
+uint8_t *read_data_file(const char *path, const DataKind *kind, size_t *size, Reason *why);
+
+// Whether such a texture is packed: 16 bytes for every 4 x 4.
+bool is_packed(uint32_t format);
+
+// How many bytes a texture has by its size and format; 0 if it can be none.
+uint64_t size_of_texture(const TextureHead *head);
 
 // Checks all of the file before anything of it is used. If it is not whole, makes no sense or has nothing to be seen, this says why
 // and gives nothing.

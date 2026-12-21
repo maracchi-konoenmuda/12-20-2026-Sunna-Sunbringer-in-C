@@ -7,13 +7,17 @@
 #include <string.h>
 
 // The file holds these as they are, so none may have gaps, and all begin at a multiple of 4.
-static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 108);
-static_assert(sizeof(Vertex) == 52 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 84);
-static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 84 && sizeof(TrackHead) == 12);
+static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 844);
+static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 112);
+static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 476 && sizeof(TrackHead) == 12);
+static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 88 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36);
+static_assert(sizeof(DrivingHead) == 152 && sizeof(DrivenHead) == 16 && sizeof(Crossing) == 40);
 
-enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096 };
+enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256 };
 enum { LARGEST_TEXTURE = 16384 };
 static const float kFarthest = 1000;  // metres; also the most that anything is scaled by
+static const uint32_t kMostPlayed = 100000;  // poses of a clip played before they may leave it
+static const float kLongestBlend = 10;       // seconds over which one clip is mixed into another
 static const float kFastest = 1000;     // frames a second
 static const float kShortest = 0.001f;  // seconds
 
@@ -61,16 +65,18 @@ static bool within(const float *numbers, size_t count, float most)
 }
 
 // A name is to be shown and written down: it ends, and has no line breaks or the like in it.
-static bool good_name(const Name *name)
+static bool good_words(const char *text, size_t size)
 {
-    size_t length = strnlen(name->text, NAME_SIZE);
-    if (!length || length == NAME_SIZE || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name->text, -1, nullptr, 0))
+    size_t length = strnlen(text, size);
+    if (length == size || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, nullptr, 0))
         return false;
     for (size_t i = 0; i < length; i++)
-        if ((unsigned char)name->text[i] < ' ')
+        if ((unsigned char)text[i] < ' ')
             return false;
     return true;
 }
+
+static bool good_name(const Name *name) { return *name->text && good_words(name->text, NAME_SIZE); }
 
 static bool check_bones(const Character *character, Reason *why)
 {
@@ -89,10 +95,11 @@ static bool check_bones(const Character *character, Reason *why)
     return true;
 }
 
-// How many bytes a texture has by its size and format; 0 if it can be none.
-static uint64_t size_of_texture(const TextureHead *head)
+bool is_packed(uint32_t format) { return format == TEXTURE_BC6H || format == TEXTURE_BC7 || format == TEXTURE_BC7_AS_SEEN; }
+
+uint64_t size_of_texture(const TextureHead *head)
 {
-    bool blocks = head->format == TEXTURE_BC7 || head->format == TEXTURE_BC7_AS_SEEN;  // 16 bytes for every 4 x 4
+    bool blocks = is_packed(head->format);
     if (!blocks && head->format != TEXTURE_RGBA && head->format != TEXTURE_RGBA_AS_SEEN)
         return 0;
     if (!head->width || !head->height || head->width > LARGEST_TEXTURE || head->height > LARGEST_TEXTURE ||
@@ -126,19 +133,73 @@ static bool read_textures(Character *character, Reader *reader)
     return true;
 }
 
+static bool no_such_texture(const Character *character, int32_t texture)
+{
+    return texture < -1 || (texture >= 0 && (uint32_t)texture >= character->texture_count);
+}
+
+static bool check_stuff(const Stuff *stuff)
+{
+    // All but the two choices are numbers.
+    return stuff->streaks <= 1 && stuff->matcap_blend <= 2 && within(stuff->half_shadow, 7, kFarthest) &&
+           within(stuff->highlight, 23, kFarthest);
+}
+
+// The same for faces and eyes, of whose stuffs only the first few are used.
+static bool check_face(const Character *character, const Material *material, Reason *why)
+{
+    bool eyes = material->look == LOOK_EYES;
+    if (material->texture < 0 || material->face_map < 0 || no_such_texture(character, material->face_map) ||
+        (eyes && (material->eye_colours < 0 || no_such_texture(character, material->eye_colours))))
+        return refuse(why, "material %s has a texture that is not there.", material->name.text);
+    bool good = material->shows_through <= 1 && within(&material->line_width, 2, kFarthest) && within(material->nose_line, 2, kFarthest);
+    for (int i = 0; i < STUFFS; i++)
+        good = good && check_stuff(&material->stuffs[i]);
+    return good || refuse(why, "material %s makes no sense.", material->name.text);
+}
+
+static bool check_look(const Character *character, const Material *material, Reason *why)
+{
+    if (material->look > LOOK_EYES)
+        return refuse(why, "material %s is drawn in a way that is not known.", material->name.text);
+    if (material->look == LOOK_AS_PAINTED)
+        return true;
+    if (material->look != LOOK_DRAWN)
+        return check_face(character, material, why);
+    bool missing = material->texture < 0 || material->normals < 0 || material->made_of < 0 || material->finish < 0 ||
+                   no_such_texture(character, material->normals) || no_such_texture(character, material->made_of) ||
+                   no_such_texture(character, material->finish);
+    bool good = material->skin <= STUFFS && material->glows <= 1 && material->matcaps_painted <= 1 && material->fades <= 1 && !(material->fades && material->laid_over) &&
+                within(&material->bumps, 6, kFarthest);
+    for (int i = 0; i < STUFFS; i++) {
+        missing = missing || no_such_texture(character, material->matcaps[i]);
+        good = good && check_stuff(&material->stuffs[i]);
+    }
+    if (missing)
+        return refuse(why, "material %s has a texture that is not there.", material->name.text);
+    return good || refuse(why, "material %s makes no sense.", material->name.text);
+}
+
 static bool check_materials(const Character *character, Reason *why)
 {
     for (uint32_t i = 0; i < character->material_count; i++) {
         const Material *material = &character->materials[i];
         if (!good_name(&material->name))
             return refuse(why, "material %u has no proper name.", i);
-        if (material->texture < -1 || (material->texture >= 0 && (uint32_t)material->texture >= character->texture_count))
+        if (no_such_texture(character, material->texture))
             return refuse(why, "material %s has a texture that is not there.", material->name.text);
         if (material->laid_over > 1 || material->both_sides > 1 || !within(material->colour, 4, kFarthest) ||
             !within(material->piece, 4, kFarthest))
             return refuse(why, "material %s makes no sense.", material->name.text);
+        if (!check_look(character, material, why))
+            return false;
     }
     return true;
+}
+
+static bool is_one_long(const float *way)
+{
+    return fabsf(way[0] * way[0] + way[1] * way[1] + way[2] * way[2] - 1) < 0.01f;
 }
 
 static bool check_vertices(const Part *part, Reason *why)
@@ -147,7 +208,8 @@ static bool check_vertices(const Part *part, Reason *why)
         const Vertex *vertex = &part->vertices[i];
         float all = 0;
         bool good = within(&vertex->position.x, 3, kFarthest) && within(vertex->uv, 2, kFarthest) &&
-                    within(vertex->back_uv, 2, kFarthest);
+                    within(vertex->back_uv, 2, kFarthest) && within(vertex->line_normal, 2, kFarthest) &&
+                    is_one_long(&vertex->normal.x) && is_one_long(vertex->tangent) && fabsf(vertex->tangent[3]) == 1;
         for (int k = 0; k < 4; k++) {
             good = good && vertex->joints[k] < part->head->joints && vertex->weights[k] >= 0;
             all += vertex->weights[k];
@@ -161,6 +223,9 @@ static bool check_vertices(const Part *part, Reason *why)
 static bool check_part(const Character *character, const Part *part, Reason *why)
 {
     const PartHead *head = part->head;
+    if (head->head != NO_BONE &&
+        (head->head >= character->bone_count || !is_one_long(&head->faces.x) || !is_one_long(&head->top.x)))
+        return refuse(why, "part %s belongs to a face that is not there.", head->name.text);
     for (uint32_t i = 0; i < head->joints; i++)
         if (part->joints[i].bone >= character->bone_count || !within(part->joints[i].from_mesh.row[0], 12, kFarthest))
             return refuse(why, "part %s hangs on a bone that is not there.", head->name.text);
@@ -173,7 +238,7 @@ static bool check_part(const Character *character, const Part *part, Reason *why
         const Section *section = &part->sections[i];
         if (section->first > head->indices || section->count > head->indices - section->first || section->count % 3)
             return refuse(why, "part %s has triangles that are not there.", head->name.text);
-        if (section->material != NO_MATERIAL && section->material >= character->material_count)
+        if (section->material != NO_MATERIAL && section->material != SHADES_FACE && section->material >= character->material_count)
             return refuse(why, "part %s has a material that is not there.", head->name.text);
     }
     return true;
@@ -222,14 +287,23 @@ uint32_t numbers_in_key(uint32_t moves)
     switch (moves) {
     case TRACK_POSITION:
     case TRACK_SCALE:
+    case TRACK_WAY:
         return 3;
     case TRACK_ROTATION:
+    case TRACK_TURN:
         return 4;
     case TRACK_SHAPE:
+    case TRACK_BLINK:
         return 1;
     default:
         return 0;
     }
+}
+
+// How many things there are that such a track can move.
+static uint32_t targets_of(const Character *character, uint32_t moves)
+{
+    return moves == TRACK_SHAPE ? character->shape_count : moves < TRACK_SHAPE ? character->bone_count : 1;
 }
 
 static bool read_track(const Character *character, const ClipHead *clip, Track *track, Reader *reader)
@@ -238,7 +312,7 @@ static bool read_track(const Character *character, const ClipHead *clip, Track *
     if (!head)
         return false;
     uint32_t numbers = numbers_in_key(head->moves);
-    if (!numbers || head->target >= (head->moves == TRACK_SHAPE ? character->shape_count : character->bone_count))
+    if (!numbers || head->target >= targets_of(character, head->moves))
         return refuse(reader->why, "clip %s moves what is not there.", clip->name.text);
     if (head->keys != 1 && head->keys != clip->frames)
         return refuse(reader->why, "clip %s has not a key for each of its frames.", clip->name.text);
@@ -247,10 +321,33 @@ static bool read_track(const Character *character, const ClipHead *clip, Track *
     for (uint32_t i = 0; i < head->keys; i++) {
         const float *key = &track->keys[(size_t)i * numbers];
         bool good = within(key, numbers, kFarthest);
-        if (good && head->moves == TRACK_ROTATION)
+        if (good && numbers == 4)
             good = fabsf(key[0] * key[0] + key[1] * key[1] + key[2] * key[2] + key[3] * key[3] - 1) < 0.01f;
         if (!good)
             return refuse(reader->why, "clip %s leads nowhere at frame %u.", clip->name.text, i);
+    }
+    return true;
+}
+
+// Whether a clip's head says what can be, as far as can be told without the other clips.
+static bool good_clip(const ClipHead *head)
+{
+    return *head->name.text && good_words(head->name.text, WORDS_SIZE) && good_name(&head->plain) && good_name(&head->group) &&
+           good_words(head->button.text, NAME_SIZE) && good_words(head->why_not.text, WORDS_SIZE) && head->use >= CLIP_STAND &&
+           head->use <= CLIP_OTHER && head->goes_round <= 1 && (head->use != CLIP_STAND || (head->goes_round && head->then < 0));
+}
+
+// What comes after a clip can be played, and comes to an end: after it there is at most one more.
+static bool check_then(const Character *character, Reason *why)
+{
+    for (uint32_t i = 0; i < character->clip_count; i++) {
+        const Clip *clip = &character->clips[i];
+        int32_t next = clip->head->then;
+        for (int after = 0; next != -1; after++) {
+            if (next < 0 || (uint32_t)next >= character->clip_count || after == 2 || *character->clips[next].head->why_not.text)
+                return refuse(why, "clip %s is followed by what cannot be.", clip->head->name.text);
+            next = character->clips[next].head->then;
+        }
     }
     return true;
 }
@@ -262,8 +359,13 @@ static bool read_clips(Character *character, Reader *reader)
         const ClipHead *head = clip->head = take(reader, 1, sizeof *head, "a clip");
         if (!head)
             return false;
-        if (!good_name(&head->name) || (head->use != CLIP_STAND && head->use != CLIP_DANCE))
+        if (!good_clip(head))
             return refuse(reader->why, "clip %u makes no sense.", i);
+        if (*head->why_not.text) {
+            if (head->frames || head->tracks || head->then != -1 || head->use == CLIP_STAND)
+                return refuse(reader->why, "clip %s cannot be played, and yet can.", head->name.text);
+            continue;
+        }
         if (!head->frames || !(head->rate > 0 && head->rate <= kFastest) || !(head->length >= kShortest) ||
             !((double)head->length * head->rate < head->frames))
             return refuse(reader->why, "clip %s has not as many frames as it is long.", head->name.text);
@@ -276,12 +378,220 @@ static bool read_clips(Character *character, Reader *reader)
             if (!read_track(character, head, &clip->tracks[k], reader))
                 return false;
     }
+    return check_then(character, reader->why);
+}
+
+// Whether these are all shares of something: from none of it to less than all.
+static bool shares(const float *numbers, size_t count)
+{
+    for (size_t i = 0; i < count; i++)
+        if (!(numbers[i] >= 0 && numbers[i] < 1))
+            return false;
     return true;
+}
+
+static bool hangs_below(const Character *character, uint32_t bone, uint32_t above)
+{
+    int32_t at = character->bones[bone].parent;
+    while (at >= 0 && (uint32_t)at != above)
+        at = character->bones[at].parent;
+    return at >= 0;
+}
+
+static bool good_point(const Character *character, const Cloth *cloth, uint32_t number)
+{
+    const ClothPoint *point = &cloth->points[number];
+    if (point->bone >= character->bone_count || point->hangs_from < -1 || point->hangs_from >= (int32_t)number || point->is_end > 1 ||
+        !within(&point->end.x, 3, kFarthest) || !within(&point->facing.x, 3, kFarthest) || !within(&point->radius, 3, kFarthest) ||
+        point->radius < 0 || !(point->mass >= 0.001f) || !shares(&point->slowing, 1) || !within(&point->follows, 1, 1) ||
+        !shares(&point->to_pose, 3) || !(point->furthest > 0 && point->furthest < 4) || !shares(&point->turn_back, 1))
+        return false;
+    if (point->hangs_from < 0)
+        return !point->is_end;
+    const ClothPoint *before = &cloth->points[point->hangs_from];
+    if (before->is_end)
+        return false;
+    return point->is_end ? point->bone == before->bone : hangs_below(character, point->bone, before->bone);
+}
+
+static bool read_cloths(Character *character, Reader *reader)
+{
+    const Felt *felt = character->felt = take(reader, 1, sizeof *felt, "what is felt of her movement");
+    if (!felt)
+        return false;
+    if ((felt->bone != NO_BONE && felt->bone >= character->bone_count) || !within(&felt->way, 2, kFarthest) || felt->way < 0 || felt->turn < 0)
+        return refuse(reader->why, "what is felt of her movement makes no sense.");
+    for (uint32_t i = 0; i < character->cloth_count; i++) {
+        Cloth *cloth = &character->cloths[i];
+        const ClothHead *head = cloth->head = take(reader, 1, sizeof *head, "what swings");
+        if (!head)
+            return false;
+        if (!good_name(&head->name) || !within(&head->weight, 4, kFarthest))
+            return refuse(reader->why, "cloth %u makes no sense.", i);
+        if (!(cloth->points = take(reader, head->points, sizeof *cloth->points, "what swings")) ||
+            !(cloth->bodies = take(reader, head->bodies, sizeof *cloth->bodies, "what swings")))
+            return false;
+        for (uint32_t k = 0; k < head->points; k++)
+            if (!good_point(character, cloth, k))
+                return refuse(reader->why, "point %u of cloth %s cannot swing as it says.", k, head->name.text);
+        for (uint32_t k = 0; k < head->bodies; k++)
+            if (cloth->bodies[k].bone >= character->bone_count || !within(&cloth->bodies[k].a.x, 8, kFarthest) ||
+                cloth->bodies[k].radius_a < 0 || cloth->bodies[k].radius_b < 0)
+                return refuse(reader->why, "cloth %s keeps out of what is not there.", head->name.text);
+    }
+    return true;
+}
+
+static bool read_gaze(Character *character, Reader *reader)
+{
+    const GazeSettings *gaze = character->gaze = take(reader, 1, sizeof *gaze, "how they look at something");
+    if (!gaze)
+        return false;
+    const uint32_t *eyes = gaze->eyes;
+    if (gaze->neck == NO_BONE && gaze->head == NO_BONE && eyes[0] == NO_BONE && eyes[1] == NO_BONE)
+        return true;
+    if (gaze->neck >= character->bone_count || gaze->head >= character->bone_count || eyes[0] >= character->bone_count ||
+        eyes[1] >= character->bone_count || !hangs_below(character, gaze->head, gaze->neck) || !hangs_below(character, eyes[0], gaze->head) ||
+        !hangs_below(character, eyes[1], gaze->head) || !shares(&gaze->neck_share, 6))
+        return refuse(reader->why, "how they look at something makes no sense.");
+    return true;
+}
+
+// Each bone of a leg hangs on the one before it.
+static bool good_legs(const Character *character, const DrivingHead *head)
+{
+    for (int side = 0; side < 2; side++)
+        for (int i = 0; i < 4; i++) {
+            uint32_t bone = head->legs[side][i];
+            if (bone >= character->bone_count || character->bones[bone].parent != (i ? (int32_t)head->legs[side][i - 1] : character->bones[bone].parent))
+                return false;
+        }
+    int32_t on = character->bones[head->legs[0][0]].parent;
+    return on >= 0 && on == character->bones[head->legs[1][0]].parent;
+}
+
+static bool good_driving(const DrivingHead *head)
+{
+    const float *numbers = head->quickly;
+    for (size_t i = 0; i < offsetof(DrivingHead, lowest_ball) / sizeof(float) - offsetof(DrivingHead, quickly) / sizeof(float); i++)
+        if (!(numbers[i] >= 0.001f && numbers[i] <= kFarthest))
+            return false;
+    return within(&head->lowest_ball, 2, kFarthest);
+}
+
+static bool read_driven(Character *character, uint32_t number, Reader *reader)
+{
+    Driven *driven = &character->driven[number];
+    const DrivenHead *head = driven->head = take(reader, 1, sizeof *head, "how they are driven");
+    if (!head || !(driven->marks = take(reader, head->poses, sizeof *driven->marks, "how they are driven")))
+        return false;
+    if (head->clip >= character->clip_count || !head->poses || head->kind > DRIVEN_TURNS_ROUND || head->pace >= PACES ||
+        (head->kind == DRIVEN_STANDS) != (number == 0))
+        return refuse(reader->why, "driven clip %u makes no sense.", number);
+    const ClipHead *clip = character->clips[head->clip].head;
+    bool round = clip->goes_round;
+    // As many poses as it is long: one that goes round has none for its end, which is its beginning.
+    bool as_long = fabsf(clip->length * clip->rate - (float)(head->poses - !round)) <= 0.5f;
+    if (head->poses > clip->frames || !as_long || (number == 0 && clip->use != CLIP_STAND))
+        return refuse(reader->why, "driven clip %s cannot be as it says.", clip->name.text);
+    return true;
+}
+
+// The pose of the clip it leads into, from that pose of the one it leaves.
+static uint32_t entry_of(const Character *character, const Crossing *crossing, uint32_t at)
+{
+    const ClipHead *from = character->clips[character->driven[crossing->from].head->clip].head;
+    const ClipHead *to = character->clips[character->driven[crossing->to].head->clip].head;
+    uint32_t poses = character->driven[crossing->to].head->poses;
+    float pose = floorf((crossing->start + crossing->by * (float)at / from->rate) * to->rate + 1e-3f);
+    if (to->goes_round)
+        pose = fmodf(fmodf(pose, (float)poses) + (float)poses, (float)poses);
+    return (uint32_t)fminf(fmaxf(pose, 0), (float)(poses - 1));
+}
+
+// Whether a crossing is taken from that pose as soon as they are there, with none of its clip played.
+static bool taken_at_once(const Crossing *crossing, uint32_t at, uint32_t wishes)
+{
+    return crossing->when & wishes && !crossing->played && crossing->first <= at && at <= crossing->last && (!crossing->exits || at == crossing->first);
+}
+
+// Whether they could go over from one driven clip into another without end while no time passes: from where a crossing takes them another
+// leads on at once, and so on back to the first. What they are to do does not change meanwhile, but for what it takes to turn them that way.
+static bool goes_over_for_ever(const Character *character, uint32_t wishes, const uint32_t *first, uint32_t *ways, uint32_t *next)
+{
+    const DrivingHead *head = character->driving;
+    uint32_t poses = first[head->clips], open = 0, done = 0;
+    memset(ways, 0, poses * sizeof *ways);  // so many lead to each pose from one that has not been looked at
+    for (uint32_t i = 0; i < head->crossings; i++) {
+        const Crossing *crossing = &character->crossings[i];
+        for (uint32_t at = crossing->first; at <= crossing->last; at++)
+            if (taken_at_once(crossing, at, wishes))
+                ways[first[crossing->to] + entry_of(character, crossing, at)]++;
+    }
+    for (uint32_t i = 0; i < poses; i++)
+        if (!ways[i])
+            next[open++] = i;
+    for (; done < open; done++) {
+        uint32_t from = 0, to = head->clips;
+        while (to - from > 1)  // which clip it is of
+            *(first[from + (to - from) / 2] <= next[done] ? &from : &to) = from + (to - from) / 2;
+        uint32_t at = next[done] - first[from];
+        for (uint32_t i = 0; i < head->crossings; i++) {
+            const Crossing *crossing = &character->crossings[i];
+            uint32_t there = first[crossing->to] + entry_of(character, crossing, at);
+            if (crossing->from == from && taken_at_once(crossing, at, wishes) && !--ways[there])
+                next[open++] = there;
+        }
+    }
+    return done < poses;
+}
+
+static bool check_crossings(const Character *character, Reason *why)
+{
+    static const uint32_t kTogether[] = {WISH_STAND, WISH_WALK | WISH_TURN_LEFT | WISH_TURN_RIGHT, WISH_RUN | WISH_TURN_BACK, WISH_SPRINT | WISH_TURN_BACK};
+    uint32_t clips = character->driving->clips, first[MOST_DRIVEN + 1] = {};  // the number of the first pose of each clip, among all
+    for (uint32_t i = 0; i < clips; i++)
+        first[i + 1] = first[i] + character->driven[i].head->poses;
+    uint32_t *ways = calloc(first[clips], 2 * sizeof *ways);
+    if (!ways)
+        return refuse(why, "there is no memory for it.");
+    bool good = true;
+    for (size_t i = 0; i < sizeof kTogether / sizeof *kTogether; i++)
+        good = good && !goes_over_for_ever(character, kTogether[i], first, ways, ways + first[clips]);
+    free(ways);
+    return good || refuse(why, "driven by it, they would go from clip to clip without end.");
+}
+
+static bool read_driving(Character *character, Reader *reader)
+{
+    const DrivingHead *head = character->driving = take(reader, 1, sizeof *head, "how they are driven");
+    if (!head)
+        return false;
+    if (!head->clips && !head->crossings)
+        return true;
+    if (!head->clips || head->clips > MOST_DRIVEN || !good_legs(character, head) || !good_driving(head))
+        return refuse(reader->why, "how they are driven makes no sense.");
+    if (!(character->driven = calloc(head->clips, sizeof *character->driven)))
+        return refuse(reader->why, "there is no memory for it.");
+    for (uint32_t i = 0; i < head->clips; i++)
+        if (!read_driven(character, i, reader))
+            return false;
+    if (!(character->crossings = take(reader, head->crossings, sizeof *character->crossings, "how they are driven")))
+        return false;
+    for (uint32_t i = 0; i < head->crossings; i++) {
+        const Crossing *crossing = &character->crossings[i], *before = i ? crossing - 1 : crossing;
+        if (crossing->from >= head->clips || crossing->to >= head->clips || crossing->first > crossing->last ||
+            crossing->last >= character->driven[crossing->from].head->poses || crossing->played > kMostPlayed || !crossing->when ||
+            crossing->when >= WISH_TURN_RIGHT * 2 || crossing->exits > 1 || (crossing->exits && crossing->first != crossing->last) ||
+            !within(&crossing->start, 2, kFarthest) || !(crossing->blend >= 0 && crossing->blend <= kLongestBlend) || crossing->from < before->from)
+            return refuse(reader->why, "crossing %u leads nowhere.", i);
+    }
+    return check_crossings(character, reader->why);
 }
 
 bool section_is_seen(const Part *part, const Section *section)
 {
-    return part->head->shown && section->count && section->material != NO_MATERIAL;
+    return part->head->shown && section->count && section->material != NO_MATERIAL && section->material != SHADES_FACE;
 }
 
 bool part_is_seen(const Part *part)
@@ -326,13 +636,13 @@ static bool anything_to_see(const Character *character)
 static bool read_character(Character *character, Reader *reader)
 {
     const Name *name = take(reader, 1, sizeof *name, "its name");
-    const uint32_t *counts = name ? take(reader, 6, sizeof *counts, "its first numbers") : nullptr;
+    const uint32_t *counts = name ? take(reader, 7, sizeof *counts, "its first numbers") : nullptr;
     if (!counts)
         return false;
     if (!good_name(name))
         return refuse(reader->why, "nobody is named in it.");
     if (counts[0] > MOST_BONES || counts[1] > MOST_TEXTURES || counts[2] > MOST_MATERIALS || counts[3] > MOST_PARTS ||
-        counts[4] > MOST_SHAPES || counts[5] > MOST_CLIPS)
+        counts[4] > MOST_SHAPES || counts[5] > MOST_CLIPS || counts[6] > MOST_CLOTHS)
         return refuse(reader->why, "it claims to hold more than any character has.");
     character->name = name->text;
     character->bone_count = counts[0];
@@ -341,18 +651,21 @@ static bool read_character(Character *character, Reader *reader)
     character->part_count = counts[3];
     character->shape_count = counts[4];
     character->clip_count = counts[5];
+    character->cloth_count = counts[6];
     character->textures = calloc((size_t)character->texture_count + 1, sizeof *character->textures);
     character->parts = calloc((size_t)character->part_count + 1, sizeof *character->parts);
     character->shapes = calloc((size_t)character->shape_count + 1, sizeof *character->shapes);
     character->clips = calloc((size_t)character->clip_count + 1, sizeof *character->clips);
-    if (!character->textures || !character->parts || !character->shapes || !character->clips)
+    character->cloths = calloc((size_t)character->cloth_count + 1, sizeof *character->cloths);
+    if (!character->textures || !character->parts || !character->shapes || !character->clips || !character->cloths)
         return refuse(reader->why, "there is no memory for it.");
 
     if (!(character->bones = take(reader, character->bone_count, sizeof *character->bones, "the bones")) ||
         !check_bones(character, reader->why) || !read_textures(character, reader) ||
         !(character->materials = take(reader, character->material_count, sizeof *character->materials, "the materials")) ||
         !check_materials(character, reader->why) || !read_parts(character, reader) ||
-        !read_shapes(character, reader) || !read_clips(character, reader))
+        !read_shapes(character, reader) || !read_clips(character, reader) || !read_cloths(character, reader) ||
+        !read_gaze(character, reader) || !read_driving(character, reader))
         return false;
     if (reader->left)
         return refuse(reader->why, "there is more in it than belongs there.");
@@ -389,14 +702,14 @@ static uint8_t *read_file(const char *path, size_t *size, Reason *why)
     return bytes;
 }
 
-static bool check_head(const uint8_t *file, size_t size, Reason *why)
+static bool check_head(const uint8_t *file, size_t size, const DataKind *kind, Reason *why)
 {
     const FileHead *head = (const FileHead *)file;
-    if (size < sizeof *head || memcmp(head->kind, "CHARACTR", sizeof head->kind))
-        return refuse(why, "it is not a character's data file.");
-    if (head->version != CHARACTER_VERSION)
-        return refuse(why, "it is of version %" PRIu32 ", and this viewer reads version %d. Make it anew.", head->version,
-            CHARACTER_VERSION);
+    if (size < sizeof *head || memcmp(head->kind, kind->kind, sizeof head->kind))
+        return refuse(why, "it is not %s data file.", kind->whose);
+    if (head->version != kind->version)
+        return refuse(why, "it is of version %" PRIu32 ", and this viewer reads version %" PRIu32 ". Make it anew.", head->version,
+            kind->version);
     if (size < head->length)
         return refuse(why, "it is cut off: %zu of its %" PRIu32 " bytes are there.", size, head->length);
     if (size > head->length)
@@ -406,19 +719,27 @@ static bool check_head(const uint8_t *file, size_t size, Reason *why)
     return true;
 }
 
+uint8_t *read_data_file(const char *path, const DataKind *kind, size_t *size, Reason *why)
+{
+    uint8_t *file = read_file(path, size, why);
+    if (file && !check_head(file, *size, kind, why)) {
+        free(file);
+        file = nullptr;
+    }
+    return file;
+}
+
 bool character_load(const char *path, Character *character, Reason *why)
 {
     *character = (Character){};
     size_t size = 0;
-    uint8_t *file = read_file(path, &size, why);
+    uint8_t *file = read_data_file(path, &(DataKind){"CHARACTR", CHARACTER_VERSION, "a character's"}, &size, why);
     if (!file)
         return false;
     character->file = file;
-    if (check_head(file, size, why)) {
-        Reader reader = {file + sizeof(FileHead), size - sizeof(FileHead), why};
-        if (read_character(character, &reader))
-            return true;
-    }
+    Reader reader = {file + sizeof(FileHead), size - sizeof(FileHead), why};
+    if (read_character(character, &reader))
+        return true;
     character_free(character);
     return false;
 }
@@ -428,6 +749,8 @@ void character_free(Character *character)
     for (uint32_t i = 0; character->clips && i < character->clip_count; i++)
         free(character->clips[i].tracks);
     free(character->clips);
+    free(character->cloths);
+    free(character->driven);
     free(character->shapes);
     free(character->textures);
     free(character->parts);

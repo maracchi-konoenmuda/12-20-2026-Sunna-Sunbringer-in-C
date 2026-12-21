@@ -1,4 +1,5 @@
-// How a character is at a moment of a clip: where the bones are, and with them all that hangs on them, and what the face does.
+// How a character is at a moment of a clip: where the bones are, and with them all that hangs on them, and what the face does. They
+// stay over the middle of the stage, wherever the clip goes.
 #pragma once
 
 #include "clip.h"
@@ -7,13 +8,30 @@ typedef struct Pose {
     Matrix *places;     // of each bone on the stage
     float *shapes;      // how much of each shape there is, from 0 to 1
     Placement *placed;  // of each bone as seen from its parent: what places are made of
+    float blink;        // how far the eyes are shut by a blink, from 0 to 1
+    Vector way;         // where the clip has gone to, which is taken off placed
+    float turn;         // how far it has turned them round as a whole, in radians, seen from above to the right; placed has that in it
 } Pose;
 
 bool pose_create(const Character *character, Pose *pose);  // false if there is no memory for it
 void pose_free(Pose *pose);
 
-// Between two frames they are in between. Without a clip they are as they were built.
+// All of it but places. Between two frames they are in between. Without a clip they are as they were built.
 void pose_take(const Character *character, const Moment *moment, Pose *pose);
+void pose_copy(const Character *character, const Pose *from, Pose *to);
+
+// Turns them round as a whole, in placed, and gives the places that come of placed.
+void pose_turn(const Character *character, float radians, Pose *pose);
+void pose_place(const Character *character, Pose *pose);
+
+// Moves them as a whole, in placed.
+void pose_shift(const Character *character, Vector by, Pose *pose);
+
+// Where a bone is, and how it is turned, by placed alone; its scale is its own.
+Placement pose_bone(const Character *character, const Pose *pose, uint32_t bone);
+
+// Where on the stage a vertex of a part is.
+Vector pose_point(const Pose *pose, const Part *part, const Vertex *vertex);
 
 typedef struct Box {
     Vector low, high;

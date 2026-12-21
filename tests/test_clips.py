@@ -37,6 +37,11 @@ class Clips(HiddenRun):
     def place(self, script, called="hip", body=None):
         return [float(x) for x in self.after(script, body)[f"bone {called}"].split()]
 
+    def into(self, key, body=None, before=""):
+        """What has the key pressed and waits until the passage into its clip is over."""
+        seconds = self.after(f"{before}press {key}\n", body).get("passing into it", "0 of 0 s").split()[2]
+        return f"{before}press {key}\nwait {seconds}\n"
+
     def assert_place(self, found, wanted, delta=0.0002):
         for a, b in zip(found, wanted, strict=True):
             self.assertAlmostEqual(a, b, delta=delta, msg=f"{found}, not {wanted}")
@@ -50,9 +55,10 @@ class AsKeyed(Clips):
         self.assertEqual(report["bone hand"], "0.5000 1.0000 0.0000")
 
     def test_between_two_frames_she_is_between_their_poses(self):
+        begun = self.into(1)
         for seconds, height in ((0, 0), (0.1, 0.1), (0.15, 0.2), (0.175, 0.25), (0.2, 0.3), (0.35, 0.05)):
             with self.subTest(seconds=seconds):
-                self.assert_place(self.place(f"press 1\nwait {seconds}\n"), (0, height, 0))
+                self.assert_place(self.place(f"{begun}wait {seconds}\n"), (0, height, 0))
 
     def test_a_turn_goes_the_short_way_round_however_it_is_written_down(self):
         """The same turn times -1 is the same turn: between two frames she must not whirl round by way of the other side."""
@@ -92,9 +98,10 @@ class ByKey(Clips):
         """The dance moves her hand and a shape, of which her idle clip says nothing."""
         dance = clip("dance", DANCE, [track(POSITION, 1, (0, 2, 0)), track(SHAPE, 0, (1,))], 5)
         body = dancer(shapes=[shape("lift", [(0, (0, 1, 0))])], clips=[clip("stand", STAND, [track(POSITION, 0, (0, 1, 0))], 5), dance])
-        report = self.after("press 1\nwait 0.1\n", body)
+        dancing = self.into(1, body)
+        report = self.after(dancing, body)
         self.assertEqual((report["bone hand"], report["shape body lift"]), ("0.0000 2.0000 0.0000", "1.0000"))
-        report = self.after("press 1\nwait 0.1\npress 0\n", body)
+        report = self.after(self.into(0, body, dancing), body)
         self.assertEqual((report["bone hand"], report["shape body lift"]), ("0.5000 1.0000 0.0000", "0.0000"))
 
     def test_asked_to_stand_while_she_stands_she_goes_on(self):
@@ -115,10 +122,11 @@ class ByKey(Clips):
 
 class OnAndOn(Clips):
     def test_a_dance_goes_round_and_says_where_it_is(self):
+        begun = self.into(1, before="wait 1\n")
         for seconds, moment, height in ((0.15, "0.1500 of 0.4000 s, round 1", 0.2), (0.55, "0.1500 of 0.4000 s, round 2", 0.2),
                                         (4.1, "0.1000 of 0.4000 s, round 11", 0.1), (400.2, "0.2000 of 0.4000 s, round 1001", 0.3)):
             with self.subTest(seconds=seconds):
-                report = self.after(f"wait 1\npress 1\nwait {seconds}\n")
+                report = self.after(f"{begun}wait {seconds}\n")
                 self.assertEqual(report["moment"], moment)
                 self.assert_place([float(x) for x in report["bone hip"].split()], (0, height, 0))
 
@@ -129,7 +137,8 @@ class OnAndOn(Clips):
         self.assert_place(self.place("wait 0.2999\n", body=body), (0, 0, 0), delta=0.001)
 
     def test_round_the_end_there_is_no_jump(self):
-        places = [self.place(f"press 1\nwait {0.4 + step / 1000}\n") for step in range(-4, 5)]
+        begun = self.into(1)
+        places = [self.place(f"{begun}wait {0.4 + step / 1000}\n") for step in range(-4, 5)]
         for before, after in zip(places, places[1:]):
             self.assertLess(abs(after[1] - before[1]), 0.0012)
 

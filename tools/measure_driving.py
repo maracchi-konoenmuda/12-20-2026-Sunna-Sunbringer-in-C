@@ -1,0 +1,289 @@
+"""How still somebody's feet are, and how softly they move, when they are driven by keys: held against their own clips.
+
+    python tools/measure_driving.py CHARACTER [ROWS]
+
+CHARACTER is the name of a file in assets/characters, without its ending. The viewer (build.cmd) is run by a script for each row of random
+keys, the same for the same number, and says 60 times a second where the feet are. The same is worked out here from the clips alone.
+
+A foot stands for as long as the clip has it down and it is on the ground, and takes no quick step to get to where the clip has it. How far it shifts meanwhile is the furthest that its ball
+gets from any place where it was in that time. The clips' feet shift too, as they roll off and turn.
+"""
+
+import concurrent.futures
+import math
+import os
+import pathlib
+import random
+import struct
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+import made_up  # noqa: E402
+
+VIEWER = ROOT / "build" / "sunna_viewer.exe"
+NUMBERS = 13  # of DrivingHead, that are searched
+CROSSING = 40  # bytes of each Crossing (src/character.h)
+ON_THE_GROUND = 0.045  # metres: no higher is the ball of a foot that stands in any clip
+STILL = 0.3  # metres a second: a foot slower than this is down, as tools/extract_character/Driving.cs has it
+
+# ---- What is in a character's file ----
+
+
+class Data:
+    """Of a character's file (src/character.h) what driving needs."""
+
+    def __init__(self, path):
+        data = self.data = pathlib.Path(path).read_bytes()
+        counts, at = struct.unpack_from("<7I", data, 84), 112
+        self.bones = []  # name, parent, how it was built
+        for _ in range(counts[0]):
+            self.bones.append((self.words(at, 64), struct.unpack_from("<i", data, at + 64)[0], struct.unpack_from("<10f", data, at + 68)))
+            at += 108
+        for _ in range(counts[1]):
+            at += 84 + (struct.unpack_from("<I", data, at + 80)[0] + 3) // 4 * 4
+        at += 844 * counts[2]
+        for _ in range(counts[3]):
+            vertices, joints, indices, sections = struct.unpack_from("<4I", data, at + 68)
+            at += 112 + 92 * vertices + 52 * joints + 4 * indices + 12 * sections
+        for _ in range(counts[4]):
+            at += 72 + 16 * struct.unpack_from("<I", data, at + 68)[0]
+        self.clips = []
+        for _ in range(counts[5]):
+            at = self.read_clip(at)
+        at += 12
+        for _ in range(counts[6]):
+            points, bodies = struct.unpack_from("<2I", data, at + 64)
+            at += 88 + 76 * points + 36 * bodies
+        at += 40
+        driven, crossings, *legs = struct.unpack_from("<10I", data, at)
+        self.legs, self.numbers = (legs[:4], legs[4:]), list(struct.unpack_from("<28f", data, at + 40))
+        at += 152
+        self.driven = []  # clip, kind, pace, poses, marks
+        for _ in range(driven):
+            head = struct.unpack_from("<4I", data, at)
+            self.driven.append((*head, struct.unpack_from(f"<{head[3]}I", data, at + 16)))
+            at += 16 + 4 * head[3]
+        self.crossings = data[at:at + CROSSING * crossings]
+
+    def words(self, at, size):
+        return self.data[at:at + size].split(b"\0")[0].decode()
+
+    def read_clip(self, at):
+        use, goes_round, _, frames, tracks, rate, length = struct.unpack_from("<2Ii2I2f", self.data, at + 448)
+        clip = {"name": self.words(at, 128), "use": use, "round": goes_round, "frames": frames, "rate": rate, "length": length, "tracks": {}}
+        at += 476
+        for _ in range(tracks):
+            moves, target, keys = struct.unpack_from("<3I", self.data, at)
+            size = keys * 4 * (3, 4, 3, 1, 3, 4, 1)[moves]
+            clip["tracks"][moves, target] = (at + 12, keys)
+            at += 12 + size
+        self.clips.append(clip)
+        return at
+
+    def key(self, clip, moves, target, pose, numbers):
+        """What a clip has of something at one of its poses; None if it has nothing of it."""
+        at, keys = clip["tracks"].get((moves, target), (0, 0))
+        return struct.unpack_from(f"<{numbers}f", self.data, at + (0 if keys == 1 else pose) * 4 * numbers) if keys else None
+
+
+def both(a, b):
+    """The turn that b does and then a."""
+    (ax, ay, az, aw), (bx, by, bz, bw) = a, b
+    return (aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw,
+            aw * bw - ax * bx - ay * by - az * bz)
+
+
+def turned(q, v):
+    return both(both(q, (*v, 0)), (-q[0], -q[1], -q[2], q[3]))[:3]
+
+
+def balls(data, clip):
+    """Where a clip has the balls of both feet, pose by pose: the left ones, the right ones."""
+    found = ([], [])
+    for pose in range(round(clip["length"] * clip["rate"]) + 1):
+        for side in (0, 1):
+            bone, place = data.legs[side][3], (0, 0, 0)
+            while bone >= 0:
+                _, parent, built = data.bones[bone]
+                own = data.key(clip, 0, bone, pose, 3) or built[:3]
+                place = [a + b for a, b in zip(own, turned(data.key(clip, 1, bone, pose, 4) or built[3:7], place))]
+                bone = parent
+            found[side].append(place)
+    return found
+
+
+# ---- What is measured ----
+
+
+def spans(places, down):
+    """How far a foot shifts each time it stands: its ball's places (x, y, z), and whether it is down at each."""
+    shifts, span = [], []
+    for place, is_down in [*zip(places, down), (None, False)]:
+        if is_down and place[1] < ON_THE_GROUND:
+            span.append((place[0], place[2]))
+        elif span:
+            edge = span[::max(1, len(span) // 60)] + span[-1:]
+            shifts.append(max(math.dist(a, b) for a in edge for b in edge))
+            span = []
+    return shifts
+
+
+def shifts_in_clips(data):
+    """The same for the clips by which they are driven: the name of each, and its shifts."""
+    found = {}
+    for which, *_ in data.driven:
+        clip = data.clips[which]
+        both_feet = []
+        for places in balls(data, clip):
+            last, rate = len(places) - 1, clip["rate"]
+            speeds = [math.dist(places[max(i - 1, 0)], places[min(i + 1, last)]) * rate / max(min(i + 1, last) - max(i - 1, 0), 1) for i in range(last + 1)]
+            both_feet += spans(places, [speed < STILL for speed in speeds])
+        found[clip["name"]] = both_feet
+    return found
+
+
+class Watched:
+    """What the viewer wrote with "watch" (src/viewer.h)."""
+
+    def __init__(self, text):
+        rows = [line.split() for line in text.splitlines()]
+        self.names = [row[1] for row in rows]
+        self.times, self.seconds, self.x, self.z, self.turned = zip(*[(float(r[0]), *map(float, r[2:6])) for r in rows])
+        self.balls = [[tuple(map(float, r[6 + 5 * side:9 + 5 * side])) for r in rows] for side in (0, 1)]
+        self.down = [[r[10 + 5 * side] == "1" for r in rows] for side in (0, 1)]
+        self.hips = [tuple(map(float, r[16:19])) for r in rows]
+
+    def shifts(self):
+        return [shift for side in (0, 1) for shift in spans(self.balls[side], self.down[side])]
+
+    def worst(self):
+        """The furthest shift, and around when it was and in which clip."""
+        worst = (0, 0, "")
+        for side in (0, 1):
+            began = None
+            for i, down in enumerate(self.down[side] + [False]):
+                stands = down and self.balls[side][i][1] < ON_THE_GROUND
+                if stands:
+                    began = i if began is None else began
+                    ball = self.balls[side]
+                    far = math.hypot(ball[i][0] - ball[began][0], ball[i][2] - ball[began][2])
+                    worst = max(worst, (far, self.times[i], f"{self.names[i].split('_Ani_')[-1]}, {'left' if side == 0 else 'right'}"))
+                else:
+                    began = None
+        return worst
+
+    def roughness(self):
+        """By how many metres the hips were, at their roughest, off the middle between where they were a 60th of a second before and after."""
+        h, t = self.hips, self.times
+        even = [i for i in range(1, len(h) - 1) if t[i + 1] - t[i - 1] > 0.033 and abs(t[i + 1] - 2 * t[i] + t[i - 1]) < 0.0005]
+        return max(math.dist(h[i], [(x + y) / 2 for x, y in zip(h[i - 1], h[i + 1])]) for i in even)
+
+
+# ---- Driving them ----
+
+
+def row_of_keys(number, keys=120):
+    """A script that presses keys as fast as fingers go and in no order, the same for the same number."""
+    lot = random.Random(number)
+    script, held = "press H\npress Tab\n", set()
+
+    def have(wanted):
+        nonlocal script, held
+        for key in sorted(held - wanted):
+            script += f"let go {key}\n"
+        for key in sorted(wanted - held):
+            script += f"hold {key}\n"
+        held = wanted
+
+    for _ in range(keys):
+        way = lot.choice(["W", "A", "S", "D", "WA", "WD", "SA", "SD", "W", "S", "", ""])
+        have({*way, *lot.choice([[], [], ["Shift"], ["Ctrl"]])})
+        if lot.random() < 0.2:
+            script += f"look {lot.randrange(-3600, 3600)} 0\n"
+        script += f"watch {lot.choice([0.05, 0.1, 0.2, 0.3, 0.5, 0.8, 1.2, 2.5]) * lot.uniform(0.7, 1.3):.3f} watched.txt\n"
+    have(set())
+    return script + "watch 5 watched.txt\nreport end.txt\n"
+
+
+def run(assets, script):
+    """What is watched by that script, in which every "watch" goes to watched.txt, and the report it ends with."""
+    with tempfile.TemporaryDirectory(prefix="driving ") as folder:
+        (pathlib.Path(folder) / "script.txt").write_text(script, encoding="utf-8")
+        done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", assets], cwd=folder, capture_output=True, text=True)
+        if done.returncode:
+            raise RuntimeError(done.stderr or f"the viewer ended with {done.returncode}")
+        end = pathlib.Path(folder) / "end.txt"
+        return Watched((pathlib.Path(folder) / "watched.txt").read_text()), end.read_text(encoding="utf-8") if end.exists() else ""
+
+
+def run_all(assets, scripts):
+    with concurrent.futures.ThreadPoolExecutor(max(1, (os.cpu_count() or 2) * 2 // 3)) as at_once:
+        return list(at_once.map(lambda script: run(assets, script)[0], scripts))
+
+
+def legs_alone(data, numbers=None):
+    """A character's file with nothing but the legs and what moves them, which is driven just the same but quickly; with these numbers."""
+    wanted = set()
+    for bone in [*data.legs[0], *data.legs[1]]:
+        while bone >= 0:
+            wanted.add(bone)
+            bone = data.bones[bone][1]
+    number = {bone: i for i, bone in enumerate(sorted(wanted))}
+    bones = [made_up.name(data.bones[b][0]) + struct.pack("<i10f", number.get(data.bones[b][1], -1), *data.bones[b][2]) for b in number]
+    clips, driven = [], []
+    for i, (which, kind, pace, poses, marks) in enumerate(data.driven):
+        clip, tracks = data.clips[which], []
+        for (moves, target), (at, keys) in clip["tracks"].items():
+            if moves in (4, 5) or (moves < 3 and target in number):
+                size = keys * 4 * (3, 4, 3, 1, 3, 4)[moves]
+                tracks.append(struct.pack("<3I", moves, number.get(target, 0) if moves < 3 else 0, keys) + data.data[at:at + size])
+        clips.append(made_up.clip(clip["name"], clip["use"], tracks, clip["frames"], clip["rate"], clip["length"], clip["round"], plain=f"{i}"))
+        driven.append(struct.pack(f"<4I{poses}I", i, kind, pace, poses, *marks))
+    legs = [number[bone] for side in data.legs for bone in side]
+    head = struct.pack("<10I28f", len(driven), len(data.crossings) // CROSSING, *legs, *(numbers or data.numbers))
+    speck = [made_up.part("speck", *made_up.box((-0.001, 0, -0.001), (0.001, 0.002, 0.001)))]
+    return made_up.character("Legs", bones=bones, parts=speck, clips=clips, driving=head + b"".join(driven) + data.crossings)
+
+
+def put(folder, character):
+    """Folder as --assets has it, with that character in it."""
+    (pathlib.Path(folder) / "characters").mkdir(parents=True, exist_ok=True)
+    (pathlib.Path(folder) / "characters" / "legs.character").write_bytes(character)
+    return folder
+
+
+def mean(numbers):
+    return sum(numbers) / len(numbers)
+
+
+def main():
+    if len(sys.argv) not in (2, 3):
+        sys.exit(__doc__)
+    data = Data(ROOT / "assets" / "characters" / f"{sys.argv[1]}.character")
+    if not data.driven:
+        sys.exit(f"{sys.argv[1]} cannot be driven.")
+    in_clips = shifts_in_clips(data)
+    print("In the clips alone, centimetres that a foot shifts each time it stands:")
+    for name, shifts in in_clips.items():
+        print(f"  {name.split('_Ani_')[-1]:<28}" + " ".join(f"{100 * shift:4.1f}" for shift in shifts))
+    every = [shift for shifts in in_clips.values() for shift in shifts]
+    print(f"  at most {100 * max(every):.1f}, on average {100 * mean(every):.2f}")
+    rows = int(sys.argv[2]) if len(sys.argv) == 3 else 24
+    with tempfile.TemporaryDirectory(prefix="driving ") as folder:
+        put(folder, legs_alone(data))
+        found = run_all(folder, [row_of_keys(number) for number in range(rows)])
+    print("Driven by rows of random keys:")
+    for number, watched in enumerate(found):
+        shifts = watched.shifts()
+        far, when, where = watched.worst()
+        print(f"  row {number:<3} {len(shifts):4} times: at most {100 * max(shifts):4.1f} cm, on average {100 * mean(shifts):.2f}; "
+              f"hips {1000 * watched.roughness():.1f} mm rough; the furthest at {when:.1f} s, {where}")
+    every = [shift for watched in found for shift in watched.shifts()]
+    print(f"  at most {100 * max(every):.1f} cm, on average {100 * mean(every):.2f}, of {len(every)} times")
+
+
+if __name__ == "__main__":
+    main()

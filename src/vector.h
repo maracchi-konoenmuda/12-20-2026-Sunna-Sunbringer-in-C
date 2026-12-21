@@ -4,6 +4,8 @@
 
 #include <math.h>
 
+static const float kHalfRound = 3.14159265f;  // in radians
+
 typedef struct Vector {
     float x, y, z;
 } Vector;
@@ -11,6 +13,11 @@ typedef struct Vector {
 typedef struct Quaternion {
     float x, y, z, w;
 } Quaternion;
+
+static inline float between(float least, float value, float most) { return fminf(fmaxf(value, least), most); }
+static inline float way_round(float radians) { return remainderf(radians, 2 * kHalfRound); }  // the short one to the same
+
+static inline float along(Vector a, Vector b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 
 // Takes a point from one space to another: each row times (x, y, z, 1) gives one of its new x, y and z.
 typedef struct Matrix {
@@ -24,7 +31,9 @@ static inline Vector cross(Vector a, Vector b)
 {
     return (Vector){a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
-static inline Vector normalized(Vector a) { return scaled(a, 1 / sqrtf(a.x * a.x + a.y * a.y + a.z * a.z)); }
+static inline float length_of(Vector a) { return sqrtf(along(a, a)); }
+static inline Vector normalized(Vector a) { return scaled(a, 1 / length_of(a)); }
+static inline Vector over_ground(Vector a) { return (Vector){a.x, 0, a.z}; }
 
 static inline Vector moved(const Matrix *by, Vector a)
 {
@@ -34,6 +43,42 @@ static inline Vector moved(const Matrix *by, Vector a)
         m[1][0] * a.x + m[1][1] * a.y + m[1][2] * a.z + m[1][3],
         m[2][0] * a.x + m[2][1] * a.y + m[2][2] * a.z + m[2][3],
     };
+}
+
+// Turns, each of length 1. The first: what second does and then first.
+static inline Quaternion both(Quaternion a, Quaternion b)
+{
+    return (Quaternion){
+        a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+        a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+        a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+        a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+    };
+}
+static inline Quaternion whole(Quaternion a)  // of length 1 again
+{
+    float length = sqrtf(a.x * a.x + a.y * a.y + a.z * a.z + a.w * a.w);
+    return length > 1e-12f ? (Quaternion){a.x / length, a.y / length, a.z / length, a.w / length} : (Quaternion){.w = 1};
+}
+static inline Quaternion turn_about_up(float radians) { return (Quaternion){.y = sinf(radians / 2), .w = cosf(radians / 2)}; }  // to the right
+static inline Quaternion back(Quaternion a) { return (Quaternion){-a.x, -a.y, -a.z, a.w}; }
+static inline Vector turned(Quaternion by, Vector a)
+{
+    Vector axis = {by.x, by.y, by.z}, across = scaled(cross(axis, a), 2);
+    return sum(sum(a, scaled(across, by.w)), cross(axis, across));
+}
+
+// A turn as its axis, as long as its angle in radians, the short way round; and the turn that such an axis stands for.
+static inline Vector axis_of(Quaternion a)
+{
+    float sign = a.w < 0 ? -1 : 1, across = length_of((Vector){a.x, a.y, a.z});
+    float by = across < 1e-9f ? 2 : 2 * atan2f(across, sign * a.w) / across;
+    return scaled((Vector){a.x, a.y, a.z}, sign * by);
+}
+static inline Quaternion turn_about(Vector axis)
+{
+    float angle = length_of(axis), by = angle > 1e-9f ? sinf(angle / 2) / angle : 0.5f;
+    return (Quaternion){axis.x * by, axis.y * by, axis.z * by, cosf(angle / 2)};
 }
 
 // What first does second and then first.

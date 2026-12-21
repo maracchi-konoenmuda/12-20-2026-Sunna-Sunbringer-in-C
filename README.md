@@ -3,8 +3,8 @@
 A desktop viewer of Sunna and Sunbringer from Zenless Zone Zero, for Windows, written in C (C23) with Direct3D 11. They do what
 you pick, and nothing by their own choice: how they look, move and sound comes from the game's own data.
 
-It is at its beginning: Sunna stands on a bright stage in her default outfit and dances both her dances, without light and shadow of her
-own yet and without a song, and you can look at her from any side. What it is to become is in
+It is at its beginning: Sunna stands on a bright stage in her default outfit and does what you pick from all the clips the game has for her,
+both her dances and her moods among them, without a song yet, and you can look at her from any side. What it is to become is in
 [the spec](docs/spec-sunna-and-sunbringer-viewer.md); the words used for it are in [the glossary](GLOSSARY.md).
 
 ## Build
@@ -26,12 +26,37 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | In the window | |
 |---|---|
 | **1**, **2** | her first and her second dance, from the beginning; she goes on until you pick something else |
-| **0** | she stands again |
+| **3** to **7** | a mood: happy, sad, shy, surprised, thinking. It is played whole; hold the key and it goes on until you let go of it, whatever else you press meanwhile |
+| **R T Y U I O P J** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking, and happy with her eyes shut. Again, and it is off |
+| **G** | she looks at the camera, whatever she does; again, and she no longer does. Off whenever the viewer starts |
+| **W A S D** | drive her over the stage, as you see her: she runs. **Shift** to sprint, **Ctrl** to walk. Let go, and she comes to stand |
+| **Tab** | the mouse looks round, as in a game; **Tab** or **Esc** gives the cursor back |
+| **0** | she stands again where she is, facing the front; a mood ends by its own clip first |
+| **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves. Driven, she keeps her way until you press anew or turn the camera |
+| **F12** | saves a picture of what you see, without the buttons, in the folder `pictures`, and says where it is |
+| **B** | the other stage: the plain one, or the background of her ultimate |
+| **L** | the list of all her clips. Type to search it; **Up**, **Down** and **Enter** or a click pick one |
+| **H** | hides the buttons and the list, and shows them again |
+| **Space** | pause, and go on |
+| **Backspace** | play what she did backwards; **Space** then pauses, and plays it forwards |
+| **,** and **.** | pause, and one picture back or on; on from the last picture is a sixtieth of a second |
+| **-** and **=** | slower and faster: 1, 1/2, 1/4 and 1/10 of her speed |
+| **End** | she is live again, and goes on from where she was left |
 | **F11** | full screen, and back |
-| **Esc** | back from full screen |
+| **Esc** | empties the search, shuts the list, or goes back from full screen |
 | **Drag** with the left button | go round her, and look from above or below |
 | **Drag** with the right button | raise or lower the camera |
-| **Wheel** | come closer, or go back |
+| **Wheel** | come closer, as near as 5 cm and never into her, or go back; over the list it moves that |
+
+Each key has its button at the left edge. The viewer remembers the stage, the expression, the last clip and whether the buttons and the list are to
+be seen, in `%LOCALAPPDATA%\Sunna in C\choices.txt`. A clip that goes somewhere, such as a run, is played where she stands; to have her get
+somewhere, drive her.
+
+The same is on the bar along the lower edge, where you can drag the knob to any moment of her last two minutes; meanwhile the camera moves as
+ever. What you see there is what you saw, swing and expression included: standing still always a picture as it was, and in slow motion
+also in between. If you ask her for anything while she is paused or looked back at, such as a clip or an expression, she is live again
+and does it from where she was left. Go on picture by picture, and she does what the keys that drive her ask by then. What is kept takes some 120 MB at 60 pictures a second, and never more than 256 MB: at 144 pictures a second
+that is a little less than two minutes.
 
 ## Game data
 
@@ -61,9 +86,12 @@ set GAME_MAP=Maps\zzz.bin
 tools\extract_character.cmd Summer Sunna
 ```
 
-This writes `assets\characters\Sunna.character` (52 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
+This writes `assets\characters\Sunna.character` (285 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
 What is in such a file is written down in `src\character.h`.
-The tool also names what the clips move that is left out, as nothing hangs on it. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
+Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage;
+if it is damaged, a card says so for a while, with the reason.
+All clips that bear the character's name are in it; of those that cannot be played, such as those for another outfit, only the name and the
+reason. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
 
 A check holds back commits, merges and pushes with game data in them, or files made from it: the hooks in `.githooks` run
 `tools/check_commit.py`, which lets only small text files of our own kinds through, and none that look like data written out.
@@ -90,7 +118,8 @@ You can do the same by hand (`start /wait`, since a prompt does not wait for a p
 cmd /c start /wait build\sunna_viewer.exe --script steps.txt
 ```
 
-With `--window` after the script's name it goes through the real window, not shown. `src/script.h` lists what a script can say. Such a one saves the stage as it is after one second:
+With `--window` after the script's name it goes through the real window, not shown. `src/script.h` lists what a script can say. A script neither reads nor changes
+what you chose last; `--choices FILE` has it keep that in a file of its own. What **F12** saves goes only where `--pictures FOLDER` says. Such a one saves the stage as it is after one second:
 
 ```
 resize 1280 720
@@ -99,7 +128,7 @@ picture stage.png
 report stage.txt
 ```
 
-If you have the same figure as an FBX file and her clips as `.anim` files, as AnimeStudio exports them, this compares how a character
+If you have the same figure as an FBX file and some of her clips as `.anim` files, as AnimeStudio exports them, this compares how a character
 moves here with how [Blender](https://www.blender.org/) plays the same clips, at moments throughout each:
 
 ```
@@ -111,14 +140,35 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | In `src/` | What |
 |---|---|
 | `main.c` | the command line |
-| `viewer.c` | what the owner asked for, and what comes of it |
+| `viewer.c` | what the owner asked for, and what comes of it; `viewer_report.c` writes it down for a script |
+| `somebody.c` | all that belongs to one character who is on the stage |
 | `window.c`, `script.c` | the two that run the viewer: the window, and a script without one |
-| `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and `drawing.hlsl` are it for Direct3D 11 |
+| `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and the `.hlsl` files are it for Direct3D 11 |
+| `drawing.hlsl`, `view.hlsl` | the two stages, and what all shaders need |
+| `marks.hlsl` | the marks on the ground while somebody is driven |
+| `shadow.hlsl`, `glow.hlsl` | the shadows she casts, and the glow about what is bright |
+| `figure.hlsl`, `face.hlsl` | who stands on it, in the game's drawn look: `docs/look.md` |
 | `game_data.c` | whether the game data is there |
 | `character.c` | a character's data file: what is in it, and whether it is whole |
+| `backdrop.c` | the background of a character's ultimate, in a file of its own |
 | `clip.c` | which clip is which, and where in one a moment lies: what a song would be kept in time by |
 | `pose.c` | how a character is at that moment: the bones, what hangs on them, and the face |
-| `camera.c`, `vector.h` | the camera that goes round, and places and turns in space |
+| `playing.c` | what a character plays: what follows what, and what is held and let go |
+| `passage.c`, `expression.c` | what passes them from one clip into the next, and the expression laid over it |
+| `gaze.c` | how they look at the camera ([by what](docs/looking-at-the-camera.md)) |
+| `controls.c`, `clip_list.c` | the buttons, and the list of clips with its search |
+| `replay.c`, `recording.c` | how fast her time passes and what is looked back at; the last while, picture by picture |
+| `replay_bar.c` | the bar along the lower edge |
+| `paper.c`, `key.c` | what those are painted on, and the keys |
+| `choices.c` | what you chose last |
+| `driving.c` | drives a character over the stage by their own clips ([how](docs/driving.md)) |
+| `feet.c` | keeps a foot where it came down meanwhile |
+| `drive_keys.c` | the keys for that |
+| `swing.c` | how what hangs on them swings where the clip leaves it still ([what does](docs/what-swings.md)) |
+| `camera.c`, `vector.h` | the camera that goes round, glides and follows, and places and turns in space |
+| `framing.c` | where she, her upper body and her face are for the one-key views, and which way they face |
+| `outside.c` | how far the camera has to stay away so as not to be inside her |
+| `saved_picture.c` | the pictures you save, and their names |
 | `notice.c`, `picture.c`, `reason.c` | a card of words, a picture and its PNG, why something could not be done |
 
 | In `tools/` | What |
@@ -128,3 +178,5 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `check_commit.py` | keeps game data out of commits |
 | `extract_character.cmd`, `extract_character/` | take a character out of the game, into a data file |
 | `compare_with_blender.py` | holds how a character moves against Blender |
+| `measure_driving.py` | holds the feet of a character who is driven against their own clips |
+| `search_driving.py` | finds the numbers of driving that no clip gives |

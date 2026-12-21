@@ -1,8 +1,8 @@
 // Takes one character out of the game into a data file for the viewer. Started by tools/extract_character.cmd, which says how.
 //
 // Nothing here is about any one character. The figure is the one the game's menus show, in the outfit of that name, and the game's
-// own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it. With it go the clips it
-// stands and dances by in town.
+// own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it. With it go all its clips
+// (Clips.cs), what swings on it (Cloths.cs), how it looks at something (Gaze.cs), and how it is driven by keys (Driving.cs).
 //
 // Things in the game's bundles refer to one another by the file they lie in (its "cab") and a number. A bundle is read when
 // something first refers to what is in it.
@@ -17,9 +17,9 @@ using System.Text.RegularExpressions;
 using AnimeStudio;
 using Newtonsoft.Json;
 
-static class ExtractCharacter
+static partial class ExtractCharacter
 {
-    const uint Version = 2;
+    const uint Version = 10;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 
@@ -153,6 +153,7 @@ static class ExtractCharacter
         public Mesh Mesh;
         public List<Transform> Joints;
         public List<Stuff> Stuffs;  // null for what is never seen as it is
+        public bool ShadesFace;     // and such a thing has the form of the hair's shadow on the face
 
         // Each is on the mesh's section of the same number. If there are more of them, the rest lie on the last section as well; if
         // there are fewer, the game does not draw the sections that are left.
@@ -167,7 +168,7 @@ static class ExtractCharacter
     }
 
     // Texture is null for what has one colour only.
-    sealed record Stuff(string Name, Texture2D Texture, bool LaidOver, bool BothSides, bool BackHasOwnUv, float[] Colour, float[] Piece);
+    sealed record Stuff(string Name, Texture2D Texture, bool LaidOver, bool BothSides, bool BackHasOwnUv, float[] Colour, float[] Piece, DrawnLook Look = null);
 
     // A part's renderer does not say which mesh it has. The game attaches it when the figure appears, by a component beside the
     // renderer that has the mesh file's name in it.
@@ -201,7 +202,7 @@ static class ExtractCharacter
     }
 
     // A colour as it is seen (sRGB), as light.
-    static float Light(float seen) => seen <= .04045f ? seen / 12.92f : MathF.Pow((seen + .055f) / 1.055f, 2.4f);
+    public static float Light(float seen) => seen <= .04045f ? seen / 12.92f : MathF.Pow((seen + .055f) / 1.055f, 2.4f);
 
     static Stuff StuffOf(Bundles bundles, Transform t, Material m)
     {
@@ -215,8 +216,13 @@ static class ExtractCharacter
 
         // The figures' own materials all have their light and shadow painted in _LightTex beside their colours.
         if (Has("_MainTex") && Has("_LightTex"))
+        {
+            var look = DrawnLook.Has(Has) ? DrawnLook.Read(m, Texture, Has, NameOf(t)) : DrawnLook.HasFace(Has) ? DrawnLook.ReadFace(m, Texture, Has, NameOf(t)) : null;
+            var tint = saved.m_Colors.FirstOrDefault(x => x.Key == "_Color").Value;
             return new(m.m_Name, Texture("_MainTex"), LaidOver: Has("_EyeColorMap"),  // of those only eyes are see-through
-                BothSides: saved.m_Floats.Any(x => x.Key == "_Cull" && x.Value == 0), BackHasOwnUv: Value("_DoubleSided") > .5f, plain, whole);
+                BothSides: saved.m_Floats.Any(x => x.Key == "_Cull" && x.Value == 0), BackHasOwnUv: Value("_DoubleSided") > .5f || DrawnLook.HasFace(Has),  // of a face they say where it is in shadow
+                look == null ? plain : new[] { Light(tint.R), Light(tint.G), Light(tint.B), tint.A }, whole, look);
+        }
         if (slots.ContainsKey("_ScreenMap"))
         {
             var (sheet, piece) = FindScreen(bundles, t);
@@ -238,15 +244,18 @@ static class ExtractCharacter
 
     static Part PartOf(Bundles bundles, Dictionary<(string, string), List<string>> index, Transform top, Transform t, SkinnedMeshRenderer r)
     {
-        var stuffs = r.m_Materials.Select(p => StuffOnce(bundles, t, bundles.Follow(r, p) ?? throw Wrong($"{NameOf(t)}: a material is missing"))).ToList();
+        var materials = r.m_Materials.Select(p => bundles.Follow(r, p) ?? throw Wrong($"{NameOf(t)}: a material is missing")).ToList();
+        bool shades = materials.Count == 1 && IsShadeOfHair(materials[0]);
+        var stuffs = shades ? new List<Stuff> { null } : materials.Select(m => StuffOnce(bundles, t, m)).ToList();
         return new Part
         {
             Name = NameOf(t),
             Thing = t,
-            Shown = Shown(top, t, r) && stuffs.Any(x => x != null),
+            Shown = Shown(top, t, r) && (shades || stuffs.Any(x => x != null)),
             Mesh = FindMesh(bundles, index, t, r),
             Joints = r.m_Bones.Select(p => p.TryGet(out var bone) ? bone : throw Wrong($"{NameOf(t)}: a bone is missing")).ToList(),
             Stuffs = stuffs,
+            ShadesFace = shades,
         };
     }
 
@@ -290,10 +299,17 @@ static class ExtractCharacter
         bool asSeen = IsAsSeen(t);
         int format = asSeen ? 29 : 28, mips = t.m_MipCount;  // DXGI_FORMAT: RGBA
         byte[] bytes;
-        if (t.m_TextureFormat is TextureFormat.BC7 or TextureFormat.RGBA32)
+        if (t.m_TextureFormat is TextureFormat.BC7 or TextureFormat.RGBA32 || t.m_TextureFormat == TextureFormat.BC6H && !asSeen)
         {
             bytes = t.image_data.GetData();
             if (t.m_TextureFormat == TextureFormat.BC7) format = asSeen ? 99 : 98;
+            if (t.m_TextureFormat == TextureFormat.BC6H) format = 95;
+        }
+        else if (t.m_TextureFormat == TextureFormat.RGB24)
+        {
+            var three = t.image_data.GetData();
+            bytes = new byte[three.Length / 3 * 4];
+            for (int i = 0; i < bytes.Length; i++) bytes[i] = i % 4 == 3 ? (byte)255 : three[i / 4 * 3 + i % 4];
         }
         else  // packed in some other way: the largest size of it, unpacked
         {
@@ -316,9 +332,19 @@ static class ExtractCharacter
         w.Write(stuff.BothSides ? 1 : 0);
         WriteNumbers(w, stuff.Colour);
         WriteNumbers(w, stuff.Piece);
+        DrawnLook.Write(w, stuff.Look, textures);
     }
 
-    static void WritePart(BinaryWriter w, Part part, List<Transform> bones, List<Stuff> stuffs)
+    // A way in space, one long. Where a mesh has none, it is along the axis of that number.
+    static void WriteWay(BinaryWriter w, float[] ways, int vertex, int count, int axis)
+    {
+        int at = ways == null ? 0 : vertex * (ways.Length / count);
+        var way = ways == null ? Vector3.Zero : new Vector3(ways[at], ways[at + 1], ways[at + 2]);
+        float length = way.Length();
+        for (int k = 0; k < 3; k++) w.Write(length < 1e-6f ? (k == axis ? 1f : 0) : way[k] / length);
+    }
+
+    static void WritePart(BinaryWriter w, Part part, List<Transform> heads, List<Transform> bones, List<Stuff> stuffs)
     {
         var mesh = part.Mesh;
         int count = mesh.m_VertexCount;
@@ -334,11 +360,14 @@ static class ExtractCharacter
 
         WriteName(w, part.Name);
         foreach (int x in new[] { part.Shown ? 1 : 0, count, part.Joints.Count, mesh.m_Indices.Count, part.Stuffs.Count }) w.Write(x);
+        WriteHead(w, part, heads, bones);
         void Some(float[] from, int vertex, int numbers)
         {
             int stride = from.Length / count;
             for (int k = 0; k < numbers; k++) w.Write(from[vertex * stride + k]);
         }
+        if (part.Stuffs.Any(x => x?.Look != null) && new[] { mesh.m_Normals, mesh.m_Tangents, mesh.m_Colors, mesh.m_UV1 }.Any(x => x == null || x.Length < count * 2))
+            throw Wrong($"{part.Name}: its mesh has not all that the drawn look needs");
         for (int i = 0; i < count; i++)
         {
             Some(mesh.m_Vertices, i, 3);
@@ -348,6 +377,11 @@ static class ExtractCharacter
             float all = mesh.m_Skin[i].weight.Sum();
             if (MathF.Abs(all - 1) > .02f) throw Wrong($"{part.Name}: vertex {i} hangs on nothing");
             foreach (float weight in mesh.m_Skin[i].weight) w.Write(weight / all);
+            WriteWay(w, mesh.m_Normals, i, count, 2);
+            WriteWay(w, mesh.m_Tangents, i, count, 0);
+            w.Write(mesh.m_Tangents != null && mesh.m_Tangents[i * 4 + 3] < 0 ? -1f : 1f);
+            for (int k = 0; k < 4; k++) w.Write((byte)(mesh.m_Colors == null ? 0 : MathF.Round(Math.Clamp(mesh.m_Colors[i * (mesh.m_Colors.Length / count) + k], 0, 1) * 255)));
+            if (mesh.m_UV1 == null) w.Write(0L); else Some(mesh.m_UV1, i, 2);
         }
         for (int i = 0; i < part.Joints.Count; i++)
         {
@@ -359,11 +393,11 @@ static class ExtractCharacter
         {
             w.Write(first);
             w.Write(length);
-            w.Write(stuff == null ? NoMaterial : (uint)stuffs.IndexOf(stuff));
+            w.Write(part.ShadesFace ? ShadesFace : stuff == null ? NoMaterial : (uint)stuffs.IndexOf(stuff));
         }
     }
 
-    // ---- Shapes and clips ----
+    // ---- Shapes ----
 
     sealed record Shape(string Name, uint Hash, int Part, List<BlendShapeVertex> Shifts);
 
@@ -391,80 +425,7 @@ static class ExtractCharacter
         }
     }
 
-    // The clips a figure stands and dances by in town, and what each is for (ClipUse in src/character.h).
-    static List<(int Use, AnimationClip Clip)> FindClips(Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, string figure)
-    {
-        var found = new List<(int, AnimationClip)>();
-        foreach (var (use, pattern) in new[] { (1, "(MainCity|MC)_Idle_Loop"), (2, "(MainCity|MC)_Stand_Dancing[0-9]+_Loop") })
-        {
-            var names = index.Keys.Where(k => k.Kind == "AnimationClip" && Regex.IsMatch(k.Name, $"^{Regex.Escape(figure)}_Ani_{pattern}$")).Select(k => k.Name)
-                .Order(StringComparer.Ordinal).ToList();
-            if (use == 1 && names.Count != 1) throw Wrong($"the index has {(names.Count == 0 ? "no" : "more than one")} clip by which {figure} stands. Was it made with AnimationClip among its types?");
-            foreach (var name in names)
-                found.Add((use, bundles.Read(index[("AnimationClip", name)][0]).SelectMany(f => f.Objects).OfType<AnimationClip>().First(c => c.m_Name == name)));
-        }
-        return found;
-    }
-
     static string PathOf(Transform top, Transform t) => Parent(t) == top ? NameOf(t) : $"{PathOf(top, Parent(t))}/{NameOf(t)}";
-
-    // A clip names what it moves by the checksum of its path below the figure, and a shape by that of its name. All its numbers stand
-    // frame after frame, in the order of what they move. What is moved and is no bone carries nothing that is seen: it is named here and left out.
-    static void WriteClip(BinaryWriter w, int use, AnimationClip clip, Transform top, List<Transform> bones, List<Part> parts, List<Shape> shapes)
-    {
-        var (what, name) = (clip.m_MuscleClip, clip.m_Name);
-        what.m_Clip.m_ACLClip.Process(GameManager.GetGame("ZZZ"), out var values, out var times);
-        int frames = times.Length, across = frames == 0 ? 0 : values.Length / frames;
-        static int Numbers(GenericBinding b) => b.typeID != ClassIDType.Transform ? 1 : b.attribute == 2 ? 4 : 3;
-        var moved = clip.m_ClipBindingConstant.genericBindings;
-        if (frames == 0 || moved.Sum(Numbers) != across || !what.m_LoopTime || what.m_StartTime != 0) throw Wrong($"{name} is not laid out as expected");
-        for (int i = 0; i < frames; i++) if (MathF.Abs(times[i] * clip.m_SampleRate - i) > .01f) throw Wrong($"{name}: its frames are not evenly spaced");
-
-        var pathOf = Tree(top).Where(t => t != top).GroupBy(t => Checksum(Encoding.UTF8.GetBytes(PathOf(top, t)))).ToDictionary(g => g.Key, g => g.First());
-        var boneOf = bones.Select((bone, i) => (bone, i)).ToDictionary(x => x.bone, x => x.i);
-        var tracks = new List<(int Moves, int Target, int Numbers, int At, float Whole)>();
-        var (missed, leftOut) = (new SortedSet<string>(StringComparer.Ordinal), new SortedSet<string>(StringComparer.Ordinal));
-        int at = 0;
-        foreach (var b in moved)
-        {
-            int numbers = Numbers(b), first = at;
-            at += numbers;
-            var thing = pathOf.GetValueOrDefault(b.path);
-            if (b.typeID == ClassIDType.Animator) continue;  // the way the figure as a whole goes, which is in its bones as well
-            if (thing == null) missed.Add($"path {b.path}");
-            else if (b.typeID == ClassIDType.Transform)
-            {
-                if (b.attribute is not (1 or 2 or 3)) throw Wrong($"{name} turns {NameOf(thing)} in a way that is not expected");
-                if (boneOf.TryGetValue(thing, out int bone)) tracks.Add((b.attribute == 1 ? 0 : b.attribute == 2 ? 1 : 2, bone, numbers, first, 1));
-                else leftOut.Add(NameOf(thing));
-            }
-            else if (b.typeID == ClassIDType.SkinnedMeshRenderer && b.customType == 20)  // a shape
-            {
-                int shape = shapes.FindIndex(x => x.Hash == b.attribute && parts[x.Part].Thing == thing);
-                if (shape < 0) missed.Add($"shape {b.attribute} of {NameOf(thing)}");
-                else tracks.Add((3, shape, 1, first, 100));
-            }
-            else missed.Add($"{b.typeID} {b.attribute} of {NameOf(thing)}");
-        }
-
-        WriteName(w, name);
-        w.Write(use);
-        w.Write(frames);
-        w.Write(tracks.Count);
-        WriteNumbers(w, clip.m_SampleRate, what.m_StopTime);
-        foreach (var (moves, target, numbers, start, whole) in tracks)
-        {
-            bool still = Enumerable.Range(1, frames - 1).All(f => values.AsSpan(f * across + start, numbers).SequenceEqual(values.AsSpan(start, numbers)));
-            w.Write(moves);
-            w.Write(target);
-            w.Write(still ? 1 : frames);
-            for (int f = 0; f < (still ? 1 : frames); f++)
-                for (int k = 0; k < numbers; k++) w.Write(values[f * across + start + k] / whole);
-        }
-        Console.WriteLine($"  {name}: {what.m_StopTime:F3} s, {tracks.Where(x => x.Moves < 3).Select(x => x.Target).Distinct().Count()} bones, {tracks.Count(x => x.Moves == 3)} shapes");
-        if (leftOut.Count > 0) Console.WriteLine($"    left out, as nothing hangs on them: {string.Join(", ", leftOut)}");
-        if (missed.Count > 0) Console.WriteLine($"    not found in the figure: {string.Join(", ", missed)}");
-    }
 
     static uint Checksum(byte[] bytes)  // CRC-32
     {
@@ -473,7 +434,7 @@ static class ExtractCharacter
     }
 
     // Beside the old file first, so that a run that fails leaves that as it was.
-    static void Replace(string path, byte[] body)
+    static void Replace(string path, byte[] body, string kind = "CHARACTR", uint version = Version)
     {
         var unfinished = path + ".unfinished";
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
@@ -481,8 +442,8 @@ static class ExtractCharacter
         {
             using (var w = new BinaryWriter(File.Create(unfinished)))
             {
-                w.Write("CHARACTR"u8);
-                w.Write(Version);
+                w.Write(Encoding.ASCII.GetBytes(kind));
+                w.Write(version);
                 w.Write(20 + body.Length);
                 w.Write(Checksum(body));
                 w.Write(body);
@@ -516,28 +477,49 @@ static class ExtractCharacter
         var bones = Tree(top).Where(needed.Contains).ToList();
         if (bones.Count != needed.Count) throw Wrong("a bone does not belong to the figure");
         var stuffs = parts.SelectMany(x => x.Stuffs).Where(x => x != null).Distinct().ToList();
-        var textures = stuffs.Select(x => x.Texture).Where(x => x != null).Distinct().ToList();
+        var textures = stuffs.Select(x => x.Texture).Concat(stuffs.Where(x => x.Look != null).SelectMany(x => x.Look.Textures)).Where(x => x != null).Distinct().ToList();
         var shapes = parts.SelectMany(ShapesOf).ToList();
-        var clips = FindClips(bundles, index, figures[0].Name[..^"_UI".Length]);
+        var clips = FindClips(bundles, index, figures[0].Name[..^"_UI".Length], new Movable
+        {
+            PathOf = Tree(top).Where(t => t != top).GroupBy(t => Checksum(Encoding.UTF8.GetBytes(PathOf(top, t)))).ToDictionary(g => g.Key, g => g.First()),
+            BoneOf = bones.Select((bone, i) => (bone, i)).ToDictionary(x => x.bone, x => x.i),
+            Parts = parts,
+            Shapes = shapes,
+        });
+
+        var nameInTown = figures[0].Name[..^"UI".Length] + "MainCity";
+        var inTown = index.GetValueOrDefault(("Animator", nameInTown))?.Take(1).SelectMany(bundles.Read).SelectMany(f => f.Objects)
+            .OfType<Animator>().First(a => a.Name == nameInTown);
+        var cloths = new MemoryStream();
+        int clothCount = WriteCloths(new BinaryWriter(cloths), bundles, top, inTown == null ? null : Object(inTown).m_Transform, bones);
+
+        var heads = FindHeads(parts);
+        foreach (var head in heads) Console.WriteLine($"  a face turns with {NameOf(head)}");
 
         var body = new MemoryStream();
         var w = new BinaryWriter(body);
         WriteName(w, called);
-        foreach (int count in new[] { bones.Count, textures.Count, stuffs.Count, parts.Count, shapes.Count, clips.Count }) w.Write(count);
+        foreach (int count in new[] { bones.Count, textures.Count, stuffs.Count, parts.Count, shapes.Count, clips.Count, clothCount }) w.Write(count);
         foreach (var bone in bones) WriteBone(w, bone, bones.IndexOf(Parent(bone)));
         foreach (var texture in textures) WriteTexture(w, texture);
         foreach (var stuff in stuffs) WriteStuff(w, stuff, textures);
         foreach (var part in parts)
         {
-            WritePart(w, part, bones, stuffs);
-            Console.WriteLine($"  {(part.Shown ? "shown " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
+            WritePart(w, part, heads, bones, stuffs);
+            Console.WriteLine($"  {(part.ShadesFace ? "shade " : part.Shown ? "shown " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
         }
         foreach (var shape in shapes) WriteShape(w, shape);
-        foreach (var (use, clip) in clips) WriteClip(w, use, clip, top, bones, parts, shapes);
+        foreach (var clip in clips) WriteClip(w, clip, clips);
+        foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
+        w.Write(cloths.ToArray());
+        WriteGaze(w, bundles, top, bones);
+        WriteDriving(w, wanted, clips, bones, bundles, inTown);
         w.Flush();
         Replace(path, body.ToArray());
-        Console.WriteLine($"{called}: {bones.Count} bones, {parts.Count} parts, {textures.Count} textures, {shapes.Count} shapes, {clips.Count} clips, {new FileInfo(path).Length / 1e6:F0} MB in {path}");
+        Console.WriteLine($"{called}: {bones.Count} bones, {parts.Count} parts, {textures.Count} textures, {shapes.Count} shapes, {clips.Count} clips, {clothCount} cloths, {new FileInfo(path).Length / 1e6:F0} MB in {path}");
     }
+
+    static object Reason(Exception e) => e is InvalidDataException or IOException or UnauthorizedAccessException ? e.Message : e;
 
     static int Main(string[] given)
     {
@@ -549,17 +531,18 @@ static class ExtractCharacter
         Logger.Default = new Errors();
         TypeFlags.SetTypes(new Dictionary<ClassIDType, (bool, bool)>());
         foreach (var kind in new[] { ClassIDType.Animator, ClassIDType.GameObject, ClassIDType.Transform, ClassIDType.Mesh, ClassIDType.Material,
-                     ClassIDType.Texture2D, ClassIDType.SkinnedMeshRenderer, ClassIDType.MonoBehaviour, ClassIDType.AnimationClip })
+                     ClassIDType.Texture2D, ClassIDType.SkinnedMeshRenderer, ClassIDType.MonoBehaviour, ClassIDType.MonoScript, ClassIDType.AnimationClip, ClassIDType.TextAsset, ClassIDType.AnimatorController })
             TypeFlags.SetType(kind, true, true);
         try
         {
             var bundles = new Bundles(given[3], given[5]);
-            Extract(given[0], given[1], given[2], bundles, ReadIndex(given[4], bundles));
-            return 0;
+            var index = ReadIndex(given[4], bundles);
+            Extract(given[0], given[1], given[2], bundles, index);
+            return ExtractStage(given[0], given[1], given[2], bundles, index);
         }
         catch (Exception e)
         {
-            Console.Error.WriteLine($"{given[1]} was not taken out of the game, and no file was changed: {(e is InvalidDataException or IOException or UnauthorizedAccessException ? e.Message : e)}");
+            Console.Error.WriteLine($"{given[1]} was not taken out of the game, and no file was changed: {Reason(e)}");
             return 1;
         }
     }
