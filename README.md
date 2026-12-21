@@ -101,7 +101,8 @@ A check holds back commits, merges and pushes with game data in them, or files m
 `tools/check_commit.py`, which lets only small text files of our own kinds through, and none that look like data written out.
 `build.cmd` turns it on in your clone (`git config core.hooksPath .githooks`), or says that nothing is checked, if git takes its hooks from elsewhere.
 It cannot tell words or code copied out of the game from ours: that stays with whoever commits.
-The same check holds back a commit that changes a limit in a test, until its message has a line such as `Limit: 0.03 -> 0.05, and why`.
+The same check holds back a commit that changes the number of a limit in a test (`assertLess` and its like), until its message has a line such as
+`Limit: 0.03 -> 0.05, and why`. A limit that is worded anew or taken out it does not see: that is for whoever reviews.
 
 ## Test
 

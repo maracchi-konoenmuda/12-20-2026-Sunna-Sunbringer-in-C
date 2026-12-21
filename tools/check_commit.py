@@ -15,8 +15,9 @@ It also refuses a commit that changes a limit in a test, unless its message has 
 
     python tools/check_commit.py --message FILE    the message of what is about to be committed (.githooks/commit-msg)
 
-A looser limit is the owner's to accept (CODING_STANDARDS.md), so nobody is to come upon one by chance. It knows a limit by the assertion it
-stands in; one that is worded anew, or lies in a name of its own, is left to whoever reviews.
+A looser limit is the owner's to accept (CODING_STANDARDS.md), so nobody is to come upon one by chance. It knows a limit by the line of
+the assertion it stands in. One that is worded anew, taken out, on a line below its assertion or in a name of its own is left to whoever
+reviews; so is what comes in by a merge, as it was told where it was made.
 """
 
 import re
@@ -42,8 +43,8 @@ NUMBER = re.compile(r"""(?<![\w.])(?:
 PACKED = re.compile(r"[A-Za-z0-9+/=]{40,}")  # base64 or hex: no word of ours is as long
 WRITTEN = re.compile(r"[\w.]")
 
-LIMITS = re.compile(r"\bassert(?:Less|LessEqual|Greater|GreaterEqual|AlmostEqual)\(")
-A_NUMBER = re.compile(r"(?<![\w.])-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?(?!\w)")
+LIMITS = re.compile(r"\bassert(?:Less|Greater|LessEqual|GreaterEqual|AlmostEqual)\(|\bassertTrue\(.*[<>]")
+A_NUMBER = re.compile(r"(?<![\w.])-?(?:\d[\d_]*\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
 
 
 def git(*arguments):
@@ -102,14 +103,18 @@ def why_not(mode, blob, name):
     return None
 
 
+def shape_of(limit):
+    """The assertion without its numbers, and whether what is just at the limit passes."""
+    return A_NUMBER.sub("#", limit).replace("Equal(", "(").replace("<=", "<").replace(">=", ">")
+
+
 def limits_changed():
     """What is staged of the tests: each limit that was taken out and put in again with other numbers, as those that differ."""
     out, into = [], []
     for line in [*git("diff", "--cached", "--unified=0", "--no-color", "--no-ext-diff", "--", "tests").decode("utf-8", "replace").splitlines(), "@@"]:
         if line.startswith(("@@", "diff ")):
             for was in out:
-                shape = A_NUMBER.sub("#", was)
-                now = next((now for now in into if A_NUMBER.sub("#", now) == shape), None)
+                now = next((now for now in into if shape_of(now) == shape_of(was)), None)
                 if now is not None:
                     into.remove(now)
                     pairs = [pair for pair in zip(A_NUMBER.findall(was), A_NUMBER.findall(now)) if pair[0] != pair[1]]
@@ -121,9 +126,12 @@ def limits_changed():
 
 
 def limits_untold(message):
-    told = [A_NUMBER.findall(line.replace("->", " ")) for line in message.splitlines() if line.startswith("Limit:")]
+    """The old number and then the new one stand in a line of the message, however they are written."""
+    if subprocess.run(["git", "rev-parse", "--quiet", "--verify", "MERGE_HEAD"], capture_output=True).returncode == 0:
+        return
+    told = [[float(number) for number in A_NUMBER.findall(line.replace("->", " "))] for line in message.splitlines() if line.startswith("Limit:")]
     for now, pairs in limits_changed():
-        if not any(all(was in line and is_now in line for was, is_now in pairs) for line in told):
+        if not all(any(float(was) in line and float(is_now) in line[line.index(float(was)) + 1:] for line in told) for was, is_now in pairs):
             yield f"A limit of a test is changed and the message does not say so: {now}\n" + "".join(
                 f"    Limit: {was} -> {is_now}, and why\n" for was, is_now in pairs)
 
