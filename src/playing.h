@@ -13,6 +13,14 @@
 #include "passage.h"
 #include "swing.h"
 
+// A clip they left for another: at which moment of it, and if they were still in the passage to it, so many seconds into that, of so many.
+typedef struct Left {
+    Moment moment;
+    float into, passage;  // both 0 if they were not
+} Left;
+
+enum { MOST_LEFT = 3 };
+
 typedef struct Playing {
     const Character *character;
     int64_t time;     // in microseconds
@@ -22,17 +30,20 @@ typedef struct Playing {
     bool held;        // a gesture that is to go on until it is let go
     bool leaves;      // what goes round is left for what follows it once its first round is over
     Spot spot;        // where they stand, and which way they face
-    Passage passage;
-    Expression expression;
+    Left left[MOST_LEFT];  // the last first. A passage goes by it for what only another outfit has; no more of them count than were cut short, and one
     Gaze gaze;          // whether they look at the camera,
     Gazed gazed;        // and what that made of them when they were taken last
-    Swing swing;        // what hangs on them,
-    SwingState *swung;  // and how it does
     bool is_driven;        // instead of all that: then their clip is the one they are driven by,
     Moment driven;         // where they are in it,
     bool down[2];          // and whether it has their left and right foot down and leaves them there;
     bool cut_short;        // whether how they were is mixed into it, held, as one crossing came before the mixing of another was over;
     float under_way;       // from 0 to 1: it grows while that takes them along the ground, and shrinks again,
+
+    // From here on all is what has memory of its own in each outfit: playing_dress copies nothing of it.
+    Passage passage;
+    Expression expression;
+    Swing swing;        // what hangs on them,
+    SwingState *swung;  // and how it does
     Driving driving;
     DrivingState *drives;  // and this is how, at the last step of SWING_STEP,
     DrivingState *shown;   // and now
@@ -61,6 +72,7 @@ void playing_look(Playing *playing, bool on, Vector at);
 Moment playing_moment(const Playing *playing);  // during the passage to a clip it is at its beginning
 void playing_take(Playing *playing, Pose *pose);  // how they are now
 
-// Goes on with all that the other does, who is the same character in another outfit: at the same moment, in the same place, with the same
-// expression. The two are made already, and the other is not changed by it.
-void playing_dress(Playing *playing, Playing *other);
+// Has the second go on with all that the first does, who is the same character in another outfit: at the same moment, in the same place, with the same
+// expression. What the first has not is in the midst of a passage as if the second had been worn all along, as far as the clips say, or
+// that outfit was worn as the passage began. The two are made already, and the first is not changed by it.
+void playing_dress(Playing *from, Playing *to);

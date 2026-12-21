@@ -43,11 +43,16 @@ What is in one outfit and in another is found by `src/alike.c`. To change, the o
 | | |
 |---|---|
 | Clip, moment, place, gesture that is held, gaze | as they are |
-| Passage from one clip into another, expression, driving | the same share of the way, bone by bone; what the first outfit has not, such as the tie in Cuteness, is where the clip has it |
+| Passage from one clip into another, expression, driving | the same share of the way, bone by bone; what the first outfit has not, such as the tie in Cuteness, is where it would be had the other been worn all along |
 | What swings in both | hangs as it was seen, and goes on as fast as it did |
 | What swings only in the other | has come to rest in the pose she is in, and goes along with her |
 
 Before each frame no more is worked out than ever: only the outfit she wears is played.
+
+**In the midst of a passage** what the first outfit has not is worked out anew from the clips that she left (`Playing.left`), or as she is driven, from those that were mixed (`DrivingState.mixed`).
+If the other outfit was worn as the passage began, as when she is changed all the way round, it still knows. So all that is keyed is where it would be, to a tenth of a millimetre, in each of her
+three outfits. Two things no clip can tell, as the other outfit was not played then: how what swings swung, and from where a bone sets out that swung in the clip she left and is keyed in the next.
+Both begin from how they hang at rest. In Tea Break, the only one it was seen in, the lower half of the skirt is so up to 17 mm from where it would have swung.
 
 ## Looking back
 

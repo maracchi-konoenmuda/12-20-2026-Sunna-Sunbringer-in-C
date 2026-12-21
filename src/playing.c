@@ -1,5 +1,6 @@
 #include "playing.h"
 
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -106,11 +107,24 @@ static void show_driven(Playing *playing)
     playing->cut_short = driving_is_cut_short(playing->shown);
 }
 
+// They leave the clip they are in.
+static void note_left(Playing *playing)
+{
+    memmove(playing->left + 1, playing->left, sizeof playing->left - sizeof *playing->left);
+    Left left = {.moment = playing_moment(playing)};
+    if (!playing->is_driven && playing->time < playing->began) {
+        left.into = (float)(playing->time - playing->picked) / 1e6f;
+        left.passage = (float)(playing->began - playing->picked) / 1e6f;
+    }
+    playing->left[0] = left;
+}
+
 // What hangs on them is let go of as they leave the clip they are in for another, and all of them is handed over: now has them as they were just now,
 // near as they were so many seconds before, which this gives.
 static float leave_for(Playing *playing, const Clip *next)
 {
     const Swing *swing = &playing->swing;
+    note_left(playing);
     stand_there(playing, playing->time, &playing->seen);
     swing_show(swing, playing->clip, playing->swung, playing->time, &playing->seen);
     swing_let_go(swing, playing->clip, &playing->seen, playing->swung);
@@ -171,6 +185,20 @@ static void swing_until(Playing *playing, int64_t time)
         show_driven(playing);
 }
 
+// Lays the passage from how they are now, and were near that so many seconds before, to the beginning of a clip; 0 for as long as it takes.
+static void lay_passage(Playing *playing, float apart, const Clip *clip, float seconds)
+{
+    const Character *character = playing->character;
+    pose_take(character, &(Moment){.clip = clip, .round = 1}, &playing->next);
+    Moment later = clip_moment(clip, kNear);
+    pose_take(character, &later, &playing->after);
+    Going from = {&playing->now, &playing->near, apart}, to = {&playing->next, &playing->after, (float)later.seconds};
+    if (seconds > 0)
+        passage_lay_over(character, from, to, seconds, &playing->passage);
+    else
+        passage_lay(character, from, to, &playing->passage);
+}
+
 // Begins a clip, with the passage to it, facing that way.
 static void begin(Playing *playing, const Clip *clip, float facing)
 {
@@ -181,11 +209,7 @@ static void begin(Playing *playing, const Clip *clip, float facing)
     float turn = playing->spot.turned - facing;
     pose_turn(character, turn, &playing->now);
     pose_turn(character, turn, &playing->near);
-    pose_take(character, &(Moment){.clip = clip, .round = 1}, &playing->next);
-    Moment later = clip_moment(clip, kNear);
-    pose_take(character, &later, &playing->after);
-    passage_lay(character, (Going){&playing->now, &playing->near, apart},
-        (Going){&playing->next, &playing->after, (float)later.seconds}, &playing->passage);
+    lay_passage(playing, apart, clip, 0);
 
     playing->clip = clip;
     playing->spot.turned = facing;
@@ -398,42 +422,78 @@ static void stood_there(Playing *playing, int64_t ago, Pose *pose)
     pose_place(playing->character, pose);
 }
 
-void playing_dress(Playing *playing, Playing *other)
+// Whether something is still seen of how they were as their clip began.
+static bool is_passing(const Playing *playing)
+{
+    return playing->is_driven ? driving_is_passing(playing->drives) : playing->time < playing->began;
+}
+
+// Has the poses now and near be how they were as they left the last clip, and so many seconds before, which this gives: worked out from the clips they left alone.
+// What swung there and is keyed in the next clip, which none of them can tell, is as it hangs at rest.
+static float as_they_left(Playing *playing)
 {
     const Character *character = playing->character;
-    Alike alike;
-    alike_find(other->character, character, &alike);
-    stand_there(other, other->time, &other->seen);
-    swing_show(&other->swing, other->clip, other->swung, other->time, &other->seen);
-
-    // All of it is the same but what each has memory of their own for.
-    Playing own = *playing;
-    *playing = *other;
-    playing->character = character;
-    playing->passage = own.passage;
-    playing->expression = own.expression;
-    playing->swing = own.swing;
-    playing->swung = own.swung;
-    playing->driving = own.driving;
-    playing->drives = own.drives;
-    playing->shown = own.shown;
-    playing->now = own.now;
-    playing->near = own.near;
-    playing->next = own.next;
-    playing->after = own.after;
-    playing->seen = own.seen;
-
-    playing->clip = alike_clip(other->character, character, other->clip);
-    playing->driven.clip = alike_clip(other->character, character, other->driven.clip);
-    pose_take(character, &(Moment){.clip = playing->clip, .round = 1}, &playing->next);
-    passage_dress(&alike, &other->passage, &playing->next, &playing->passage);
-    expression_dress(&alike, &other->expression, &playing->expression);
-    if (playing->is_driven) {
-        driving_dress(&playing->driving, &alike, other->drives, playing->drives);
-        driving_dress(&playing->driving, &alike, other->shown, playing->shown);
+    int which = 0;
+    while (which + 1 < MOST_LEFT && playing->left[which].passage > 0)
+        which++;
+    Moment moment = playing->left[which].moment, earlier = moment;
+    earlier.seconds = fmax(moment.seconds - (double)kNear / 1e6, 0);
+    pose_take(character, &moment, &playing->now);
+    pose_take(character, &earlier, &playing->near);
+    float apart = (float)(moment.seconds - earlier.seconds);
+    for (;; which--) {
+        const Clip *clip = playing->left[which].moment.clip, *next = which ? playing->left[which - 1].moment.clip : playing->clip;
+        pose_copy(character, &playing->now, &playing->next);
+        swing_rest(&playing->swing, clip, &playing->next, &playing->seen, playing->swung);
+        swing_hand_over(&playing->swing, clip, next, &playing->next, &playing->now);
+        swing_hand_over(&playing->swing, clip, next, &playing->next, &playing->near);
+        if (!which)
+            return apart;
+        const Left *left = &playing->left[which - 1];
+        lay_passage(playing, apart, next, left->passage);
+        apart = fminf(left->into, (float)kNear / 1e6f);
+        passage_take(character, &playing->passage, left->into, &playing->now);
+        passage_take(character, &playing->passage, left->into - apart, &playing->near);
     }
-    stood_there(playing, 0, &playing->now);
-    stood_there(playing, kNear, &playing->near);
-    swing_dress(&playing->swing, playing->clip, &(Undressed){&alike, &other->swing, other->clip, other->swung, &other->seen}, &playing->now,
-        &playing->near, (float)kNear / 1e6f, &playing->seen, playing->swung);
+}
+
+void playing_dress(Playing *from, Playing *to)
+{
+    const Character *character = to->character;
+    Alike alike;
+    alike_find(from->character, character, &alike);
+    stand_there(from, from->time, &from->seen);
+    swing_show(&from->swing, from->clip, from->swung, from->time, &from->seen);
+
+    const Clip *clip = alike_clip(from->character, character, from->clip);
+    bool same_passage = to->clip == clip && to->is_driven == from->is_driven && to->picked == from->picked && to->began == from->began;
+    memcpy(to, from, offsetof(Playing, passage));
+    to->character = character;
+    to->clip = clip;
+    to->driven.clip = alike_clip(from->character, character, from->driven.clip);
+    for (int i = 0; i < MOST_LEFT; i++)
+        to->left[i].moment.clip = alike_clip(from->character, character, from->left[i].moment.clip);
+
+    // If they were in this outfit since the passage began, it has been laid there already, and knows more than the clips.
+    if (is_passing(from) && !same_passage) {
+        to->swung->step = from->swung->step;
+        float apart = as_they_left(to);
+        if (to->is_driven) {
+            driving_begin(&to->driving, to->spot, &to->now, &to->near, apart, to->drives);
+            driving_begin(&to->driving, to->spot, &to->now, &to->near, apart, to->shown);
+        } else {
+            lay_passage(to, apart, clip, from->passage.seconds);
+        }
+    }
+    if (!same_passage)
+        passage_dress(&alike, &from->passage, &to->passage);
+    expression_dress(&alike, &from->expression, &to->expression);
+    if (to->is_driven) {
+        driving_dress(&to->driving, &alike, from->drives, same_passage, to->drives);
+        driving_dress(&to->driving, &alike, from->shown, same_passage, to->shown);
+    }
+    stood_there(to, 0, &to->now);
+    stood_there(to, kNear, &to->near);
+    swing_dress(&to->swing, clip, &(Undressed){&alike, &from->swing, from->clip, from->swung, &from->seen}, &to->now, &to->near, (float)kNear / 1e6f,
+        &to->seen, to->swung);
 }

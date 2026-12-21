@@ -33,6 +33,14 @@ typedef struct LeftOver {
     Apart by, changing;  // and how fast that was changing, to the second
 } LeftOver;
 
+// One of the clips that a pose which is held was mixed from: so far into it, and so much of it against what had been mixed before it.
+typedef struct Mixed {
+    uint32_t clip;
+    float seconds, share;
+} Mixed;
+
+enum { MOST_MIXED = 4 };
+
 typedef struct DrivingState {
     Asked asked;
     float let_go;     // seconds since they were no longer asked to go
@@ -50,6 +58,8 @@ typedef struct DrivingState {
     float blend;
     int32_t from;         // which, or -1 if they were still mixing two then: then it is how they were, held
     float from_seconds;   // how far into it they are
+    Mixed mixed[MOST_MIXED];  // what is held then, for what only another outfit has; the earliest first
+    uint32_t mixed_count;
     float passing;    // seconds since they were first asked, in the midst of something else: what is left over of that goes away
     Feet feet;
     // Of each bone what is left over; then two numbers for each shape. Then how they were as they left the last clip: of each bone, and how
@@ -89,8 +99,12 @@ bool driving_goes(const Driving *driving, const DrivingState *state);
 // Whether they only stand, nothing is asked, and nothing is left over.
 bool driving_is_over(const Driving *driving, const DrivingState *state);
 
-// The same moment of being driven, in another outfit: which clips they are driven by is the same in all (character.c sees to that).
-void driving_dress(Driving *driving, const Alike *alike, const DrivingState *from, DrivingState *state);
+// Whether something is still left over of what was seen as they were first asked.
+bool driving_is_passing(const DrivingState *state);
+
+// The same moment of being driven, in another outfit: which clips they are driven by is the same in all (character.c sees to that). If
+// they were driven there from the first, all that is left over is known already, and stays; or else only what the first outfit has not stays as it is.
+void driving_dress(Driving *driving, const Alike *alike, const DrivingState *from, bool from_the_first, DrivingState *to);
 
 const Clip *driving_clip(const Driving *driving, const DrivingState *state);
 bool driving_has_down(const Driving *driving, const DrivingState *state, int side);  // whether it has their left foot (0) or right (1) down, and they take no step with it

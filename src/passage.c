@@ -73,7 +73,12 @@ static void lay(Course course[3], Vector from, Vector to, Vector leaving, Vector
 void passage_lay(const Character *character, Going from, Going to, Passage *passage)
 {
     float apart = how_far_apart(character, passage, from.at, to.at);
-    passage->seconds = apart < kNothing ? 0 : kLongest * sqrtf(fminf(apart, 1));
+    passage_lay_over(character, from, to, apart < kNothing ? 0 : kLongest * sqrtf(fminf(apart, 1)), passage);
+}
+
+void passage_lay_over(const Character *character, Going from, Going to, float seconds, Passage *passage)
+{
+    passage->seconds = seconds;
     float before = from.apart > 0 ? passage->seconds / from.apart : 0, after = to.apart > 0 ? passage->seconds / to.apart : 0;
     for (uint32_t i = 0; i < character->bone_count; i++) {
         const Placement *a = &from.at->placed[i], *b = &to.at->placed[i], *earlier = &from.near->placed[i], *later = &to.near->placed[i];
@@ -124,23 +129,18 @@ void passage_take(const Character *character, const Passage *passage, float seco
     pose->way = (Vector){};
 }
 
-void passage_dress(const Alike *alike, const Passage *passage, const Pose *begins, Passage *to)
+void passage_dress(const Alike *alike, const Passage *from, Passage *to)
 {
-    to->seconds = passage->seconds;
-    to->blink = passage->blink;
+    to->seconds = from->seconds;
+    to->blink = from->blink;
     for (uint32_t i = 0; i < alike->to->bone_count; i++) {
         int32_t same = alike->bones[i];
-        const Placement *there = &begins->placed[i];
-        Course *course = to->bones[i];
-        to->from[i] = same < 0 ? there->rotation : passage->from[same];
-        if (same >= 0) {
-            memcpy(course, passage->bones[same], sizeof passage->bones[same]);
+        if (same < 0)
             continue;
-        }
-        lay(course, there->position, there->position, (Vector){}, (Vector){}, 0);
-        lay(course + 3, (Vector){}, (Vector){}, (Vector){}, (Vector){}, 0);
-        lay(course + 6, there->scale, there->scale, (Vector){}, (Vector){}, 0);
+        to->from[i] = from->from[same];
+        memcpy(to->bones[i], from->bones[same], sizeof to->bones[i]);
     }
     for (uint32_t i = 0; i < alike->to->shape_count; i++)
-        to->shapes[i] = alike->shapes[i] < 0 ? (Course){begins->shapes[i], begins->shapes[i], 0, 0} : passage->shapes[alike->shapes[i]];
+        if (alike->shapes[i] >= 0)
+            to->shapes[i] = from->shapes[alike->shapes[i]];
 }

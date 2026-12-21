@@ -219,6 +219,42 @@ static Quaternion mixed_turn(Quaternion a, Quaternion b, float share)
     return whole((Quaternion){a.x * rest + b.x * share, a.y * rest + b.y * share, a.z * rest + b.z * share, a.w * rest + b.w * share});
 }
 
+static void mix_in(const Character *character, const Pose *from, float share, Pose *pose)
+{
+    for (uint32_t i = 0; i < character->bone_count; i++) {
+        const Placement *was = &from->placed[i];
+        Placement *bone = &pose->placed[i];
+        *bone = (Placement){mixed(was->position, bone->position, share), mixed_turn(was->rotation, bone->rotation, share), mixed(was->scale, bone->scale, share)};
+    }
+    for (uint32_t i = 0; i < character->shape_count; i++)
+        pose->shapes[i] = from->shapes[i] + (pose->shapes[i] - from->shapes[i]) * share;
+}
+
+// They leave a mix of clips, which is held from then on.
+static void note_mixed(DrivingState *state)
+{
+    if (state->from >= 0) {
+        state->mixed[0] = (Mixed){(uint32_t)state->from, state->from_seconds, 1};
+        state->mixed_count = 1;
+    } else if (state->mixed_count == MOST_MIXED) {  // the first has all but gone out of it
+        memmove(state->mixed, state->mixed + 1, sizeof state->mixed - sizeof *state->mixed);
+        state->mixed_count--;
+    }
+    state->mixed[state->mixed_count++] = (Mixed){state->now, state->seconds, share_of_next(state, 0)};
+}
+
+// Mixes anew what is held, by the clips alone. The other pose is to work with.
+static void take_mixed(const Driving *driving, const DrivingState *state, Pose *pose, Pose *work)
+{
+    for (uint32_t i = 0; i < state->mixed_count; i++) {
+        const Mixed *one = &state->mixed[i];
+        pose_copy(&driving->character, pose, work);
+        take_pose(driving, &driving->gaits[one->clip], one->seconds, pose);
+        if (i)
+            mix_in(&driving->character, work, one->share, pose);
+    }
+}
+
 // How the clips have them so long ago, over the middle of the stage and facing the front: the one they are in, and the one they left mixed
 // into it.
 static void take_clips(Driving *driving, const DrivingState *state, float ago, Pose *pose)
@@ -489,6 +525,8 @@ void driving_cross(Driving *driving, const Swing *swing, const Pose *seen, Drivi
     for (uint32_t i = 0; i < character->bone_count; i++)
         if (kept[i])
             held[i].rotation = seen->placed[i].rotation;
+    if (mixing)
+        note_mixed(state);
     state->from = mixing ? -1 : (int32_t)state->now;
     state->from_seconds = state->seconds;
     state->blend = crossing->blend;
@@ -681,27 +719,30 @@ Moment driving_moment(const Driving *driving, const DrivingState *state)
     return (Moment){gait->clip, between(0, state->seconds, end_of(gait)), state->round};
 }
 
-void driving_dress(Driving *driving, const Alike *alike, const DrivingState *from, DrivingState *state)
+bool driving_is_passing(const DrivingState *state) { return state->passing < kFadeInPassing; }
+
+void driving_dress(Driving *driving, const Alike *alike, const DrivingState *from, bool from_the_first, DrivingState *to)
 {
     const Character *character = alike->to, *before = alike->from;
-    *state = *from;
-    state->wish = 0;  // the crossing is chosen anew, among those of this outfit
-    const Gait *gait = &driving->gaits[state->now];
-    take_pose(driving, gait, state->seconds, &driving->now);  // for what only this outfit has
-    Placement *held = held_of(character, state);
-    float *held_shapes = held_shapes_of(character, state);
-    bool *kept = kept_of(character, state);
-    float(*shapes)[2] = shapes_of(character, state);
+    *to = *from;
+    to->wish = 0;  // the crossing is chosen anew, among those of this outfit
+    if (to->from < 0)
+        take_mixed(driving, to, &driving->now, &driving->here);  // for what only this outfit has
+    Placement *held = held_of(character, to);
+    float *held_shapes = held_shapes_of(character, to);
+    bool *kept = kept_of(character, to);
+    float(*shapes)[2] = shapes_of(character, to);
     for (uint32_t i = 0; i < character->bone_count; i++) {
         int32_t same = alike->bones[i];
-        state->left[i] = same < 0 ? (LeftOver){} : from->left[same];
+        if (same >= 0 && !from_the_first)
+            to->left[i] = from->left[same];
         held[i] = same < 0 ? driving->now.placed[i] : held_of(before, from)[same];
         kept[i] = same >= 0 && kept_of(before, from)[same];
     }
     for (uint32_t i = 0; i < character->shape_count; i++) {
         int32_t same = alike->shapes[i];
-        shapes[i][0] = same < 0 ? 0 : shapes_of(before, from)[same][0];
-        shapes[i][1] = same < 0 ? 0 : shapes_of(before, from)[same][1];
+        if (same >= 0 && !from_the_first)
+            memcpy(shapes[i], shapes_of(before, from)[same], sizeof shapes[i]);
         held_shapes[i] = same < 0 ? driving->now.shapes[i] : held_shapes_of(before, from)[same];
     }
 }

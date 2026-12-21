@@ -101,7 +101,7 @@ Outfit *somebody_outfit_named(Somebody *them, const char *name)
 void somebody_wear(Somebody *them, Outfit *outfit)
 {
     if (outfit != them->worn)
-        playing_dress(&outfit->playing, &them->worn->playing);
+        playing_dress(&them->worn->playing, &outfit->playing);
     them->worn = outfit;
     somebody_show(them);
 }

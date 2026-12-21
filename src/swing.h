@@ -57,6 +57,10 @@ void swing_hand_over(const Swing *swing, const Clip *from, const Clip *to, const
 // Marks those bones, of all: what swings in the one clip and is keyed in the other.
 void swing_handed_over(const Swing *swing, const Clip *from, const Clip *to, bool *bones);
 
+// Has the pose, as that clip has it, as it is once all that swings there has come to rest, and gives its places. The state is to work with, but its step tells what
+// sways where it is; so is the other pose.
+void swing_rest(const Swing *swing, const Clip *clip, Pose *pose, Pose *work, SwingState *state);
+
 // They go over from one outfit into another, in the same clip and at the same time. What both have hangs on just as it was seen, and goes on as
 // fast as it did. What swings only in the other is at rest, and goes along with them.
 typedef struct Undressed {  // how they were in the one

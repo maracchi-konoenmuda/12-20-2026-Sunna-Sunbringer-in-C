@@ -13,7 +13,7 @@ import test_playing
 import test_time
 from hidden_run import HiddenRun
 from made_up import (DANCE, NO_BONE, POSITION, ROTATION, SHAPE, STAND, bone, box, character, clip, cloth, joint, material, part, plain, point,
-                     sealed, shape, track, worn)
+                     sealed, shape, track, with_tracks, worn)
 
 RED, BLUE = (255, 0, 0), (0, 0, 255)
 SAME = ("clip", "moment", "passing into it", "facing", "place", "driven", "marks on the ground", "looks at the camera", "expression")
@@ -80,6 +80,36 @@ def with_pendants():
                       cloths=[cloth("second", [point(3, to_pose=0), point(3, 0, end, to_pose=0)], **hangs), swings],
                       outfit="Blue", over=(default, [[0, 1, 2, -1, -1], [0], [], [0, 1]]))
     return default, other
+
+
+def with_a_tie():
+    """She can be driven and has two dances. On her hips are a tie, which her outfit Blue lacks and Green has again, a ring that both have, and an apron that
+    only Green has. Each clip keys the tie and the apron in a way of its own; the ring is keyed in the dances, and swings
+    in all other clips; as she stands its weight draws it down from where the clip holds it."""
+    small, tip = box((-0.02, -0.02, -0.02), (0.02, 0.02, 0.02)), (0, -0.3, 0)
+    lists = lists_of(test_driving.walker)
+    first = len(lists["bones"])
+    clips = [*lists["clips"], clip("other dance", DANCE, [track(POSITION, 1, (0, 0.8, 0), (0, 0.9, 0), (0, 0.8, 0))], 3)]
+
+    def keys(number, which):
+        """How that bone turns in the clip of that number: about another angle in each, there and back."""
+        middle, far = (-1) ** which * 30 * (number % 4 - 1.5), 8 + number
+        return lambda frames: track(ROTATION, first + which, *[turn(middle + far * math.sin(math.tau * i / (frames - 1))) for i in range(frames)])
+    clips = [with_tracks(one, lambda frames, n=n: [keys(n, 0)(frames), *[keys(n, 1)(frames)] * (n in (7, 9)),
+                                                          *[track(ROTATION, first + 1, turn(60))] * (n == 0)]) for n, one in enumerate(clips)]
+    aprons = [with_tracks(worn(one), lambda frames, n=n: [keys(n, 2)(frames)]) for n, one in enumerate(clips)]
+
+    def of(names, clips, **more):
+        """With these on her hips, each with an end by which it is found."""
+        bones = [bone(name, 1, (0.1 * i, 0.3, 0)) for i, name in enumerate(names)] + [bone(f"end of the {name}", first + i, tip) for i, name in enumerate(names)]
+        ring = [cloth("ring", [point(first + 1), point(first + 1, 0, tip)], weight=1)] if names else []
+        return character(**{**lists, "bones": [*lists["bones"], *bones], "clips": clips, "cloths": ring,
+                            "parts": [*lists["parts"], *(part(name, *small, joints=[joint(first + i)]) for i, name in enumerate(names))], **more})
+    default, shapes = of(["tie", "ring"], clips), range(len(lists["shapes"]))
+    same = [[0], shapes, range(len(clips))]
+    blue = of([], [worn(one) for one in clips], textures=[], outfit="Blue", over=(default, [range(first), *same]))
+    green = of(["tie", "ring", "apron"], aprons, textures=[], outfit="Green", over=(default, [[*range(first + 2), -1, first + 2, first + 3, -1], *same]))
+    return default, {"Blue": blue, "Green": green}
 
 
 class Outfits(HiddenRun):
@@ -198,6 +228,55 @@ class GoingOn(Outfits):
         who = dressed(test_playing.actor)
         without = self.after("wait 1\npress 1\nwait 1.9\n", who)
         self.assertEqual(self.at(self.after("wait 1\npress V\npress 1\nwait 0.7\npress V\nwait 1.2\n", who), "hand"), self.at(without, "hand"))
+
+
+class WhatTheOutfitLeftHasNot(Outfits):
+    """In the midst of a passage it is, and goes on, as if the outfit had been worn all along."""
+
+    def ends(self, before, script, *names):
+        """Where the ends of these are, seen from her hips, right after both and at four moments more. Default is worn first, and Green at last."""
+        default, others = self.who
+        film = "".join(f"report {i}.txt\nwait 0.04\n" for i in range(5))
+        report = self.after(before + "wait 1\n" + script + film, (default, None), outfits=others)
+        reports = [self.report(f"{i}.txt") for i in range(5)]
+        return report["outfit"], [[a - b for a, b in zip(self.at(r, f"end of the {name}"), self.at(r, "hips"))] for r in reports for name in names]
+
+    PASSAGES = {"one clip to the next": "press 1\nwait 0.33\npress 2\nwait 0.05\n",
+                "standing to a dance": "press 1\nwait 0.05\n",
+                "a passage cut short": "press 1\nwait 0.33\npress 2\nwait 0.07\npress 1\nwait 0.05\n",
+                "and again": "press 1\nwait 0.33\npress 2\nwait 0.07\npress 1\nwait 0.06\npress 2\nwait 0.05\n",
+                "driving begins": "press 1\nwait 0.33\nhold S\nwait 0.05\n",
+                "driving begins in a passage": "press 1\nwait 0.33\npress 2\nwait 0.07\nhold S\nwait 0.05\n",
+                "a mixing cut short as she is driven": "hold S\nwait 1.5\nhold Ctrl\nwait 0.05\nlet go Ctrl\nwait 0.01\n",
+                "and again as she is driven": "hold S\nwait 1.5\nhold Ctrl\nwait 0.05\nlet go Ctrl\nwait 0.05\nhold Shift\nwait 0.01\n",
+                "a clip as she was driven": "hold S\nwait 1.33\nlet go S\npress 1\nwait 0.05\n"}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.who = with_a_tie()
+
+    def assert_as_all_along(self, changes_before, script, changes, *names, delta=0.0015):
+        there, all_along = self.ends(changes_before, script, *names)
+        outfit, now = self.ends("", script + changes, *names)
+        self.assertEqual(outfit, there)
+        self.assertGreater(max(math.dist(a, b) for a, b in zip(all_along, all_along[len(names):])), 0.01, "nothing moves")
+        for a, b in zip(now, all_along):
+            self.assertLess(math.dist(a, b), delta)
+
+    def test_what_is_keyed_is_where_the_clips_have_it(self):
+        """The way to Green goes through Blue, which has no tie, and neither of the two others has the apron."""
+        for name, script in self.PASSAGES.items():
+            with self.subTest(name):
+                self.assert_as_all_along("press V\npress V\n", script, "press V\npress V\n", "tie", "apron")
+
+    def test_what_swung_and_is_keyed_sets_out_from_where_it_hangs_at_rest(self):
+        self.assert_as_all_along("press V\npress V\n", self.PASSAGES["standing to a dance"], "press V\npress V\n", "ring")
+
+    def test_all_the_way_round_it_is_where_it_was(self):
+        """Also what swung before the passage and is keyed after it, which no clip knows."""
+        for name, script in self.PASSAGES.items():
+            with self.subTest(name):
+                self.assert_as_all_along("", script, "press V\n" * 3, "tie", *["ring"] * ("driv" not in name), delta=0.0002)
 
 
 class WhatSwings(Outfits):

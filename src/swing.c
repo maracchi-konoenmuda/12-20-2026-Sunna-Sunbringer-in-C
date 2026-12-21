@@ -298,6 +298,17 @@ static void settle(const Swing *swing, const Clip *clip, const Pose *now, Pose *
     }
 }
 
+void swing_rest(const Swing *swing, const Clip *clip, Pose *pose, Pose *work, SwingState *state)
+{
+    if (!swing_has_any(swing, clip))
+        return;
+    int64_t step = state->step;
+    state->step = step - STEPS_TO_REST;
+    settle(swing, clip, pose, work, state);
+    pose_copy(&swing->character, work, pose);
+    state->step = step;
+}
+
 void swing_dress(const Swing *swing, const Clip *clip, const Undressed *from, const Pose *now, const Pose *before, float apart, Pose *work,
     SwingState *state)
 {

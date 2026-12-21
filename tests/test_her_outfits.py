@@ -25,17 +25,6 @@ class HerOutfits(HiddenRun):
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
                 yield outfit.name.split(".")[-2].replace("-", " ")
 
-    def bones_on_the_way(self):
-        """For each outfit the bones that it has and all those have that are changed through to get there. What one of them lacks, such as the tie, is
-        where the clip has it after that, also in the midst of a passage."""
-        there, common = {}, None
-        for outfit in self.each("report default.txt\n{change}report worn.txt\n"):
-            for name in ("default.txt", "worn.txt"):
-                bones = self.places(self.report(name)).keys()
-                common = bones if common is None else common & bones
-            there[outfit] = common
-        return there
-
     @staticmethod
     def places(report, start="bone "):
         return {k: [float(x) for x in v.split()] for k, v in report.items() if k.startswith(start)}
@@ -64,7 +53,6 @@ class HerOutfits(HiddenRun):
             script += "press Down\n" * (row - at) + f"press Enter\nwait 0.6\nreport a{number}.txt\n{{change}}report b{number}.txt\n{{back}}"
             at = row
         # The key that changes writes no letter once a clip has been picked.
-        both = self.bones_on_the_way()
         for outfit in self.each(script):
             for number, (_, name) in enumerate(clips):
                 with self.subTest(outfit=outfit, clip=name):
@@ -78,7 +66,7 @@ class HerOutfits(HiddenRun):
                     # What swings need not hang alike: a tie does in one outfit that is keyed in the other, where a clip moves only its end and this one has none.
                     swings = {f"bone {bone}" for bone in f"{default['swings']}, {worn['swings']}".split(", ")}
                     apart = {bone: math.dist(place, there[bone]) for bone, place in self.places(default).items()
-                             if bone in both[outfit] and bone not in swings}
+                             if bone in there and bone not in swings}
                     self.assertGreater(len(apart), 150)
                     if own:
                         self.assertGreater(max(apart.values()), 0.02)
@@ -107,7 +95,6 @@ class HerOutfits(HiddenRun):
         looks = [f"report {name}\nwait 0.04\n" for name in film]
         keys = "hold S\nwait 0.3\n{0}\nwait 1.6\nlet go S\nwait 0.1\n{1}\nhold W\nwait 0.03\n{2}\n" + "".join(looks[:8]) + \
             "wait 0.5\nhold Ctrl\nwait 0.35\n{3}\n" + "".join(looks[8:])
-        both = self.bones_on_the_way()
         list(self.each(keys.format("", "", "watch 0.01 cut.txt", "")))
         self.assertTrue((self.folder / "cut.txt").read_text(encoding="utf-8").strip().endswith(" 1"), "no mixing is cut short there")
         for at in range(4):
@@ -119,9 +106,34 @@ class HerOutfits(HiddenRun):
                 self.assertEqual(self.report(film[-1])["outfit"], outfit)
                 for name, was in zip(film, without):
                     now = self.places(self.report(name))
-                    for bone in both[outfit]:
+                    swings = {f"bone {bone}" for bone in self.report(name)["swings"].split(", ")}
+                    for bone in was.keys() & now.keys() - swings:
                         if "Elf" not in bone:
                             self.assertLess(math.dist(was[bone], now[bone]), 0.002, f"changed at {at}, {name}: {bone}")
+
+    def test_in_the_midst_of_a_passage_all_that_is_keyed_is_as_if_the_outfit_had_been_worn_all_along(self):
+        """Also what an outfit lacks that she is changed through, or left: her skirt, or the tie on the way through Cuteness. Into each outfit and all the way
+        round, in a passage, in one that cut another short, as driving begins and as one mixing cuts another short."""
+        ways = ["press 1\nwait 1\nhold 3\nwait 0.08\n", "press 1\nwait 1\npress 0\nwait 0.08\n", "press 2\nwait 1\npress 1\nwait 0.08\npress 2\nwait 0.08\n",
+                "press 1\nwait 1\nhold S\nwait 0.08\n", "hold S\nwait 1.9\nlet go S\nwait 0.1\nhold W\nwait 0.03\n"]
+        look = "report now.txt\nwait 0.05\nreport later.txt\n"
+        for way in ways:
+            list(self.each("wait 0.5\n" + way + look))
+            before = [self.report(name) for name in ("now.txt", "later.txt")]
+            for back in ("", "{back}"):
+                all_along = {}
+                for outfit in self.each("" if back else "{change}wait 0.5\n" + way + look):
+                    all_along[outfit] = before if back else [self.report(name) for name in ("now.txt", "later.txt")]
+                for outfit in self.each("wait 0.5\n" + way + "{change}" + back + look):
+                    for name, was in zip(("now.txt", "later.txt"), all_along[outfit]):
+                        now = self.report(name)
+                        self.assertEqual(now["outfit"], was["outfit"])
+                        there, here = self.places(was), self.places(now)
+                        keyed = there.keys() - {f"bone {bone}" for bone in was["swings"].split(", ")}
+                        self.assertGreater(len(keyed), 250)
+                        apart = {bone: math.dist(there[bone], here[bone]) for bone in keyed}
+                        worst = max(apart, key=apart.get)
+                        self.assertLess(apart[worst], 0.0005, f"{outfit}{back}, {name}, {way!r}: {worst}")
 
     def test_in_both_dances_nothing_flies_off_as_she_changes(self):
         """Seen from her hips no bone goes further in a 120th of a second than it does later in the same dance, but for a little."""
@@ -134,7 +146,6 @@ class HerOutfits(HiddenRun):
                 later = max(fastest([f"b{i}.txt" for i in range(180)]).values())
                 for bone, far in first.items():
                     self.assertLess(far, 1.5 * later, f"{outfit}, dance {dance}: {bone}")
-
 
     def test_looked_back_at_over_a_change_she_is_just_as_she_was(self):
         """In the midst of a dance and as she is driven, into each outfit and back: her bones, face, all that swings, and each part of her."""

@@ -132,6 +132,13 @@ def worn(of_clip, *own_tracks, leaves_outfit=0):
     return of_clip[:464] + struct.pack("<I", len(own_tracks)) + of_clip[468:476] + struct.pack("<I", leaves_outfit) + b"".join(own_tracks)
 
 
+def with_tracks(of_clip, tracks):
+    """The clip with more tracks, which are given for the number of its frames."""
+    frames, count = struct.unpack_from("<2I", of_clip, 460)
+    more = tracks(frames)
+    return of_clip[:464] + struct.pack("<I", count + len(more)) + of_clip[468:] + b"".join(more)
+
+
 def clip_not_to_be_played(called, why, use=OTHER, plain=None, group="Clips", then=-1, frames=0):
     return b"".join([name(called, 128), name(called if plain is None else plain), name(group), name(""), name(why, 128),
                      struct.pack("<2Ii2I2fI", use, 0, then, frames, 0, 0, 0, 0)])

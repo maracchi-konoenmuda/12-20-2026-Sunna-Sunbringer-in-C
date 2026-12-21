@@ -30,9 +30,10 @@ void passage_free(Passage *passage);
 
 // Lays it between the two. The further apart what is seen of them, the longer it takes.
 void passage_lay(const Character *character, Going from, Going to, Passage *passage);
+void passage_lay_over(const Character *character, Going from, Going to, float seconds, Passage *passage);  // the same, but it takes so long
 
 // How they are so many seconds into it: all of the pose but its places.
 void passage_take(const Character *character, const Passage *passage, float seconds, Pose *pose);
 
-// The same passage in another outfit, where the clip it leads into begins as that pose has it. What only that outfit has is there from the first.
-void passage_dress(const Alike *alike, const Passage *passage, const Pose *begins, Passage *to);
+// The same passage in another outfit. What only that outfit has stays as it was laid there.
+void passage_dress(const Alike *alike, const Passage *from, Passage *to);
