@@ -68,7 +68,7 @@ void saved_picture_if_asked(Viewer *viewer, Drawing *drawing)
     char path[MAX_PATH] = "";
     Reason why = {};
     bool saved = viewer->pictures
-                     ? find_name(viewer->pictures, viewer->them.character.name, path, &why) && save(viewer, drawing, path, &why)
+                     ? find_name(viewer->pictures, viewer->them.worn->character.name, path, &why) && save(viewer, drawing, path, &why)
                      : refuse(&why, "A script has to say where its pictures go: --pictures FOLDER");
     viewer_tell_of_picture(viewer, saved, saved ? path : why.text);
 }

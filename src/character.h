@@ -3,10 +3,11 @@
 //
 // The file is little-endian and consists of the structures below as they are, each list without gaps:
 //     FileHead
-//     the character's name, as 64 letters, and how many bones, textures, materials, parts, shapes
-//         clips and cloths there are
+//     the character's name and the outfit's, as 64 letters each; the checksum of the default outfit's file, or 0 in that itself; and how many
+//         bones, textures, materials, parts, shapes, clips and cloths there are
+//     but in the default outfit's: for each bone, texture, shape and clip which it is in that, or -1
 //     Bone...
-//     textures: TextureHead, its bytes, and up to 3 more to make them a multiple of 4
+//     textures, but for those that are in the default outfit's file: TextureHead, its bytes, and up to 3 more to make them a multiple of 4
 //     Material...
 //     parts: PartHead, Vertex..., Joint..., indices, Section...
 //     shapes: ShapeHead, Shift...
@@ -15,6 +16,9 @@
 //     cloths: ClothHead, ClothPoint..., ClothBody...
 //     GazeSettings
 //     DrivingHead, driven clips: DrivenHead and its marks, Crossing...
+// The character's own file, whose name ends in .character, has the default outfit. Each other one has a file beside it that ends in .outfit
+// (NAME.OUTFIT.outfit) and is of use only together with that: a clip which is in both holds only the tracks that are not in the
+// default outfit's. Whoever loads it has the whole of it again, as if all lay in one file.
 // Who changes any of it raises CHARACTER_VERSION, and follows in tools/extract_character/Program.cs and tests/made_up.py.
 #pragma once
 
@@ -24,7 +28,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 10, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 11, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
 // How a texture's bytes are to be read, by the numbers Direct3D has for it (DXGI_FORMAT). What is AS_SEEN is sRGB, not light.
@@ -234,6 +239,7 @@ typedef struct Track {
 // What a clip has no track for stays as it was built.
 typedef struct Clip {
     const ClipHead *head;
+    uint32_t track_count;  // of all; its head has how many stand in its file
     Track *tracks;
 } Clip;
 
@@ -379,9 +385,13 @@ typedef struct Crossing {
     float blend;           // seconds over which the one is mixed into the other
 } Crossing;
 
+// A character in one of their outfits.
 typedef struct Character {
-    void *file;  // all that is pointed to below lies in it
-    const char *name;
+    void *file;  // all that is pointed to below lies in it, or in that of the default outfit
+    uint32_t checksum;
+    const char *name, *outfit;
+    const int32_t *bone_in_default, *texture_in_default, *shape_in_default, *clip_in_default;  // null in the default outfit itself
+    TrackHead *borrowed;  // of the tracks that are the default outfit's: they name its bones and shapes by other numbers
     uint32_t bone_count, texture_count, material_count, part_count, shape_count, clip_count, cloth_count;
     const Bone *bones;
     Texture *textures;
@@ -414,8 +424,8 @@ bool is_packed(uint32_t format);
 uint64_t size_of_texture(const TextureHead *head);
 
 // Checks all of the file before anything of it is used. If it is not whole, makes no sense or has nothing to be seen, this says why
-// and gives nothing.
-bool character_load(const char *path, Character *character, Reason *why);
+// and gives nothing. An outfit's is loaded with the default outfit, which stays for as long as it does.
+bool character_load(const char *path, const Character *defaults, Character *character, Reason *why);
 void character_free(Character *character);
 
 // Whether that section of a part is seen, and whether anything of the part is.

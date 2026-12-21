@@ -276,7 +276,7 @@ class OneEngineForAll(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             for project in ("Sunna in C", "SunnaViewer", "SunnaInC", "sunna_viewer"):
                 text = text.replace(project, "")
-            named = re.findall(r"(?i)sunna|summer|sunbringer|lindverne|campus|robin|bip001|bone_root|\b(?:skn|ctr|mat)_\w+", text)
+            named = re.findall(r"(?i)sunna|summer|sunbringer|lindverne|campus|robin|cuteness|tea.?break|bip001|bone_root|\b(?:skn|ctr|mat)_\w+", text)
             self.assertEqual(named, [], path.name)
 
 

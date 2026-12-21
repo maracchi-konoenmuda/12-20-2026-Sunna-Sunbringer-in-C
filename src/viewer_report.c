@@ -116,7 +116,7 @@ static void report_controls(const Viewer *viewer, FILE *out)
 
 static void report_character(const Character *character, const Pose *pose, FILE *out)
 {
-    fprintf(out, "character: %s\n", character->name);
+    fprintf(out, "character: %s\noutfit: %s\n", character->name, character->outfit);
     report_parts(character, true, out);
     report_parts(character, false, out);
     report_boxes(character, pose, out);
@@ -158,14 +158,14 @@ void viewer_report(const Viewer *viewer, FILE *out)
         report_playing(viewer->them.seen, &now, out);
         report_controls(viewer, out);
         replay_bar_report(&viewer->bar, &viewer->them.replay, out);
-        report_character(&viewer->them.character, &viewer->them.pose, out);
-        swing_report(&viewer->them.playing.swing, viewer->them.seen->clip, &viewer->them.pose, out);
+        report_character(&viewer->them.worn->character, &viewer->them.worn->pose, out);
+        swing_report(&viewer->them.worn->playing.swing, viewer->them.seen->clip, &viewer->them.worn->pose, out);
     }
 }
 
 void viewer_watch(const Viewer *viewer, FILE *out)
 {
-    const Character *character = &viewer->them.character;
+    const Character *character = &viewer->them.worn->character;
     if (!somebody_is_there(&viewer->them) || !driving_can(character))
         return;
     Moment now = viewer_moment(viewer);
@@ -174,10 +174,10 @@ void viewer_watch(const Viewer *viewer, FILE *out)
         spot->turned * 180 / 3.14159265f);
     for (int side = 0; side < 2; side++) {
         const uint32_t *leg = character->driving->legs[side];
-        const Matrix *ball = &viewer->them.pose.places[leg[3]], *ankle = &viewer->them.pose.places[leg[2]];
+        const Matrix *ball = &viewer->them.worn->pose.places[leg[3]], *ankle = &viewer->them.worn->pose.places[leg[2]];
         fprintf(out, " %.5f %.5f %.5f %.5f %d", ball->row[0][3], ball->row[1][3], ball->row[2][3], ankle->row[1][3],
             viewer->them.seen->down[side]);
     }
-    const Matrix *hips = &viewer->them.pose.places[character->bones[character->driving->legs[0][0]].parent];
+    const Matrix *hips = &viewer->them.worn->pose.places[character->bones[character->driving->legs[0][0]].parent];
     fprintf(out, " %.5f %.5f %.5f %d\n", hips->row[0][3], hips->row[1][3], hips->row[2][3], viewer->them.seen->cut_short);
 }

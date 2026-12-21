@@ -10,7 +10,7 @@ NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
 SHADES_FACE = 0xFFFFFFFE  # instead of a material: what the shadow of the hair on the face has the form of
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 10
+VERSION = 11
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK = range(7)  # what a track moves
@@ -126,6 +126,11 @@ def clip(called, use, tracks, frames, rate=10, length=None, goes_round=1, then=-
                      struct.pack("<2Ii2I2f", use, goes_round, then, frames, len(tracks), rate, length), *tracks])
 
 
+def worn(of_clip, *own_tracks):
+    """A clip in the file of an outfit, which has the rest of it from the default outfit's."""
+    return of_clip[:464] + struct.pack("<I", len(own_tracks)) + of_clip[468:476] + b"".join(own_tracks)
+
+
 def clip_not_to_be_played(called, why, use=OTHER, plain=None, group="Clips", then=-1, frames=0):
     return b"".join([name(called, 128), name(called if plain is None else plain), name(group), name(""), name(why, 128),
                      struct.pack("<2Ii2I2f", use, 0, then, frames, 0, 0, 0)])
@@ -180,14 +185,23 @@ NO_GAZE = gaze(NO_BONE, NO_BONE, (NO_BONE, NO_BONE), 0, 0, 0, (0, 0, 0))
 
 
 def character(called="Somebody", bones=None, textures=None, materials=None, parts=(), shapes=(), clips=(), cloths=(),
-              felt=(NO_BONE, 0, 0), looks=NO_GAZE, driving=NOT_DRIVEN):
+              felt=(NO_BONE, 0, 0), looks=NO_GAZE, driving=NOT_DRIVEN, outfit="Default", over=None):
     """What is felt of a bone's movement: which, and how many metres and radians of it within a thirtieth of a second. Left as it is, nobody
-    looks at anything or can be driven."""
+    looks at anything or can be driven.
+
+    Over the bytes of the character it is a file of another outfit, for which the lists beside them say of each bone, texture, shape and clip which
+    it is in the default outfit, or -1. Of those textures it has, and of the clips the tracks, only what the default outfit does not have."""
     lists = [[bone("root")] if bones is None else bones, [plain(255, 255, 255, 255)] if textures is None else textures,
              [material(0)] if materials is None else materials, parts, shapes, clips, cloths]
     everything = [b"".join(some) for some in lists]
     everything.insert(-1, struct.pack("<I2f", *felt))
-    return sealed(name(called) + struct.pack("<7I", *map(len, lists)) + b"".join(everything) + looks + driving)
+    counts, checksum, those = [*map(len, lists)], 0, b""
+    if over is not None:
+        body, is_in_default = over
+        checksum = HEAD.unpack_from(body)[3]
+        counts[1] = len(is_in_default[1])
+        those = b"".join(struct.pack(f"<{len(which)}i", *which) for which in is_in_default)
+    return sealed(name(called) + name(outfit) + struct.pack("<8I", checksum, *counts) + those + b"".join(everything) + looks + driving)
 
 
 def stage(picture, version=1):

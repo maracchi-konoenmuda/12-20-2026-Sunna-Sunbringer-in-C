@@ -86,7 +86,7 @@ void pose_take(const Character *character, const Moment *moment, Pose *pose)
     pose->blink = pose->turn = 0;
     pose->way = (Vector){};
     const Clip *clip = moment->clip;
-    for (uint32_t i = 0; clip && i < clip->head->tracks; i++)
+    for (uint32_t i = 0; clip && i < clip->track_count; i++)
         take_track(&clip->tracks[i], moment->seconds * clip->head->rate, pose);
     for (uint32_t i = 0; i < character->bone_count; i++)
         if (character->bones[i].parent < 0)

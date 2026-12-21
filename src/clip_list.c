@@ -1,5 +1,6 @@
 #include "clip_list.h"
 
+#include "alike.h"
 #include "clip.h"
 
 #include <math.h>
@@ -401,4 +402,43 @@ void clip_list_paint(ClipList *list)
     list->picture = paper_finish(paper);
     list->version++;
     list->changed = false;
+}
+
+bool clip_list_dress(ClipList *list, const Character *character)
+{
+    ClipList worn;
+    if (!clip_list_create(character, &worn))
+        return false;
+    // A group is known by the first clip in it.
+    uint32_t group = UINT32_MAX, before = UINT32_MAX;
+    for (uint32_t i = 0; i < character->clip_count; i++) {
+        const char *called = character->clips[i].head->group.text;
+        if (i && !strcmp(called, character->clips[i - 1].head->group.text))
+            continue;
+        group++;
+        before = UINT32_MAX;
+        for (uint32_t k = 0; k < list->character->clip_count; k++) {
+            const char *there = list->character->clips[k].head->group.text;
+            before += !k || strcmp(there, list->character->clips[k - 1].head->group.text);
+            if (!strcmp(there, called)) {
+                worn.unfolded[group] = list->unfolded[before];
+                break;
+            }
+        }
+    }
+    const Clip *chosen = list->chosen < 0 ? nullptr : alike_clip(list->character, character, list->rows[list->chosen].clip);
+    bool *unfolded = worn.unfolded;
+    ListRow *rows = worn.rows;
+    free(list->unfolded);
+    free(list->rows);
+    list->character = character;
+    list->unfolded = unfolded;
+    list->rows = rows;
+    list->playing = nullptr;
+    list->chosen = -1;
+    gather(list);
+    for (int i = 0; chosen && i < list->row_count; i++)
+        if (list->rows[i].clip == chosen)
+            list->chosen = i;
+    return true;
 }

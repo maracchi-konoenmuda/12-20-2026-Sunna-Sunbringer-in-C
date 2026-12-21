@@ -89,6 +89,9 @@ bool driving_goes(const Driving *driving, const DrivingState *state);
 // Whether they only stand, nothing is asked, and nothing is left over.
 bool driving_is_over(const Driving *driving, const DrivingState *state);
 
+// The same moment of being driven, in another outfit: which clips they are driven by is the same in all (character.c sees to that).
+void driving_dress(Driving *driving, const Alike *alike, const DrivingState *from, DrivingState *state);
+
 const Clip *driving_clip(const Driving *driving, const DrivingState *state);
 bool driving_has_down(const Driving *driving, const DrivingState *state, int side);  // whether it has their left foot (0) or right (1) down, and they take no step with it
 bool driving_is_cut_short(const DrivingState *state);  // whether a pose that is held is mixed into the clip they are in

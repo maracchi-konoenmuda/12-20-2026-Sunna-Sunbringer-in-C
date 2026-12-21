@@ -60,3 +60,7 @@ void playing_look(Playing *playing, bool on, Vector at);
 
 Moment playing_moment(const Playing *playing);  // during the passage to a clip it is at its beginning
 void playing_take(Playing *playing, Pose *pose);  // how they are now
+
+// Goes on with all that the other does, who is the same character in another outfit: at the same moment, in the same place, with the same
+// expression. The two are made already, and the other is not changed by it.
+void playing_dress(Playing *playing, Playing *other);

@@ -13,6 +13,7 @@ typedef enum Deed {
     DO_PLAY,  // the control's clip, for as long as it is held
     DO_LOOK,  // has them look at the camera, or no longer
     DO_STAGE,  // the next stage there is
+    DO_OUTFIT,  // the next outfit they have
     DO_SEE_WHOLE,  // from here on the views, in the order of View
     DO_SEE_UPPER,
     DO_SEE_FACE,
@@ -52,6 +53,7 @@ typedef struct Controls {
 } Controls;
 
 void controls_add(Controls *controls, const char *group, const char *label, Key key, Deed deed, const Clip *clip);
+void controls_clear(Controls *controls);  // of all buttons; they are laid out anew once others are added
 void controls_free(Controls *controls);
 
 // Finds a place for all, or while they are hidden for that one alone which shows them again. It is then seen only while the mouse is

@@ -2,6 +2,7 @@
 
 #include "notice.h"
 
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -22,7 +23,7 @@ const char *stage_name(Stage stage) { return kStages[stage]; }
 static void add_clips(Viewer *viewer, const char *group, ClipUse use, const char *keys)
 {
     const Clip *clip;
-    for (uint32_t i = 0; (clip = clip_find(&viewer->them.character, use, i)); i++)
+    for (uint32_t i = 0; (clip = clip_find(&viewer->them.worn->character, use, i)); i++)
         if (*clip->head->button.text)
             controls_add(&viewer->controls, group, clip->head->button.text, *keys ? *keys++ : KEY_NONE, DO_PLAY, clip);
 }
@@ -34,7 +35,7 @@ static void add_controls(Viewer *viewer)
     add_clips(viewer, "Dance", CLIP_DANCE, "12");
     add_clips(viewer, "Mood  \u00b7  hold to go on", CLIP_MOOD, "3456789");
     add_clips(viewer, "Face, with any clip", CLIP_EXPRESSION, "RTYUIOPJ");
-    if (driving_can(&viewer->them.character)) {
+    if (driving_can(&viewer->them.worn->character)) {
         const char *group = "Drive  \u00b7  Shift sprint, Ctrl walk";
         controls_add(controls, group, "\u2191", 'W', DO_GO, nullptr);
         controls_add(controls, group, "\u2190", 'A', DO_GO, nullptr);
@@ -47,9 +48,14 @@ static void add_controls(Viewer *viewer)
     controls_add(controls, "Camera", "Face", KEY_F3, DO_SEE_FACE, nullptr);
     controls_add(controls, "Camera", "Back", KEY_F4, DO_SEE_BACK, nullptr);
     controls_add(controls, "Camera", "Save picture", KEY_F12, DO_PICTURE, nullptr);
-    if (gaze_is_possible(&viewer->them.character))
+    if (gaze_is_possible(&viewer->them.worn->character))
         controls_add(controls, nullptr, "Look at camera", 'G', DO_LOOK, nullptr);
     controls_add(controls, nullptr, "Hide", 'H', DO_HIDE, nullptr);  // where it shares a row: the smallest window has none to spare
+    if (somebody_next_outfit(&viewer->them) != viewer->them.worn) {
+        char label[NAME_SIZE + 16];
+        snprintf(label, sizeof label, "Outfit: %s", viewer->them.worn->name.text);
+        controls_add(controls, nullptr, label, 'V', DO_OUTFIT, nullptr);
+    }
     if (viewer_has_stage(viewer, STAGE_ULTIMATE))
         controls_add(controls, nullptr, "Ultimate stage", 'B', DO_STAGE, nullptr);
     controls_add(controls, nullptr, "All clips", 'L', DO_LIST, nullptr);
@@ -71,12 +77,14 @@ static bool is_on(const Viewer *viewer, const Control *control)
     case DO_PLAY:
         if (control->clip == viewer->them.seen->expression.clip)
             return true;
-        for (const Clip *clip = control->clip; clip; clip = clip_after(&viewer->them.character, clip))
+        for (const Clip *clip = control->clip; clip; clip = clip_after(&viewer->them.worn->character, clip))
             if (clip == now)
                 return true;
         return false;
     case DO_LOOK:
         return viewer->them.seen->gaze.on;
+    case DO_OUTFIT:
+        return viewer->them.worn != viewer->them.outfits;
     case DO_STAGE:
         return viewer->stage != STAGE_DREAM_WORLD;
     case DO_SEE_WHOLE:
@@ -147,6 +155,18 @@ static void tell(Viewer *viewer, const char *title, int64_t how_long)
         write_card(viewer);
 }
 
+// Writes it below what is there already.
+static void tell_more(Reason *told, const char *format, ...)
+{
+    size_t length = strlen(told->text);
+    va_list values;
+    va_start(values, format);
+    if (length && length + 2 < sizeof told->text)
+        strcpy(told->text + length++, "\n");
+    vsnprintf(told->text + length, sizeof told->text - length, format, values);
+    va_end(values);
+}
+
 // The buttons and the list come and go: then it is to fit the room that is left.
 static void fit_card(Viewer *viewer)
 {
@@ -183,21 +203,59 @@ static const Clip *clip_named(const Character *character, const char *name)
     return nullptr;
 }
 
-// The expression and the last clip are this character's own.
+// The outfit, the expression and the last clip are this character's own.
 static void name_choice(const Viewer *viewer, const char *what, char name[CHOICE_SIZE])
 {
-    snprintf(name, CHOICE_SIZE, "%s of %s", what, viewer->them.character.name);
+    snprintf(name, CHOICE_SIZE, "%s of %s", what, viewer->them.worn->character.name);
 }
 
 static void remember(Viewer *viewer)
 {
-    const Clip *expression = viewer->them.playing.expression.clip;
+    const Clip *expression = viewer->them.worn->playing.expression.clip;
     char name[CHOICE_SIZE];
     name_choice(viewer, "expression", name);
     if (!expression || expression->head->goes_round)  // not one that is over in a moment
         choices_set(&viewer->choices, name, expression ? expression->head->name.text : "none");
     choices_set(&viewer->choices, "buttons", viewer->hidden ? "hidden" : "shown");
     choices_set(&viewer->choices, "list", viewer->list.open ? "open" : "shut");
+}
+
+// Has them go on in that outfit, and the buttons and the list be for it.
+static void wear(Viewer *viewer, Outfit *outfit)
+{
+    if (outfit == viewer->them.worn)
+        return;
+    Reason why = {};
+    if (!clip_list_dress(&viewer->list, &outfit->character) || !somebody_wear(&viewer->them, outfit)) {
+        clip_list_dress(&viewer->list, &viewer->them.worn->character);
+        refuse(&why, "There is no memory for it.");
+        viewer->card.text = why;
+        tell(viewer, "The outfit cannot be worn", kTold);
+        return;
+    }
+    controls_clear(&viewer->controls);
+    add_controls(viewer);
+    lay_out(viewer);
+}
+
+// Which one they are to wear, and if that is not there, or any cannot be used, what of it the owner is told.
+static void take_up_outfit(Viewer *viewer, Reason *told)
+{
+    Somebody *them = &viewer->them;
+    char name[CHOICE_SIZE];
+    name_choice(viewer, "outfit", name);
+    const char *chosen = choices_get(&viewer->choices, name);
+    Outfit *outfit = *chosen ? somebody_outfit_named(them, chosen) : them->worn;
+    for (int i = 0; i < them->outfit_count; i++)
+        if (*them->outfits[i].why_not.text)
+            tell_more(told, "The file of the outfit %s cannot be used:\n%s\nWhat is wrong: %.300s\nHow to make it anew: README.md, under \"Game data\".",
+                them->outfits[i].name.text, them->outfits[i].file, them->outfits[i].why_not.text);
+    if (!outfit)
+        tell_more(told, "The file of the outfit %s is not there any more. How to make it anew: README.md, under \"Game data\".", chosen);
+    if (outfit && !*outfit->why_not.text)
+        wear(viewer, outfit);
+    if (*told->text)
+        tell_more(told, "%s wears the outfit %s.", them->worn->character.name, them->worn->name.text);
 }
 
 static void take_up_choices(Viewer *viewer)
@@ -210,11 +268,11 @@ static void take_up_choices(Viewer *viewer)
     clip_list_open(&viewer->list, !strcmp(choices_get(&viewer->choices, "list"), "open"));
     viewer->list.typing = false;
     name_choice(viewer, "last clip", name);
-    clip_list_show(&viewer->list, clip_named(&viewer->them.character, choices_get(&viewer->choices, name)));
+    clip_list_show(&viewer->list, clip_named(&viewer->them.worn->character, choices_get(&viewer->choices, name)));
     name_choice(viewer, "expression", name);
-    const Clip *expression = clip_named(&viewer->them.character, choices_get(&viewer->choices, name));
+    const Clip *expression = clip_named(&viewer->them.worn->character, choices_get(&viewer->choices, name));
     if (expression && expression->head->use == CLIP_EXPRESSION)
-        playing_wear(&viewer->them.playing, expression);
+        playing_wear(&viewer->them.worn->playing, expression);
 }
 
 // ---- The camera ----
@@ -229,7 +287,7 @@ static Framing framing(const Viewer *viewer, View view)
         return (Framing){.at = at};
     }
     float shape = viewer->height ? (float)viewer->width / (float)viewer->height : 1;
-    return frames_take(&viewer->them.frames, &viewer->them.pose, &viewer->them.seen->gazed, view, shape);
+    return frames_take(&viewer->them.worn->frames, &viewer->them.worn->pose, &viewer->them.seen->gazed, view, shape);
 }
 
 // Sees to it that the camera is where it is to be.
@@ -239,7 +297,7 @@ static void look(Viewer *viewer)
     // Further back it may have to be higher above the ground, and there it may have to be still further back.
     for (int i = 0; somebody_is_there(&viewer->them) && i < 16; i++) {
         float distance = outside_distance(
-            &viewer->them.outside, &viewer->them.pose, camera_target(&camera), camera_towards(&camera), camera.distance);
+            &viewer->them.worn->outside, &viewer->them.worn->pose, camera_target(&camera), camera_towards(&camera), camera.distance);
         if (distance <= camera.distance)
             break;
         camera_keep_away(&camera, distance);
@@ -255,12 +313,12 @@ static void follow_clip(Viewer *viewer)
 {
     if (!somebody_is_there(&viewer->them))
         return;
-    viewer->them.seen = &viewer->them.playing;
+    viewer->them.seen = &viewer->them.worn->playing;
     if (viewer->them.replay.looking)
-        viewer->them.seen = recording_take(&viewer->them.replay.recording, viewer->them.replay.at, &viewer->them.pose);
+        viewer->them.seen = recording_take(&viewer->them.replay.recording, viewer->them.replay.at, &viewer->them.worn->pose);
     else
-        playing_take(&viewer->them.playing, &viewer->them.pose);
-    outside_moved(&viewer->them.outside);
+        playing_take(&viewer->them.worn->playing, &viewer->them.worn->pose);
+    outside_moved(&viewer->them.worn->outside);
     look(viewer);
     repaint(viewer);
 }
@@ -275,15 +333,15 @@ static void go_live(Viewer *viewer)
 // So much of their time passes. They follow the camera with their eyes only then: what is looked back at stays as it was, wherever it is now.
 static void go_on(Viewer *viewer, int64_t microseconds)
 {
-    playing_look(&viewer->them.playing, viewer->them.playing.gaze.on, viewer->sight.position);
-    playing_wait(&viewer->them.playing, microseconds);
+    playing_look(&viewer->them.worn->playing, viewer->them.worn->playing.gaze.on, viewer->sight.position);
+    playing_wait(&viewer->them.worn->playing, microseconds);
 }
 
 // Has them go where the keys say.
 static void drive(Viewer *viewer)
 {
     if (somebody_is_there(&viewer->them) && viewer->drive_keys.counts)
-        playing_drive(&viewer->them.playing, drive_keys_ask(&viewer->drive_keys));
+        playing_drive(&viewer->them.worn->playing, drive_keys_ask(&viewer->drive_keys));
 }
 
 // While they are looked back at it can wait until they go on.
@@ -303,8 +361,8 @@ static void step(Viewer *viewer, bool on)
         return;
     drive(viewer);  // keys and camera may have changed while they were paused
     go_on(viewer, further);
-    playing_take(&viewer->them.playing, &viewer->them.pose);
-    replay_record(&viewer->them.replay, &viewer->them.playing, &viewer->them.pose);
+    playing_take(&viewer->them.worn->playing, &viewer->them.worn->pose);
+    replay_record(&viewer->them.replay, &viewer->them.worn->playing, &viewer->them.worn->pose);
 }
 
 static void press_bar(Viewer *viewer, BarPart part)
@@ -370,7 +428,7 @@ static void pick(Viewer *viewer, const Clip *clip, Key by)
     viewer->drive_keys.counts = viewer->drive_keys.counts && clip->head->use == CLIP_EXPRESSION;  // what is asked for last is done
     char name[CHOICE_SIZE];
     name_choice(viewer, "last clip", name);
-    playing_pick(&viewer->them.playing, clip);
+    playing_pick(&viewer->them.worn->playing, clip);
     choices_set(&viewer->choices, name, clip->head->name.text);
 }
 
@@ -393,6 +451,17 @@ static void go_to_next_stage(Viewer *viewer)
     choices_set(&viewer->choices, "stage", kStages[viewer->stage]);
 }
 
+// They go on with what they do, and whatever holds it still does.
+static void go_to_next_outfit(Viewer *viewer)
+{
+    char name[CHOICE_SIZE];
+    go_live(viewer);
+    wear(viewer, somebody_next_outfit(&viewer->them));
+    replay_record(&viewer->them.replay, &viewer->them.worn->playing, &viewer->them.worn->pose);
+    name_choice(viewer, "outfit", name);
+    choices_set(&viewer->choices, name, viewer->them.worn->name.text);
+}
+
 static void do_deed(Viewer *viewer, const Control *control, Key by)
 {
     switch (control->deed) {
@@ -400,14 +469,17 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         take_hold(viewer, by);
         go_live(viewer);
         viewer->drive_keys.counts = false;
-        playing_stand(&viewer->them.playing);
+        playing_stand(&viewer->them.worn->playing);
         break;
     case DO_PLAY:
         pick(viewer, control->clip, by);
         break;
     case DO_LOOK:  // never remembered: off is how they begin
         go_live(viewer);
-        playing_look(&viewer->them.playing, !viewer->them.playing.gaze.on, viewer->sight.position);
+        playing_look(&viewer->them.worn->playing, !viewer->them.worn->playing.gaze.on, viewer->sight.position);
+        break;
+    case DO_OUTFIT:
+        go_to_next_outfit(viewer);
         break;
     case DO_STAGE:
         go_to_next_stage(viewer);
@@ -480,7 +552,7 @@ static bool press_in_list(Viewer *viewer, Key key)
 // Takes a key that drives them; false if it is none, or there is nobody to be driven.
 static bool press_to_drive(Viewer *viewer, Key key)
 {
-    return somebody_is_there(&viewer->them) && driving_can(&viewer->them.character) && drive_keys_press(&viewer->drive_keys, key, camera_looks(&viewer->camera));
+    return somebody_is_there(&viewer->them) && driving_can(&viewer->them.worn->character) && drive_keys_press(&viewer->drive_keys, key, camera_looks(&viewer->camera));
 }
 
 void viewer_press(Viewer *viewer, Key key)
@@ -532,7 +604,7 @@ void viewer_let_go(Viewer *viewer)
         drive_if_live(viewer);
     }
     if (somebody_is_there(&viewer->them))
-        playing_let_go(&viewer->them.playing);
+        playing_let_go(&viewer->them.worn->playing);
 }
 
 void viewer_look_away(Viewer *viewer)
@@ -597,22 +669,27 @@ void viewer_create(Viewer *viewer, const char *assets, const char *character, co
     choices_read(choices, &viewer->choices);
     Somebody *them = &viewer->them;
     bool there = somebody_create(assets, character, them);
-    if (there && !clip_list_create(&them->character, &viewer->list)) {
+    if (there && !clip_list_create(&them->worn->character, &viewer->list)) {
         somebody_refuse(them, "there is no memory for it.");
         there = false;
     }
     look(viewer);
     if (!there)
         return;
-    if (*them->no_backdrop.text) {
-        refuse(&viewer->card.text, "The file of the second stage cannot be used, so there is only the plain one:\n%s\nWhat is wrong: %.1000s\n"
-            "How to make it anew: README.md, under \"Game data\".", them->backdrop.path, them->no_backdrop.text);
-        tell(viewer, "The second stage cannot be shown", kToldAtFirst);
-    }
+    Reason told = {};
     add_controls(viewer);
+    take_up_outfit(viewer, &told);
+    const char *title = *told.text ? "An outfit cannot be worn" : "The second stage cannot be shown";
+    if (*them->no_backdrop.text)
+        tell_more(&told, "The file of the second stage cannot be used, so there is only the plain one:\n%s\nWhat is wrong: %.1000s\n"
+            "How to make it anew: README.md, under \"Game data\".", them->backdrop.path, them->no_backdrop.text);
+    if (*told.text) {
+        viewer->card.text = told;
+        tell(viewer, title, kToldAtFirst);
+    }
     take_up_choices(viewer);
     follow_clip(viewer);
-    replay_record(&them->replay, &them->playing, &them->pose);
+    replay_record(&them->replay, &them->worn->playing, &them->worn->pose);
 }
 
 void viewer_free(Viewer *viewer)
@@ -649,13 +726,13 @@ void viewer_wait(Viewer *viewer, int64_t microseconds)
         int64_t glides = camera_glides(&viewer->camera), now = microseconds;
         if (glides && glides < now)
             now = glides;
-        if (viewer->them.playing.is_driven && !viewer->them.replay.looking && kAtOnce < now)
+        if (viewer->them.worn->playing.is_driven && !viewer->them.replay.looking && kAtOnce < now)
             now = kAtOnce;
         pass_time(viewer, now);
         microseconds -= now;
     } while (microseconds > 0);
     if (somebody_is_there(&viewer->them) && !viewer->them.replay.looking)  // one moment for each picture, as it is seen
-        replay_record(&viewer->them.replay, &viewer->them.playing, &viewer->them.pose);
+        replay_record(&viewer->them.replay, &viewer->them.worn->playing, &viewer->them.worn->pose);
 }
 
 void viewer_tell_of_picture(Viewer *viewer, bool saved, const char *about)
@@ -751,9 +828,9 @@ Frame viewer_frame(const Viewer *viewer)
         .height = viewer->height,
         .sight = viewer->sight,
         .figure = {
-            .character = somebody_is_there(&viewer->them) ? &viewer->them.character : nullptr,
-            .places = viewer->them.pose.places,
-            .shapes = viewer->them.pose.shapes,
+            .character = somebody_is_there(&viewer->them) ? &viewer->them.worn->character : nullptr,
+            .places = viewer->them.worn->pose.places,
+            .shapes = viewer->them.worn->pose.shapes,
         },
         .middle = stands_at(viewer),
         .marks = viewer->them.seen->under_way,

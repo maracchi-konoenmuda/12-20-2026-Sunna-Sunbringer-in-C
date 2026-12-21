@@ -1,5 +1,8 @@
 // Somebody who can be on the stage: all that belongs to one character and to nobody else. What they do and how they swing, their time and
 // what is looked back at of it, where the camera finds them, and the second stage, which is theirs too. So there can be more than one.
+//
+// They have outfits, and wear one of them. Each is loaded from the first, with all it takes to be worn (docs/outfits.md); to change into it
+// is to go on in it with what they do.
 #pragma once
 
 #include "backdrop.h"
@@ -9,23 +12,40 @@
 #include "playing.h"
 #include "replay.h"
 
-typedef struct Somebody {
-    GameData game_data;   // where they come from, or why they do not
+// Them in one outfit.
+typedef struct Outfit {
+    Name name;            // as its file has it; of one that cannot be worn, as that is called
+    const char *file;     // where it comes from
+    Reason why_not;       // it cannot be worn; empty if it can
     Character character;  // without bones if nobody is there
-    Playing playing;      // what they do
-    Replay replay;        // how their time passes, and what is looked back at
-    const Playing *seen;  // what they do in what is seen: that above, or what they did then
+    Playing playing;      // what they do; that of an outfit they do not wear waits
     Pose pose;            // how they are in what is seen; without places if nobody is there
     Frames frames;        // how each view has them
     Outside outside;      // of them the camera stays
+} Outfit;
+
+typedef struct Somebody {
+    GameData game_data;   // where they come from, or why they do not
+    char outfit_files[MOST_OUTFITS][LONGEST_FILE];
+    Outfit outfits[1 + MOST_OUTFITS];  // the default one first
+    int outfit_count;
+    Outfit *worn;
+    Replay replay;        // how their time passes, and what is looked back at
+    const Playing *seen;  // what they do in what is seen: that of the outfit they wear, or what they did then
     Backdrop backdrop;    // without a file if there is none
     Reason no_backdrop;   // why, if there is one that cannot be used
 } Somebody;
 
 // With the game data of that folder, and of it that character, as game_data_find has it. False if nobody comes of it; game_data then says why. They
-// stay where they are from then on.
+// stay where they are from then on. An outfit that cannot be worn says why itself, and they are there without it.
 bool somebody_create(const char *assets, const char *character, Somebody *them);
 void somebody_free(Somebody *them);                          // all but their game data
 void somebody_refuse(Somebody *them, const char *why);       // the same, and that says why
 
-static inline bool somebody_is_there(const Somebody *them) { return them->pose.places; }
+static inline bool somebody_is_there(const Somebody *them) { return them->worn && them->worn->pose.places; }
+
+Outfit *somebody_next_outfit(Somebody *them);                // the next that can be worn; that which they wear if there is no other
+Outfit *somebody_outfit_named(Somebody *them, const char *name);  // null if there is none
+
+// Has them wear it and go on. What they did before is no longer to be looked back at: whoever calls it records how they are now. False if there is no memory for that; then nothing is changed.
+bool somebody_wear(Somebody *them, Outfit *outfit);

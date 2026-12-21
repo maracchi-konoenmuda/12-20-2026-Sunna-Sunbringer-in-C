@@ -1,6 +1,7 @@
 #include "passage.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 static const float kLongest = 0.35f;   // seconds
 static const float kFarApart = 1;      // radians that a bone turns by; what is at least so far apart takes the longest
@@ -121,4 +122,25 @@ void passage_take(const Character *character, const Passage *passage, float seco
     pose->blink = passage->blink * (1 - share);
     pose->turn = 0;
     pose->way = (Vector){};
+}
+
+void passage_dress(const Alike *alike, const Passage *passage, const Pose *begins, Passage *to)
+{
+    to->seconds = passage->seconds;
+    to->blink = passage->blink;
+    for (uint32_t i = 0; i < alike->to->bone_count; i++) {
+        int32_t same = alike->bones[i];
+        const Placement *there = &begins->placed[i];
+        Course *course = to->bones[i];
+        to->from[i] = same < 0 ? there->rotation : passage->from[same];
+        if (same >= 0) {
+            memcpy(course, passage->bones[same], sizeof passage->bones[same]);
+            continue;
+        }
+        lay(course, there->position, there->position, (Vector){}, (Vector){}, 0);
+        lay(course + 3, (Vector){}, (Vector){}, (Vector){}, (Vector){}, 0);
+        lay(course + 6, there->scale, there->scale, (Vector){}, (Vector){}, 0);
+    }
+    for (uint32_t i = 0; i < alike->to->shape_count; i++)
+        to->shapes[i] = alike->shapes[i] < 0 ? (Course){begins->shapes[i], begins->shapes[i], 0, 0} : passage->shapes[alike->shapes[i]];
 }

@@ -49,7 +49,7 @@ static Placement mixed_placements(const Placement *a, const Placement *b, float 
 // The moment at which the eyes are shut furthest in the clip by which it blinks.
 static Moment shut_in(const Clip *clip)
 {
-    for (uint32_t i = 0; i < clip->head->tracks; i++) {
+    for (uint32_t i = 0; i < clip->track_count; i++) {
         const Track *track = &clip->tracks[i];
         uint32_t most = 0;
         if (track->head->moves != TRACK_BLINK)
@@ -78,7 +78,7 @@ static void work_out(const Character *character, int64_t time, float blink, Expr
         pose_take(character, &shut, &expression->shut);
     for (uint32_t i = 0; i < things; i++)
         expression->share[i] = mixed(expression->share_before[i], 0, come);
-    for (uint32_t i = 0; clip && i < clip->head->tracks; i++) {
+    for (uint32_t i = 0; clip && i < clip->track_count; i++) {
         const TrackHead *track = clip->tracks[i].head;
         if (track->moves <= TRACK_SHAPE) {
             uint32_t thing = track->moves == TRACK_SHAPE ? bones + track->target : track->target;
@@ -126,4 +126,21 @@ void expression_lay(const Character *character, int64_t time, Expression *expres
             pose->placed[i] = mixed_placements(&pose->placed[i], &expression->worn.placed[i], expression->share[i]);
     for (uint32_t i = 0; i < character->shape_count; i++)
         pose->shapes[i] = mixed(pose->shapes[i], expression->worn.shapes[i], expression->share[character->bone_count + i]);
+}
+
+void expression_dress(const Alike *alike, const Expression *expression, Expression *to)
+{
+    uint32_t bones = alike->to->bone_count, bones_before = alike->from->bone_count;
+    to->clip = alike_clip(alike->from, alike->to, expression->clip);
+    to->since = expression->since;
+    for (uint32_t i = 0; i < bones; i++) {
+        int32_t same = alike->bones[i];
+        to->share_before[i] = same < 0 ? 0 : expression->share_before[same];
+        to->before.placed[i] = same < 0 ? alike->to->bones[i].built : expression->before.placed[same];
+    }
+    for (uint32_t i = 0; i < alike->to->shape_count; i++) {
+        int32_t same = alike->shapes[i];
+        to->share_before[bones + i] = same < 0 ? 0 : expression->share_before[bones_before + (uint32_t)same];
+        to->before.shapes[i] = same < 0 ? 0 : expression->before.shapes[same];
+    }
 }

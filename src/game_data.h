@@ -1,9 +1,11 @@
 // The game data on this machine: whether it is there, and if not, what is missing and how to get it.
 #pragma once
 
+enum { MOST_OUTFITS = 8, LONGEST_FILE = 260 };
+
 typedef struct GameData {
     bool found;
-    char file[260];   // the character's data file, if it is there
+    char file[LONGEST_FILE];   // the character's data file, if it is there
     char told[2048];  // for the owner, if it is not, or cannot be used
 } GameData;
 
@@ -13,3 +15,6 @@ GameData game_data_find(const char *assets, const char *character);
 
 // Says in told that the file that was found cannot be used, and why.
 void game_data_refuse(GameData *data, const char *why);
+
+// The files of that character's other outfits, which lie beside theirs, in the order of their names; gives how many there are.
+int game_data_outfits(const GameData *data, char files[MOST_OUTFITS][LONGEST_FILE]);

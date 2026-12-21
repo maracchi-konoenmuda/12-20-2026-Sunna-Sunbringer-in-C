@@ -39,3 +39,7 @@ void replay_next_speed(Replay *replay);                // after the slowest come
 const char *replay_speed(const Replay *replay);  // as the owner reads it
 float replay_share(const Replay *replay);        // of the way from the earliest moment to the last; 1 while live
 int64_t replay_ago(const Replay *replay);        // how long before the last moment
+
+// Has what is kept begin anew, for the same character in another outfit: what was kept is of the one they wore. They are live then, at the speed they
+// were. False if there is no memory for it; then nothing is changed.
+bool replay_begin_anew(const Character *character, Replay *replay);

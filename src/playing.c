@@ -382,3 +382,58 @@ void playing_take(Playing *playing, Pose *pose)
     gaze_lay(playing->character, &playing->gaze, playing->time, over(playing->spot), pose, &playing->gazed);
     swing_show(&playing->swing, playing->clip, playing->swung, playing->time, pose);
 }
+
+// ---- In another outfit ----
+
+// As stand_there has them, so many microseconds ago.
+static void stood_there(Playing *playing, int64_t ago, Pose *pose)
+{
+    if (playing->is_driven) {
+        driving_take(&playing->driving, playing->drives, (float)ago / 1e6f, pose);
+    } else {
+        take_clip(playing, playing->time - ago, pose);
+        set_down(playing, pose);
+    }
+    gaze_lay(playing->character, &playing->gaze, playing->time, over(playing->is_driven ? playing->drives->spot : playing->spot), pose, nullptr);
+    pose_place(playing->character, pose);
+}
+
+void playing_dress(Playing *playing, Playing *other)
+{
+    const Character *character = playing->character;
+    Alike alike;
+    alike_find(other->character, character, &alike);
+    stand_there(other, other->time, &other->seen);
+    swing_show(&other->swing, other->clip, other->swung, other->time, &other->seen);
+
+    // All of it is the same but what each has memory of their own for.
+    Playing own = *playing;
+    *playing = *other;
+    playing->character = character;
+    playing->passage = own.passage;
+    playing->expression = own.expression;
+    playing->swing = own.swing;
+    playing->swung = own.swung;
+    playing->driving = own.driving;
+    playing->drives = own.drives;
+    playing->shown = own.shown;
+    playing->now = own.now;
+    playing->near = own.near;
+    playing->next = own.next;
+    playing->after = own.after;
+    playing->seen = own.seen;
+
+    playing->clip = alike_clip(other->character, character, other->clip);
+    playing->driven.clip = alike_clip(other->character, character, other->driven.clip);
+    pose_take(character, &(Moment){.clip = playing->clip, .round = 1}, &playing->next);
+    passage_dress(&alike, &other->passage, &playing->next, &playing->passage);
+    expression_dress(&alike, &other->expression, &playing->expression);
+    if (playing->is_driven) {
+        driving_dress(&playing->driving, &alike, other->drives, playing->drives);
+        driving_dress(&playing->driving, &alike, other->shown, playing->shown);
+    }
+    stood_there(playing, 0, &playing->now);
+    stood_there(playing, kNear, &playing->near);
+    swing_dress(&playing->swing, playing->clip, &(Undressed){&alike, &other->swing, other->clip, other->swung, &other->seen}, &playing->now,
+        &playing->near, (float)kNear / 1e6f, &playing->seen, playing->swung);
+}

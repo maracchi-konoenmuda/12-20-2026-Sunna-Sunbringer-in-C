@@ -71,3 +71,24 @@ void game_data_refuse(GameData *data, const char *why)
         "How to make it anew: README.md, under \"Game data\".",
         data->file, why);
 }
+
+int game_data_outfits(const GameData *data, char files[MOST_OUTFITS][LONGEST_FILE])
+{
+    char wanted[LONGEST_FILE + 16];
+    int folder = (int)(strrchr(data->file, '\\') + 1 - data->file), stem = (int)(strrchr(data->file, '.') - data->file), count = 0;
+    snprintf(wanted, sizeof wanted, "%.*s.*.outfit", stem, data->file);
+    WIN32_FIND_DATAA file;
+    HANDLE search = FindFirstFileA(wanted, &file);
+    if (search == INVALID_HANDLE_VALUE)
+        return 0;
+    do {
+        if ((file.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || count == MOST_OUTFITS || folder + strlen(file.cFileName) >= LONGEST_FILE)
+            continue;
+        int at = count++;
+        for (; at && _stricmp(files[at - 1] + folder, file.cFileName) > 0; at--)
+            strcpy(files[at], files[at - 1]);
+        snprintf(files[at], LONGEST_FILE, "%.*s%s", folder, data->file, file.cFileName);
+    } while (FindNextFileA(search, &file));
+    FindClose(search);
+    return count;
+}

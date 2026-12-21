@@ -127,3 +127,14 @@ float replay_share(const Replay *replay)
 }
 
 int64_t replay_ago(const Replay *replay) { return recording_last(&replay->recording) - replay->at; }
+
+bool replay_begin_anew(const Character *character, Replay *replay)
+{
+    Recording recording;
+    if (!recording_create(character, &recording))
+        return false;
+    recording_free(&replay->recording);
+    replay->recording = recording;
+    replay->looking = replay->plays = false;
+    return true;
+}

@@ -51,3 +51,7 @@ const Clip *clip_list_enter(ClipList *list);
 
 Area clip_list_row_area(const ClipList *list, int row);  // in the window; empty while it is out of sight
 void clip_list_paint(ClipList *list);                    // anew, if anything looks different from before
+
+// The same list for another outfit of the same character, open, searched and chosen in as it was. False if there is no memory for it; then nothing is
+// changed.
+bool clip_list_dress(ClipList *list, const Character *character);

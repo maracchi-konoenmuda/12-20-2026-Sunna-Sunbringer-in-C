@@ -2,6 +2,7 @@
 // it, once this is over. Every bone and shape sets out as fast as it was going, and arrives as fast as the clip goes on.
 #pragma once
 
+#include "alike.h"
 #include "pose.h"
 
 // One number on its way: where from and to, and how fast at both ends, over the whole of the passage.
@@ -32,3 +33,6 @@ void passage_lay(const Character *character, Going from, Going to, Passage *pass
 
 // How they are so many seconds into it: all of the pose but its places.
 void passage_take(const Character *character, const Passage *passage, float seconds, Pose *pose);
+
+// The same passage in another outfit, where the clip it leads into begins as that pose has it. What only that outfit has is there from the first.
+void passage_dress(const Alike *alike, const Passage *passage, const Pose *begins, Passage *to);

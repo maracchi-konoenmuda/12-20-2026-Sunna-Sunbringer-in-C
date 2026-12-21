@@ -1,20 +1,59 @@
 #include "somebody.h"
 
+#include <stdio.h>
+#include <string.h>
+
+static void outfit_free(Outfit *outfit)
+{
+    playing_free(&outfit->playing);
+    pose_free(&outfit->pose);
+    frames_free(&outfit->frames);
+    outside_free(&outfit->outside);
+    character_free(&outfit->character);
+}
+
+// Null for defaults makes the default outfit.
+static bool outfit_create(const char *file, const Character *defaults, Outfit *outfit)
+{
+    outfit->file = file;
+    if (!character_load(file, defaults, &outfit->character, &outfit->why_not))
+        return false;
+    const Character *own = &outfit->character;
+    snprintf(outfit->name.text, NAME_SIZE, "%s", own->outfit);
+    if (playing_create(own, &outfit->playing) && pose_create(own, &outfit->pose) && frames_create(own, &outfit->frames) &&
+        outside_create(own, &outfit->outside))
+        return true;
+    outfit_free(outfit);
+    return refuse(&outfit->why_not, "there is no memory for it.");
+}
+
+// What "NAME.Some-Dress.outfit" has is called "Some Dress".
+static void name_by_file(Outfit *outfit, size_t stem)
+{
+    const char *name = outfit->file + stem + 1;
+    int length = (int)(strrchr(name, '.') - name);
+    snprintf(outfit->name.text, NAME_SIZE, "%.*s", length, name);
+    for (char *letter = outfit->name.text; *letter; letter++)
+        *letter = *letter == '-' ? ' ' : *letter;
+}
+
 bool somebody_create(const char *assets, const char *character, Somebody *them)
 {
-    *them = (Somebody){.seen = &them->playing, .game_data = game_data_find(assets, character)};
+    *them = (Somebody){.worn = them->outfits, .outfit_count = 1, .seen = &them->outfits[0].playing, .game_data = game_data_find(assets, character)};
     if (!them->game_data.found)
         return false;
+    Outfit *defaults = &them->outfits[0];
     Reason why = {};
-    if (!character_load(them->game_data.file, &them->character, &why)) {
-        somebody_refuse(them, why.text);
+    if (!outfit_create(them->game_data.file, nullptr, defaults) || !replay_create(&defaults->character, &them->replay)) {
+        why = *defaults->why_not.text ? defaults->why_not : why;
+        somebody_refuse(them, *why.text ? why.text : "there is no memory for it.");
         return false;
     }
-    const Character *own = &them->character;
-    if (!playing_create(own, &them->playing) || !replay_create(own, &them->replay) || !pose_create(own, &them->pose) ||
-        !frames_create(own, &them->frames) || !outside_create(own, &them->outside)) {
-        somebody_refuse(them, "there is no memory for it.");
-        return false;
+    int files = game_data_outfits(&them->game_data, them->outfit_files);
+    for (int i = 0; i < files; i++) {
+        Outfit *outfit = &them->outfits[them->outfit_count++];
+        if (!outfit_create(them->outfit_files[i], &defaults->character, outfit))
+            name_by_file(outfit, strlen(them->game_data.file) - strlen(".character"));
     }
     backdrop_load(them->game_data.file, &them->backdrop, &them->no_backdrop);
     return true;
@@ -24,15 +63,45 @@ void somebody_free(Somebody *them)
 {
     backdrop_free(&them->backdrop);
     replay_free(&them->replay);
-    playing_free(&them->playing);
-    pose_free(&them->pose);
-    frames_free(&them->frames);
-    outside_free(&them->outside);
-    character_free(&them->character);
+    for (int i = them->outfit_count; i-- > 0;)  // the default one last, as the others have much of it
+        outfit_free(&them->outfits[i]);
 }
 
 void somebody_refuse(Somebody *them, const char *why)
 {
+    Reason kept = {};
+    refuse(&kept, "%s", why);
     somebody_free(them);
-    game_data_refuse(&them->game_data, why);
+    game_data_refuse(&them->game_data, kept.text);
+}
+
+Outfit *somebody_next_outfit(Somebody *them)
+{
+    int now = (int)(them->worn - them->outfits), next = now;
+    do
+        next = (next + 1) % them->outfit_count;
+    while (*them->outfits[next].why_not.text);
+    return &them->outfits[next];
+}
+
+Outfit *somebody_outfit_named(Somebody *them, const char *name)
+{
+    for (int i = 0; i < them->outfit_count; i++)
+        if (!strcmp(them->outfits[i].name.text, name))
+            return &them->outfits[i];
+    return nullptr;
+}
+
+bool somebody_wear(Somebody *them, Outfit *outfit)
+{
+    if (outfit == them->worn)
+        return true;
+    if (!replay_begin_anew(&outfit->character, &them->replay))
+        return false;
+    playing_dress(&outfit->playing, &them->worn->playing);
+    them->worn = outfit;
+    them->seen = &outfit->playing;
+    playing_take(&outfit->playing, &outfit->pose);
+    outside_moved(&outfit->outside);
+    return true;
 }

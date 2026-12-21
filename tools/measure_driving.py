@@ -37,7 +37,7 @@ class Data:
 
     def __init__(self, path):
         data = self.data = pathlib.Path(path).read_bytes()
-        counts, at = struct.unpack_from("<7I", data, 84), 112
+        counts, at = struct.unpack_from("<7I", data, 152), 180
         self.bones = []  # name, parent, how it was built
         for _ in range(counts[0]):
             self.bones.append((self.words(at, 64), struct.unpack_from("<i", data, at + 64)[0], struct.unpack_from("<10f", data, at + 68)))

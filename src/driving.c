@@ -123,7 +123,7 @@ static void know_clip(const Character *character, uint32_t number, Gait *gait)
 {
     const Driven *driven = &character->driven[number];
     *gait = (Gait){.clip = &character->clips[driven->head->clip], .driven = driven, .rests_from = driven->head->poses};
-    for (uint32_t i = 0; i < gait->clip->head->tracks; i++) {
+    for (uint32_t i = 0; i < gait->clip->track_count; i++) {
         const Track *track = &gait->clip->tracks[i];
         if (track->head->moves == TRACK_WAY)
             gait->way = track;
@@ -679,4 +679,29 @@ Moment driving_moment(const Driving *driving, const DrivingState *state)
 {
     const Gait *gait = &driving->gaits[state->now];
     return (Moment){gait->clip, between(0, state->seconds, end_of(gait)), state->round};
+}
+
+void driving_dress(Driving *driving, const Alike *alike, const DrivingState *from, DrivingState *state)
+{
+    const Character *character = alike->to, *before = alike->from;
+    *state = *from;
+    state->wish = 0;  // the crossing is chosen anew, among those of this outfit
+    const Gait *gait = &driving->gaits[state->now];
+    take_pose(driving, gait, state->seconds, &driving->now);  // for what only this outfit has
+    Placement *held = held_of(character, state);
+    float *held_shapes = held_shapes_of(character, state);
+    bool *kept = kept_of(character, state);
+    float(*shapes)[2] = shapes_of(character, state);
+    for (uint32_t i = 0; i < character->bone_count; i++) {
+        int32_t same = alike->bones[i];
+        state->left[i] = same < 0 ? (LeftOver){} : from->left[same];
+        held[i] = same < 0 ? driving->now.placed[i] : held_of(before, from)[same];
+        kept[i] = same >= 0 && kept_of(before, from)[same];
+    }
+    for (uint32_t i = 0; i < character->shape_count; i++) {
+        int32_t same = alike->shapes[i];
+        shapes[i][0] = same < 0 ? 0 : shapes_of(before, from)[same][0];
+        shapes[i][1] = same < 0 ? 0 : shapes_of(before, from)[same][1];
+        held_shapes[i] = same < 0 ? driving->now.shapes[i] : held_shapes_of(before, from)[same];
+    }
 }

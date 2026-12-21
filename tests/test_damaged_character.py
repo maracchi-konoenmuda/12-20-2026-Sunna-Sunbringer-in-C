@@ -235,7 +235,7 @@ class Damaged(HiddenRun):
 
     def test_numbers_of_things_that_cannot_be(self):
         good = whole()
-        for at in range(HEAD + 64, HEAD + 92, 4):
+        for at in range(HEAD + 132, HEAD + 160, 4):
             for number in (0x7FFFFFFF, 0xFFFFFFFF, 0x10000):
                 with self.subTest(at=at, number=number):
                     self.told(sealed(good[HEAD:at] + struct.pack("<I", number) + good[at + 4:]))

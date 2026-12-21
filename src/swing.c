@@ -8,6 +8,7 @@
 static const float kGameSteps = 30;  // a second
 static const float kStep = SWING_STEP / 1e6f;
 static const float kGravity = 9.81f;
+enum { STEPS_TO_REST = 1000000 / SWING_STEP };  // what they put on hangs still after so many: a second
 enum { ROUNDS = 4 };  // how often a step goes over all that holds a line together
 
 typedef struct SwingLine {
@@ -80,7 +81,7 @@ static const bool *loose_in(const Swing *swing, const Clip *clip)
 static void mark_keyed(const Character *character, const Clip *clip, bool *keyed)
 {
     memset(keyed, 0, character->bone_count);
-    for (uint32_t i = 0; clip && i < clip->head->tracks; i++) {
+    for (uint32_t i = 0; clip && i < clip->track_count; i++) {
         const TrackHead *track = clip->tracks[i].head;
         if (track->moves >= TRACK_SHAPE || track->keys == 1)  // the others move no bone
             continue;
@@ -204,6 +205,71 @@ void swing_take_up(const Swing *swing, const Pose *pose, SwingState *state)
         state->felt_at = place_of_bone(pose, (int32_t)character->felt->bone);
         state->felt_turn = turn_of_bone(character, pose, (int32_t)character->felt->bone);
     }
+}
+
+// ---- From one outfit into another ----
+
+// The same point as it swung in the outfit they leave; null if it did not.
+static const SwingPoint *same_point(const Undressed *from, const ClothPoint *point)
+{
+    const Character *character = &from->swing->character;
+    int32_t bone = from->alike->bones[point->bone];
+    const bool *loose = loose_in(from->swing, from->clip);
+    const SwingPoint *points = from->state->points;
+    for (uint32_t i = 0; bone >= 0 && i < character->cloth_count; i++) {
+        const ClothPoint *all = character->cloths[i].points;
+        uint32_t count = character->cloths[i].head->points;
+        for (uint32_t k = 0; k < count; k++)
+            if (all[k].bone == (uint32_t)bone && all[k].is_end == point->is_end)
+                return all[k].hangs_from >= 0 && loose[all[k].hangs_from] ? &points[k] : nullptr;
+        points += count;
+        loose += count;
+    }
+    return nullptr;
+}
+
+// Has all of it come to rest in that pose, from how it hung on them last.
+static void settle(const Swing *swing, const Clip *clip, const Pose *now, Pose *work, SwingState *state)
+{
+    const Character *character = &swing->character;
+    const bool *loose = loose_in(swing, clip);
+    const SwingPoint *last = state->points;
+    pose_copy(character, now, work);
+    for (uint32_t i = 0; i < character->cloth_count; i++)
+        for (uint32_t k = 0; k < character->cloths[i].head->points; k++, last++, loose++)
+            if (*loose)
+                work->placed[character->cloths[i].points[k].bone].rotation = last->now;
+    pose_place(character, work);
+    swing_let_go(swing, clip, work, state);
+    swing_take_up(swing, now, state);
+    for (int i = 0; i < STEPS_TO_REST; i++) {
+        pose_copy(character, now, work);
+        pose_place(character, work);
+        swing_step(swing, clip, work, state);
+    }
+}
+
+void swing_dress(const Swing *swing, const Clip *clip, const Undressed *from, const Pose *now, const Pose *before, float apart, Pose *work,
+    SwingState *state)
+{
+    const Character *character = &swing->character;
+    settle(swing, clip, now, work, state);
+    pose_copy(character, now, work);
+    const bool *loose = loose_in(swing, clip);
+    SwingPoint *next = state->points;
+    for (uint32_t i = 0; i < character->cloth_count; i++)
+        for (uint32_t k = 0; k < character->cloths[i].head->points; k++, next++, loose++) {
+            const ClothPoint *point = &character->cloths[i].points[k];
+            const SwingPoint *same = same_point(from, point);
+            int32_t bone = from->alike->bones[point->bone];
+            next->speed = same ? same->speed : scaled(from_to(place_of_point(before, point), place_of_point(now, point)), 1 / apart);
+            if (*loose)
+                work->placed[point->bone].rotation = bone < 0 ? next->now : from->seen->placed[bone].rotation;
+        }
+    pose_place(character, work);
+    swing_let_go(swing, clip, work, state);
+    swing_take_up(swing, now, state);
+    state->step = from->state->step;
 }
 
 // ---- A step ----
