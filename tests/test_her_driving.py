@@ -122,6 +122,14 @@ class HerDriving(unittest.TestCase):
             for watched in self.each(f"{pace}hold S\nwait 2.5\nlet go S\nwatch 6 watched.txt\n"):
                 self.assertRegex(" ".join(self.clips(watched)), rf"^\S+ {end}\S+ Idle_Loop$")
 
+    def test_a_mixing_cut_short_is_forgotten_as_another_clip_is_picked(self):
+        """With all of her clips, as those that only drive her have none to pick."""
+        keys = "press H\nhold W\nwait 1\nhold Shift\nwait 0.05\nlet go Shift\nlet go W\n"
+        watched, _ = measured.run(ROOT / "assets", f"{keys}watch 0.08 watched.txt\npress 1\nwatch 0.5 watched.txt\n")
+        picked = next(i for i, name in enumerate(watched.names) if "Dancing" in name)
+        self.assertTrue(watched.cut_short[picked - 1], "no mixing was cut short")
+        self.assertFalse(any(watched.cut_short[picked:]))
+
     def test_asked_another_way_as_they_turn_round_they_are_not_flung_about(self):
         """However late in the clip that turns them it is asked, they turn no faster than that clip and the most that is theirs together."""
         for data, assets in zip(self.those, self.assets):

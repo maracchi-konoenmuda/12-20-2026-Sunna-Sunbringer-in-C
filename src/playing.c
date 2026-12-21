@@ -189,7 +189,7 @@ static void begin(Playing *playing, const Clip *clip, float facing)
 
     playing->clip = clip;
     playing->spot.turned = facing;
-    playing->is_driven = false;
+    playing->is_driven = playing->cut_short = false;
     playing->down[0] = playing->down[1] = true;
     playing->picked = playing->time;
     playing->began = playing->time + llroundf(playing->passage.seconds * 1e6f);

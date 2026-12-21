@@ -81,7 +81,7 @@ class CommitCheck(unittest.TestCase):
         begun = self.git("branch", "--show-current").stdout.strip()
         self.git("checkout", "--quiet", "-b", "looser")
         self.assertNotEqual(commit("tests/test_her.py", "self.assertTrue(1 < rough < 5)\n", "Limit: 5 -> 3, the wrong way round"), 0)
-        self.assertEqual(commit("tests/test_her.py", "self.assertTrue(1 < rough < 5)\n", "Limit: 3cm -> 5cm. So it is"), 0)
+        self.assertEqual(commit("tests/test_her.py", "self.assertTrue(1 < rough < 5)\n", "Squashed\n\n    Limit: 3cm -> 5cm. So it is in 3_rows"), 0)
         self.git("checkout", "--quiet", begun)
         self.assertEqual(commit("README.md", "# Other\n", "Other"), 0)
         merged = self.git("merge", "--no-edit", "looser")
