@@ -1,0 +1,6 @@
+#!/bin/sh
+# Holds back a commit that changes a limit in a test and does not say so. build.cmd tells git of this folder.
+if ! python tools/check_commit.py --message "$1"; then
+    echo "The commit is held back (tools/check_commit.py)." >&2
+    exit 1
+fi

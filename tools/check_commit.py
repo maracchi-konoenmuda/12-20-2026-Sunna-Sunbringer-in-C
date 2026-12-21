@@ -8,6 +8,15 @@ mistakes: words copied from the game into a document, or a shader of the game's 
     python tools/check_commit.py --push    what is about to be pushed, as git tells .githooks/pre-push: each commit of it, since
                                            what came in by a cherry-pick or was taken out again would be public all the same
     python tools/check_commit.py --all     everything that is staged or committed now
+
+It also refuses a commit that changes a limit in a test, unless its message has a line for each that gives both numbers and why:
+
+    Limit: 0.03 -> 0.05, as the game mixes two clips so
+
+    python tools/check_commit.py --message FILE    the message of what is about to be committed (.githooks/commit-msg)
+
+A looser limit is the owner's to accept (CODING_STANDARDS.md), so nobody is to come upon one by chance. It knows a limit by the assertion it
+stands in; one that is worded anew, or lies in a name of its own, is left to whoever reviews.
 """
 
 import re
@@ -17,7 +26,7 @@ import sys
 KINDS = (".c", ".h", ".hlsl", ".py", ".cs", ".ps1", ".cmd", ".md")
 NAMES = ("Makefile", "LICENSE", ".gitignore", ".gitattributes", "src/viewer.manifest", "src/viewer_manifest.rc",
          "tools/extract_character/extract_character.csproj",
-         ".githooks/pre-commit", ".githooks/pre-merge-commit", ".githooks/pre-push", ".github/workflows/tests.yml")
+         ".githooks/pre-commit", ".githooks/commit-msg", ".githooks/pre-merge-commit", ".githooks/pre-push", ".github/workflows/tests.yml")
 DATA_FOLDERS = {"assets", "pictures", "build"}  # wherever they lie
 
 LARGEST = 200_000       # bytes
@@ -32,6 +41,9 @@ NUMBER = re.compile(r"""(?<![\w.])(?:
 )(?!\w)""", re.VERBOSE)
 PACKED = re.compile(r"[A-Za-z0-9+/=]{40,}")  # base64 or hex: no word of ours is as long
 WRITTEN = re.compile(r"[\w.]")
+
+LIMITS = re.compile(r"\bassert(?:Less|LessEqual|Greater|GreaterEqual|AlmostEqual)\(")
+A_NUMBER = re.compile(r"(?<![\w.])-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?(?!\w)")
 
 
 def git(*arguments):
@@ -90,9 +102,40 @@ def why_not(mode, blob, name):
     return None
 
 
+def limits_changed():
+    """What is staged of the tests: each limit that was taken out and put in again with other numbers, as those that differ."""
+    out, into = [], []
+    for line in [*git("diff", "--cached", "--unified=0", "--no-color", "--no-ext-diff", "--", "tests").decode("utf-8", "replace").splitlines(), "@@"]:
+        if line.startswith(("@@", "diff ")):
+            for was in out:
+                shape = A_NUMBER.sub("#", was)
+                now = next((now for now in into if A_NUMBER.sub("#", now) == shape), None)
+                if now is not None:
+                    into.remove(now)
+                    pairs = [pair for pair in zip(A_NUMBER.findall(was), A_NUMBER.findall(now)) if pair[0] != pair[1]]
+                    if pairs:
+                        yield now, pairs
+            out, into = [], []
+        elif line[:1] in "+-" and not line.startswith(("+++", "---")) and LIMITS.search(line):
+            (out if line[0] == "-" else into).append(line[1:].split("  #")[0].strip())
+
+
+def limits_untold(message):
+    told = [A_NUMBER.findall(line.replace("->", " ")) for line in message.splitlines() if line.startswith("Limit:")]
+    for now, pairs in limits_changed():
+        if not any(all(was in line and is_now in line for was, is_now in pairs) for line in told):
+            yield f"A limit of a test is changed and the message does not say so: {now}\n" + "".join(
+                f"    Limit: {was} -> {is_now}, and why\n" for was, is_now in pairs)
+
+
 def main():
     sys.stderr.reconfigure(encoding="utf-8")
     which = sys.argv[1:]
+    if len(which) == 2 and which[0] == "--message":
+        with open(which[1], encoding="utf-8", errors="replace") as file:
+            untold = list(limits_untold(file.read()))
+        print("".join(untold), end="", file=sys.stderr)
+        return 1 if untold else 0
     if which == ["--all"]:
         files = staged()
     elif which == ["--push"]:
