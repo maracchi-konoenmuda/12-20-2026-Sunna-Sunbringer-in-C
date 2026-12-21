@@ -443,10 +443,12 @@ static float as_they_left(Playing *playing)
     float apart = (float)(moment.seconds - earlier.seconds);
     for (;; which--) {
         const Clip *clip = playing->left[which].moment.clip, *next = which ? playing->left[which - 1].moment.clip : playing->clip;
-        pose_copy(character, &playing->now, &playing->next);
-        swing_rest(&playing->swing, clip, &playing->next, &playing->seen, playing->swung);
-        swing_hand_over(&playing->swing, clip, next, &playing->next, &playing->now);
-        swing_hand_over(&playing->swing, clip, next, &playing->next, &playing->near);
+        if (swing_hands_over(&playing->swing, clip, next)) {
+            pose_copy(character, &playing->now, &playing->next);
+            swing_rest(&playing->swing, clip, &playing->next, &playing->seen, playing->swung);
+            swing_hand_over(&playing->swing, clip, next, &playing->next, &playing->now);
+            swing_hand_over(&playing->swing, clip, next, &playing->next, &playing->near);
+        }
         if (!which)
             return apart;
         const Left *left = &playing->left[which - 1];

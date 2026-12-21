@@ -358,8 +358,6 @@ static void settle(const Swing *swing, const Clip *clip, const Pose *now, Pose *
 
 void swing_rest(const Swing *swing, const Clip *clip, Pose *pose, Pose *work, SwingState *state)
 {
-    if (!swing_has_any(swing, clip))
-        return;
     int64_t step = state->step;
     state->step = step - STEPS_TO_REST;
     settle(swing, clip, pose, work, state);
@@ -629,6 +627,15 @@ void swing_hand_over(const Swing *swing, const Clip *from, const Clip *to, const
             if (*before && !*after)
                 pose->placed[bone].rotation = seen->placed[bone].rotation;
         }
+}
+
+bool swing_hands_over(const Swing *swing, const Clip *from, const Clip *to)
+{
+    const bool *before = loose_in(swing, from), *after = loose_in(swing, to);
+    for (uint32_t i = 0; i < swing->points; i++)
+        if (before[i] && !after[i])
+            return true;
+    return false;
 }
 
 void swing_handed_over(const Swing *swing, const Clip *from, const Clip *to, bool *bones)

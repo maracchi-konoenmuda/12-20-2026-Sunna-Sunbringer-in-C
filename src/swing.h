@@ -64,6 +64,7 @@ void swing_take_up(const Swing *swing, const Clip *clip, Pose *pose, SwingState 
 
 // Has what swings in the one clip and is keyed in the other be in the pose as it was seen, so that a passage can begin there.
 void swing_hand_over(const Swing *swing, const Clip *from, const Clip *to, const Pose *seen, Pose *pose);
+bool swing_hands_over(const Swing *swing, const Clip *from, const Clip *to);  // whether there is any such thing
 // Marks those bones, of all: what swings in the one clip and is keyed in the other.
 void swing_handed_over(const Swing *swing, const Clip *from, const Clip *to, bool *bones);
 

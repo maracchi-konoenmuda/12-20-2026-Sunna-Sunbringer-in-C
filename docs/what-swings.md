@@ -56,10 +56,17 @@ Two more, which only Tea Break has:
 
 | In the file | Read as |
 |---|---|
-| `AnimBoneSet` | some bones sway by themselves, for ever: once to and fro in so many seconds, between two angles up and down and two from side to side (`RotDegree`). Up is the way the flat side faces: for the skirt that is outwards. `Wave_V` and `Wave_H` are where in the sway the two begin, `PhaseNoisy` how far apart the bones do |
+| `AnimBoneSet` | some bones sway by themselves, for ever: once to and fro in so many seconds, between two angles up and down and two from side to side (`RotDegree`). Up is the way the flat side faces: for the skirt that is outwards. `Wave_V` and `Wave_H` are where in the sway the two begin, `PhaseNoisy` how far apart the bones do: a single number for all of them, as a share of a round |
 | `HSpring` | each piece of the skirt is held as far from its neighbours as the clip has them, by one share if they are too far apart and one if too near: so a knee that lifts one takes the next along |
 
 Nothing public was found on what the words mean. They are read as in the owner's Robin project, where the same kind of file was held against a film of the game. What is keyed neither sways nor is moved by a spring.
+
+**Where the sway is our own, and not the game's:**
+
+- **Which bone begins when.** The files say only how far apart the bones may begin (`PhaseNoisy`: a tenth of a round for the skirt and three for the sleeves), and nothing of each bone; looked for once more on 2026-12-21. By the word, the game
+  draws it by chance. Here each bone begins later than the one before by the golden ratio of that (`tools/extract_character/Cloths.cs`), so that no two are near one another and it is the same each time.
+- **It is even.** The game makes it uneven (`WaveNoisy`), by which measure is not known.
+- **It is as strong running as standing.** In the game it dies away as she gets faster (`DecayBeg`, `DecayEnd`), of which the measure is not known either.
 
 Of Tea Break's not used, and why:
 

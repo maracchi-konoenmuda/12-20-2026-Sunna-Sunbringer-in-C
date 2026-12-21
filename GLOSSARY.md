@@ -142,6 +142,11 @@ _Avoid_: Animated, baked
 How hair, clothes, wings and what dangles move by themselves, by the game's settings, where a clip leaves them still.
 _Avoid_: Physics, cloth simulation, secondary motion
 
+**Sway**:
+How some clothes, such as the skirt and sleeves of Tea Break, move to and fro all the time, also while she stands quite still, by the game's settings. What is
+keyed does not sway. It needs nothing that moves them; what swings answers to how she moves.
+_Avoid_: Idle motion, wind, wave
+
 **Shape**:
 Something a part can do in itself without a bone, such as a face shutting its eyes or lifting a brow.
 _Avoid_: Blend shape, morph, shape key

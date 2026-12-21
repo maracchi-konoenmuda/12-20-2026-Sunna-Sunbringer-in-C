@@ -55,6 +55,20 @@ If the other outfit was worn as the passage began, as when she is changed all th
 three outfits. Two things no clip can tell, as the other outfit was not played then: how what swings swung, and from where a bone sets out that swung in the clip she left and is keyed in the next.
 Both begin from how they hang at rest. In Tea Break, the only one it was seen in, the lower half of the skirt is so up to 17 mm from where it would have swung.
 
+### How long a change takes
+
+From the key to the picture that shows it, with the graphics card done with it, at 1920 x 1080 on the owner's machine: 900 changes in a row for each line, round all three outfits, on 2026-12-21.
+Any other picture takes 2 to 3 ms, and one of 60 a second has 16.7 ms.
+
+| Milliseconds | Half are within | 99 of 100 are within | The slowest |
+|---|---|---|---|
+| In her first dance, with the buttons / with them hidden | 16 / 8 | 23 / 12 | 26 / 13 |
+| Driven | 15 / 8 | 22 / 12 | 24 / 13 |
+| In the midst of passages | 17 / 9 | 32 / 23 | 35 / 25 |
+
+With the buttons about half of it is painting them anew, and else most of it is that what is put on comes to rest: a second of swinging. So a change may hold up one picture, or two in a passage, and
+is not seen to. In other runs a single change took 40 to 200 ms, each time another one: that was the machine, and not the change.
+
 ## Looking back
 
 Each picture that is kept of the last two minutes is of the outfit she wore then, with its own bones and all that swung on it (`src/recording.h`). So she is looked back at in any number of outfits, and
