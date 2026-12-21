@@ -26,7 +26,7 @@ controllers have the same states, and a second layer that goes along with the fi
 | is not there: 46 clips, among them the first dance, the moods and the faces | the default outfit's clip alone; what only this outfit has swings by its settings, and the rest of it is as it was built |
 
 In the file such a clip has the default outfit's name, and what is laid over it is among the tracks that the character's file lacks. The extractor goes by the names, and holds what comes of it against
-every state of the outfit's controllers: it says where one plays otherwise. None does. Driven, she goes by the outfit's own controller in town, whose ways from clip to clip are the default outfit's.
+every state of the outfit's controllers: where one plays otherwise it says so and stops, and leaves the files as they are. None does. Driven, she goes by the outfit's own controller in town, whose ways from clip to clip are the default outfit's.
 
 The list says of a dance in which outfits it is, and of a clip where nothing moves what only the outfit has (`leaves_outfit` in `src/character.h`)
 what becomes of that instead: whether it swings, or some of it, or all of it, stays as it was built (`swing_own_in` in `src/swing.h`).

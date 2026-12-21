@@ -129,11 +129,11 @@ static partial class ExtractCharacter
     }
 
     // Holds what was taken for laid over, or for played instead, against each state of the outfit's controllers: which clip its first layer
-    // plays, and which the layer that goes along with that one.
+    // plays, and which the layer that goes along with that one. Where one plays otherwise, nothing is written: the files that are there stay as they are.
     static void CheckLayers(Figure figure, Figure defaults, string outfit, HashSet<string> laidOver, HashSet<string> instead, Bundles bundles,
         Dictionary<(string Kind, string Name), List<string>> index)
     {
-        int states = 0;
+        int states = 0, otherwise = 0;
         var seen = new HashSet<AnimatorController>();
         foreach (var name in new[] { "_MainCity", "_UI", "_NPC", "" }.Select(which => figure.Name + which).Where(name => index.ContainsKey(("Animator", name))))
         {
@@ -155,10 +155,13 @@ static partial class ExtractCharacter
                 states++;
                 var asTaken = first.Select(c => (instead.Contains(c.Name), c.Name)).ToList();
                 var over = first.Where(c => instead.Contains(c.Name) || laidOver.Contains(c.Name)).Select(c => (true, c.Name)).ToList();
-                if (!first.SequenceEqual(asTaken) || !second.SequenceEqual(over))
-                    Console.WriteLine($"  {controller.m_Name} plays otherwise in {(controller.m_TOS.TryGetValue(state.m_NameID, out var called) ? called : state.m_NameID)}: {string.Join(" + ", first)}, and over it {string.Join(" + ", second)}");
+                if (first.SequenceEqual(asTaken) && second.SequenceEqual(over)) continue;
+                otherwise++;
+                Console.WriteLine($"  {controller.m_Name} plays otherwise in {(controller.m_TOS.TryGetValue(state.m_NameID, out var called) ? called : state.m_NameID)}: {string.Join(" + ", first)}, and over it {string.Join(" + ", second)}");
             }
         }
+        if (otherwise > 0) throw Wrong($"the outfit {outfit} is played otherwise in {otherwise} of {states} states of its controllers than its clips were taken here");
+        if (states == 0 && laidOver.Count + instead.Count > 0) throw Wrong($"the outfit {outfit} has clips of its own, and no controller says how they are played");
         Console.WriteLine($"  held against {states} states of {seen.Count} controllers of the outfit");
     }
 
