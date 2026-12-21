@@ -29,9 +29,10 @@ typedef struct Somebody {
     char outfit_files[MOST_OUTFITS][LONGEST_FILE];
     Outfit outfits[1 + MOST_OUTFITS];  // the default one first
     int outfit_count;
-    Outfit *worn;
+    Outfit *worn;         // now, whatever is looked back at
+    Outfit *shown;        // in what is seen: that which they wear, or wore then
     Replay replay;        // how their time passes, and what is looked back at
-    const Playing *seen;  // what they do in what is seen: that of the outfit they wear, or what they did then
+    const Playing *seen;  // what they do in it, or did then
     Backdrop backdrop;    // without a file if there is none
     Reason no_backdrop;   // why, if there is one that cannot be used
 } Somebody;
@@ -47,5 +48,8 @@ static inline bool somebody_is_there(const Somebody *them) { return them->worn &
 Outfit *somebody_next_outfit(Somebody *them);                // the next that can be worn; that which they wear if there is no other
 Outfit *somebody_outfit_named(Somebody *them, const char *name);  // null if there is none
 
-// Has them wear it and go on. What they did before is no longer to be looked back at: whoever calls it records how they are now. False if there is no memory for that; then nothing is changed.
-bool somebody_wear(Somebody *them, Outfit *outfit);
+// Has them wear it and go on with what they do. They are to be live.
+void somebody_wear(Somebody *them, Outfit *outfit);
+
+// Has them be seen as they are, or as they were at the moment that is looked back at, in the outfit they wore then.
+void somebody_show(Somebody *them);

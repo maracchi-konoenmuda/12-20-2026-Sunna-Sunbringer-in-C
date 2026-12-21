@@ -136,5 +136,22 @@ class HerOutfits(HiddenRun):
                     self.assertLess(far, 1.5 * later, f"{outfit}, dance {dance}: {bone}")
 
 
+    def test_looked_back_at_over_a_change_she_is_just_as_she_was(self):
+        """In the midst of a dance and as she is driven, into each outfit and back: her bones, face, all that swings, and each part of her."""
+        lived = "press 1\nwait 1\n{0}hold S\n{1}{{change}}{2}press V\n{3}"
+        film = [f"wait 0.016667\nreport live {i}.txt\n" for i in range(24)]
+        script = lived.format(*("".join(film[at:at + 6]) for at in (0, 6, 12, 18)))
+        script += "press Space\n" + "".join(f"report again {i}.txt\npress Comma\n" for i in reversed(range(24)))
+        for outfit in self.each(script):
+            worn = []
+            for i in range(24):
+                live, again = ({k: v for k, v in self.report(f"{name} {i}.txt").items() if k.startswith(("outfit", "clip", "moment", "place", "bone", "shape", "part", "end of", "button Outfit"))}
+                               for name in ("live", "again"))
+                worn.append(live["outfit"])
+                self.assertEqual(live, again)
+            self.assertEqual(worn[:18], ["Default"] * 12 + [outfit] * 6)
+            self.assertNotEqual(worn[18], outfit)
+
+
 if __name__ == "__main__":
     unittest.main()

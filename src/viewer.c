@@ -28,6 +28,11 @@ static void add_clips(Viewer *viewer, const char *group, ClipUse use, const char
             controls_add(&viewer->controls, group, clip->head->button.text, *keys ? *keys++ : KEY_NONE, DO_PLAY, clip);
 }
 
+static void outfit_label(const Viewer *viewer, char label[NAME_SIZE])
+{
+    snprintf(label, NAME_SIZE, "Outfit: %.*s", NAME_SIZE - 9, viewer->them.shown->name.text);
+}
+
 static void add_controls(Viewer *viewer)
 {
     Controls *controls = &viewer->controls;
@@ -52,8 +57,8 @@ static void add_controls(Viewer *viewer)
         controls_add(controls, nullptr, "Look at camera", 'G', DO_LOOK, nullptr);
     controls_add(controls, nullptr, "Hide", 'H', DO_HIDE, nullptr);  // where it shares a row: the smallest window has none to spare
     if (somebody_next_outfit(&viewer->them) != viewer->them.worn) {
-        char label[NAME_SIZE + 16];
-        snprintf(label, sizeof label, "Outfit: %s", viewer->them.worn->name.text);
+        char label[NAME_SIZE];
+        outfit_label(viewer, label);
         controls_add(controls, nullptr, label, 'V', DO_OUTFIT, nullptr);
     }
     if (viewer_has_stage(viewer, STAGE_ULTIMATE))
@@ -67,15 +72,22 @@ static const char *picture_title(const Viewer *viewer) { return viewer->picture_
 
 static View view_of(Deed deed) { return VIEW_WHOLE + (View)(deed - DO_SEE_WHOLE); }
 
-// Whether what a button does is so now.
+// What they play in what is seen, as the buttons and the list have it: those are for the outfit they wear, also while another is looked back at.
+static const Clip *as_worn(const Viewer *viewer, const Clip *clip)
+{
+    const Somebody *them = &viewer->them;
+    return them->shown == them->worn ? clip : alike_clip(&them->shown->character, &them->worn->character, clip);
+}
+
+// Whether what a button does is so in what is seen.
 static bool is_on(const Viewer *viewer, const Control *control)
 {
-    const Clip *now = viewer->them.seen->clip;
+    const Clip *now = as_worn(viewer, viewer->them.seen->clip), *expression = as_worn(viewer, viewer->them.seen->expression.clip);
     switch (control->deed) {
     case DO_STAND:
         return now && now->head->use == CLIP_STAND && !viewer->them.seen->is_driven;
     case DO_PLAY:
-        if (control->clip == viewer->them.seen->expression.clip)
+        if (control->clip == expression)
             return true;
         for (const Clip *clip = control->clip; clip; clip = clip_after(&viewer->them.worn->character, clip))
             if (clip == now)
@@ -84,7 +96,7 @@ static bool is_on(const Viewer *viewer, const Control *control)
     case DO_LOOK:
         return viewer->them.seen->gaze.on;
     case DO_OUTFIT:
-        return viewer->them.worn != viewer->them.outfits;
+        return viewer->them.shown != viewer->them.outfits;
     case DO_STAGE:
         return viewer->stage != STAGE_DREAM_WORLD;
     case DO_SEE_WHOLE:
@@ -175,17 +187,30 @@ static void fit_card(Viewer *viewer)
         write_card(viewer);
 }
 
+// Its button says which outfit is seen.
+static void name_outfit(Viewer *viewer)
+{
+    char label[NAME_SIZE];
+    Control *control = controls_by_key(&viewer->controls, 'V');
+    outfit_label(viewer, label);
+    if (control && strcmp(control->label.text, label)) {
+        strcpy(control->label.text, label);
+        lay_out(viewer);
+    }
+}
+
 // Sees to it that the buttons, the list and the card show what is so.
 static void repaint(Viewer *viewer)
 {
     if (!somebody_is_there(&viewer->them))
         return;
     Controls *controls = &viewer->controls;
+    name_outfit(viewer);
     for (int i = 0; i < controls->count; i++)
         controls->all[i].on = is_on(viewer, &controls->all[i]);
     bool over_list = area_holds(viewer->list.area, viewer->mouse_x, viewer->mouse_y);
     controls_point(controls, over_list ? -1 : viewer->mouse_x, viewer->mouse_y);
-    clip_list_playing(&viewer->list, viewer->them.seen->clip);
+    clip_list_playing(&viewer->list, as_worn(viewer, viewer->them.seen->clip));
     viewer->bar.under = replay_bar_at(&viewer->bar, viewer->mouse_x, viewer->mouse_y);
     replay_bar_paint(&viewer->bar, &viewer->them.replay);
     controls_paint(controls);
@@ -226,13 +251,13 @@ static void wear(Viewer *viewer, Outfit *outfit)
     if (outfit == viewer->them.worn)
         return;
     Reason why = {};
-    if (!clip_list_dress(&viewer->list, &outfit->character) || !somebody_wear(&viewer->them, outfit)) {
-        clip_list_dress(&viewer->list, &viewer->them.worn->character);
+    if (!clip_list_dress(&viewer->list, &outfit->character)) {
         refuse(&why, "There is no memory for it.");
         viewer->card.text = why;
         tell(viewer, "The outfit cannot be worn", kTold);
         return;
     }
+    somebody_wear(&viewer->them, outfit);
     controls_clear(&viewer->controls);
     add_controls(viewer);
     lay_out(viewer);
@@ -287,7 +312,7 @@ static Framing framing(const Viewer *viewer, View view)
         return (Framing){.at = at};
     }
     float shape = viewer->height ? (float)viewer->width / (float)viewer->height : 1;
-    return frames_take(&viewer->them.worn->frames, &viewer->them.worn->pose, &viewer->them.seen->gazed, view, shape);
+    return frames_take(&viewer->them.shown->frames, &viewer->them.shown->pose, &viewer->them.seen->gazed, view, shape);
 }
 
 // Sees to it that the camera is where it is to be.
@@ -297,7 +322,7 @@ static void look(Viewer *viewer)
     // Further back it may have to be higher above the ground, and there it may have to be still further back.
     for (int i = 0; somebody_is_there(&viewer->them) && i < 16; i++) {
         float distance = outside_distance(
-            &viewer->them.worn->outside, &viewer->them.worn->pose, camera_target(&camera), camera_towards(&camera), camera.distance);
+            &viewer->them.shown->outside, &viewer->them.shown->pose, camera_target(&camera), camera_towards(&camera), camera.distance);
         if (distance <= camera.distance)
             break;
         camera_keep_away(&camera, distance);
@@ -313,12 +338,7 @@ static void follow_clip(Viewer *viewer)
 {
     if (!somebody_is_there(&viewer->them))
         return;
-    viewer->them.seen = &viewer->them.worn->playing;
-    if (viewer->them.replay.looking)
-        viewer->them.seen = recording_take(&viewer->them.replay.recording, viewer->them.replay.at, &viewer->them.worn->pose);
-    else
-        playing_take(&viewer->them.worn->playing, &viewer->them.worn->pose);
-    outside_moved(&viewer->them.worn->outside);
+    somebody_show(&viewer->them);
     look(viewer);
     repaint(viewer);
 }
@@ -367,6 +387,9 @@ static void step(Viewer *viewer, bool on)
 
 static void press_bar(Viewer *viewer, BarPart part)
 {
+    // What is paused is how they are now, also if they have changed since the last picture.
+    if (!viewer->them.replay.looking && part != BAR_SPEED && part != BAR_LIVE)
+        replay_record(&viewer->them.replay, &viewer->them.worn->playing, &viewer->them.worn->pose);
     switch (part) {
     case BAR_BACKWARDS:
         replay_play_backwards(&viewer->them.replay);
@@ -451,13 +474,12 @@ static void go_to_next_stage(Viewer *viewer)
     choices_set(&viewer->choices, "stage", kStages[viewer->stage]);
 }
 
-// They go on with what they do, and whatever holds it still does.
+// They go on with what they do, and whatever holds it still does. What is looked back at has them in it from the next picture on.
 static void go_to_next_outfit(Viewer *viewer)
 {
     char name[CHOICE_SIZE];
     go_live(viewer);
     wear(viewer, somebody_next_outfit(&viewer->them));
-    replay_record(&viewer->them.replay, &viewer->them.worn->playing, &viewer->them.worn->pose);
     name_choice(viewer, "outfit", name);
     choices_set(&viewer->choices, name, viewer->them.worn->name.text);
 }
@@ -827,12 +849,12 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
 {
     size_t count = 0;
     const Somebody *them = &viewer->them;
-    // The outfits they do not wear are hidden there too, so that the graphics card has all of them before they are worn.
+    // The outfits that are not seen are hidden there too, so that the graphics card has all of them before they are worn.
     for (int i = 0; somebody_is_there(them) && i < them->outfit_count; i++) {
         const Outfit *outfit = &them->outfits[i];
         if (!*outfit->why_not.text)
             figures[count++] = (Figure){.character = &outfit->character, .places = outfit->pose.places, .shapes = outfit->pose.shapes,
-                .hidden = outfit != them->worn};
+                .hidden = outfit != them->shown};
     }
     return count;
 }

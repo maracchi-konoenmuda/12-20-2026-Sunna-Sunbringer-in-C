@@ -18,7 +18,8 @@ typedef struct Replay {
     int64_t owed;    // what has passed for the owner and is too little to have passed for the character yet
 } Replay;
 
-bool replay_create(const Character *character, Replay *replay);  // live, at full speed; false if there is no memory for it
+// Live, at full speed. A moment that is recorded is no larger than that (recording_size). False if there is no memory for it.
+bool replay_create(size_t largest, Replay *replay);
 void replay_free(Replay *replay);
 
 // So much time has passed for the owner. Gives how much of it passes for the character: none while they are looked back at.
@@ -39,7 +40,3 @@ void replay_next_speed(Replay *replay);                // after the slowest come
 const char *replay_speed(const Replay *replay);  // as the owner reads it
 float replay_share(const Replay *replay);        // of the way from the earliest moment to the last; 1 while live
 int64_t replay_ago(const Replay *replay);        // how long before the last moment
-
-// Has what is kept begin anew, for the same character in another outfit: what was kept is of the one they wore. They are live then, at the speed they
-// were. False if there is no memory for it; then nothing is changed.
-bool replay_begin_anew(const Character *character, Replay *replay);
