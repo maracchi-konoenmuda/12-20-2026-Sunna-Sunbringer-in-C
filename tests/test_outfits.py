@@ -348,6 +348,19 @@ class LookingBack(Outfits):
         for i in (3, 7):
             self.assertFalse(live[i] == live[i + 1])
 
+    def test_the_camera_goes_by_how_she_is_seen_then(self):
+        """Paused at the last picture before a change she is seen from just where she would be if nothing had come after it: where a view has her, and
+        as near as the camera may come without being in her."""
+        for view in ("press F2\nwait 3\n", "press F1\nwait 3\nscroll 60\n", "press F1\ndrag 160 0\nwait 3\nscroll 60\n"):
+            with self.subTest(view=view):
+                then = self.seen(self.lived(14, ()) + "press Space\n" + view)
+                back = self.seen(self.lived(26, (13,)) + "press Space\n" + "press Comma\n" * 12 + view)
+                self.assertEqual((back["outfit"], back["bone hip"]), ("Default", then["bone hip"]))
+                self.assertNotEqual(self.report("live 25.txt")["bone hip"], then["bone hip"])
+                for what in ("camera", "camera looks at"):
+                    for x, y in zip(back[what].split(), then[what].split()):
+                        self.assertAlmostEqual(float(x), float(y), delta=0.0011, msg=what)
+
     def test_in_slow_motion_nothing_is_mixed_between_two_outfits(self):
         """At a tenth of her pace, four times between any two pictures. Before a change she stays as she was seen last, and then is as she was seen
         after it; elsewhere she is in between."""
