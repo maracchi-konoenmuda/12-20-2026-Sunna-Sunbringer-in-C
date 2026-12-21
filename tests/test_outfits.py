@@ -123,6 +123,10 @@ class Changing(Outfits):
         self.assertGreater(right - left, 200, "bag and hand are over a metre from one end to the other")
         self.assertEqual(self.report("blue.txt")["shown parts"], "bag, hand")
 
+    def test_the_graphics_card_has_all_outfits_before_one_is_worn(self):
+        report = self.after("picture x.png\n", of_two_boxes())
+        self.assertEqual(report["on the graphics card"], "Somebody, Somebody in Blue")
+
     def test_a_clip_moves_what_both_have_and_what_only_the_other_has(self):
         """The hand goes by the track in the default outfit's file, by whichever number it is there, and so does its shape. The bag goes by a track that only
         the file of the other outfit has, as nothing of the default outfit is on that bone: that is how Sunna's shoulders are."""

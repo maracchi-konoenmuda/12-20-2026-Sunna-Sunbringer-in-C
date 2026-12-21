@@ -19,6 +19,9 @@
 //     look 200 -40           the mouse goes so many of its own counts to the right and down, while it is taken to look round
 //     scroll 3               the mouse's wheel, so many notches forwards; back if less than 0
 //     picture NAME.png       saves what is to be seen at this moment
+//     figure NAME.character 0.5 -1    has somebody else stand there in the pictures, as they were built: so many metres
+//                            to their right and ahead of the middle, as they face. The viewer knows nothing of them. A second time moves them
+//     hide NAME.character    no longer; "figure" shows them again
 //     report NAME.txt        writes down what is so at this moment
 //     watch 2.5 NAME.txt     waits so many seconds, and 60 times in each adds a line to that file: where whoever is there is (viewer.h)
 //

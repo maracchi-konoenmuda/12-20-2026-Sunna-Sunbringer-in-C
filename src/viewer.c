@@ -819,7 +819,22 @@ static Overlay overlay_of(const Picture *picture, unsigned version, Area area)
     return (Overlay){.picture = seen ? picture : nullptr, .version = version, .left = area.left, .top = area.top};
 }
 
-Frame viewer_frame(const Viewer *viewer)
+// Gives the figures on the stage, seen or not, and how many there are.
+static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
+{
+    size_t count = 0;
+    const Somebody *them = &viewer->them;
+    // The outfits they do not wear are hidden there too, so that the graphics card has all of them before they are worn.
+    for (int i = 0; somebody_is_there(them) && i < them->outfit_count; i++) {
+        const Outfit *outfit = &them->outfits[i];
+        if (!*outfit->why_not.text)
+            figures[count++] = (Figure){.character = &outfit->character, .places = outfit->pose.places, .shapes = outfit->pose.shapes,
+                .hidden = outfit != them->worn};
+    }
+    return count;
+}
+
+Frame viewer_frame(Viewer *viewer)
 {
     const Picture *notice = &viewer->notice;
     int left = (viewer->width - notice->width) / 2, top = (viewer->height - notice->height) / 2;
@@ -827,11 +842,8 @@ Frame viewer_frame(const Viewer *viewer)
         .width = viewer->width,
         .height = viewer->height,
         .sight = viewer->sight,
-        .figure = {
-            .character = somebody_is_there(&viewer->them) ? &viewer->them.worn->character : nullptr,
-            .places = viewer->them.worn->pose.places,
-            .shapes = viewer->them.worn->pose.shapes,
-        },
+        .figures = viewer->figures,
+        .figure_count = put_on_stage(viewer, viewer->figures),
         .middle = stands_at(viewer),
         .marks = viewer->them.seen->under_way,
         .without_glow = viewer->without_glow,

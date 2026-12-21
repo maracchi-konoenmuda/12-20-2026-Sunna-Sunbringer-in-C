@@ -18,6 +18,10 @@ the game's own settings for it. Found on 2026-12-20, by reading every key of the
 So the animators moved nearly all of it by hand, and only the ring is seen to swing. The viewer's report names the bones for whatever clip
 plays (`keyed:` and `swings:`). In a clip that leaves more of them still, more swings; nothing needs to be done for it.
 
+**In Cuteness** no clip has a key for 16 bones that only this outfit has: the bows on its top and at its back, and the hem at both sides of the shorts. So they swing by
+their settings in every clip, both dances among them. The game took those settings from other characters' clothes, as their names say. Not used of them: a number
+for enlarging and one for the drag of the air, whose use is not known.
+
 **The game swings on top of what is keyed**: its settings say that they start from the clip's pose (`SupplyAnim: ByAnimPose`). Here that is left out, by the rule
 above. How much it adds in the game is not known.
 

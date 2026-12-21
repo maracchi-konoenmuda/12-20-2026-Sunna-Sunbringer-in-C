@@ -1,8 +1,8 @@
 """Compares how a character is in the viewer with the same clips on the same model as Blender plays them, bone by bone.
 
-    python tools/compare_with_blender.py CHARACTER MODEL.fbx BLENDER.exe CLIP.anim...
+    python tools/compare_with_blender.py CHARACTER[.OUTFIT] MODEL.fbx BLENDER.exe CLIP.anim...
 
-CHARACTER is the name of a file in assets/characters, without its ending. MODEL.fbx is the same figure and each CLIP.anim one of its
+CHARACTER is the name of a file in assets/characters, without its ending, and so is CHARACTER.OUTFIT. MODEL.fbx is the same figure and each CLIP.anim one of its
 clips, under the game's name for it: one that stays in its place, as the viewer takes the way out of those that go somewhere. Both are taken out of the game by another program (AnimeStudio exports them), so that the two have
 little in common but the game. At moments throughout each clip, most of them between two of its frames, it says by how much the bones
 lie apart, by how much the box round each part differs, and by how much the shapes of the face do. It fails if a bone or a box is more
@@ -150,8 +150,10 @@ def report_of(path):
 
 
 def run_viewer(character, folder, script):
+    character, _, outfit = character.partition(".")
     (folder / "script.txt").write_text(script)
-    subprocess.run([ROOT / "build" / "sunna_viewer.exe", "--script", "script.txt", "--processor", "--character", character],
+    (folder / "choices.txt").write_text(f"outfit of {character}: {outfit.replace('-', ' ') or 'Default'}\n")
+    subprocess.run([ROOT / "build" / "sunna_viewer.exe", "--script", "script.txt", "--processor", "--character", character, "--choices", "choices.txt"],
                    cwd=folder, check=True)
 
 
@@ -164,6 +166,8 @@ def in_viewer(character, files, folder):
         report = report_of(folder / "begin.txt")
         if report["game data"] != "found":
             sys.exit(f"The viewer cannot show {character}: {report.get('told')}")
+        if "card" in report:
+            sys.exit(f"The viewer says: {report['card']}")
         if report.get("clip") != name:
             sys.exit(f"The viewer does not play {name}.")
         passage = report.get("passing into it", "0 of 0 s").split()[2]
