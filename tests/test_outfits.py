@@ -10,6 +10,7 @@ import made_up
 import test_driving
 import test_gaze
 import test_playing
+import test_time
 from hidden_run import HiddenRun
 from made_up import (DANCE, NO_BONE, POSITION, ROTATION, SHAPE, STAND, bone, box, character, clip, cloth, joint, material, part, plain, point,
                      sealed, shape, track, worn)
@@ -24,15 +25,21 @@ def lists_of(make):
         return make()
 
 
-def dressed(make):
-    """Somebody, and the same in another outfit: it is blue, and has a sash that the default outfit has not and no clip knows of."""
+def dressed(make, *others):
+    """Somebody, and the same in another outfit: it is blue, and has a sash that the default outfit has not and no clip knows of. Or in several,
+    each with its name, its colour and how many sashes it has."""
     lists = lists_of(make)
     default = character(**{**lists, "textures": [plain(*RED, 255)]})
-    count, sash = len(lists["bones"]), part("sash", *box((-0.05, -0.05, -0.05), (0.05, 0.05, 0.05)), joints=[joint(len(lists["bones"]))])
-    same = [range(count), [], range(len(lists.get("shapes", ()))), range(len(lists["clips"]))]
-    return default, character(**{**lists, "textures": [plain(*BLUE, 255)], "bones": [*lists["bones"], bone("sash", 0, (0, 0.2, 0.1))],
-                                 "parts": [*lists["parts"], sash], "clips": [worn(one) for one in lists["clips"]]},
-                              outfit="Blue", over=(default, [[*same[0], -1], [-1], *same[2:]]))
+    count = len(lists["bones"])
+    same = [range(len(lists.get("shapes", ()))), range(len(lists["clips"]))]
+    who = [default]
+    for name, colour, sashes in others or [("Blue", BLUE, 1)]:
+        bones = [bone(f"sash {i}" if i else "sash", 0, (0, 0.2 + 0.1 * i, 0.1)) for i in range(sashes)]
+        parts = [part(f"sash {i}" if i else "sash", *box((-0.05, -0.05, -0.05), (0.05, 0.05, 0.05)), joints=[joint(count + i)]) for i in range(sashes)]
+        who.append(character(**{**lists, "textures": [plain(*colour, 255)], "bones": [*lists["bones"], *bones], "parts": [*lists["parts"], *parts],
+                                "clips": [worn(one) for one in lists["clips"]]},
+                             outfit=name, over=(default, [[*range(count), *[-1] * sashes], [-1], *same])))
+    return who
 
 
 def of_two_boxes():
@@ -292,11 +299,131 @@ class ThatDoNotGoTogether(Outfits):
 
 
 class LookingBack(Outfits):
-    def test_she_is_looked_back_at_as_far_as_the_change_and_no_further(self):
-        who = dressed(test_playing.actor)
-        report = self.after("wait 0.5\nwait 0.5\npress V\nwait 0.2\nwait 0.2\n" + "press Comma\n" * 9, who)
-        self.assertEqual((report["recorded"].split(",")[:2]), ["1.000000 to 1.400000 s", " 3 pictures"])
-        self.assertEqual((report["their time"], report["outfit"], report["seen"]), ("1.000000 s", "Blue", "paused, looking back"))
+    """Over three outfits, each with other bones and more or fewer of them."""
+
+    SEEN = ("outfit", "shown parts", "bone", "shape", "part", "end of", "clip", "moment", "expression", "facing", "place", "passing", "keyed", "swings", "button")
+    CHANGES = (7, 15, 23, 24, 31)  # after these pictures, each into the next outfit
+
+    @classmethod
+    def setUpClass(cls):
+        cls.who = dressed(test_time.somebody, ("Blue", BLUE, 1), ("Green", (0, 255, 0), 3))
+
+    def seen(self, script, *options, **more):
+        return self.after(script, self.who, *options, **{"outfits": {"Blue": self.who[1], "Green": self.who[2]}, **more})
+
+    def lived(self, pictures=40, changes=CHANGES):
+        """She puts on a face, begins to dance in the middle of that, and changes. Each picture is reported as it is seen."""
+        return "press R\nwait 0.1\npress 1\n" + "".join(
+            f"wait 0.02\nreport live {i}.txt\n" + ("press V\n" if i in changes else "") for i in range(pictures))
+
+    def told(self, name, pictures=40):
+        return [{k: v for k, v in self.report(f"{name} {i}.txt").items() if k.startswith(self.SEEN)} for i in range(pictures)]
+
+    def test_what_is_seen_again_is_just_what_was_seen_in_the_outfit_she_wore(self):
+        """Played backwards, forwards, and picture by picture both ways: bones, swing, face, clip, and what the buttons say."""
+        script = self.lived() + "press Backspace\n" + "".join(f"report back {i}.txt\nwait 0.02\n" for i in reversed(range(40)))
+        script += "press End\npress Space\n" + "".join(f"report step back {i}.txt\npress Comma\n" for i in reversed(range(40)))
+        script += "".join(f"press Period\nreport step on {i}.txt\n" for i in range(40))
+        script += "press Comma\n" * 39 + "press Space\n" + "".join(f"report ahead {i}.txt\nwait 0.02\n" for i in range(40))
+        for options in ((), ("--window",)):
+            self.seen(script, *options)
+            live = self.told("live")
+            worn = [report["outfit"] for report in live]
+            self.assertEqual(worn, ["Default"] * 8 + ["Blue"] * 8 + ["Green"] * 8 + ["Default"] + ["Blue"] * 7 + ["Green"] * 8)
+            self.assertEqual(len({report["bone bell"] for report in live}), 40)
+            for way in ("back", "step back", "step on", "ahead"):
+                self.assertEqual(self.told(way), live, way)
+
+    def test_so_is_the_picture_with_what_the_buttons_and_the_list_say(self):
+        """On both sides of a change, and the change goes both ways. The bar along the lower edge says where she is looked at, and so is left out."""
+        script = "resize 1280 720\npress L\nclick 640 300\n" + self.lived(12, (3, 7))
+        for i in range(12):
+            script = script.replace(f"report live {i}.txt\n", f"picture live {i}.png\n")
+        now = self.seen(script + "press Space\n" + "".join(f"picture again {i}.png\npress Comma\n" for i in reversed(range(12))))
+        bar = int(now["replay bar all"].split(", ")[0].split()[1])
+        self.assertTrue(400 < bar < 720 and now["list"].startswith("open"), (bar, now["list"]))
+        live, again = ([self.picture(f"{name} {i}.png").rows[:bar] for i in range(12)] for name in ("live", "again"))
+        for i in range(12):
+            self.assertTrue(live[i] == again[i], i)
+        for i in (3, 7):
+            self.assertFalse(live[i] == live[i + 1])
+
+    def test_in_slow_motion_nothing_is_mixed_between_two_outfits(self):
+        """At a tenth of her pace, four times between any two pictures. Before a change she stays as she was seen last, and then is as she was seen
+        after it; elsewhere she is in between."""
+        for way, first, step in (("Space", 13, 1), ("Backspace", 18, -1)):
+            script = self.lived(20, (15,)) + "press Minus\n" * 3 + "press Space\n" + "press Comma\n" * (19 - first) + f"press {way}\n"
+            self.seen(script + "".join(f"wait 0.05\nreport slow {i}.txt\n" for i in range(20)))
+            live, slow = self.told("live", 20), self.told("slow", 20)
+            for i, report in enumerate(slow):
+                share = (i + 1) / 4 * step + first
+                before = int(share)
+                self.assertEqual(report["outfit"], "Default" if before <= 15 else "Blue")
+                if share == before or before == 15:
+                    self.assertEqual(report, live[before], (way, share))
+                else:
+                    a, b, x = (self.at(there, "hip")[0] for there in (live[before], live[before + 1], report))
+                    self.assertAlmostEqual(x, a + (b - a) * (share - before), delta=0.00011)
+                    self.assertNotIn(x, (a, b))
+
+    def test_live_again_she_goes_on_in_the_outfit_she_was_left_in(self):
+        """As if nobody had looked back at another: also what swings on her, though half a minute went by."""
+        looked = "press Backspace\nwait 0.21\nreport back.txt\npress Space\nwait 30\npress Comma\n"
+        after = "".join(f"wait 0.02\nreport after {i}.txt\n" for i in range(20))
+        for back in ("press End\n", "press 1\n", "press R\n", "press 0\n"):
+            with self.subTest(back=back):
+                self.seen(self.lived() + looked + back + "report then.txt\n" + after)
+                then, went_on = self.report("then.txt"), self.told("after", 20)
+                self.assertEqual((then["outfit"], then["seen"], then["their time"]), ("Green", "live", "0.900000 s"))
+                self.assertEqual(then["bone bell"], self.told("live")[39]["bone bell"])
+                self.assertNotEqual(self.report("back.txt")["outfit"], "Green")
+                self.seen(self.lived() + back.replace("press End\n", "") + after)
+                self.assertEqual(went_on, self.told("after", 20))
+
+    def test_with_the_change_the_next_outfit_after_the_one_she_wears_is_put_on_live(self):
+        """As with any other wish it goes by how she was left, and not by what is looked back at."""
+        looked = self.lived(20, (4, 9)) + "press Backspace\nwait 0.35\nreport back.txt\n"
+        for way in ("press V\n", None):
+            before = self.seen(looked)
+            self.assertEqual((before["outfit"], self.button(before)), ("Default", ("Default", "off")))
+            now = self.seen(looked + (way or f"click {self.middle_of_button(before)}\n") + "report then.txt\nwait 0.02\n")
+            then, last = self.report("then.txt"), self.told("live", 20)[19]
+            self.assertEqual((last["outfit"], then["outfit"], now["outfit"]), ("Green", "Default", "Default"))
+            self.assertEqual((then["seen"], then["their time"], now["their time"]), ("live", "0.500000 s", "0.520000 s"))
+            self.assertEqual((then["bone bell"], then["moment"]), (last["bone bell"], last["moment"]))
+
+    def test_paused_at_the_very_moment_of_a_change_she_is_seen_in_the_new_outfit_and_before_it_in_the_old(self):
+        now = self.seen("press 1\nwait 0.3\nreport old.txt\npress V\nreport new.txt\npress Space\nreport paused.txt\nwait 1\npress Comma\n")
+        old, new, paused = (self.report(f"{name}.txt") for name in ("old", "new", "paused"))
+        self.assertEqual((paused["outfit"], paused["seen"], now["outfit"], now["seen"]), ("Blue", "paused, live", "Default", "paused, looking back"))
+        for there, then in ((paused, new), (now, old)):
+            self.assertEqual({k: v for k, v in there.items() if k.startswith(self.SEEN)}, {k: v for k, v in then.items() if k.startswith(self.SEEN)})
+
+    def test_two_minutes_are_kept_over_any_number_of_changes(self):
+        now = self.seen("press 1\n" + "wait 0.5\npress V\n" * 399 + "wait 0.5\n")
+        self.assertTrue(now["recorded"].startswith("80.000000 to 200.000000 s, 241 pictures, "), now["recorded"])
+        first = self.seen("press 1\n" + "wait 0.5\npress V\n" * 399 + "wait 0.5\npress Backspace\nwait 500\n")
+        self.seen("press 1\n" + "wait 0.5\npress V\n" * 159 + "wait 0.5\nreport live 0.txt\n")
+        self.assertEqual({k: v for k, v in first.items() if k.startswith(self.SEEN)}, self.told("live", 1)[0])
+
+    def test_all_outfits_together_take_no_more_than_256_mb(self):
+        """With 4000 bones a picture of her takes nearly 200 KB, and with 1000 a quarter of that. Whichever she wears last, the largest or the smallest, the
+        rest makes room for it."""
+        body = part("body", *box((-0.1, -0.1, -0.1), (0.1, 0.1, 0.1)))
+        clips = [clip("stand", STAND, [track(POSITION, 0, (0, 0, 0), (0, 9, 0))], 2, rate=0.01)]
+        bones = [bone("hip"), *(bone(f"bone {i}", 0) for i in range(3999))]
+        large = character(bones=bones, parts=[body], clips=clips)
+        small = character(bones=bones[:1000], parts=[body], clips=[worn(one) for one in clips], textures=[],
+                          outfit="Blue", over=(large, [range(1000), [0], [], [0]]))
+        for often, count in ((60, 2600), (700, 2700), (700, 3300)):
+            with self.subTest(often=often, count=count):
+                look = count - 600
+                script = "".join("wait 0.01\n" + ("report live.txt\n" if i == look else "") + ("press V\n" if i % often == 0 else "") for i in range(1, count + 1))
+                now = self.after(script + "report last.txt\npress Space\n" + "press Comma\n" * 600, (large, small))
+                taken = int(self.report("last.txt")["recorded"].split(", ")[-1].split()[0])
+                self.assertTrue(250e6 < taken <= 256 * 1024 * 1024, taken)
+                live = self.report("live.txt")
+                self.assertEqual((now["their time"], now["outfit"], now["bone hip"]), (live["their time"], live["outfit"], live["bone hip"]))
 
     def test_whoever_changes_it_while_she_is_looked_back_at_has_her_live_again(self):
         who = dressed(test_playing.actor)

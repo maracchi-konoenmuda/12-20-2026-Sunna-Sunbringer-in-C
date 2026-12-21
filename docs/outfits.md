@@ -33,5 +33,14 @@ Before each frame no more is worked out than ever: only the outfit she wears is 
 
 ## Looking back
 
-What is kept of the last two minutes is that of one figure. After a change it begins anew: she can be looked back at as far as the change, and no further. Whoever changes the outfit while she is
-paused or looked back at has her live again. To show the outfit she wore then is #20.
+Each picture that is kept of the last two minutes is of the outfit she wore then, with its own bones and all that swung on it (`src/recording.h`). So she is looked back at in any number of outfits, and
+the limit of memory is one for all of them together: an outfit with more bones takes more of it.
+
+| | |
+|---|---|
+| Between two pictures, in slow motion | she is in between; but if they are in two outfits, as she was in the earlier until the later is reached |
+| The buttons and the list | say what is seen: the outfit, clip and expression of then. What they do is asked of her now |
+| **V** while she is paused or looked back at | she is live, in the outfit after the one she was left in, whichever is seen |
+| Paused before another picture is seen after a change | she is seen in the new outfit; one picture back is the old one, at the same time |
+
+`worn` in `src/somebody.h` is the outfit she wears now, and `shown` the one that is seen.

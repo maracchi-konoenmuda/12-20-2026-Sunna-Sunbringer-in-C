@@ -158,14 +158,14 @@ void viewer_report(const Viewer *viewer, FILE *out)
         report_playing(viewer->them.seen, &now, out);
         report_controls(viewer, out);
         replay_bar_report(&viewer->bar, &viewer->them.replay, out);
-        report_character(&viewer->them.worn->character, &viewer->them.worn->pose, out);
-        swing_report(&viewer->them.worn->playing.swing, viewer->them.seen->clip, &viewer->them.worn->pose, out);
+        report_character(&viewer->them.shown->character, &viewer->them.shown->pose, out);
+        swing_report(&viewer->them.shown->playing.swing, viewer->them.seen->clip, &viewer->them.shown->pose, out);
     }
 }
 
 void viewer_watch(const Viewer *viewer, FILE *out)
 {
-    const Character *character = &viewer->them.worn->character;
+    const Character *character = &viewer->them.shown->character;
     if (!somebody_is_there(&viewer->them) || !driving_can(character))
         return;
     Moment now = viewer_moment(viewer);
@@ -174,10 +174,10 @@ void viewer_watch(const Viewer *viewer, FILE *out)
         spot->turned * 180 / 3.14159265f);
     for (int side = 0; side < 2; side++) {
         const uint32_t *leg = character->driving->legs[side];
-        const Matrix *ball = &viewer->them.worn->pose.places[leg[3]], *ankle = &viewer->them.worn->pose.places[leg[2]];
+        const Matrix *ball = &viewer->them.shown->pose.places[leg[3]], *ankle = &viewer->them.shown->pose.places[leg[2]];
         fprintf(out, " %.5f %.5f %.5f %.5f %d", ball->row[0][3], ball->row[1][3], ball->row[2][3], ankle->row[1][3],
             viewer->them.seen->down[side]);
     }
-    const Matrix *hips = &viewer->them.worn->pose.places[character->bones[character->driving->legs[0][0]].parent];
+    const Matrix *hips = &viewer->them.shown->pose.places[character->bones[character->driving->legs[0][0]].parent];
     fprintf(out, " %.5f %.5f %.5f %d\n", hips->row[0][3], hips->row[1][3], hips->row[2][3], viewer->them.seen->cut_short);
 }

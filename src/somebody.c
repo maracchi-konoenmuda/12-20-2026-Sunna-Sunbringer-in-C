@@ -39,21 +39,27 @@ static void name_by_file(Outfit *outfit, size_t stem)
 
 bool somebody_create(const char *assets, const char *character, Somebody *them)
 {
-    *them = (Somebody){.worn = them->outfits, .outfit_count = 1, .seen = &them->outfits[0].playing, .game_data = game_data_find(assets, character)};
+    *them = (Somebody){.worn = them->outfits, .shown = them->outfits, .outfit_count = 1, .seen = &them->outfits[0].playing, .game_data = game_data_find(assets, character)};
     if (!them->game_data.found)
         return false;
     Outfit *defaults = &them->outfits[0];
-    Reason why = {};
-    if (!outfit_create(them->game_data.file, nullptr, defaults) || !replay_create(&defaults->character, &them->replay)) {
-        why = *defaults->why_not.text ? defaults->why_not : why;
-        somebody_refuse(them, *why.text ? why.text : "there is no memory for it.");
+    if (!outfit_create(them->game_data.file, nullptr, defaults)) {
+        Reason why = defaults->why_not;
+        somebody_refuse(them, why.text);
         return false;
     }
+    size_t largest = recording_size(&defaults->character);
     int files = game_data_outfits(&them->game_data, them->outfit_files);
     for (int i = 0; i < files; i++) {
         Outfit *outfit = &them->outfits[them->outfit_count++];
         if (!outfit_create(them->outfit_files[i], &defaults->character, outfit))
             name_by_file(outfit, strlen(them->game_data.file) - strlen(".character"));
+        else if (recording_size(&outfit->character) > largest)
+            largest = recording_size(&outfit->character);
+    }
+    if (!replay_create(largest, &them->replay)) {
+        somebody_refuse(them, "there is no memory for it.");
+        return false;
     }
     backdrop_load(them->game_data.file, &them->backdrop, &them->no_backdrop);
     return true;
@@ -92,16 +98,32 @@ Outfit *somebody_outfit_named(Somebody *them, const char *name)
     return nullptr;
 }
 
-bool somebody_wear(Somebody *them, Outfit *outfit)
+void somebody_wear(Somebody *them, Outfit *outfit)
 {
-    if (outfit == them->worn)
-        return true;
-    if (!replay_begin_anew(&outfit->character, &them->replay))
-        return false;
-    playing_dress(&outfit->playing, &them->worn->playing);
+    if (outfit != them->worn)
+        playing_dress(&outfit->playing, &them->worn->playing);
     them->worn = outfit;
-    them->seen = &outfit->playing;
-    playing_take(&outfit->playing, &outfit->pose);
-    outside_moved(&outfit->outside);
-    return true;
+    somebody_show(them);
+}
+
+static Outfit *outfit_of(Somebody *them, const Character *character)
+{
+    Outfit *outfit = them->outfits;
+    while (&outfit->character != character)
+        outfit++;
+    return outfit;
+}
+
+void somebody_show(Somebody *them)
+{
+    Replay *replay = &them->replay;
+    if (replay->looking) {
+        them->shown = outfit_of(them, recording_outfit(&replay->recording, replay->at));
+        them->seen = recording_take(&replay->recording, replay->at, &them->shown->pose);
+    } else {
+        them->shown = them->worn;
+        them->seen = &them->worn->playing;
+        playing_take(&them->worn->playing, &them->worn->pose);
+    }
+    outside_moved(&them->shown->outside);
 }

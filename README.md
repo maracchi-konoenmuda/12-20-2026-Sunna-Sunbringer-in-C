@@ -55,8 +55,8 @@ somewhere, drive her.
 
 The same is on the bar along the lower edge, where you can drag the knob to any moment of her last two minutes; meanwhile the camera moves as
 ever. What you see there is what you saw, swing and expression included: standing still always a picture as it was, and in slow motion
-also in between. If you ask her for anything while she is paused or looked back at, such as a clip or an expression, she is live again
-and does it from where she was left. A change of outfit has it all begin anew: what she did before it can no longer be looked back at. Go on picture by picture, and she does what the keys that drive her ask by then. What is kept takes some 120 MB at 60 pictures a second, and never more than 256 MB: at 144 pictures a second
+also in between, though never between two outfits. If you ask her for anything while she is paused or looked back at, such as a clip or an expression, she is live again
+and does it from where she was left. She is seen in the outfit she wore then, and live again in the one she was left in. Go on picture by picture, and she does what the keys that drive her ask by then. What is kept takes some 120 MB at 60 pictures a second, and never more than 256 MB: at 144 pictures a second
 that is a little less than two minutes.
 
 ## Game data
