@@ -18,5 +18,11 @@ For a change to what the owner sees, save pictures with a script and look at the
 
 ## A looser limit is the owner's to accept
 
-A raised limit, a lowered count or a removed check in a test, or a new kind of file let through by `tools/check_commit.py`, is a finding until
-the owner knows the old limit, the new one, and what is now let through.
+A raised limit, a lowered count, a removed or reworded check in a test, or a new kind of file let through by `tools/check_commit.py`, is a
+finding until the owner knows the old limit, the new one, and what is now let through. `Limit:` lines in the commit messages name the
+changed numbers; look in the tests for what is worded anew.
+
+## A difference from the game is the owner's to accept
+
+Where the viewer does something its own way, look for how the game's data has it: the clip, the material, the controller. Each such place is
+a finding until the owner knows what the game has, what the viewer does instead, and why. A document that says so has not told the owner.
