@@ -96,11 +96,15 @@ void driving_pass(Driving *driving, float seconds, DrivingState *state);
 // Whether they are getting somewhere, or are asked to: not while they only play out how they came to stand.
 bool driving_goes(const Driving *driving, const DrivingState *state);
 
+// Has the state be as the other is, of which nothing is known that is of each bone: what was held is mixed anew by the clips, and what is left over stays as
+// it is here.
+void driving_recall(Driving *driving, const DrivingState *other, DrivingState *state);
+
 // Whether they only stand, nothing is asked, and nothing is left over.
 bool driving_is_over(const Driving *driving, const DrivingState *state);
 
-// Whether something is still left over of what was seen as they were first asked.
-bool driving_is_passing(const DrivingState *state);
+// Whether something is still left over of what was seen as they were first asked, or was so many seconds ago.
+bool driving_is_passing(const DrivingState *state, float ago);
 
 // The same moment of being driven, in another outfit: which clips they are driven by is the same in all (character.c sees to that). If
 // they were driven there from the first, all that is left over is known already, and stays; or else only what the first outfit has not stays as it is.

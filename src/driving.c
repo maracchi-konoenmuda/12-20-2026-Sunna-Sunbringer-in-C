@@ -719,7 +719,18 @@ Moment driving_moment(const Driving *driving, const DrivingState *state)
     return (Moment){gait->clip, between(0, state->seconds, end_of(gait)), state->round};
 }
 
-bool driving_is_passing(const DrivingState *state) { return state->passing < kFadeInPassing; }
+bool driving_is_passing(const DrivingState *state, float ago) { return state->passing - ago < kFadeInPassing; }
+
+void driving_recall(Driving *driving, const DrivingState *other, DrivingState *state)
+{
+    const Character *character = &driving->character;
+    *state = *other;
+    if (state->from < 0)
+        take_mixed(driving, state, &driving->now, &driving->here);
+    memcpy(held_of(character, state), driving->now.placed, character->bone_count * sizeof(Placement));
+    memcpy(held_shapes_of(character, state), driving->now.shapes, character->shape_count * sizeof(float));
+    memset(kept_of(character, state), 0, character->bone_count * sizeof(bool));
+}
 
 void driving_dress(Driving *driving, const Alike *alike, const DrivingState *from, bool from_the_first, DrivingState *to)
 {

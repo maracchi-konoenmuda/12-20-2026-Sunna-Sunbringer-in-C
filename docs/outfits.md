@@ -50,10 +50,17 @@ What is in one outfit and in another is found by `src/alike.c`. To change, the o
 
 Before each frame no more is worked out than ever: only the outfit she wears is played.
 
-**In the midst of a passage** what the first outfit has not is worked out anew from the clips that she left (`Playing.left`), or as she is driven, from those that were mixed (`DrivingState.mixed`).
+**In the midst of a passage** what the first outfit has not is worked out anew from the clips that she left (`Playing.left`), and as she was driven, from those that were mixed (`DrivingState.mixed`).
 If the other outfit was worn as the passage began, as when she is changed all the way round, it still knows. So all that is keyed is where it would be, to a tenth of a millimetre, in each of her
-three outfits. Two things no clip can tell, as the other outfit was not played then: how what swings swung, and from where a bone sets out that swung in the clip she left and is keyed in the next.
-Both begin from how they hang at rest. In Tea Break, the only one it was seen in, the lower half of the skirt is so up to 17 mm from where it would have swung.
+three outfits. That holds for as long as this is known:
+
+- up to eight clips, each left while she was still passing into it. After more, one on the other within a third of a second each, it may jump: by up to 4 mm when twelve or twenty were picked 0.08 s
+  apart, 12 mm at 0.04 s and 22 mm at 0.02 s;
+- driving that began once. Picked, driven, picked and driven again, each within 0.3 s, it jumped by up to 22 mm.
+
+Two things no clip can tell, as the other outfit was not played then: how what swings swung, and from where a bone sets out that swung in the clip she left and is keyed in the next.
+Both begin from how they hang at rest. In Tea Break, the only one it was seen in, the lower half of the skirt is so up to 35 mm from where it would have swung, whenever she changes: measured at
+400 moments, a millisecond apart about the ends of passages and mixings, and throughout the first dance.
 
 ### How long a change takes
 
@@ -64,7 +71,8 @@ Any other picture takes 2 to 3 ms, and one of 60 a second has 16.7 ms.
 |---|---|---|---|
 | In her first dance, with the buttons / with them hidden | 16 / 8 | 23 / 12 | 26 / 13 |
 | Driven | 15 / 8 | 22 / 12 | 24 / 13 |
-| In the midst of passages | 17 / 9 | 32 / 23 | 35 / 25 |
+| In the midst of passages | 19 / 8 | 36 / 24 | 37 / 26 |
+| After many clips picked 0.03 s apart | 19 / 8 | 42 / 30 | 44 / 59 |
 
 With the buttons about half of it is painting them anew, and else most of it is that what is put on comes to rest: a second of swinging. So of 60 pictures a second a change may hold up one, or two in a passage.
 In other runs a single change took 40 to 200 ms, each time another one: that was the machine, and not the change.

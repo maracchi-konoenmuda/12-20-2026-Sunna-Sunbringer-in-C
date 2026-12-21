@@ -86,7 +86,7 @@ def with_pendants():
 
 def with_a_tie():
     """She can be driven and has two dances. On her hips are a tie, which her outfit Blue lacks and Green has again, a ring that both have, and an apron that
-    only Green has. Each clip keys the tie and the apron in a way of its own; the ring is keyed in the dances, and swings
+    only Green has, with a tassel that swings from its end. Each clip keys the tie and the apron in a way of its own; the ring is keyed in the dances, and swings
     in all other clips; as she stands its weight draws it down from where the clip holds it."""
     small, tip = box((-0.02, -0.02, -0.02), (0.02, 0.02, 0.02)), (0, -0.3, 0)
     lists = lists_of(test_driving.walker)
@@ -104,8 +104,9 @@ def with_a_tie():
     def of(names, clips, **more):
         """With these on her hips, each with an end by which it is found."""
         bones = [bone(name, 1, (0.1 * i, 0.3, 0)) for i, name in enumerate(names)] + [bone(f"end of the {name}", first + i, tip) for i, name in enumerate(names)]
-        ring = [cloth("ring", [point(first + 1), point(first + 1, 0, tip)], weight=1)] if names else []
-        return character(**{**lists, "bones": [*lists["bones"], *bones], "clips": clips, "cloths": ring,
+        hanging = [first + 1] * ("ring" in names) + [first + 5] * ("apron" in names)
+        swings = [cloth(f"swinging {i}", [point(i), point(i, 0, tip)], weight=1) for i in hanging]
+        return character(**{**lists, "bones": [*lists["bones"], *bones], "clips": clips, "cloths": swings,
                             "parts": [*lists["parts"], *(part(name, *small, joints=[joint(first + i)]) for i, name in enumerate(names))], **more})
     default, shapes = of(["tie", "ring"], clips), range(len(lists["shapes"]))
     same = [[0], shapes, range(len(clips))]
@@ -251,7 +252,11 @@ class WhatTheOutfitLeftHasNot(Outfits):
                 "driving begins in a passage": "press 1\nwait 0.33\npress 2\nwait 0.07\nhold S\nwait 0.05\n",
                 "a mixing cut short as she is driven": "hold S\nwait 1.5\nhold Ctrl\nwait 0.05\nlet go Ctrl\nwait 0.01\n",
                 "and again as she is driven": "hold S\nwait 1.5\nhold Ctrl\nwait 0.05\nlet go Ctrl\nwait 0.05\nhold Shift\nwait 0.01\n",
-                "a clip as she was driven": "hold S\nwait 1.33\nlet go S\npress 1\nwait 0.05\n"}
+                "a clip as she was driven": "hold S\nwait 1.33\nlet go S\npress 1\nwait 0.05\n",
+                "a clip as one was mixed into another": "hold S\nwait 1.5\nhold Ctrl\nwait 0.05\npress 1\nwait 0.05\n",
+                "a clip as a mixing was cut short": "hold S\nwait 1.5\nhold Ctrl\nwait 0.05\nlet go Ctrl\nwait 0.04\npress 1\nwait 0.05\n",
+                "a clip as driving had just begun": "press 1\nwait 0.33\nhold S\nwait 0.08\npress 2\nwait 0.05\n",
+                "eight picks": "press 1\nwait 0.33\n" + "press 2\nwait 0.04\npress 1\nwait 0.04\n" * 3 + "press 2\nwait 0.04\npress 0\nwait 0.04\n"}
 
     @classmethod
     def setUpClass(cls):
@@ -271,14 +276,44 @@ class WhatTheOutfitLeftHasNot(Outfits):
             with self.subTest(name):
                 self.assert_as_all_along("press V\npress V\n", script, "press V\npress V\n", "tie", "apron")
 
+    def test_at_whatever_moment_she_changes_nothing_is_flung(self):
+        """A millisecond apart: just before, as and just after a passage ends, a clip goes round, driving has begun, and a clip is mixed into the next and that is over.
+        What is keyed is as all along. The tassel, which only Green has, begins from rest and goes along as fast as she does then: so it cannot be just there, least
+        of all where a mixing throws the apron round within a tenth of a second. How far it is off was measured in each case, in metres, and is the limit."""
+        default, others = self.who
+        passage = round(1000 * float(self.after("wait 1\npress 1\n", (default, None), outfits=others)["passing into it"].split()[2]))
+        later = (0, 8, 40)
+        for name, script, first, last, most in (
+                ("a passage ends", "press 1\n", passage - 4, passage + 9, 0.030), ("into standing", "press 1\nwait 1\npress 0\n", 347, 358, 0.042),
+                ("a dance goes round", "press 1\n", passage + 197, passage + 208, 0.085), ("driving has begun", "hold S\n", 295, 311, 0.033),
+                ("a mixing begins", "hold S\nwait 1.5\nhold Ctrl\n", 0, 12, 0.15), ("a mixing is over", "hold S\nwait 1.5\nhold Ctrl\n", 96, 116, 0.15)):
+            film = f"wait {first / 1000:.3f}\n" + "".join(f"report {i}.txt\nwait 0.001\n" for i in range(first, last + later[-1] + 1))
+            self.after("press V\npress V\nwait 1\n" + script + film, (default, None), outfits=others)
+            all_along = {i: self.report(f"{i}.txt") for i in range(first, last + later[-1] + 1)}
+            for at in range(first, last + 1):
+                changed = "press V\npress V\nreport 0.txt\nwait 0.008\nreport 8.txt\nwait 0.032\nreport 40.txt\n"
+                self.after("wait 1\n" + script + f"wait {at / 1000:.3f}\n" + changed, (default, None), outfits=others)
+                for after in later:
+                    now, then = self.report(f"{after}.txt"), all_along[at + after]
+                    self.assertEqual((now["outfit"], now["moment"]), ("Green", then["moment"]))
+                    for what, limit in (("bone end of the tie", 0.0003), ("bone end of the apron", 0.0003), ("end of end of the apron", most)):
+                        apart = math.dist(*([float(x) for x in there[what].split()] for there in (now, then)))
+                        self.assertLess(apart, limit, f"{what}, {name}, changed at {at} ms, {after} ms later")
+
     def test_what_swung_and_is_keyed_sets_out_from_where_it_hangs_at_rest(self):
         self.assert_as_all_along("press V\npress V\n", self.PASSAGES["standing to a dance"], "press V\npress V\n", "ring")
 
     def test_all_the_way_round_it_is_where_it_was(self):
-        """Also what swung before the passage and is keyed after it, which no clip knows."""
+        """Also what swung before the passage and is keyed after it, which no clip knows. The ring cannot be where it was if it still swings: Blue, on the way, has
+        none, so that it begins again from rest."""
+        swinging = []
         for name, script in self.PASSAGES.items():
             with self.subTest(name):
-                self.assert_as_all_along("", script, "press V\n" * 3, "tie", *["ring"] * ("driv" not in name), delta=0.0002)
+                swings = "ring" in self.after("wait 1\n" + script, (self.who[0], None), outfits=self.who[1])["swings"].split(", ")
+                swinging += [name] * swings
+                self.assert_as_all_along("", script, "press V\n" * 3, "tie", *["ring"] * (not swings), delta=0.0002)
+        self.assertEqual(swinging, ["driving begins", "driving begins in a passage", "a mixing cut short as she is driven", "and again as she is driven",
+                                    "eight picks"])
 
 
 class WhatSwings(Outfits):
@@ -574,8 +609,8 @@ class TheList(Outfits):
         sash, ring, button, bead = bone("sash", 0), bone("ring", 0), bone("button", 0), bone("bead", count + 1)
 
         def of(called, bones, leaves, rings=()):
-            """The sash is its first bone, and moves in the clip of her face alone."""
-            clips = [with_tracks(worn(one, leaves_outfit=leaves), lambda frames: [track(ROTATION, count, *[turn(i) for i in range(frames)])] * (
+            """The sash is its first bone, and moves in the clip of her face alone. As from the game, a clip that is laid over others leaves nothing out."""
+            clips = [with_tracks(worn(one, leaves_outfit=leaves and n not in (5, 6)), lambda frames: [track(ROTATION, count, *[turn(i) for i in range(frames)])] * (
                 bones[:1] == [sash] and (n == 5 or not leaves and n < 8))) for n, one in enumerate(lists["clips"])]
             cloths = [cloth("ring", [point(count + i), point(count + i, 0, (0, -0.1, 0))]) for i in rings]
             return character(**{**lists, "textures": [], "clips": clips, "bones": [*lists["bones"], *bones], "cloths": cloths}, outfit=called,
@@ -592,8 +627,8 @@ class TheList(Outfits):
             self.assertGreater(len(rows), 4)
             self.assertEqual(rows.pop("dance"), dance)
             for name, about in rows.items():
-                if "face" not in name:
-                    self.assertEqual(about, f"No clip moves what only {wears} has here: {said[wears]}" if wears in said else None, name)
+                left_out = wears in said and name not in ("face", "face, blinking")
+                self.assertEqual(about, f"No clip moves what only {wears} has here: {said[wears]}" if left_out else None, name)
 
 
 if __name__ == "__main__":

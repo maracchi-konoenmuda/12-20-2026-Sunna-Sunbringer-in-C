@@ -181,6 +181,24 @@ class HerOutfits(HiddenRun):
                         worst = max(apart, key=apart.get)
                         self.assertLess(apart[worst], 0.0005, f"{outfit}{back}, {name}, {way!r}: {worst}")
 
+    def test_as_a_passage_ends_nothing_is_flung_at_whatever_moment_she_changes(self):
+        """A millisecond apart. What is keyed is as if the outfit had been worn all along; what swings begins from rest, and in Tea Break is less than 20 mm off for
+        that here. The spirit is hidden, and goes too fast to compare."""
+        moments = range(349, 355)
+        look = "report now.txt\nwait 0.008\nreport 8.txt\nwait 0.032\nreport 40.txt\n"
+        for way in ("press 1\n", "press 1\nwait 1\npress 0\n"):
+            for at in moments:
+                script = f"{way}wait {at / 1000:.3f}\n"
+                names = ("now.txt", "8.txt", "40.txt")
+                all_along = {outfit: [self.report(name) for name in names] for outfit in self.each("{change}wait 0.5\n" + script + look)}
+                for outfit in self.each("wait 0.5\n" + script + "{change}" + look):
+                    for name, was in zip(names, all_along[outfit]):
+                        there, here = self.places(was), self.places(self.report(name))
+                        swings = {f"bone {bone}" for bone in was["swings"].split(", ")}
+                        for bone, place in there.items():
+                            if "Elf" not in bone:
+                                self.assertLess(math.dist(place, here[bone]), 0.02 if bone in swings else 0.0005, f"{outfit}, {way!r}, {at} ms, {name}: {bone}")
+
     def test_in_both_dances_nothing_flies_off_as_she_changes(self):
         """Seen from her hips no bone goes further in a 120th of a second than it does later in the same dance, but for a little."""
         for dance in "12":

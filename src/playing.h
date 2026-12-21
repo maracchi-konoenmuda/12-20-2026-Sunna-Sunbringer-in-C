@@ -17,9 +17,10 @@
 typedef struct Left {
     Moment moment;
     float into, passage;  // both 0 if they were not
+    bool driven;          // they were driven by it: was_driven says how
 } Left;
 
-enum { MOST_LEFT = 3 };
+enum { MOST_LEFT = 8 };
 
 typedef struct Playing {
     const Character *character;
@@ -30,7 +31,10 @@ typedef struct Playing {
     bool held;        // a gesture that is to go on until it is let go
     bool leaves;      // what goes round is left for what follows it once its first round is over
     Spot spot;        // where they stand, and which way they face
-    Left left[MOST_LEFT];  // the last first. A passage goes by it for what only another outfit has; no more of them count than were cut short, and one
+    // What another outfit goes by in the midst of a passage, for what only that has: the clips they left, the last first. No more of them count than were cut
+    // short, and one.
+    Left left[MOST_LEFT];
+    alignas(DrivingState) unsigned char was_driven[sizeof(DrivingState)];  // as they left the last clip they were driven by, but for what is of each bone
     Gaze gaze;          // whether they look at the camera,
     Gazed gazed;        // and what that made of them when they were taken last
     bool is_driven;        // instead of all that: then their clip is the one they are driven by,

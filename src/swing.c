@@ -629,12 +629,14 @@ void swing_hand_over(const Swing *swing, const Clip *from, const Clip *to, const
         }
 }
 
-bool swing_hands_over(const Swing *swing, const Clip *from, const Clip *to)
+bool swing_hands_over(const Swing *swing, const Clip *from, const Clip *to, const Alike *alike)
 {
+    const Character *character = &swing->character;
     const bool *before = loose_in(swing, from), *after = loose_in(swing, to);
-    for (uint32_t i = 0; i < swing->points; i++)
-        if (before[i] && !after[i])
-            return true;
+    for (uint32_t i = 0; i < character->cloth_count; i++)
+        for (uint32_t k = 0; k < character->cloths[i].head->points; k++, before++, after++)
+            if (*before && !*after && alike->bones[character->cloths[i].points[k].bone] < 0)
+                return true;
     return false;
 }
 
