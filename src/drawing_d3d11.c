@@ -120,6 +120,8 @@ typedef struct Head {
 // What the graphics card has of a character.
 typedef struct OnCard {
     const Character *character;
+    const Figure *figure;  // how they are in the picture that is being drawn; null while they are not seen in it
+    UINT mark;             // what stands there for whoever lies behind what fades of theirs: another for each figure
     ID3D11Buffer *vertices, *indices, *joints;  // of all parts, one after the other
     ID3D11ShaderResourceView *joints_view;
     ID3D11ShaderResourceView **textures;
@@ -184,7 +186,8 @@ struct Drawing {
     ID3D11RasterizerState *from_behind;      // only that
     ID3D11DepthStencilState *behind_nothing; // hidden by what is before it, and hides nothing itself
     ID3D11DepthStencilState *marking;        // the same, and marks whether it is seen through what fades
-    ID3D11DepthStencilState *where_marked;   // the same, and is only where that is, or is not, so
+    ID3D11DepthStencilState *where_marked;   // the same, and is only where that is so,
+    ID3D11DepthStencilState *where_unmarked; // or only where it is not
     ID3D11RasterizerState *within_bounds;  // draws only within the scissor rectangle
     ID3D11BlendState *laid_over;
 
@@ -209,7 +212,10 @@ struct Drawing {
     ID3D11RenderTargetView *hair_shade_target;
     ID3D11ShaderResourceView *hair_shade;
 
-    OnCard on_card;
+    OnCard *on_card;  // everybody who has been in a frame yet
+    size_t on_card_count;
+    OnCard **seen;    // those of them who are seen in the picture that is being drawn
+    size_t seen_count;
 
     const Texture *backdrop_of;  // what is on the card of it
     ID3D11ShaderResourceView *backdrop;
@@ -535,6 +541,9 @@ static bool create_what_draws(Drawing *drawing, Reason *why)
         wanted.FrontFace = wanted.BackFace = ask;
         if (SUCCEEDED(result))
             result = ID3D11Device_CreateDepthStencilState(device, &wanted, &drawing->where_marked);
+        wanted.FrontFace.StencilFunc = wanted.BackFace.StencilFunc = D3D11_COMPARISON_NOT_EQUAL;
+        if (SUCCEEDED(result))
+            result = ID3D11Device_CreateDepthStencilState(device, &wanted, &drawing->where_unmarked);
     }
     if (SUCCEEDED(result))
         result = create_constants(device, sizeof(Place), &drawing->place);
@@ -619,10 +628,14 @@ void drawing_free(Drawing *drawing)
     for (size_t i = 0; i < MOST_OVERLAYS; i++)
         RELEASE(drawing->overlays[i]);
     RELEASE(drawing->backdrop);
-    let_go(&drawing->on_card);
+    for (size_t i = 0; i < drawing->on_card_count; i++)
+        let_go(&drawing->on_card[i]);
+    free(drawing->on_card);
+    free(drawing->seen);
     let_go_of_picture(drawing);
     RELEASE(drawing->hair_shade);
     RELEASE(drawing->hair_shade_target);
+    RELEASE(drawing->where_unmarked);
     RELEASE(drawing->where_marked);
     RELEASE(drawing->marking);
     RELEASE(drawing->brightened);
@@ -824,7 +837,7 @@ static HRESULT create_joints(ID3D11Device *device, OnCard *on_card)
     return result;
 }
 
-// How far each joint reaches, so that what surrounds her is known in any pose without moving every vertex.
+// How far each joint reaches, so that what surrounds them is known in any pose without moving every vertex.
 static bool measure_reach(OnCard *on_card)
 {
     float *next = on_card->reach = malloc((on_card->joint_count + 1) * sizeof *on_card->reach);
@@ -847,13 +860,37 @@ static bool measure_reach(OnCard *on_card)
     return on_card->reach;
 }
 
-// Gives the graphics card what it needs of a character, once.
+static OnCard *on_card_of(const Drawing *drawing, const Character *character)
+{
+    for (size_t i = 0; i < drawing->on_card_count; i++)
+        if (drawing->on_card[i].character == character)
+            return &drawing->on_card[i];
+    return nullptr;
+}
+
+// Room for one more on the card, and among those seen. Null if there is none.
+static OnCard *add_on_card(Drawing *drawing)
+{
+    size_t count = drawing->on_card_count + 1;
+    OnCard *on_card = realloc(drawing->on_card, count * sizeof *on_card);
+    if (on_card)
+        drawing->on_card = on_card;
+    OnCard **seen = on_card ? realloc(drawing->seen, count * sizeof *seen) : nullptr;
+    if (!seen)
+        return nullptr;
+    drawing->seen = seen;
+    on_card[count - 1] = (OnCard){};
+    return &on_card[count - 1];  // counted once all of it is there
+}
+
+// Gives the graphics card what it needs of a character, once. It keeps that whether they are seen or not.
 static bool take_character(Drawing *drawing, const Character *character, Reason *why)
 {
-    OnCard *on_card = &drawing->on_card;
-    if (on_card->character == character)
+    if (on_card_of(drawing, character))
         return true;
-    let_go(on_card);
+    OnCard *on_card = add_on_card(drawing);
+    if (!on_card)
+        return !failed(E_OUTOFMEMORY, "take the character", why);
     size_t vertices = 0, indices = 0, joints = 0, most = 0;
     for (uint32_t i = 0; i < character->part_count; i++) {
         vertices += character->parts[i].head->vertices;
@@ -878,6 +915,26 @@ static bool take_character(Drawing *drawing, const Character *character, Reason 
         let_go(on_card);
         return false;
     }
+    drawing->on_card_count++;
+    return true;
+}
+
+// Takes everybody in a frame, and finds who of them is seen.
+static bool take_figures(Drawing *drawing, const Frame *frame, Reason *why)
+{
+    for (size_t i = 0; i < frame->figure_count; i++)
+        if (!take_character(drawing, frame->figures[i].character, why))
+            return false;
+    drawing->seen_count = 0;
+    for (size_t i = 0; i < frame->figure_count; i++) {
+        const Figure *figure = &frame->figures[i];
+        if (figure->hidden)
+            continue;
+        OnCard *on_card = on_card_of(drawing, figure->character);
+        on_card->figure = figure;
+        on_card->mark = 1 + (UINT)(drawing->seen_count % 255);  // that is as high as they go
+        drawing->seen[drawing->seen_count++] = on_card;
+    }
     return true;
 }
 
@@ -894,28 +951,36 @@ static Matrix to_picture(Vector middle, Vector forward, Vector up, float width)
     }};
 }
 
-// Sets the two pictures for her shadows about where she is now.
-static void surround(Constants *constants, const OnCard *on_card, const Figure *figure)
+// Makes the box as large as it has to be for all of that figure to be in it too.
+static void take_in(Vector *low, Vector *high, const OnCard *on_card)
 {
-    Vector low = {INFINITY, INFINITY, INFINITY}, high = {-INFINITY, -INFINITY, -INFINITY};
+    const Character *character = on_card->character;
     const float *reach = on_card->reach;
-    for (uint32_t i = 0; i < figure->character->part_count; i++) {
-        const Part *part = &figure->character->parts[i];
+    for (uint32_t i = 0; i < character->part_count; i++) {
+        const Part *part = &character->parts[i];
         for (uint32_t k = 0; k < part->head->joints; k++, reach++) {
             if (*reach < 0)
                 continue;
-            const Matrix *bone = &figure->places[part->joints[k].bone];
+            const Matrix *bone = &on_card->figure->places[part->joints[k].bone];
             float largest = 0;  // that the bone makes a length
             for (int axis = 0; axis < 3; axis++)
                 largest = fmaxf(largest, hypotf(hypotf(bone->row[0][axis], bone->row[1][axis]), bone->row[2][axis]));
             Vector place = {bone->row[0][3], bone->row[1][3], bone->row[2][3]};
             float most = *reach * largest;
-            low = (Vector){fminf(low.x, place.x - most), fminf(low.y, place.y - most), fminf(low.z, place.z - most)};
-            high = (Vector){fmaxf(high.x, place.x + most), fmaxf(high.y, place.y + most), fmaxf(high.z, place.z + most)};
+            *low = (Vector){fminf(low->x, place.x - most), fminf(low->y, place.y - most), fminf(low->z, place.z - most)};
+            *high = (Vector){fmaxf(high->x, place.x + most), fmaxf(high->y, place.y + most), fmaxf(high->z, place.z + most)};
         }
     }
+}
+
+// Sets the two pictures for the shadows about all who are seen, where they are now.
+static void surround(Constants *constants, const Drawing *drawing)
+{
+    Vector low = {INFINITY, INFINITY, INFINITY}, high = {-INFINITY, -INFINITY, -INFINITY};
+    for (size_t i = 0; i < drawing->seen_count; i++)
+        take_in(&low, &high, drawing->seen[i]);
     Vector size = from_to(low, high), middle = scaled(sum(low, high), 0.5f);
-    // In steps, or the edges of the shadows would crawl as she moves; and with room for how far they spread.
+    // In steps, or the edges of the shadows would crawl as they move; and with room for how far they spread.
     float width = ceilf((length_of(size) + 0.4f) * 4) / 4;
     constants->shadow_width = width;
     constants->to_shadow = to_picture(middle, scaled(constants->to_light, -1), (Vector){0, 1, 0}, width);
@@ -945,7 +1010,7 @@ static void fill(Drawing *drawing, ID3D11Buffer *buffer, const void *values)
     ID3D11DeviceContext_UpdateSubresource(drawing->context, (ID3D11Resource *)buffer, 0, nullptr, values, 0, 0);
 }
 
-// In what order a figure is drawn.
+// In what order figures are drawn: all of them in each pass, before the next begins.
 typedef enum Pass {
     PASS_SHADOW,        // how far it is, as the light sees it or from below
     PASS_DEPTH,         // what hides what is behind it
@@ -982,9 +1047,8 @@ static bool belongs_to(const Material *material, Pass pass)
     }
 }
 
-static void give_material(Drawing *drawing, const Material *material, uint32_t first_joint, bool shows_through)
+static void give_material(Drawing *drawing, const OnCard *on_card, const Material *material, uint32_t first_joint, bool shows_through)
 {
-    OnCard *on_card = &drawing->on_card;
     MaterialConstants values = {
         .first_joint = first_joint,
         .skin = material->skin,
@@ -1039,19 +1103,19 @@ static ID3D11PixelShader *shader_of(const Drawing *drawing, const Material *mate
     }
 }
 
-static void draw_section(Drawing *drawing, Pass pass, const Section *section, uint32_t first_vertex, uint32_t first_index,
-    uint32_t first_joint)
+static void draw_section(Drawing *drawing, const OnCard *on_card, Pass pass, const Section *section, uint32_t first_vertex,
+    uint32_t first_index, uint32_t first_joint)
 {
     ID3D11DeviceContext *context = drawing->context;
-    const Material *material = &drawing->on_card.character->materials[section->material];
+    const Material *material = &on_card->character->materials[section->material];
     bool lines = pass == PASS_LINES;
-    give_material(drawing, material, first_joint, pass == PASS_FADING_THROUGH);
+    give_material(drawing, on_card, material, first_joint, pass == PASS_FADING_THROUGH);
     ID3D11DeviceContext_RSSetState(
         context, pass == PASS_SHADOW ? drawing->for_shadows : lines ? drawing->from_behind : material->both_sides ? drawing->from_both_sides : nullptr);
     if (pass != PASS_SHADOW && pass != PASS_DEPTH && pass != PASS_FADING_DEPTH)
         ID3D11DeviceContext_PSSetShader(context, shader_of(drawing, material, lines), nullptr, 0);
     if (pass == PASS_FACE)
-        ID3D11DeviceContext_OMSetDepthStencilState(context, drawing->marking, material->shows_through);
+        ID3D11DeviceContext_OMSetDepthStencilState(context, drawing->marking, material->shows_through ? on_card->mark : 0);
     ID3D11DeviceContext_DrawIndexed(context, section->count, first_index + section->first, (INT)first_vertex);
 }
 
@@ -1069,18 +1133,28 @@ static void give_head(Drawing *drawing, const Figure *figure, const PartHead *pa
     fill(drawing, drawing->head, &head);
 }
 
-static void draw_sections(Drawing *drawing, const Figure *figure, Pass pass)
+// What is drawn from here on is of that figure.
+static void turn_to(Drawing *drawing, const OnCard *on_card)
 {
-    const Character *character = drawing->on_card.character;
+    ID3D11DeviceContext *context = drawing->context;
+    ID3D11DeviceContext_IASetVertexBuffers(context, 0, 1, &on_card->vertices, &(UINT){sizeof(Vertex)}, &(UINT){0});
+    ID3D11DeviceContext_IASetIndexBuffer(context, on_card->indices, DXGI_FORMAT_R32_UINT, 0);
+    ID3D11DeviceContext_VSSetShaderResources(context, 1, 1, &on_card->joints_view);
+}
+
+static void draw_sections(Drawing *drawing, const OnCard *on_card, Pass pass)
+{
+    const Character *character = on_card->character;
+    turn_to(drawing, on_card);
     uint32_t first_vertex = 0, first_index = 0, first_joint = 0;
     for (uint32_t i = 0; i < character->part_count; i++) {
         const Part *part = &character->parts[i];
         if (part_is_seen(part))
-            give_head(drawing, figure, part->head);
+            give_head(drawing, on_card->figure, part->head);
         for (uint32_t k = 0; k < part->head->sections; k++) {
             const Section *section = &part->sections[k];
             if (section_is_seen(part, section) && belongs_to(&character->materials[section->material], pass))
-                draw_section(drawing, pass, section, first_vertex, first_index, first_joint);
+                draw_section(drawing, on_card, pass, section, first_vertex, first_index, first_joint);
         }
         first_vertex += part->head->vertices;
         first_index += part->head->indices;
@@ -1089,9 +1163,9 @@ static void draw_sections(Drawing *drawing, const Figure *figure, Pass pass)
 }
 
 // Those parts that have shapes are given to the graphics card anew for each picture. They are few and small: faces.
-static void shift_vertices(Drawing *drawing, const Figure *figure)
+static void shift_vertices(Drawing *drawing, const OnCard *on_card)
 {
-    OnCard *on_card = &drawing->on_card;
+    const Figure *figure = on_card->figure;
     UINT first = 0;  // byte of the part
     for (uint32_t i = 0; i < figure->character->part_count; i++) {
         UINT size = figure->character->parts[i].head->vertices * (UINT)sizeof(Vertex);
@@ -1105,10 +1179,11 @@ static void shift_vertices(Drawing *drawing, const Figure *figure)
     }
 }
 
-// Where hair shades the face, as seen from straight before it: drawn once, it is the same from wherever she is looked at. All heads that are
-// seen share it, each with its own hair in the middle.
-static void draw_hair_shade(Drawing *drawing, const Figure *figure)
+// Where hair shades the face, as seen from straight before it: drawn once, it is the same from wherever she is looked at. All heads of
+// a figure that are seen share it, each with its own hair in the middle; and the next figure has it anew.
+static void draw_hair_shade(Drawing *drawing, const OnCard *on_card)
 {
+    const Figure *figure = on_card->figure;
     const D3D11_VIEWPORT of_shade = {0, 0, HAIR_SHADE_CELLS, HAIR_SHADE_CELLS, 0, 1};
     const D3D11_VIEWPORT of_picture = {0, 0, (float)drawing->width, (float)drawing->height, 0, 1};
     ID3D11DeviceContext *context = drawing->context;
@@ -1118,6 +1193,7 @@ static void draw_hair_shade(Drawing *drawing, const Figure *figure)
     ID3D11DeviceContext_RSSetState(context, drawing->from_both_sides);
     ID3D11DeviceContext_VSSetShader(context, drawing->hair_shade_vs, nullptr, 0);
     ID3D11DeviceContext_PSSetShader(context, drawing->hair_shade_ps, nullptr, 0);
+    turn_to(drawing, on_card);
     uint32_t first_vertex = 0, first_index = 0, first_joint = 0;
     for (uint32_t i = 0; i < figure->character->part_count; i++) {
         const Part *part = &figure->character->parts[i];
@@ -1134,9 +1210,11 @@ static void draw_hair_shade(Drawing *drawing, const Figure *figure)
         first_joint += part->head->joints;
     }
     ID3D11DeviceContext_RSSetViewports(context, 1, &of_picture);
+    ID3D11DeviceContext_OMSetRenderTargets(context, 0, nullptr, nullptr);
+    ID3D11DeviceContext_PSSetShaderResources(context, kHairShadeSlot, 1, &drawing->hair_shade);
 }
 
-static void draw_depth(Drawing *drawing, const Figure *figure, Pass pass)
+static void draw_depth(Drawing *drawing, Pass pass)
 {
     ID3D11DeviceContext *context = drawing->context;
     ID3D11DeviceContext_PSSetShaderResources(context, kDepthSlot, 1, &(ID3D11ShaderResourceView *){nullptr});
@@ -1144,12 +1222,13 @@ static void draw_depth(Drawing *drawing, const Figure *figure, Pass pass)
     ID3D11DeviceContext_OMSetDepthStencilState(context, nullptr, 0);
     ID3D11DeviceContext_VSSetShader(context, drawing->figure_vs, nullptr, 0);
     ID3D11DeviceContext_PSSetShader(context, nullptr, nullptr, 0);
-    draw_sections(drawing, figure, pass);
+    for (size_t i = 0; i < drawing->seen_count; i++)
+        draw_sections(drawing, drawing->seen[i], pass);
 }
 
 // Colours that are hidden by what is nearer but hide nothing themselves, and can read the depth. marked: what the state is to ask for.
 static void draw_colours(
-    Drawing *drawing, const Figure *figure, Pass pass, ID3D11DepthStencilState *state, UINT marked, ID3D11BlendState *blend)
+    Drawing *drawing, const OnCard *on_card, Pass pass, ID3D11DepthStencilState *state, UINT marked, ID3D11BlendState *blend)
 {
     ID3D11DeviceContext *context = drawing->context;
     ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->points_target, drawing->depth_to_read);
@@ -1157,24 +1236,25 @@ static void draw_colours(
     ID3D11DeviceContext_OMSetBlendState(context, blend, nullptr, 0xffffffff);
     ID3D11DeviceContext_PSSetShaderResources(context, kDepthSlot, 1, &drawing->depth_view);
     ID3D11DeviceContext_VSSetShader(context, drawing->figure_vs, nullptr, 0);
-    draw_sections(drawing, figure, pass);
+    draw_sections(drawing, on_card, pass);
     ID3D11DeviceContext_OMSetBlendState(context, nullptr, nullptr, 0xffffffff);
 }
 
-static void draw_lines(Drawing *drawing, const Figure *figure)
+static void draw_lines(Drawing *drawing)
 {
     ID3D11DeviceContext *context = drawing->context;
     ID3D11DeviceContext_PSSetShaderResources(context, kDepthSlot, 1, &(ID3D11ShaderResourceView *){nullptr});
     ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->points_target, drawing->depth);
     ID3D11DeviceContext_OMSetDepthStencilState(context, nullptr, 0);
     ID3D11DeviceContext_VSSetShader(context, drawing->line_vs, nullptr, 0);
-    draw_sections(drawing, figure, PASS_LINES);
+    for (size_t i = 0; i < drawing->seen_count; i++)
+        draw_sections(drawing, drawing->seen[i], PASS_LINES);
 }
 
-// Puts her on the graphics card as she is now.
-static void pose_figure(Drawing *drawing, const Figure *figure)
+// Puts a figure on the graphics card as it is now.
+static void pose_figure(Drawing *drawing, const OnCard *on_card)
 {
-    OnCard *on_card = &drawing->on_card;
+    const Figure *figure = on_card->figure;
     Matrix *next = on_card->from_mesh;
     for (uint32_t i = 0; i < figure->character->part_count; i++) {
         const Part *part = &figure->character->parts[i];
@@ -1182,49 +1262,46 @@ static void pose_figure(Drawing *drawing, const Figure *figure)
             *next++ = combined(&figure->places[part->joints[k].bone], &part->joints[k].from_mesh);
     }
     fill(drawing, on_card->joints, on_card->from_mesh);
-    shift_vertices(drawing, figure);
+    shift_vertices(drawing, on_card);
 }
 
-static void draw_shadow(Drawing *drawing, const Figure *figure, const Shadow *shadow, const Matrix *to)
+static void draw_shadow(Drawing *drawing, const Shadow *shadow, const Matrix *to)
 {
     ID3D11DeviceContext *context = drawing->context;
     D3D11_VIEWPORT all = {0, 0, (float)shadow->size, (float)shadow->size, 0, 1};
     fill(drawing, drawing->to_picture, to);
     ID3D11DeviceContext_RSSetViewports(context, 1, &all);
     ID3D11DeviceContext_OMSetRenderTargets(context, 0, nullptr, shadow->target);
-    draw_sections(drawing, figure, PASS_SHADOW);
+    for (size_t i = 0; i < drawing->seen_count; i++)
+        draw_sections(drawing, drawing->seen[i], PASS_SHADOW);
 }
 
-// What the vertices of a figure go through.
+// What the vertices of all figures go through.
 static void set_vertices(Drawing *drawing)
 {
-    OnCard *on_card = &drawing->on_card;
     ID3D11DeviceContext *context = drawing->context;
     ID3D11DeviceContext_IASetInputLayout(context, drawing->vertex_layout);
-    ID3D11DeviceContext_IASetVertexBuffers(context, 0, 1, &on_card->vertices, &(UINT){sizeof(Vertex)}, &(UINT){0});
-    ID3D11DeviceContext_IASetIndexBuffer(context, on_card->indices, DXGI_FORMAT_R32_UINT, 0);
     ID3D11DeviceContext_VSSetConstantBuffers(context, 0, 1, &drawing->constants);
     ID3D11DeviceContext_VSSetConstantBuffers(context, 2, 1, &drawing->material);
     ID3D11DeviceContext_VSSetConstantBuffers(context, kHeadSlot, 1, &drawing->head);
-    ID3D11DeviceContext_VSSetShaderResources(context, 1, 1, &on_card->joints_view);
 }
 
-// Draws both pictures for her shadows; with nobody there they are empty.
-static void draw_shadows(Drawing *drawing, const Constants *constants, const Figure *figure)
+// Draws both pictures for the shadows; with nobody seen they are empty.
+static void draw_shadows(Drawing *drawing, const Constants *constants)
 {
     ID3D11DeviceContext *context = drawing->context;
     ID3D11DeviceContext_ClearDepthStencilView(context, drawing->from_light.target, D3D11_CLEAR_DEPTH, 1, 0);
     ID3D11DeviceContext_ClearDepthStencilView(context, drawing->from_below.target, D3D11_CLEAR_DEPTH, 1, 0);
-    if (figure->character) {
+    if (drawing->seen_count) {
         set_vertices(drawing);
         ID3D11DeviceContext_VSSetShader(context, drawing->shadow_vs, nullptr, 0);
         ID3D11DeviceContext_VSSetConstantBuffers(context, 3, 1, &drawing->to_picture);
-        draw_shadow(drawing, figure, &drawing->from_light, &constants->to_shadow);
-        draw_shadow(drawing, figure, &drawing->from_below, &constants->to_below);
+        draw_shadow(drawing, &drawing->from_light, &constants->to_shadow);
+        draw_shadow(drawing, &drawing->from_below, &constants->to_below);
     }
 }
 
-static void draw_figure(Drawing *drawing, const Figure *figure)
+static void draw_figures(Drawing *drawing)
 {
     ID3D11DeviceContext *context = drawing->context;
     ID3D11DeviceContext_ClearDepthStencilView(context, drawing->depth, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1, 0);
@@ -1234,17 +1311,23 @@ static void draw_figure(Drawing *drawing, const Figure *figure)
     ID3D11DeviceContext_PSSetConstantBuffers(context, kHeadSlot, 1, &drawing->head);
     ID3D11DeviceContext_PSSetSamplers(context, 0, ARRAYSIZE(samplers), samplers);
 
-    draw_hair_shade(drawing, figure);
-    draw_depth(drawing, figure, PASS_DEPTH);
-    ID3D11DeviceContext_PSSetShaderResources(context, kHairShadeSlot, 1, &drawing->hair_shade);
-    draw_colours(drawing, figure, PASS_FACE, drawing->marking, 0, nullptr);
-    draw_colours(drawing, figure, PASS_EYES, drawing->behind_nothing, 0, drawing->laid_over);
-    draw_depth(drawing, figure, PASS_FADING_DEPTH);
-    draw_colours(drawing, figure, PASS_COLOURS, drawing->behind_nothing, 0, nullptr);
-    draw_colours(drawing, figure, PASS_FADING, drawing->where_marked, 0, nullptr);
-    draw_colours(drawing, figure, PASS_FADING_THROUGH, drawing->where_marked, 1, drawing->laid_over);
-    draw_lines(drawing, figure);
-    draw_colours(drawing, figure, PASS_LAID_OVER, drawing->behind_nothing, 0, drawing->laid_over);
+    OnCard *const *seen = drawing->seen;
+    size_t count = drawing->seen_count;
+    draw_depth(drawing, PASS_DEPTH);
+    for (size_t i = 0; i < count; i++) {
+        draw_hair_shade(drawing, seen[i]);
+        draw_colours(drawing, seen[i], PASS_FACE, drawing->marking, 0, nullptr);
+        draw_colours(drawing, seen[i], PASS_EYES, drawing->behind_nothing, 0, drawing->laid_over);
+    }
+    draw_depth(drawing, PASS_FADING_DEPTH);
+    for (size_t i = 0; i < count; i++) {
+        draw_colours(drawing, seen[i], PASS_COLOURS, drawing->behind_nothing, 0, nullptr);
+        draw_colours(drawing, seen[i], PASS_FADING, drawing->where_unmarked, seen[i]->mark, nullptr);
+        draw_colours(drawing, seen[i], PASS_FADING_THROUGH, drawing->where_marked, seen[i]->mark, drawing->laid_over);
+    }
+    draw_lines(drawing);
+    for (size_t i = 0; i < count; i++)
+        draw_colours(drawing, seen[i], PASS_LAID_OVER, drawing->behind_nothing, 0, drawing->laid_over);
     ID3D11DeviceContext_RSSetState(context, drawing->within_bounds);
     ID3D11DeviceContext_VSSetShader(context, drawing->full_vs, nullptr, 0);
 }
@@ -1282,7 +1365,7 @@ static void draw_glow(Drawing *drawing)
 bool drawing_draw(Drawing *drawing, const Frame *frame, Reason *why)
 {
     if (!fit_picture(drawing, frame->width, frame->height, why) ||
-        (frame->figure.character && !take_character(drawing, frame->figure.character, why)) ||
+        !take_figures(drawing, frame, why) ||
         (frame->backdrop && !take_backdrop(drawing, frame->backdrop, why)))
         return false;
     for (size_t i = 0; i < MOST_OVERLAYS; i++)
@@ -1291,10 +1374,10 @@ bool drawing_draw(Drawing *drawing, const Frame *frame, Reason *why)
 
     ID3D11DeviceContext *context = drawing->context;
     Constants constants = constants_of(frame);
-    if (frame->figure.character) {
-        pose_figure(drawing, &frame->figure);
-        surround(&constants, &drawing->on_card, &frame->figure);
-    }
+    for (size_t i = 0; i < drawing->seen_count; i++)
+        pose_figure(drawing, drawing->seen[i]);
+    if (drawing->seen_count)
+        surround(&constants, drawing);
     fill(drawing, drawing->constants, &constants);
 
     D3D11_VIEWPORT view = {0, 0, (float)frame->width, (float)frame->height, 0, 1};
@@ -1302,7 +1385,7 @@ bool drawing_draw(Drawing *drawing, const Frame *frame, Reason *why)
     ID3D11Buffer *buffers[] = {drawing->constants, drawing->place};
     ID3D11DeviceContext_ClearState(context);
     ID3D11DeviceContext_IASetPrimitiveTopology(context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    draw_shadows(drawing, &constants, &frame->figure);
+    draw_shadows(drawing, &constants);
     ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->points_target, nullptr);
     ID3D11DeviceContext_RSSetState(context, drawing->within_bounds);
     ID3D11DeviceContext_RSSetViewports(context, 1, &view);
@@ -1322,8 +1405,8 @@ bool drawing_draw(Drawing *drawing, const Frame *frame, Reason *why)
     ID3D11DeviceContext_PSSetShader(context, frame->backdrop ? drawing->backdrop_ps : drawing->stage_ps, nullptr, 0);
     ID3D11DeviceContext_Draw(context, 3, 0);
 
-    if (frame->figure.character)
-        draw_figure(drawing, &frame->figure);
+    if (drawing->seen_count)
+        draw_figures(drawing);
 
     ID3D11DeviceContext_ResolveSubresource(
         context, (ID3D11Resource *)drawing->picture, 0, (ID3D11Resource *)drawing->points, 0, kColourFormat);
@@ -1402,3 +1485,10 @@ bool drawing_read(Drawing *drawing, Picture *picture, Reason *why)
 }
 
 bool drawing_is_on_processor(const Drawing *drawing) { return drawing->on_processor; }
+
+size_t drawing_taken(const Drawing *drawing, const Character **characters, size_t room)
+{
+    for (size_t i = 0; i < drawing->on_card_count && i < room; i++)
+        characters[i] = drawing->on_card[i].character;
+    return drawing->on_card_count;
+}

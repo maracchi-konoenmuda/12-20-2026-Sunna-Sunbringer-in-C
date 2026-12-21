@@ -742,7 +742,17 @@ static Overlay overlay_of(const Picture *picture, unsigned version, Area area)
     return (Overlay){.picture = seen ? picture : nullptr, .version = version, .left = area.left, .top = area.top};
 }
 
-Frame viewer_frame(const Viewer *viewer)
+// Gives the figures on the stage, seen or not, and how many there are.
+static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
+{
+    size_t count = 0;
+    const Somebody *them = &viewer->them;
+    if (somebody_is_there(them))
+        figures[count++] = (Figure){.character = &them->character, .places = them->pose.places, .shapes = them->pose.shapes};
+    return count;
+}
+
+Frame viewer_frame(Viewer *viewer)
 {
     const Picture *notice = &viewer->notice;
     int left = (viewer->width - notice->width) / 2, top = (viewer->height - notice->height) / 2;
@@ -750,11 +760,8 @@ Frame viewer_frame(const Viewer *viewer)
         .width = viewer->width,
         .height = viewer->height,
         .sight = viewer->sight,
-        .figure = {
-            .character = somebody_is_there(&viewer->them) ? &viewer->them.character : nullptr,
-            .places = viewer->them.pose.places,
-            .shapes = viewer->them.pose.shapes,
-        },
+        .figures = viewer->figures,
+        .figure_count = put_on_stage(viewer, viewer->figures),
         .middle = stands_at(viewer),
         .marks = viewer->them.seen->under_way,
         .without_glow = viewer->without_glow,

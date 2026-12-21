@@ -35,6 +35,8 @@ typedef struct Card {
     int width;  // of the room it was written for
 } Card;
 
+enum { MOST_FIGURES = 16 };
+
 typedef struct Viewer {
     int64_t time;  // since the start, in microseconds
     int width, height;
@@ -46,6 +48,7 @@ typedef struct Viewer {
     float distance;  // so far from the point it looks at
 
     Somebody them;  // who is on the stage
+    Figure figures[MOST_FIGURES];  // all of them, as they were given to be drawn last
     Stage stage;    // where they are
     bool without_glow;
     bool light_on_stage;  // where it is on the stage, and not as seen from the camera
@@ -112,7 +115,7 @@ Moment viewer_moment(const Viewer *viewer);
 void viewer_tell_of_picture(Viewer *viewer, bool saved, const char *about);
 
 Area viewer_card_area(const Viewer *viewer);  // where the card is in the picture; empty while it is not seen
-Frame viewer_frame(const Viewer *viewer);     // what is to be seen now
+Frame viewer_frame(Viewer *viewer);           // what is to be seen now; it stays until this is asked for again
 
 // What is so now, "name: value" on each line (viewer_report.c).
 void viewer_report(const Viewer *viewer, FILE *out);

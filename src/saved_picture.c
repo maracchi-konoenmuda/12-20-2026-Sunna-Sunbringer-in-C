@@ -45,7 +45,7 @@ static bool find_name(const char *folder, const char *whose, char path[MAX_PATH]
     return true;
 }
 
-static bool save(const Viewer *viewer, Drawing *drawing, const char *path, Reason *why)
+static bool save(Viewer *viewer, Drawing *drawing, const char *path, Reason *why)
 {
     Frame frame = viewer_frame(viewer);
     for (size_t i = 0; i < MOST_OVERLAYS; i++)
