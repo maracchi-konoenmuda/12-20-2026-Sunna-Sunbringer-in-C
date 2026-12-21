@@ -91,6 +91,7 @@ bool driving_is_over(const Driving *driving, const DrivingState *state);
 
 const Clip *driving_clip(const Driving *driving, const DrivingState *state);
 bool driving_has_down(const Driving *driving, const DrivingState *state, int side);  // whether it has their left foot (0) or right (1) down, and they take no step with it
+bool driving_is_cut_short(const DrivingState *state);  // whether a pose that is held is mixed into the clip they are in
 Moment driving_moment(const Driving *driving, const DrivingState *state);
 
 // How they are on the stage, or were a moment ago, when their feet are where they are now; all of the pose but its places.

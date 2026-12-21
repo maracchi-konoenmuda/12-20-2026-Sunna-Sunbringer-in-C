@@ -155,6 +155,7 @@ class Watched:
         self.balls = [[tuple(map(float, r[6 + 5 * side:9 + 5 * side])) for r in rows] for side in (0, 1)]
         self.down = [[r[10 + 5 * side] == "1" for r in rows] for side in (0, 1)]
         self.hips = [tuple(map(float, r[16:19])) for r in rows]
+        self.cut_short = [r[19] == "1" for r in rows]
 
     def shifts(self):
         return [shift for side in (0, 1) for shift in spans(self.balls[side], self.down[side])]
@@ -177,9 +178,20 @@ class Watched:
 
     def roughness(self):
         """By how many metres the hips were, at their roughest, off the middle between where they were a 60th of a second before and after."""
+        return max(rough for _, rough in self.how_rough())
+
+    def how_rough(self):
         h, t = self.hips, self.times
-        even = [i for i in range(1, len(h) - 1) if t[i + 1] - t[i - 1] > 0.033 and abs(t[i + 1] - 2 * t[i] + t[i - 1]) < 0.0005]
-        return max(math.dist(h[i], [(x + y) / 2 for x, y in zip(h[i - 1], h[i + 1])]) for i in even)
+        for i in range(1, len(h) - 1):
+            if t[i + 1] - t[i - 1] > 0.033 and abs(t[i + 1] - 2 * t[i] + t[i - 1]) < 0.0005:
+                yield i, math.dist(h[i], [(x + y) / 2 for x, y in zip(h[i - 1], h[i + 1])])
+
+    def roughness_apart(self):
+        """The same twice: apart from where one crossing came before the mixing of another was over, and there."""
+        apart, cut_short = [0.0], [0.0]
+        for i, rough in self.how_rough():
+            (cut_short if any(self.cut_short[i - 1:i + 2]) else apart).append(rough)
+        return max(apart), max(cut_short)
 
 
 # ---- Driving them ----
@@ -279,8 +291,9 @@ def main():
     for number, watched in enumerate(found):
         shifts = watched.shifts()
         far, when, where = watched.worst()
+        apart, cut_short = watched.roughness_apart()
         print(f"  row {number:<3} {len(shifts):4} times: at most {100 * max(shifts):4.1f} cm, on average {100 * mean(shifts):.2f}; "
-              f"hips {1000 * watched.roughness():.1f} mm rough; the furthest at {when:.1f} s, {where}")
+              f"hips {1000 * apart:.1f} mm rough, {1000 * cut_short:.1f} where a mixing was cut short; the furthest at {when:.1f} s, {where}")
     every = [shift for watched in found for shift in watched.shifts()]
     print(f"  at most {100 * max(every):.1f} cm, on average {100 * mean(every):.2f}, of {len(every)} times")
 

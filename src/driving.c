@@ -552,7 +552,16 @@ static void come_round(Driving *driving, float seconds, DrivingState *state)
     if (head->kind == DRIVEN_TURNS_BACK || head->kind == DRIVEN_TURNS_ROUND) {
         float gone = turn_at(gait, state->seconds) / gait->turns, next = turn_at(gait, state->seconds + seconds) / gait->turns;
         if (next < 0.999f && head->kind == DRIVEN_TURNS_ROUND) {  // it takes them further round, or less far
-            turn_by(driving, off * between(0, (next - gone) / (1 - gone), 1), true, seconds, state);
+            // Asked another way when little of the clip is left, they would be flung round: what then remains they come round after it.
+            float most = numbers->at_most[0] * seconds;
+            float by = off * between(0, (next - gone) / (1 - gone), 1);
+            state->turning = 0;
+            if (fabsf(by) > most) {  // and they go on turning as fast as that, so far as they can still come to rest in time
+                float rest = fabsf(off) - most, going = fminf(numbers->at_most[0], numbers->quickly[0] * rest);
+                state->turning = by < 0 ? -going : going;
+                by = by < 0 ? -most : most;
+            }
+            turn_by(driving, by, true, seconds, state);
             return;
         }
         // Braking before they turn back they stand on both feet: turned further, one of them would be dragged.
@@ -663,6 +672,8 @@ bool driving_has_down(const Driving *driving, const DrivingState *state, int sid
 {
     return has_down(driving, state, 0, side) && state->feet.foot[side].stepping < 0;
 }
+
+bool driving_is_cut_short(const DrivingState *state) { return state->from < 0 && share_of_next(state, 0) < 1; }
 
 Moment driving_moment(const Driving *driving, const DrivingState *state)
 {

@@ -90,12 +90,13 @@ class RealWindow(HiddenRun):
                                    cwd=self.folder)
         self.addCleanup(running.wait)
         self.addCleanup(running.kill)
-        ends = time.monotonic() + 60
+        ends = time.monotonic() + 180  # with few processors, as on GitHub, it takes over a minute
         looked = 0
         while running.poll() is None:
             self.assertLess(time.monotonic(), ends, "it hangs")
             self.assertEqual(windows_seen_of(running.pid), ([], False))
             looked += 1
+            time.sleep(0.02)  # looking without a pause takes a processor away from it
         self.assertEqual(running.returncode, 0)
         self.assertGreater(looked, 10)
 

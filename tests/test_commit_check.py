@@ -49,6 +49,44 @@ class CommitCheck(unittest.TestCase):
         self.assertIn(name, said)
         self.assertIn(because, said)
 
+    def test_a_limit_changed_in_a_test_is_told_in_the_message(self):
+        """With both numbers, each on a line of its own; whatever else changes in a test needs none."""
+        limits = "self.assertLess(rough, {}, f'row {{row}}')  # {}\nself.assertAlmostEqual(high, 0.5, delta={})\nwait = {}\n"
+        path = self.folder / "tests" / "test_her.py"
+        path.parent.mkdir()
+
+        def commit(message, *numbers):
+            path.write_text(limits.format(*numbers))
+            self.git("add", "tests/test_her.py")
+            done = self.git("commit", "--quiet", "-m", message)
+            return done.returncode == 0, done.stderr
+
+        self.assertTrue(commit("Begin", 0.03, "so", 0.1, 5)[0])
+        self.assertTrue(commit("Wait longer, and say more", 0.03, "for 7 reasons", 0.1, 6)[0])
+        taken, said = commit("Look away", 0.05, "so", 0.1, 6)
+        self.assertFalse(taken)
+        self.assertIn("Limit: 0.03 -> 0.05", said)
+        self.assertFalse(commit("Limit: 0.03 to something looser", 0.05, "so", 0.1, 6)[0])
+        self.assertFalse(commit("Two\n\nLimit: 0.03 -> 0.05, for a reason", 0.05, "so", 0.2, 6)[0])
+        self.assertTrue(commit("Two\n\nLimit: 0.03 -> 0.05, for a reason\nLimit: 0.1 -> 0.2, for another", 0.05, "so", 0.2, 6)[0])
+
+    def test_a_limit_told_where_it_was_made_may_come_in_by_a_merge(self):
+        def commit(name, text, message):
+            path = self.folder / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(text)
+            self.git("add", name)
+            return self.git("commit", "--quiet", "-m", message).returncode
+        self.assertEqual(commit("tests/test_her.py", "self.assertTrue(1 < rough <= 3)\n", "Begin"), 0)
+        begun = self.git("branch", "--show-current").stdout.strip()
+        self.git("checkout", "--quiet", "-b", "looser")
+        self.assertNotEqual(commit("tests/test_her.py", "self.assertTrue(1 < rough < 5)\n", "Limit: 5 -> 3, the wrong way round"), 0)
+        self.assertEqual(commit("tests/test_her.py", "self.assertTrue(1 < rough < 5)\n", "Squashed\n\n    Limit: 3cm -> 5cm. So it is in 3_rows"), 0)
+        self.git("checkout", "--quiet", begun)
+        self.assertEqual(commit("README.md", "# Other\n", "Other"), 0)
+        merged = self.git("merge", "--no-edit", "looser")
+        self.assertEqual(merged.returncode, 0, merged.stderr)
+
     def test_our_own_code_and_words_pass(self):
         for name in ("src/viewer.c", "src/drawing.hlsl", "README.md", "build.cmd", "tools/get_compiler.ps1", "Makefile",
                      "tools/extract_character/Program.cs", "tools/extract_character/extract_character.csproj"):

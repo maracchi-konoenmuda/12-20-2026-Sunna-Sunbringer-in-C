@@ -93,10 +93,16 @@ if it is damaged, a card says so for a while, with the reason.
 All clips that bear the character's name are in it; of those that cannot be played, such as those for another outfit, only the name and the
 reason. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
 
+`tools\extract_character.cmd Summer --controller` prints how the game goes from clip to clip: of each state of a controller its clip, and each way
+into another, from which frame, for what, into which frame and over how long. It takes the figure in town; name another after it, such as one of
+the cat, and one that is not there has it list which are. It writes no file.
+
 A check holds back commits, merges and pushes with game data in them, or files made from it: the hooks in `.githooks` run
 `tools/check_commit.py`, which lets only small text files of our own kinds through, and none that look like data written out.
 `build.cmd` turns it on in your clone (`git config core.hooksPath .githooks`), or says that nothing is checked, if git takes its hooks from elsewhere.
 It cannot tell words or code copied out of the game from ours: that stays with whoever commits.
+The same check holds back a commit that changes the number of a limit in a test (`assertLess` and its like), until its message has a line such as
+`Limit: 0.03 -> 0.05, and why`. A limit that is worded anew or taken out it does not see: that is for whoever reviews.
 
 ## Test
 
@@ -107,7 +113,7 @@ It cannot tell words or code copied out of the game from ours: that stays with w
 
 The second runs only the tests with NAME in their names, and lists them. Every test of the viewer runs it as it is, hidden, with a
 script of what the owner would do, and looks at the picture and the report it gives back. They draw on the processor alone, so no graphics
-card is needed, and use characters made up of a few boxes (`tests/made_up.py`), so no game data is either. GitHub runs them too, after each push
+card is needed, and use characters made up of a few boxes (`tests/made_up.py`), so no game data is either. GitHub runs them too, for each pull request and on `main`
 (`.github/workflows/tests.yml`). Those in `tests/test_window.py` open the viewer's real window, which is never shown: nothing appears on your screen while they run.
 What only a shown window does they do not see. After a change to `window.c`, open the viewer and drag its edge, maximize it, go full screen
 and back, and move it to a screen with other scaling, if you have one.
@@ -175,8 +181,8 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 |---|---|
 | `get_compiler.ps1` | fetches the compiler |
 | `compile_shader.c` | compiles the shaders while the viewer is built |
-| `check_commit.py` | keeps game data out of commits |
-| `extract_character.cmd`, `extract_character/` | take a character out of the game, into a data file |
+| `check_commit.py` | keeps game data out of commits, and has changed limits of tests told |
+| `extract_character.cmd`, `extract_character/` | take a character out of the game, into a data file; print a controller |
 | `compare_with_blender.py` | holds how a character moves against Blender |
 | `measure_driving.py` | holds the feet of a character who is driven against their own clips |
 | `search_driving.py` | finds the numbers of driving that no clip gives |

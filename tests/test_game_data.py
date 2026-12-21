@@ -1,8 +1,20 @@
 """What the owner is told when there is no game data to show."""
 
+import re
 import unittest
 
+import made_up
 from hidden_run import ROOT, HiddenRun
+
+
+class VersionOfTheData(unittest.TestCase):
+    def test_all_who_write_and_read_a_character_have_the_same(self):
+        """The viewer reads what the extraction writes, and what the tests make up."""
+        def number(name, before):
+            return int(re.search(before + r" = (\d+)", (ROOT / name).read_text(encoding="utf-8")).group(1))
+        read = number("src/character.h", "CHARACTER_VERSION")
+        self.assertEqual(number("tools/extract_character/Program.cs", "const uint Version"), read)
+        self.assertEqual(made_up.VERSION, read)
 
 
 class MissingGameData(HiddenRun):

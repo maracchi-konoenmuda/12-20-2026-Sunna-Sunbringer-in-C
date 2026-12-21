@@ -526,23 +526,30 @@ static partial class ExtractCharacter
         if (given.Length != 6)
         {
             Console.Error.WriteLine("usage: extract_character NAME-IN-THE-GAME NAME OUTPUT GAME-DATA-FOLDER INDEX.json MAP.bin");
+            Console.Error.WriteLine("       extract_character NAME-IN-THE-GAME --controller FIGURE GAME-DATA-FOLDER INDEX.json MAP.bin");
             return 1;
         }
         Logger.Default = new Errors();
         TypeFlags.SetTypes(new Dictionary<ClassIDType, (bool, bool)>());
         foreach (var kind in new[] { ClassIDType.Animator, ClassIDType.GameObject, ClassIDType.Transform, ClassIDType.Mesh, ClassIDType.Material,
-                     ClassIDType.Texture2D, ClassIDType.SkinnedMeshRenderer, ClassIDType.MonoBehaviour, ClassIDType.MonoScript, ClassIDType.AnimationClip, ClassIDType.TextAsset, ClassIDType.AnimatorController })
+                     ClassIDType.Texture2D, ClassIDType.SkinnedMeshRenderer, ClassIDType.MonoBehaviour, ClassIDType.MonoScript, ClassIDType.AnimationClip, ClassIDType.TextAsset, ClassIDType.AnimatorController,
+                     ClassIDType.AnimatorOverrideController })
             TypeFlags.SetType(kind, true, true);
         try
         {
             var bundles = new Bundles(given[3], given[5]);
             var index = ReadIndex(given[4], bundles);
+            if (given[1] == "--controller")
+            {
+                PrintController(given[0], given[2], bundles, index);
+                return 0;
+            }
             Extract(given[0], given[1], given[2], bundles, index);
             return ExtractStage(given[0], given[1], given[2], bundles, index);
         }
         catch (Exception e)
         {
-            Console.Error.WriteLine($"{given[1]} was not taken out of the game, and no file was changed: {Reason(e)}");
+            Console.Error.WriteLine(given[1] == "--controller" ? $"The controller was not read: {Reason(e)}" : $"{given[1]} was not taken out of the game, and no file was changed: {Reason(e)}");
             return 1;
         }
     }
