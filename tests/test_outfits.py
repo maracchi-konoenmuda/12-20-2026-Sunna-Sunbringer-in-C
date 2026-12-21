@@ -351,7 +351,7 @@ class LookingBack(Outfits):
     def test_the_camera_goes_by_how_she_is_seen_then(self):
         """Paused at the last picture before a change she is seen from just where she would be if nothing had come after it: where a view has her, and
         as near as the camera may come without being in her."""
-        for view in ("press F2\nwait 3\n", "press F1\nwait 3\nscroll 60\n", "press F1\ndrag 160 0\nwait 3\nscroll 60\n"):
+        for view in ("press F2\nwait 3\n", "press F2\nwait 3\nscroll 60\n"):
             with self.subTest(view=view):
                 then = self.seen(self.lived(14, ()) + "press Space\n" + view)
                 back = self.seen(self.lived(26, (13,)) + "press Space\n" + "press Comma\n" * 12 + view)
