@@ -20,8 +20,10 @@ static void report_box(const Box *box, FILE *out)
         box->high.z);
 }
 
-static void report_boxes(const Character *character, const Pose *pose, FILE *out)
+static void report_boxes(const Character *character, const Pose *pose, const Swing *swing, const Clip *clip, FILE *out)
 {
+    static bool swings[MOST_BONES];
+    swing_mark(swing, clip, swings);
     Box all = {}, box;
     bool any = false;
     for (uint32_t i = 0; i < character->part_count; i++)
@@ -30,6 +32,10 @@ static void report_boxes(const Character *character, const Pose *pose, FILE *out
             any = true;
             fprintf(out, "part %s ", character->parts[i].head->name.text);
             report_box(&box, out);
+            if (pose_box_without(character, pose, i, swings, &box)) {  // what is where the clip has it
+                fprintf(out, "still of %s ", character->parts[i].head->name.text);
+                report_box(&box, out);
+            }
         }
     if (any)
         report_box(&all, out);
@@ -119,12 +125,12 @@ static void report_controls(const Viewer *viewer, FILE *out)
     }
 }
 
-static void report_character(const Character *character, const Pose *pose, FILE *out)
+static void report_character(const Character *character, const Pose *pose, const Swing *swing, const Clip *clip, FILE *out)
 {
     fprintf(out, "character: %s\noutfit: %s\n", character->name, character->outfit);
     report_parts(character, true, out);
     report_parts(character, false, out);
-    report_boxes(character, pose, out);
+    report_boxes(character, pose, swing, clip, out);
     for (uint32_t i = 0; i < character->shape_count; i++) {
         const ShapeHead *shape = character->shapes[i].head;
         fprintf(out, "shape %s %s: %.4f\n", character->parts[shape->part].head->name.text, shape->name.text, pose->shapes[i]);
@@ -163,7 +169,7 @@ void viewer_report(const Viewer *viewer, FILE *out)
         report_playing(viewer->them.seen, &now, out);
         report_controls(viewer, out);
         replay_bar_report(&viewer->bar, &viewer->them.replay, out);
-        report_character(&viewer->them.shown->character, &viewer->them.shown->pose, out);
+        report_character(&viewer->them.shown->character, &viewer->them.shown->pose, &viewer->them.shown->playing.swing, viewer->them.seen->clip, out);
         swing_report(&viewer->them.shown->playing.swing, viewer->them.seen->clip, &viewer->them.shown->pose, out);
     }
 }

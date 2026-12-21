@@ -53,6 +53,7 @@ size_t swing_state_size(const Swing *swing);  // in bytes
 
 bool swing_has_any(const Swing *swing, const Clip *clip);  // whether anything swings in that clip
 
+void swing_mark(const Swing *swing, const Clip *clip, bool *bones);  // of all bones those that swing in it, and what hangs from them
 OwnMoves swing_own_in(const Swing *swing, const Clip *clip);
 
 // From one clip to another, or over a stretch of time that nobody works out: let go of it as it was seen, and take it up in the pose

@@ -163,7 +163,20 @@ Box box_round(const Box *a, const Box *b)
     };
 }
 
+static bool hangs_on_any(const Part *part, const Vertex *vertex, const bool *bones)
+{
+    bool any = false;
+    for (int i = 0; i < 4; i++)
+        any = any || (vertex->weights[i] && bones[part->joints[vertex->joints[i]].bone]);
+    return any;
+}
+
 bool pose_box(const Character *character, const Pose *pose, uint32_t number, Box *box)
+{
+    return pose_box_without(character, pose, number, nullptr, box);
+}
+
+bool pose_box_without(const Character *character, const Pose *pose, uint32_t number, const bool *bones, Box *box)
 {
     const Part *part = &character->parts[number];
     Vertex *vertices = part_is_seen(part) ? malloc(part->head->vertices * sizeof *vertices) : nullptr;
@@ -174,7 +187,10 @@ bool pose_box(const Character *character, const Pose *pose, uint32_t number, Box
     for (uint32_t k = 0; k < part->head->sections; k++) {
         const Section *section = &part->sections[k];
         for (uint32_t n = 0; section_is_seen(part, section) && n < section->count; n++) {
-            Vector at = pose_point(pose, part, &vertices[part->indices[section->first + n]]);
+            const Vertex *vertex = &vertices[part->indices[section->first + n]];
+            if (bones && hangs_on_any(part, vertex, bones))
+                continue;
+            Vector at = pose_point(pose, part, vertex);
             *box = box_round(box, &(Box){at, at});
         }
     }

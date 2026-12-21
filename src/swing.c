@@ -194,6 +194,18 @@ bool swing_has_any(const Swing *swing, const Clip *clip)
     return false;
 }
 
+void swing_mark(const Swing *swing, const Clip *clip, bool *bones)
+{
+    const Character *character = &swing->character;
+    const bool *loose = loose_in(swing, clip);
+    memset(bones, 0, character->bone_count);
+    for (uint32_t i = 0; i < character->cloth_count; i++)
+        for (uint32_t k = 0; k < character->cloths[i].head->points; k++, loose++)
+            bones[character->cloths[i].points[k].bone] |= *loose;
+    for (uint32_t i = 0; i < character->bone_count; i++)
+        bones[i] = bones[i] || (character->bones[i].parent >= 0 && bones[character->bones[i].parent]);
+}
+
 OwnMoves swing_own_in(const Swing *swing, const Clip *clip) { return swing->own[clip - swing->character.clips]; }
 
 // ---- What sways by itself ----

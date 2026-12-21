@@ -8,8 +8,9 @@ little in common but the game. OVER.anim is an outfit's own clip, which the game
 lie apart, by how much the box round each part differs, and by how much the shapes of the face do. It fails if a bone or a box is more
 than a millimetre off, or a shape more than a hundredth.
 
-What a clip leaves still swings in the viewer, and not in Blender: a bone that hangs from one that swings is left out, and named. So the
-box round a part of which some hangs on what swings may differ: by how much is said, but it is no fault.
+What a clip leaves still swings in the viewer, and not in Blender: a bone that hangs from one that swings is left out, and named. So is, in the box round a
+part, what hangs on any that swings: the rest of the part is compared. It says how many parts are compared whole, how many so, and which not at all, as
+all of them swings. It fails if there is no part to compare.
 """
 
 import json
@@ -126,7 +127,8 @@ for clip in asked["clips"]:
         frame = math.floor(seconds * clip["rate"])
         scene.frame_set(frame, subframe=seconds * clip["rate"] - frame)
         depsgraph = bpy.context.evaluated_depsgraph_get()
-        now = {"bones": {}, "boxes": {}, "shapes": {}, "above": {}, "carried": {}, "found": f"{bones_moved} of {moved}"}
+        now = {"bones": {}, "boxes": {}, "still": {}, "shapes": {}, "whole": [], "above": {}, "found": f"{bones_moved} of {moved}"}
+        swings = {bone.name for bone in armature.data.bones if {bone.name, *(above.name for above in bone.parent_recursive)} & set(clip["swings"])}
         for thing in scene.objects:
             seen = thing.evaluated_get(depsgraph)
             if thing.type == "MESH" and thing.data.shape_keys:
@@ -141,9 +143,13 @@ for clip in asked["clips"]:
                 now["bones"].setdefault(thing.name, place(seen.matrix_world.translation))
             elif thing.type == "MESH" and thing.name in asked["shown"]:
                 corners = [place(seen.matrix_world @ v.co) for v in seen.to_mesh().vertices]
-                carries = {group.group for v in thing.data.vertices for group in v.groups if group.weight > 0}
-                now["carried"][thing.name] = [group.name for group in thing.vertex_groups if group.index in carries]
                 now["boxes"][thing.name] = [f(c[i] for c in corners) for f in (min, max) for i in range(3)]
+                swinging = {group.index for group in thing.vertex_groups if group.name in swings}
+                still = [c for c, v in zip(corners, thing.data.vertices, strict=True) if not any(g.group in swinging and g.weight > 0 for g in v.groups)]
+                if len(still) == len(corners):
+                    now["whole"].append(thing.name)
+                if still:
+                    now["still"][thing.name] = [f(c[i] for c in still) for f in (min, max) for i in range(3)]
         told.append(now)
 json.dump(told, open(out, "w"))
 """
@@ -177,7 +183,7 @@ def in_viewer(character, files, folder):
         passage = report.get("passing into it", "0 of 0 s").split()[2]
         length = float(report["moment"].split()[2])
         moments = [round(length * i / MOMENTS, 4) for i in range(MOMENTS)]
-        clips.append({"name": name, "files": [str(file.resolve()) for file in those], "rate": 60, "moments": moments})
+        clips.append({"name": name, "files": [str(file.resolve()) for file in those], "rate": 60, "moments": moments, "swings": [bone for bone in report["swings"].split(", ") if bone]})
         waits = "".join(f"wait {moment - before:.4f}\nreport {moment}.txt\n" for before, moment in zip([0, *moments], moments))
         run_viewer(character, folder, f"{pick}wait {passage}\n{waits}")
         reports += [report_of(folder / f"{moment}.txt") for moment in moments]
@@ -194,25 +200,24 @@ def swung(ours, theirs):
     return {bone for bone, above in theirs["above"].items() if swings & set(above)}
 
 
+def boxes_of(ours, start):
+    return {name[len(start):-6]: numbers(value) for name, value in ours.items() if name.startswith(start) and name.endswith(" fills")}
+
+
 def compare(ours, theirs):
-    """The most by which each kind of thing differs, and what it is that does: bones, boxes round parts, shapes, and boxes round parts that swing."""
+    """The most by which each kind of thing differs, and what it is that does: bones, boxes round what does not swing of the parts, and shapes."""
     left_out = swung(ours, theirs)
-    swinging = left_out | set(ours["swings"].split(", "))
     bones = {name[5:]: numbers(value) for name, value in ours.items() if name.startswith("bone ")}
-    boxes = {name[5:-6]: numbers(value) for name, value in ours.items() if name.startswith("part ")}
+    boxes, still = boxes_of(ours, "part "), boxes_of(ours, "still of ")
     shapes = {name[6:]: float(value) for name, value in ours.items() if name.startswith("shape ")}
     missing = (bones.keys() - theirs["bones"].keys()) | (boxes.keys() - theirs["boxes"].keys()) | (shapes.keys() - theirs["shapes"].keys())
     if missing or not bones or not boxes:
         sys.exit(f"Blender's model lacks {', '.join(sorted(missing)) or 'everything'}.")
-
-    def most_of_boxes(swings):
-        return max(((max(abs(a - b) for a, b in zip(box, theirs["boxes"][name], strict=True)), name) for name, box in boxes.items()
-                    if bool(swinging & set(theirs["carried"][name])) == swings), default=(0, "none"))
-
+    if still.keys() != theirs["still"].keys():
+        sys.exit(f"Only one of the two has something that does not swing of {', '.join(sorted(still.keys() ^ theirs['still'].keys()))}.")
     return (max((math.dist(at, theirs["bones"][name]), name) for name, at in bones.items() if name not in left_out),
-            most_of_boxes(False),
-            max(((abs(share - theirs["shapes"][name]), name) for name, share in shapes.items()), default=(0, "none")),
-            most_of_boxes(True))
+            max(((max(abs(a - b) for a, b in zip(box, theirs["still"][name], strict=True)), name) for name, box in still.items()), default=(0, "none")),
+            max(((abs(share - theirs["shapes"][name]), name) for name, share in shapes.items()), default=(0, "none")))
 
 
 def main():
@@ -236,14 +241,16 @@ def main():
         mine, reports = reports[:len(clip["moments"])], reports[len(clip["moments"]):]
         other, theirs = theirs[:len(mine)], theirs[len(mine):]
         worst = [max(kind) for kind in zip(*map(compare, mine, other, strict=True))]
-        (bone, of_bone), (box, of_box), (shape, of_shape), (swings, of_swings) = worst
-        good = good and bone <= MOST and box <= MOST and shape <= MOST_OF_A_SHAPE
+        (bone, of_bone), (box, of_box), (shape, of_shape) = worst
+        parts, still, whole = other[0]["boxes"], other[0]["still"], other[0]["whole"]
+        good = good and still and bone <= MOST and box <= MOST and shape <= MOST_OF_A_SHAPE
         print(f"{clip['name']}, at {len(mine)} moments. Blender's model has {other[0]['found']} things it moves. At most apart:")
         print(f"  {bone * 1000:8.3f} mm  bone {of_bone}")
         print(f"  {box * 1000:8.3f} mm  box round {of_box}")
         print(f"  {shape * 100:8.3f} %   shape {of_shape}")
-        if swings:
-            print(f"  {swings * 1000:8.3f} mm  box round {of_swings}, of which some swings: no fault")
+        print(f"  compared: {len(whole)} of {len(parts)} parts whole, {len(still) - len(whole)} but for what swings of them")
+        if not_at_all := sorted(parts.keys() - still.keys()):
+            print(f"  not compared, as all of them swings: {', '.join(not_at_all)}")
         if left_out := sorted(swung(mine[0], other[0])):
             print(f"  left out, as they swing: {', '.join(left_out)}")
     return 0 if good else 1
