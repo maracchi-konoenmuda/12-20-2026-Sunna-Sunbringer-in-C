@@ -59,7 +59,8 @@ three outfits. That holds for as long as this is known:
 - driving that began once. Picked, driven, picked and driven again, each within 0.3 s, it jumped by up to 22 mm.
 
 Two things no clip can tell, as the other outfit was not played then: how what swings swung, and from where a bone sets out that swung in the clip she left and is keyed in the next.
-Both begin from how they hang at rest. In Tea Break, the only one it was seen in, the lower half of the skirt is so up to 35 mm from where it would have swung, whenever she changes: measured at
+Both begin from how they hang at rest. In Tea Break, the only one it was seen in, the lower half of the skirt is so up to 42 mm from where it would have swung, whenever she changes. That was seen
+once, as a clip was picked while she was driven, and up to 35 mm at
 400 moments, a millisecond apart about the ends of passages and mixings, and throughout the first dance.
 
 ### How long a change takes

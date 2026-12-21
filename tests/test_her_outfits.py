@@ -197,7 +197,7 @@ class HerOutfits(HiddenRun):
                         swings = {f"bone {bone}" for bone in was["swings"].split(", ")}
                         for bone, place in there.items():
                             if "Elf" not in bone:
-                                self.assertLess(math.dist(place, here[bone]), 0.02 if bone in swings else 0.0005, f"{outfit}, {way!r}, {at} ms, {name}: {bone}")
+                                self.assertLess(math.dist(place, here[bone]), 0.01 if bone in swings else 0.0005, f"{outfit}, {way!r}, {at} ms, {name}: {bone}")
 
     def test_in_both_dances_nothing_flies_off_as_she_changes(self):
         """Seen from her hips no bone goes further in a 120th of a second than it does later in the same dance, but for a little."""
