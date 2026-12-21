@@ -3,6 +3,9 @@ rem Takes a character out of your copy of the game, into a data file for the vie
 rem     tools\extract_character.cmd NAME-IN-THE-GAME [NAME [FOLDER]]
 rem writes assets\characters\NAME.character, or FOLDER\NAME.character. Only if all went well does it replace an earlier one.
 rem NAME is what the character is called here; without it, what the game's files call them.
+rem     tools\extract_character.cmd NAME-IN-THE-GAME --controller [FIGURE]
+rem writes nothing, and prints how the game goes from clip to clip with one of their figures: the one in town (MainCity), or FIGURE. One that
+rem is not there has it say which are.
 rem
 rem These say where things are (README.md, "Game data", says how to come by them):
 rem     GAME_DATA     the game's folder ZenlessZoneZero_Data
@@ -34,4 +37,11 @@ set "MADE=%ROOT%\build\extract_character"
 set "OBJECTS=%MADE:\=/%/objects/"
 dotnet build "%ROOT%\tools\extract_character\extract_character.csproj" -c Release -v quiet -nologo -clp:ErrorsOnly;NoSummary -o "%MADE%" ^
     "-p:BaseIntermediateOutputPath=%OBJECTS%" "-p:AnimeStudio=%ANIME_STUDIO%" || exit /b 1
+if "%~2"=="--controller" goto controller
 "%MADE%\extract_character.exe" "%~1" "%CALLED%" "%FOLDER%\%CALLED%.character" "%GAME_DATA%" "%GAME_INDEX%" "%GAME_MAP%"
+exit /b %ERRORLEVEL%
+
+:controller
+set "FIGURE=%~3"
+if not defined FIGURE set "FIGURE=MainCity"
+"%MADE%\extract_character.exe" "%~1" --controller "%FIGURE%" "%GAME_DATA%" "%GAME_INDEX%" "%GAME_MAP%"
