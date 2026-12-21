@@ -66,8 +66,8 @@ Any other picture takes 2 to 3 ms, and one of 60 a second has 16.7 ms.
 | Driven | 15 / 8 | 22 / 12 | 24 / 13 |
 | In the midst of passages | 17 / 9 | 32 / 23 | 35 / 25 |
 
-With the buttons about half of it is painting them anew, and else most of it is that what is put on comes to rest: a second of swinging. So a change may hold up one picture, or two in a passage, and
-is not seen to. In other runs a single change took 40 to 200 ms, each time another one: that was the machine, and not the change.
+With the buttons about half of it is painting them anew, and else most of it is that what is put on comes to rest: a second of swinging. So of 60 pictures a second a change may hold up one, or two in a passage.
+In other runs a single change took 40 to 200 ms, each time another one: that was the machine, and not the change.
 
 ## Looking back
 
