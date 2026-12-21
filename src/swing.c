@@ -90,6 +90,41 @@ static void mark_keyed(const Character *character, const Clip *clip, bool *keyed
     }
 }
 
+// Marks each bone that some clip moves, and only the one itself.
+static void mark_moved(const Clip *clip, bool *moved)
+{
+    for (uint32_t i = 0; i < clip->track_count; i++)
+        if (clip->tracks[i].head->moves < TRACK_SHAPE && clip->tracks[i].head->keys > 1)
+            moved[clip->tracks[i].head->target] = true;
+}
+
+// Finds what becomes in that clip of the bones that only this outfit has. Those that move anywhere are marked; the other marks are to work with.
+static OwnMoves find_own(const Swing *swing, const Clip *clip, const bool *moved_anywhere, bool *moves)
+{
+    const Character *character = &swing->character;
+    const bool *loose = loose_in(swing, clip);
+    OwnMoves own = {};
+    if (!character->bone_in_default)
+        return own;
+    memset(moves, 0, character->bone_count);
+    mark_moved(clip, moves);
+    for (uint32_t i = 0; i < character->cloth_count; i++)
+        for (uint32_t k = 0; k < character->cloths[i].head->points; k++, loose++)
+            if (*loose) {
+                uint32_t bone = character->cloths[i].points[k].bone;
+                moves[bone] = true;
+                own.swings = own.swings || character->bone_in_default[bone] < 0;
+            }
+    for (uint32_t i = 0; i < character->bone_count; i++) {
+        int32_t parent = character->bones[i].parent;
+        if (character->bone_in_default[i] >= 0)
+            continue;
+        moves[i] = moves[i] || (parent >= 0 && character->bone_in_default[parent] < 0 && moves[parent]);
+        own.stays = own.stays || (moved_anywhere[i] && !moves[i]);
+    }
+    return own;
+}
+
 bool swing_create(const Character *character, Swing *swing)
 {
     *swing = (Swing){.character = *character};
@@ -97,11 +132,14 @@ bool swing_create(const Character *character, Swing *swing)
         swing->points += character->cloths[i].head->points;
     size_t count = swing->points;
     swing->loose = calloc(((size_t)character->clip_count + 1) * count + 1, sizeof *swing->loose);
+    swing->own = calloc((size_t)character->clip_count + 1, sizeof *swing->own);
     swing->along = calloc(count + 1, sizeof *swing->along);
     swing->lines = calloc(count + 1, sizeof *swing->lines);
     bool *keyed = calloc((size_t)character->bone_count + 1, sizeof *keyed);
-    if (!swing->loose || !swing->along || !swing->lines || !keyed) {
+    bool *moved = calloc((size_t)character->bone_count + 1, sizeof *moved);
+    if (!swing->loose || !swing->own || !swing->along || !swing->lines || !keyed || !moved) {
         free(keyed);
+        free(moved);
         swing_free(swing);
         return false;
     }
@@ -127,13 +165,19 @@ bool swing_create(const Character *character, Swing *swing)
                 loose[first] = swing->along[first] >= 0 && !keyed[cloth->points[k].bone];
         }
     }
+    for (uint32_t c = 0; c < character->clip_count; c++)
+        mark_moved(&character->clips[c], moved);
+    for (uint32_t c = 0; c < character->clip_count; c++)
+        swing->own[c] = find_own(swing, &character->clips[c], moved, keyed);
     free(keyed);
+    free(moved);
     return true;
 }
 
 void swing_free(Swing *swing)
 {
     free(swing->loose);
+    free(swing->own);
     free(swing->along);
     free(swing->lines);
     *swing = (Swing){};
@@ -149,6 +193,8 @@ bool swing_has_any(const Swing *swing, const Clip *clip)
             return true;
     return false;
 }
+
+OwnMoves swing_own_in(const Swing *swing, const Clip *clip) { return swing->own[clip - swing->character.clips]; }
 
 // ---- What sways by itself ----
 

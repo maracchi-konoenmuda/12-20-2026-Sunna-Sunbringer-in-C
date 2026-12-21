@@ -686,7 +686,7 @@ void viewer_create(Viewer *viewer, const char *assets, const char *character, co
     }
     for (int i = 0; there && i < them->outfit_count; i++)
         if (outfit_can_be_worn(&them->outfits[i]))
-            clip_list_knows_outfit(&viewer->list, &them->outfits[i].character);
+            clip_list_knows_outfit(&viewer->list, &them->outfits[i].playing.swing);
     look(viewer);
     if (!there)
         return;

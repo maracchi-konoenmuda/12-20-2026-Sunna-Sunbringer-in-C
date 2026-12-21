@@ -213,7 +213,7 @@ typedef struct ClipHead {
     uint32_t frames, tracks;  // how many
     float rate;               // frames a second
     float length;             // in seconds; no frame further on than the last one is needed for it
-    uint32_t leaves_outfit;   // 1 if the outfit has clips of its own, and none for this one: then what only that outfit has is moved by no key
+    uint32_t leaves_outfit;   // 1 if the outfit has clips of its own, and none for this one: then what only that outfit has is moved by no key: it swings, or stays as it was built
 } ClipHead;
 
 typedef enum TrackMoves {

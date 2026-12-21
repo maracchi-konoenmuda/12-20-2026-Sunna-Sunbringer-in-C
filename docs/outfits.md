@@ -28,7 +28,8 @@ controllers have the same states, and a second layer that goes along with the fi
 In the file such a clip has the default outfit's name, and what is laid over it is among the tracks that the character's file lacks. The extractor goes by the names, and holds what comes of it against
 every state of the outfit's controllers: it says where one plays otherwise. None does. Driven, she goes by the outfit's own controller in town, whose ways from clip to clip are the default outfit's.
 
-The list says of a dance in which outfits it is, and of a clip where nothing moves what only the outfit has (`leaves_outfit` in `src/character.h`).
+The list says of a dance in which outfits it is, and of a clip where nothing moves what only the outfit has (`leaves_outfit` in `src/character.h`)
+what becomes of that instead: whether it swings, or some of it, or all of it, stays as it was built (`swing_own_in` in `src/swing.h`).
 
 **In the first dance** ten bones of Tea Break's have neither keys nor settings to swing by: they carry the shorts under the petticoat, and stay as they were built to her hips. The skirt and the petticoat
 swing, and are kept out of her thighs by the game's settings. Twice in it she lifts her right knee high in front, at 1.3 to 1.6 s and at

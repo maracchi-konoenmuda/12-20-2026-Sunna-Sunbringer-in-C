@@ -49,15 +49,16 @@ static bool is_found(const ClipHead *clip, const char *search)
     return true;
 }
 
-// "A", "A and B", "A, B and C": the names of the outfits that have the clip, or only of those that have none for what is theirs alone. Gives how many.
-static int name_outfits(const ClipList *list, const Clip *clip, bool left_out, Reason *names)
+// "A", "A and B", "A, B and C": the names of the outfits that have the clip. Gives how many.
+static int name_outfits(const ClipList *list, const Clip *clip, Reason *names)
 {
     const char *all[1 + MOST_OUTFITS];
     int count = 0;
     for (int i = 0; i < list->outfit_count; i++) {
-        const Clip *there = alike_clip(list->character, list->outfits[i], clip);
-        if (there && clip_can_be_played(there) && (!left_out || there->head->leaves_outfit))
-            all[count++] = list->outfits[i]->outfit;
+        const Character *outfit = &list->outfits[i]->character;
+        const Clip *there = alike_clip(list->character, outfit, clip);
+        if (there && clip_can_be_played(there))
+            all[count++] = outfit->outfit;
     }
     size_t length = 0;
     *names = (Reason){};
@@ -66,20 +67,37 @@ static int name_outfits(const ClipList *list, const Clip *clip, bool left_out, R
     return count;
 }
 
+// What becomes of what only that outfit has, if it has clips of its own and none for this one; false if there is nothing to be said.
+static bool left_out_of(const Swing *outfit, const Clip *clip, OwnMoves *own)
+{
+    if (!clip || !clip_can_be_played(clip) || !clip->head->leaves_outfit)
+        return false;
+    *own = swing_own_in(outfit, clip);
+    return own->swings || own->stays;
+}
+
 void clip_list_about(const ClipList *list, const Clip *clip, Reason *about)
 {
     *about = (Reason){};
+    OwnMoves own;
     if (!clip_can_be_played(clip)) {
         refuse(about, "%s", clip->head->why_not.text);
     } else if (clip->head->use == CLIP_DANCE && list->outfit_count > 1) {
-        Reason in, without;
-        int count = name_outfits(list, clip, false, &in), left = name_outfits(list, clip, true, &without);
+        Reason in;
+        int count = name_outfits(list, clip, &in);
         refuse(about, "In the outfit%s %.400s.", count == 1 ? "" : "s", in.text);
-        size_t length = strlen(about->text);
-        if (left)
-            snprintf(about->text + length, sizeof about->text - length, " In %.400s nothing moves its own clothes: they only swing.", without.text);
-    } else if (clip->head->leaves_outfit) {
-        refuse(about, "No clip moves what only %s has here: it only swings.", list->character->outfit);
+        for (int i = 0; i < list->outfit_count; i++) {
+            const Character *outfit = &list->outfits[i]->character;
+            size_t length = strlen(about->text);
+            if (left_out_of(list->outfits[i], alike_clip(list->character, outfit, clip), &own))
+                snprintf(about->text + length, sizeof about->text - length, " In %s nothing moves its own clothes: %s.", outfit->outfit,
+                    !own.stays ? "they only swing" : own.swings ? "some swing, some stay as built" : "they stay as built");
+        }
+    } else {
+        for (int i = 0; i < list->outfit_count; i++)
+            if (list->outfits[i]->character.clips == list->character->clips && left_out_of(list->outfits[i], clip, &own))
+                refuse(about, "No clip moves what only %s has here: %s.", list->character->outfit,
+                    !own.stays ? "it only swings" : own.swings ? "some of it swings, some stays as built" : "it stays as built");
     }
 }
 
@@ -161,7 +179,7 @@ void clip_list_free(ClipList *list)
     *list = (ClipList){};
 }
 
-void clip_list_knows_outfit(ClipList *list, const Character *outfit)
+void clip_list_knows_outfit(ClipList *list, const Swing *outfit)
 {
     if (list->outfit_count > MOST_OUTFITS)
         return;

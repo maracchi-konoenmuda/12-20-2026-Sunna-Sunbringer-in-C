@@ -31,11 +31,18 @@ typedef struct SwingState {
     SwingPoint points[];      // of all cloths, one after the other
 } SwingState;
 
+// What becomes in a clip of the bones that the default outfit has not, where that clip does not key them.
+typedef struct OwnMoves {
+    bool swings;  // some of it does,
+    bool stays;   // and some stays as it was built, though another clip moves it
+} OwnMoves;
+
 // What is the same all the time.
 typedef struct Swing {
     Character character;   // a copy; what it points to is the character's own
     uint32_t points;       // of all cloths
     bool *loose;           // for each clip, and last for none, whether the bone of each point is left to swing
+    OwnMoves *own;         // for each clip what becomes of what only this outfit has
     int32_t *along;        // the point that the bone of each lies along; -1 for none
     struct SwingLine *lines;  // while a step is worked out
 } Swing;
@@ -45,6 +52,8 @@ void swing_free(Swing *swing);
 size_t swing_state_size(const Swing *swing);  // in bytes
 
 bool swing_has_any(const Swing *swing, const Clip *clip);  // whether anything swings in that clip
+
+OwnMoves swing_own_in(const Swing *swing, const Clip *clip);
 
 // From one clip to another, or over a stretch of time that nobody works out: let go of it as it was seen, and take it up in the pose
 // she is in now. It hangs on her just as it did, however suddenly she is elsewhere.

@@ -565,23 +565,35 @@ class TheList(Outfits):
         self.assertIn("chosen", next(v for v in report.values() if v.endswith("| jump | jump | ")))
         self.assertEqual(self.after(script + change + "press Enter\nwait 0.1\n", who)["clip"], "jump")
 
-    def test_of_a_dance_it_says_in_which_outfits_there_is_one_and_where_nothing_moves_their_clothes(self):
+    def test_of_a_dance_it_says_in_which_outfits_there_is_one_and_what_becomes_of_the_clothes_that_no_clip_moves(self):
+        """Blue has a clip for all that only it has. The others have none but for the face: a sash of theirs that a clip moves elsewhere stays as built, a ring
+        swings. What no clip ever moves, such as a button, is not worth a word, nor is what hangs on something that swings."""
         lists = lists_of(test_playing.actor)
         default = character(**lists)
         count, which = len(lists["bones"]), range(len(lists["clips"]))
+        sash, ring, button, bead = bone("sash", 0), bone("ring", 0), bone("button", 0), bone("bead", count + 1)
 
-        def of(called, leaves, clips=which):
-            return character(**{**lists, "textures": [], "clips": [worn(lists["clips"][i], leaves_outfit=leaves) for i in clips]}, outfit=called,
-                             over=(default, [range(count), [0], range(len(lists.get("shapes", ()))), clips]))
-        outfits = {"Blue": of("Blue", 0), "Red": of("Red", 1)}
-        for script, wears in (("", "Default"), ("press V\n", "Blue"), ("press V\npress V\n", "Red")):
-            report = self.after(f"{script}press L\ntype a\n", (default, b""), outfits=outfits)
-            self.assertEqual(report["outfit"], wears)
+        def of(called, bones, leaves, rings=()):
+            """The sash is its first bone, and moves in the clip of her face alone."""
+            clips = [with_tracks(worn(one, leaves_outfit=leaves), lambda frames: [track(ROTATION, count, *[turn(i) for i in range(frames)])] * (
+                bones[:1] == [sash] and (n == 5 or not leaves and n < 8))) for n, one in enumerate(lists["clips"])]
+            cloths = [cloth("ring", [point(count + i), point(count + i, 0, (0, -0.1, 0))]) for i in rings]
+            return character(**{**lists, "textures": [], "clips": clips, "bones": [*lists["bones"], *bones], "cloths": cloths}, outfit=called,
+                             over=(default, [[*range(count), *[-1] * len(bones)], [0], range(len(lists.get("shapes", ()))), which]))
+        outfits = {"Blue": of("Blue", [sash], 0), "Both": of("Both", [sash, ring, button, bead], 1, [1]), "Red": of("Red", [ring, button], 1, [0]),
+                   "Stiff": of("Stiff", [sash, button], 1), "Bare": of("Bare", [button], 1)}
+        dance = ("In the outfits Default, Bare, Blue, Both, Red and Stiff. In Both nothing moves its own clothes: some swing, some stay as built. "
+                 "In Red nothing moves its own clothes: they only swing. In Stiff nothing moves its own clothes: they stay as built.")
+        said = {"Both": "some of it swings, some stays as built.", "Red": "it only swings.", "Stiff": "it stays as built."}
+        for changes, wears in enumerate(["Default", *sorted(outfits)]):
+            report = self.after("press V\n" * changes + "press L\ntype a\n", (default, b""), outfits=outfits)
+            self.assertEqual((report["outfit"], "card" in report), (wears, False))
             rows = {v.split(" | ")[1]: report.get("about " + k) for k, v in report.items() if k.startswith("row ") and v.count(" | ") == 3}
             self.assertGreater(len(rows), 4)
-            self.assertEqual(rows.pop("dance"), "In the outfits Default, Blue and Red. In Red nothing moves its own clothes: they only swing.")
+            self.assertEqual(rows.pop("dance"), dance)
             for name, about in rows.items():
-                self.assertEqual(about, "No clip moves what only Red has here: it only swings." if wears == "Red" else None, name)
+                if "face" not in name:
+                    self.assertEqual(about, f"No clip moves what only {wears} has here: {said[wears]}" if wears in said else None, name)
 
 
 if __name__ == "__main__":
