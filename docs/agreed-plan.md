@@ -28,8 +28,9 @@ The source for the spec. Words are defined in `GLOSSARY.md`.
 - It is part of step 1: the first version the owner sees has her dancing.
 - Both dances play exactly as the game's data has them, at their own speed. Nothing is retimed.
 - The song "ReDreaming Angel" is **not** part of the work yet: the owner will say when to add it. Until then she dances without it. The facts below are for then.
-- The clips: `Avatar_Female_Size01_Summer_Ani_MainCity_Stand_Dancing01_Loop` (12.3 s) and `..._Dancing02_Loop` (13.5 s). Tea Break has the second only.
-  No dance clip named for Cuteness was found.
+- The clips: `Avatar_Female_Size01_Summer_Ani_MainCity_Stand_Dancing01_Loop` (12.3 s) and `..._Dancing02_Loop` (13.5 s). She can do both in every outfit.
+  Corrected on 2026-12-21 from the game's data: that "Tea Break has the second only" is so of the clips made for its clothes. Its controllers have her do the first
+  dance as well, by the default outfit's clip, and nothing then moves its clothes but their swinging. Cuteness has no clips of its own, and dances both by the default outfit's.
 - The song measures 156 beats a minute, so 32 beats last 12.308 s: the first dance is 32 beats long to within 8 ms. The second does not fit the beat as it is.
 - The game's own copy of the song, `audio_wav/streaming/Full/Streamed_SFX_0/53974436.wav` (184.6 s), appears to have no singing.
 - Reference: the music video, https://www.youtube.com/watch?v=7wMz8mDyHgM, dancing from about 0:52. The sung release: https://www.youtube.com/watch?v=zeDsSQir8CM.

@@ -22,6 +22,9 @@ plays (`keyed:` and `swings:`). In a clip that leaves more of them still, more s
 their settings in every clip, both dances among them. The game took those settings from other characters' clothes, as their names say. Not used of them: a number
 for enlarging and one for the drag of the air, whose use is not known.
 
+**In Tea Break** its own clips key the upper half of the skirt and the shorts under it. The lower half of the skirt, the frills of sleeves and wrists, the scarf, bows, ears and bell have
+settings and hardly a key that changes, so they swing in every clip; where the outfit has no clip of its own, such as in the first dance, all of the skirt does.
+
 **The game swings on top of what is keyed**: its settings say that they start from the clip's pose (`SupplyAnim: ByAnimPose`). Here that is left out, by the rule
 above. How much it adds in the game is not known.
 
@@ -49,7 +52,25 @@ The game's own code is not known; this is our reading of the words in its files.
 
 Steps here are 8 ms long, at any rate of pictures, and a share becomes a spring that would go as far in a step of the game's.
 
-Not used, as nothing that swings in these clips has it: springs between neighbours (`HSpring` and others), lying on another cloth
-(`ColPrevCloth`), discs to keep out of, swaying by itself (`AnimBoneSet`), states. Tea Break's skirt and Sunbringer's clothes have some; the tool says which as it takes a
+Two more, which only Tea Break has:
+
+| In the file | Read as |
+|---|---|
+| `AnimBoneSet` | some bones sway by themselves, for ever: once to and fro in so many seconds, between two angles up and down and two from side to side (`RotDegree`). Up is the way the flat side faces: for the skirt that is outwards. `Wave_V` and `Wave_H` are where in the sway the two begin, `PhaseNoisy` how far apart the bones do |
+| `HSpring` | each piece of the skirt is held as far from its neighbours as the clip has them, by one share if they are too far apart and one if too near: so a knee that lifts one takes the next along |
+
+Nothing public was found on what the words mean. They are read as in the owner's Robin project, where the same kind of file was held against a film of the game. What is keyed neither sways nor is moved by a spring.
+
+Of Tea Break's not used, and why:
+
+| In the file | Why not |
+|---|---|
+| `Tension` | stands where other files have `Stretch`, which keeps a line as long as it is: it lets the line give. Tried as a share of the way back to its length, the lines were longer by 3 mm at most in 99 of 100 steps of both dances. Here bones are turned and not moved, so a line stays as long as it is |
+| `AntiFlip` | by its name and its numbers (a point, the two beside it, 60 degrees) it keeps a piece from folding inwards between its neighbours. In both dances, three moods, running, sprinting and turning back no piece folded by more than 49 degrees from how it is as she stands, so it would do nothing. In attacks and falls some fold further, by the keys or by swinging: to be looked at when those are built |
+| `DecayBeg`, `DecayEnd`, `WaveNoisy` | the sway dies away as she gets faster, and is uneven; by which measure is not known. So here she sways as much running as standing |
+| `DragLift` | how the air bears it; the unit is not known |
+| `TopoMesh` | the faces between the pieces, for collisions that the file does not ask for |
+
+Not used either, as nothing of Sunna's has it: lying on another cloth (`ColPrevCloth`), discs to keep out of, states. Sunbringer's clothes have some; the tool says which as it takes a
 character out. It also leaves out lines whose bones lie side by side instead of hanging from one another, such as the spirit's tail: those would have to be moved, not only turned.
 Friction and the width of ribbons are not used either.

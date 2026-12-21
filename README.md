@@ -3,7 +3,7 @@
 A desktop viewer of Sunna and Sunbringer from Zenless Zone Zero, for Windows, written in C (C23) with Direct3D 11. They do what
 you pick, and nothing by their own choice: how they look, move and sound comes from the game's own data.
 
-It is at its beginning: Sunna stands on a bright stage, in her default outfit or in Cuteness, and does what you pick from all the clips the game has for her,
+It is at its beginning: Sunna stands on a bright stage, in her default outfit, in Cuteness or in Tea Break, and does what you pick from all the clips the game has for her,
 both her dances and her moods among them, without a song yet, and you can look at her from any side. What it is to become is in
 [the spec](docs/spec-sunna-and-sunbringer-viewer.md); the words used for it are in [the glossary](GLOSSARY.md).
 
@@ -36,7 +36,7 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **F12** | saves a picture of what you see, without the buttons, in the folder `pictures`, and says where it is |
 | **V** | her next outfit; she goes on with what she does, from the same moment. Its button says which one she wears |
 | **B** | the other stage: the plain one, or the background of her ultimate |
-| **L** | the list of all her clips. Type to search it; **Up**, **Down** and **Enter** or a click pick one |
+| **L** | the list of all her clips, with the reason why one cannot be played, and in which outfits a dance is. Type to search it; **Up**, **Down** and **Enter** or a click pick one |
 | **H** | hides the buttons and the list, and shows them again |
 | **Space** | pause, and go on |
 | **Backspace** | play what she did backwards; **Space** then pauses, and plays it forwards |
@@ -88,8 +88,8 @@ tools\extract_character.cmd Summer Sunna
 ```
 
 This writes `assets\characters\Sunna.character` (285 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
-Beside it goes a file for each other outfit, such as `Sunna.Cuteness.outfit` (29 MB); it holds only what the outfit does not share with the default one, so the two are
-always made together. If one is missing or damaged, the others can be worn all the same. Tea Break is not taken yet.
+Beside it goes a file for each other outfit, such as `Sunna.Cuteness.outfit` (29 MB) and `Sunna.Tea-Break.outfit` (126 MB); it holds only what the outfit does not share with the default one, so the two are
+always made together. If one is missing or damaged, the others can be worn all the same.
 What is in such files is written down in `src\character.h`, and how an outfit is put on in `docs\outfits.md`.
 Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage;
 if it is damaged, a card says so for a while, with the reason.
@@ -144,7 +144,7 @@ moves here with how [Blender](https://www.blender.org/) plays the same clips, at
 python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.anim ...
 ```
 
-`Sunna.Cuteness` instead of `Sunna` does it for that outfit, with its own FBX file.
+`Sunna.Cuteness` instead of `Sunna` does it for that outfit, with its own FBX file. For `Sunna.Tea-Break` give the outfit's own clip after the default outfit's: `CLIP.anim+OVER.anim`.
 
 ## Where things are
 

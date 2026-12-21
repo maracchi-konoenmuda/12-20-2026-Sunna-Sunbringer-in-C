@@ -1,6 +1,6 @@
 # How an outfit is put on
 
-Each outfit has a figure of its own in the game. She does the same in all of them, so an outfit is a change of body, and not of what is played.
+Each outfit has a figure of its own in the game. She does the same in all of them, so an outfit is a change of body, and not of what is played. Only Tea Break has clips of its own, below.
 
 ## In the data
 
@@ -14,8 +14,26 @@ beginning say which bone, texture, shape and clip each of its own is in the defa
 
 The two files belong together: the outfit's has the checksum of the other. So take a character out of the game whole.
 
-An outfit is taken if the game has it use the default outfit's controllers in town. Cuteness does: the very same ones, with all clips. Tea Break has its own, with clips laid over the
-default outfit's; it is not taken yet (#19).
+## Clips of its own
+
+Cuteness has the default outfit's controllers, and with them all its clips. Tea Break has controllers of its own and 98 clips, each named after one of the default outfit's and as long. Its
+controllers have the same states, and a second layer that goes along with the first (Unity's synced layer), always on, with a mask for the bones that only this outfit has:
+
+| Tea Break's own clip | How the game plays it, and so do we |
+|---|---|
+| moves only what this outfit alone has: 91, among them the second dance, standing, walking and running | the default outfit's clip for her body, and this one over it at the same time |
+| moves her body as well: 7, all of them waiting or in the menus | this one instead of the default outfit's |
+| is not there: 46 clips, among them the first dance, the moods and the faces | the default outfit's clip alone; what only this outfit has swings by its settings, and the rest of it is as it was built |
+
+In the file such a clip has the default outfit's name, and what is laid over it is among the tracks that the character's file lacks. The extractor goes by the names, and holds what comes of it against
+every state of the outfit's controllers: it says where one plays otherwise. None does. Driven, she goes by the outfit's own controller in town, whose ways from clip to clip are the default outfit's.
+
+The list says of a dance in which outfits it is, and of a clip where nothing moves what only the outfit has (`leaves_outfit` in `src/character.h`).
+
+**In the first dance** ten bones of Tea Break's have neither keys nor settings to swing by: they carry the shorts under the petticoat, and stay as they were built to her hips. The skirt and the petticoat
+swing, and are kept out of her thighs by the game's settings. Twice in it she lifts her right knee high in front, at 1.3 to 1.6 s and at
+12.1 s until the beginning of the next round: then her thigh comes through the lowest frills of the petticoat there. Nowhere else was it seen to, nor in the second dance, where the animators
+turned all of it along. Nothing was done about it: the game's data has no more to say of it, and whether the game ever shows her so is not known.
 
 ## In the viewer
 
@@ -25,7 +43,7 @@ What is in one outfit and in another is found by `src/alike.c`. To change, the o
 | | |
 |---|---|
 | Clip, moment, place, gesture that is held, gaze | as they are |
-| Passage from one clip into another, expression, driving | the same share of the way, bone by bone; what the first outfit has not is where the clip has it |
+| Passage from one clip into another, expression, driving | the same share of the way, bone by bone; what the first outfit has not, such as the tie in Cuteness, is where the clip has it |
 | What swings in both | hangs as it was seen, and goes on as fast as it did |
 | What swings only in the other | has come to rest in the pose she is in, and goes along with her |
 
