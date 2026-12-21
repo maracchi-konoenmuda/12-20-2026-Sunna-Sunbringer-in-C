@@ -1,15 +1,15 @@
 """Compares how a character is in the viewer with the same clips on the same model as Blender plays them, bone by bone.
 
-    python tools/compare_with_blender.py CHARACTER[.OUTFIT] MODEL.fbx BLENDER.exe CLIP.anim...
+    python tools/compare_with_blender.py CHARACTER[.OUTFIT] MODEL.fbx BLENDER.exe CLIP.anim[+OVER.anim]...
 
 CHARACTER is the name of a file in assets/characters, without its ending, and so is CHARACTER.OUTFIT. MODEL.fbx is the same figure and each CLIP.anim one of its
 clips, under the game's name for it: one that stays in its place, as the viewer takes the way out of those that go somewhere. Both are taken out of the game by another program (AnimeStudio exports them), so that the two have
-little in common but the game. At moments throughout each clip, most of them between two of its frames, it says by how much the bones
+little in common but the game. OVER.anim is an outfit's own clip, which the game lays over the other for what only that outfit has. At moments throughout each clip, most of them between two of its frames, it says by how much the bones
 lie apart, by how much the box round each part differs, and by how much the shapes of the face do. It fails if a bone or a box is more
 than a millimetre off, or a shape more than a hundredth.
 
-What a clip leaves still swings in the viewer, and not in Blender: a bone that hangs from one that swings is left out, and named. The
-box round a part is compared whole, also if a little of the part swings.
+What a clip leaves still swings in the viewer, and not in Blender: a bone that hangs from one that swings is left out, and named. So the
+box round a part of which some hangs on what swings may differ: by how much is said, but it is no fault.
 """
 
 import json
@@ -117,14 +117,16 @@ for clip in asked["clips"]:
     bpy.ops.wm.fbx_import(filepath=model)
     scene = bpy.context.scene
     armature = next(thing for thing in scene.objects if thing.type == "ARMATURE")
-    tracks = read(clip["file"])
+    tracks = {}
+    for file in clip["files"]:
+        tracks.update(read(file))
     moved = sum("Position" in keys for keys in tracks.values())
     bones_moved = play(armature, tracks, clip["rate"])
     for seconds in clip["moments"]:
         frame = math.floor(seconds * clip["rate"])
         scene.frame_set(frame, subframe=seconds * clip["rate"] - frame)
         depsgraph = bpy.context.evaluated_depsgraph_get()
-        now = {"bones": {}, "boxes": {}, "shapes": {}, "above": {}, "found": f"{bones_moved} of {moved}"}
+        now = {"bones": {}, "boxes": {}, "shapes": {}, "above": {}, "carried": {}, "found": f"{bones_moved} of {moved}"}
         for thing in scene.objects:
             seen = thing.evaluated_get(depsgraph)
             if thing.type == "MESH" and thing.data.shape_keys:
@@ -139,6 +141,8 @@ for clip in asked["clips"]:
                 now["bones"].setdefault(thing.name, place(seen.matrix_world.translation))
             elif thing.type == "MESH" and thing.name in asked["shown"]:
                 corners = [place(seen.matrix_world @ v.co) for v in seen.to_mesh().vertices]
+                carries = {group.group for v in thing.data.vertices for group in v.groups if group.weight > 0}
+                now["carried"][thing.name] = [group.name for group in thing.vertex_groups if group.index in carries]
                 now["boxes"][thing.name] = [f(c[i] for c in corners) for f in (min, max) for i in range(3)]
         told.append(now)
 json.dump(told, open(out, "w"))
@@ -160,7 +164,7 @@ def run_viewer(character, folder, script):
 def in_viewer(character, files, folder):
     """The clips, with the moments they are looked at, and how she is at each."""
     clips, reports = [], []
-    for name, file in files.items():
+    for name, those in files.items():
         pick = f"press L\ntype {name}\npress Enter\n"
         run_viewer(character, folder, f"{pick}report begin.txt\n")
         report = report_of(folder / "begin.txt")
@@ -173,7 +177,7 @@ def in_viewer(character, files, folder):
         passage = report.get("passing into it", "0 of 0 s").split()[2]
         length = float(report["moment"].split()[2])
         moments = [round(length * i / MOMENTS, 4) for i in range(MOMENTS)]
-        clips.append({"name": name, "file": str(file.resolve()), "rate": 60, "moments": moments})
+        clips.append({"name": name, "files": [str(file.resolve()) for file in those], "rate": 60, "moments": moments})
         waits = "".join(f"wait {moment - before:.4f}\nreport {moment}.txt\n" for before, moment in zip([0, *moments], moments))
         run_viewer(character, folder, f"{pick}wait {passage}\n{waits}")
         reports += [report_of(folder / f"{moment}.txt") for moment in moments]
@@ -191,24 +195,31 @@ def swung(ours, theirs):
 
 
 def compare(ours, theirs):
-    """The most by which each kind of thing differs, and what it is that does."""
+    """The most by which each kind of thing differs, and what it is that does: bones, boxes round parts, shapes, and boxes round parts that swing."""
     left_out = swung(ours, theirs)
+    swinging = left_out | set(ours["swings"].split(", "))
     bones = {name[5:]: numbers(value) for name, value in ours.items() if name.startswith("bone ")}
     boxes = {name[5:-6]: numbers(value) for name, value in ours.items() if name.startswith("part ")}
     shapes = {name[6:]: float(value) for name, value in ours.items() if name.startswith("shape ")}
     missing = (bones.keys() - theirs["bones"].keys()) | (boxes.keys() - theirs["boxes"].keys()) | (shapes.keys() - theirs["shapes"].keys())
     if missing or not bones or not boxes:
         sys.exit(f"Blender's model lacks {', '.join(sorted(missing)) or 'everything'}.")
+
+    def most_of_boxes(swings):
+        return max(((max(abs(a - b) for a, b in zip(box, theirs["boxes"][name], strict=True)), name) for name, box in boxes.items()
+                    if bool(swinging & set(theirs["carried"][name])) == swings), default=(0, "none"))
+
     return (max((math.dist(at, theirs["bones"][name]), name) for name, at in bones.items() if name not in left_out),
-            max((max(abs(a - b) for a, b in zip(box, theirs["boxes"][name], strict=True)), name) for name, box in boxes.items()),
-            max(((abs(share - theirs["shapes"][name]), name) for name, share in shapes.items()), default=(0, "none")))
+            most_of_boxes(False),
+            max(((abs(share - theirs["shapes"][name]), name) for name, share in shapes.items()), default=(0, "none")),
+            most_of_boxes(True))
 
 
 def main():
     if len(sys.argv) < 5:
         sys.exit(__doc__)
     character, model, blender = sys.argv[1:4]
-    files = {path.stem: path for path in map(pathlib.Path, sys.argv[4:])}
+    files = {pathlib.Path(given.split("+")[0]).stem: [pathlib.Path(path) for path in given.split("+")] for given in sys.argv[4:]}
     with tempfile.TemporaryDirectory(prefix="sunna compare ") as name:
         folder = pathlib.Path(name)
         clips, reports = in_viewer(character, files, folder)
@@ -225,12 +236,14 @@ def main():
         mine, reports = reports[:len(clip["moments"])], reports[len(clip["moments"]):]
         other, theirs = theirs[:len(mine)], theirs[len(mine):]
         worst = [max(kind) for kind in zip(*map(compare, mine, other, strict=True))]
-        (bone, of_bone), (box, of_box), (shape, of_shape) = worst
+        (bone, of_bone), (box, of_box), (shape, of_shape), (swings, of_swings) = worst
         good = good and bone <= MOST and box <= MOST and shape <= MOST_OF_A_SHAPE
         print(f"{clip['name']}, at {len(mine)} moments. Blender's model has {other[0]['found']} things it moves. At most apart:")
         print(f"  {bone * 1000:8.3f} mm  bone {of_bone}")
         print(f"  {box * 1000:8.3f} mm  box round {of_box}")
         print(f"  {shape * 100:8.3f} %   shape {of_shape}")
+        if swings:
+            print(f"  {swings * 1000:8.3f} mm  box round {of_swings}, of which some swings: no fault")
         if left_out := sorted(swung(mine[0], other[0])):
             print(f"  left out, as they swing: {', '.join(left_out)}")
     return 0 if good else 1

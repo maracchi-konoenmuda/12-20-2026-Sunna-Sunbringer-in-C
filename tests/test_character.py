@@ -86,6 +86,13 @@ class WhatIsSeen(OnStage):
                                    parts=[part("plate", plate, [0, 1, 2, 0, 2, 3])]))
         self.assertEqual({piece.pixel(x, y) for x, y in ((130, 150), (190, 150), (130, 90), (190, 90))}, {BLUE})
 
+    def test_a_texture_goes_on_round_and_round(self):
+        """So the game has fingernails 1111 rounds of it off."""
+        two = texture(bytes([*RED, 255] * 8 + [*BLUE, 255] * 8), 16, 1)
+        for u, colour in ((1111.25, RED), (1111.75, BLUE), (-7.25, BLUE)):
+            plate = [vertex((x, y, 0), (u, 0)) for x, y in ((0.5, 0.3), (0.5, 1.3), (-0.5, 1.3), (-0.5, 0.3))]
+            self.assertEqual(self.see(character(textures=[two], parts=[part("plate", plate, [0, 1, 2, 0, 2, 3])])).pixel(160, 120), colour)
+
     def test_the_back_is_seen_only_where_it_is_to_be_and_by_its_own_piece(self):
         two = texture(bytes([*RED, 255] * 8 + [*BLUE, 255] * 8), 16, 1)
         plate = [vertex((x, y, 0), (0.25, 0), (0.75, 0)) for x, y in ((0.5, 0.3), (0.5, 1.3), (-0.5, 1.3), (-0.5, 0.3))]

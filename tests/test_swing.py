@@ -197,17 +197,24 @@ class SwaysByItself(Swing):
             self.assertAlmostEqual(now, later, delta=0.05)
 
     def test_what_is_keyed_does_not_sway(self):
+        """Nor does it throw about what swings below it."""
         keyed = clip("keyed", DANCE, [track(ROTATION, 1, *[turn(0.01 * (i % 2)) for i in range(101)])], 101)
-        for way in self.angles([still(), keyed], "press 1\nwait 1\n", up=(20, 0), sideways=(20, 0)):
-            self.assertLess(max(map(abs, way)), 0.02)
+        chain = [point(1), point(2, 0), point(2, 1, (0, -0.1, 0))]
+        who = pendant([still(), keyed], chain, sways=[sway(0, 1.5, up=(20, 0), sideways=(20, 0))])
+        for report in self.along("press 1\nwait 2\n", [i / 20 for i in range(30)], who):
+            self.assertEqual((report["keyed"], report["swings"]), ("strap", "bell"))
+            for name, below in (("bone bell", LONG), ("end of bell", LONG + 0.1)):
+                self.assertLess(math.dist(self.place(report, name), (0, 1.5 - below, 0)), 0.0003, name)
 
     def test_it_goes_on_evenly_as_a_clip_begins(self):
-        """Not thrown by it: it goes no faster than its sway does."""
-        who = pendant([still(), still("too", DANCE)], [point(1), point(1, 0, (0, -LONG, 0), to_pose=0.95)], sways=[sway(0, 1.5, up=(20, 0))])
-        places = [self.place(r) for r in self.along("wait 0.4\npress 1\n", [i / 100 for i in range(50)], who)]
-        fastest = LONG * math.radians(10) * math.tau / 1.5 / 100
-        for before, after in zip(places, places[1:]):
-            self.assertLess(math.dist(before, after), 1.15 * fastest)
+        """It is not thrown by it: it is where it would be if she had gone on standing, but for a step of the swinging."""
+        for before in (0.4, 0.75):  # up, and half way
+            films = []
+            for pick in ("", "press 1\n"):
+                who = pendant([still(), still("too", DANCE)], [point(1), point(1, 0, (0, -LONG, 0), to_pose=0.5)], sways=[sway(0, 1.5, up=(40, 0))])
+                films.append([self.place(r) for r in self.along(f"wait {before}\n{pick}", [i / 100 for i in range(50)], who)])
+            for stands, passes in zip(*films):
+                self.assertLess(math.dist(stands, passes), 0.0012)
 
 
 class SideBySide(Swing):
