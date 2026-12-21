@@ -25,6 +25,7 @@ import made_up  # noqa: E402
 
 VIEWER = ROOT / "build" / "sunna_viewer.exe"
 NUMBERS = 13  # of DrivingHead, that are searched
+CROSSING = 40  # bytes of each Crossing (src/character.h)
 ON_THE_GROUND = 0.045  # metres: no higher is the ball of a foot that stands in any clip
 STILL = 0.3  # metres a second: a foot slower than this is down, as tools/extract_character/Driving.cs has it
 
@@ -60,12 +61,12 @@ class Data:
         driven, crossings, *legs = struct.unpack_from("<10I", data, at)
         self.legs, self.numbers = (legs[:4], legs[4:]), list(struct.unpack_from("<28f", data, at + 40))
         at += 152
-        self.driven = []  # clip, kind, pace, then, entry, poses, marks
+        self.driven = []  # clip, kind, pace, poses, marks
         for _ in range(driven):
-            head = struct.unpack_from("<3Ii2I", data, at)
-            self.driven.append((*head, struct.unpack_from(f"<{head[5]}I", data, at + 24)))
-            at += 24 + 4 * head[5]
-        self.crossings = data[at:at + 28 * crossings]
+            head = struct.unpack_from("<4I", data, at)
+            self.driven.append((*head, struct.unpack_from(f"<{head[3]}I", data, at + 16)))
+            at += 16 + 4 * head[3]
+        self.crossings = data[at:at + CROSSING * crossings]
 
     def words(self, at, size):
         return self.data[at:at + size].split(b"\0")[0].decode()
@@ -233,16 +234,16 @@ def legs_alone(data, numbers=None):
     number = {bone: i for i, bone in enumerate(sorted(wanted))}
     bones = [made_up.name(data.bones[b][0]) + struct.pack("<i10f", number.get(data.bones[b][1], -1), *data.bones[b][2]) for b in number]
     clips, driven = [], []
-    for i, (which, kind, pace, then, entry, poses, marks) in enumerate(data.driven):
+    for i, (which, kind, pace, poses, marks) in enumerate(data.driven):
         clip, tracks = data.clips[which], []
         for (moves, target), (at, keys) in clip["tracks"].items():
             if moves in (4, 5) or (moves < 3 and target in number):
                 size = keys * 4 * (3, 4, 3, 1, 3, 4)[moves]
                 tracks.append(struct.pack("<3I", moves, number.get(target, 0) if moves < 3 else 0, keys) + data.data[at:at + size])
         clips.append(made_up.clip(clip["name"], clip["use"], tracks, clip["frames"], clip["rate"], clip["length"], clip["round"], plain=f"{i}"))
-        driven.append(struct.pack(f"<3Ii2I{poses}I", i, kind, pace, then, entry, poses, *marks))
+        driven.append(struct.pack(f"<4I{poses}I", i, kind, pace, poses, *marks))
     legs = [number[bone] for side in data.legs for bone in side]
-    head = struct.pack("<10I28f", len(driven), len(data.crossings) // 28, *legs, *(numbers or data.numbers))
+    head = struct.pack("<10I28f", len(driven), len(data.crossings) // CROSSING, *legs, *(numbers or data.numbers))
     speck = [made_up.part("speck", *made_up.box((-0.001, 0, -0.001), (0.001, 0.002, 0.001)))]
     return made_up.character("Legs", bones=bones, parts=speck, clips=clips, driving=head + b"".join(driven) + data.crossings)
 

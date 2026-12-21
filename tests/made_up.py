@@ -10,7 +10,7 @@ NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
 SHADES_FACE = 0xFFFFFFFE  # instead of a material: what the shadow of the hair on the face has the form of
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 9
+VERSION = 10
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK = range(7)  # what a track moves
@@ -147,15 +147,17 @@ def cloth(called, points, bodies=(), weight=0, carried=(0, 0), carried_turn=0):
     return name(called) + struct.pack("<2I4f", len(points), len(bodies), weight, *carried, carried_turn) + b"".join([*points, *bodies])
 
 
-def driven(which, kind, pace, then, entry, marks):
-    """A clip that somebody is driven by: its number, what they do in it and how fast; the driven clip that follows at its end, -1 for one that
-    goes round, and at which pose of it; and for each of its poses which feet are down: 1 the left, 2 the right, 3 both."""
-    return struct.pack(f"<3Ii2I{len(marks)}I", which, kind, pace, then, entry, len(marks), *marks)
+def driven(which, kind, pace, marks):
+    """A clip that somebody is driven by: its number, what they do in it and how fast; and for each of its poses which feet are down: 1 the
+    left, 2 the right, 3 both."""
+    return struct.pack(f"<4I{len(marks)}I", which, kind, pace, len(marks), *marks)
 
 
-def crossing(of_driven, at, when, to, entry=0, wait=0, unlike=1):
-    """A place where one driven clip can be left for another, for those wishes."""
-    return struct.pack("<6If", of_driven, at, when, to, entry, wait, unlike)
+def crossing(of_driven, at, when, to, start=0, last=None, played=0, exits=0, by=0, blend=0):
+    """Where one driven clip can be left for another, for those wishes: from that pose to the last, once so many poses were played; only as
+    that pose is passed, if it exits. They go so many seconds into the other, and so many more for each second they were into the one, over
+    a blend of so many seconds."""
+    return struct.pack("<7I3f", of_driven, at, at if last is None else last, played, when, to, exits, start, by, blend)
 
 
 NOT_DRIVEN = bytes(152)

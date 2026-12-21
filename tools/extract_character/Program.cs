@@ -19,7 +19,7 @@ using Newtonsoft.Json;
 
 static partial class ExtractCharacter
 {
-    const uint Version = 9;
+    const uint Version = 10;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 
@@ -513,7 +513,7 @@ static partial class ExtractCharacter
         foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
         w.Write(cloths.ToArray());
         WriteGaze(w, bundles, top, bones);
-        WriteDriving(w, wanted, clips, bones);
+        WriteDriving(w, wanted, clips, bones, bundles, inTown);
         w.Flush();
         Replace(path, body.ToArray());
         Console.WriteLine($"{called}: {bones.Count} bones, {parts.Count} parts, {textures.Count} textures, {shapes.Count} shapes, {clips.Count} clips, {clothCount} cloths, {new FileInfo(path).Length / 1e6:F0} MB in {path}");
@@ -531,7 +531,7 @@ static partial class ExtractCharacter
         Logger.Default = new Errors();
         TypeFlags.SetTypes(new Dictionary<ClassIDType, (bool, bool)>());
         foreach (var kind in new[] { ClassIDType.Animator, ClassIDType.GameObject, ClassIDType.Transform, ClassIDType.Mesh, ClassIDType.Material,
-                     ClassIDType.Texture2D, ClassIDType.SkinnedMeshRenderer, ClassIDType.MonoBehaviour, ClassIDType.MonoScript, ClassIDType.AnimationClip, ClassIDType.TextAsset })
+                     ClassIDType.Texture2D, ClassIDType.SkinnedMeshRenderer, ClassIDType.MonoBehaviour, ClassIDType.MonoScript, ClassIDType.AnimationClip, ClassIDType.TextAsset, ClassIDType.AnimatorController })
             TypeFlags.SetType(kind, true, true);
         try
         {

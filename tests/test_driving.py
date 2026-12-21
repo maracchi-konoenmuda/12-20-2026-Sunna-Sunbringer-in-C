@@ -10,6 +10,7 @@ from made_up import (DANCE, EXPRESSION, OTHER, POSITION, ROTATION, SHAPE, STAND,
                      track)
 
 TO_STAND, TO_WALK, TO_RUN, TO_SPRINT, TO_TURN_BACK = 1, 2, 4, 8, 16
+ALL = 127  # and turning round, either way
 STANDS, SETS_OFF, GOES, STOPS, TURNS_BACK = range(5)
 DOWN = 3  # both feet
 
@@ -38,13 +39,16 @@ def walker(driven=True, **more):
         clip("dance", DANCE, [track(POSITION, 1, (0, 0.8, 0), (0, 1, 0), (0, 0.8, 0))], 3),
         clip("face", EXPRESSION, [track(SHAPE, 0, (0.6,))], 2),
     ]
-    all_driven = [made_up.driven(0, STANDS, 0, -1, 0, [DOWN] * 20), made_up.driven(1, SETS_OFF, 1, 2, 0, [0] * 6), made_up.driven(2, GOES, 1, -1, 0, [0] * 5),
-                  made_up.driven(3, STOPS, 1, 0, 0, [0] * 3 + [DOWN] * 3), made_up.driven(4, GOES, 0, -1, 0, [0] * 5), made_up.driven(5, GOES, 2, -1, 0, [0] * 5),
-                  made_up.driven(6, TURNS_BACK, 1, 2, 0, [0] * 6)]
+    all_driven = [made_up.driven(0, STANDS, 0, [DOWN] * 20), made_up.driven(1, SETS_OFF, 1, [0] * 6), made_up.driven(2, GOES, 1, [0] * 5),
+                  made_up.driven(3, STOPS, 1, [0] * 3 + [DOWN] * 3), made_up.driven(4, GOES, 0, [0] * 5), made_up.driven(5, GOES, 2, [0] * 5),
+                  made_up.driven(6, TURNS_BACK, 1, [0] * 6)]
     poses = [20, 6, 5, 6, 5, 5, 6]
     leads = {0: [(TO_RUN, 1), (TO_WALK, 4), (TO_SPRINT, 5)], 1: [(TO_STAND, 3)], 2: [(TO_STAND, 3), (TO_WALK, 4), (TO_SPRINT, 5), (TO_TURN_BACK, 6)],
              3: [(TO_RUN, 1), (TO_WALK, 4), (TO_SPRINT, 5)], 4: [(TO_STAND, 3), (TO_RUN, 2), (TO_SPRINT, 5)], 5: [(TO_STAND, 3), (TO_RUN, 2), (TO_WALK, 4)], 6: []}
-    crossings = [made_up.crossing(here, at, when, to) for here in leads for at in range(poses[here]) for when, to in leads[here]]
+    ends = {1: 2, 3: 0, 6: 2}  # what follows at the end of those that do not go round
+    crossings = [made_up.crossing(here, 0, when, to, last=poses[here] - 1, blend=0.1) for here in leads for when, to in leads[here]]
+    crossings = sorted(crossings + [made_up.crossing(here, poses[here] - 1, ALL, to, exits=1, blend=0.1) for here, to in ends.items()],
+                       key=lambda crossing: crossing[:4])
     driving = made_up.driving([[2, 3, 4, 5], [6, 7, 8, 9]], all_driven, crossings) if driven else made_up.NOT_DRIVEN
     body = made_up.box((-0.15, -0.8, -0.1), (0.15, 0.8, 0.1))
     return character(**{"bones": [bone("root"), bone("hips", 0, (0, 0.8, 0)), *legs], "textures": [made_up.plain(90, 60, 200, 255)], "clips": clips,
@@ -280,27 +284,98 @@ class WhereSheIs(Driving):
         self.assertGreater(len(here ^ between), len(here))
 
 
+def mixer(crossings):
+    """The walker with a head, which is so high in each of her clips: 0.5 m over her hips as she stands, 0.3 at a run and 0.1 at a sprint. She
+    is driven by those three, by these crossings."""
+    def going_with_head(name, ways, high, use=OTHER):
+        tracks = [track(POSITION, 0, *[(0, 0, way) for way in ways]), track(WAY, 0, *[(0, 0, way) for way in ways]), track(POSITION, 10, (0, high, 0))]
+        return clip(name, use, tracks, len(ways))
+    clips = [going_with_head("stand", [0] * 21, 0.5, STAND), going_with_head("run", [0, 0.4, 0.8, 1.2, 1.6, 2], 0.3),
+             going_with_head("sprint", [0, 0.8, 1.6, 2.4, 3.2, 4], 0.1)]
+    driven = [made_up.driven(0, STANDS, 0, [DOWN] * 20), made_up.driven(1, GOES, 1, [0] * 5), made_up.driven(2, GOES, 2, [0] * 5)]
+    legs = [[2, 3, 4, 5], [6, 7, 8, 9]]
+    bones = [bone("root"), bone("hips", 0, (0, 0.8, 0))]
+    for side in (-0.1, 0.1):
+        at = len(bones)
+        bones += [bone(f"thigh {side}", 1, (side, 0, 0)), bone(f"calf {side}", at, (0, -0.4, 0)), bone(f"foot {side}", at + 1, (0, -0.39, 0)),
+                  bone(f"ball {side}", at + 2, (0, -0.1, 0.1))]
+    body = made_up.box((-0.15, -0.8, -0.1), (0.15, 0.8, 0.1))
+    return character(bones=[*bones, bone("head", 1, (0, 0.5, 0))], textures=[made_up.plain(90, 60, 200, 255)], clips=clips,
+                     parts=[part("body", *body, joints=[joint(1)])], driving=made_up.driving(legs, driven, crossings))
+
+
+class HandOvers(Driving):
+    """Where one clip is left for another it is as the game's controller has it (character.h, Crossing): taken at once or as a pose is
+    passed, into so far into the next, and the two mixed over a time."""
+
+    def head(self, script, crossings):
+        report = self.after(script, character=mixer(crossings))
+        return float(report["bone head"].split()[1]) - float(report["bone hips"].split()[1]), report
+
+    def test_two_clips_are_mixed_evenly_over_the_time_of_the_crossing(self):
+        crossings = [made_up.crossing(0, 0, TO_RUN, 1, last=19, blend=1)]
+        for seconds, high in ((0.25, 0.45), (0.5, 0.4), (0.75, 0.35), (1.5, 0.3)):
+            with self.subTest(seconds=seconds):
+                self.assertAlmostEqual(self.head(f"hold S\nwait {seconds}\n", crossings)[0], high, delta=0.006)
+
+    def test_the_clip_they_leave_plays_on_meanwhile(self):
+        """Over the second they are mixed she goes from the 4 m/s of the run she left, which plays on, to the 8 of the sprint, evenly."""
+        crossings = [made_up.crossing(0, 0, TO_RUN, 1, last=19), made_up.crossing(1, 0, TO_SPRINT, 2, last=4, blend=1)]
+        def place(script):
+            return self.place(self.after(script, character=mixer(crossings)))
+        went = math.dist(place("hold S\nwait 1\nhold Shift\nwait 1\n"), place("hold S\nwait 1\n"))
+        self.assertAlmostEqual(went, 4 + (8 - 4) / 2, delta=0.15)
+
+    def test_one_cut_short_is_mixed_on_from_how_she_was(self):
+        """Asked to sprint half way through the mixing into the run, she goes from what is mixed then, held, into the sprint."""
+        crossings = [made_up.crossing(0, 0, TO_RUN, 1, last=19, blend=1), made_up.crossing(1, 0, TO_SPRINT, 2, last=4, blend=1)]
+        for seconds, high in ((0.5, 0.25), (1, 0.1)):
+            with self.subTest(seconds=seconds):
+                self.assertAlmostEqual(self.head(f"hold S\nwait 0.5\nhold Shift\nwait {seconds}\n", crossings)[0], high, delta=0.006)
+
+    def test_one_that_exits_is_taken_only_as_its_pose_is_passed(self):
+        """Let go of in the fifth pose of the run, she runs on until its fourth comes round again."""
+        crossings = [made_up.crossing(0, 0, TO_RUN, 1, last=19), made_up.crossing(1, 3, TO_STAND, 0, exits=1)]
+        for seconds, clip_then in ((0.75, "run"), (0.85, "stand")):
+            with self.subTest(seconds=seconds):
+                report = self.head(f"hold S\nwait 0.42\nlet go S\nwait {seconds - 0.42:.2f}\n", crossings)[1]
+                self.assertEqual(report["clip"], clip_then)
+
+    def test_she_goes_into_the_next_as_far_as_it_says(self):
+        """So far in as she was in the one she left, or from where it says."""
+        for by, start, moment in ((1, 0, 0.38), (0, 0.2, 0.25)):
+            crossings = [made_up.crossing(0, 0, TO_RUN, 1, last=19), made_up.crossing(1, 0, TO_SPRINT, 2, last=4, start=start, by=by)]
+            with self.subTest(by=by, start=start):
+                report = self.head("hold S\nwait 0.33\nhold Shift\nwait 0.05\n", crossings)[1]
+                self.assertEqual(report["clip"], "sprint")
+                self.assertAlmostEqual(float(report["moment"].split()[0]), moment, delta=0.02)
+
+
 class DamagedDriving(Driving):
     def test_what_makes_no_sense_is_refused(self):
         legs = [[2, 3, 4, 5], [6, 7, 8, 9]]
-        stand = made_up.driven(0, STANDS, 0, -1, 0, [DOWN] * 20)
-        runs = [made_up.driven(clip, GOES, 1, -1, 0, [0] * 5) for clip in (2, 5)]
+        stand = made_up.driven(0, STANDS, 0, [DOWN] * 20)
+        runs = [made_up.driven(clip, GOES, 1, [0] * 5) for clip in (2, 5)]
         for what, driving in {
             "a leg that does not hang together": made_up.driving([[2, 4, 3, 5], [6, 7, 8, 9]], [stand], []),
-            "a clip that is not there": made_up.driving(legs, [stand, made_up.driven(99, GOES, 1, -1, 0, [0] * 5)], []),
-            "nobody stands": made_up.driving(legs, [made_up.driven(2, GOES, 1, -1, 0, [0] * 5)], []),
-            "more poses than frames": made_up.driving(legs, [made_up.driven(0, STANDS, 0, -1, 0, [DOWN] * 99)], []),
-            "nothing follows": made_up.driving(legs, [stand, made_up.driven(1, SETS_OFF, 1, -1, 0, [0] * 6)], []),
-            "followed by a pose that is not there": made_up.driving(legs, [stand, made_up.driven(1, SETS_OFF, 1, 0, 20, [0] * 6)], []),
+            "a clip that is not there": made_up.driving(legs, [stand, made_up.driven(99, GOES, 1, [0] * 5)], []),
+            "nobody stands": made_up.driving(legs, [made_up.driven(2, GOES, 1, [0] * 5)], []),
+            "more poses than frames": made_up.driving(legs, [made_up.driven(0, STANDS, 0, [DOWN] * 99)], []),
             "a crossing to nowhere": made_up.driving(legs, [stand], [made_up.crossing(0, 0, TO_RUN, 1)]),
-            "crossings out of their order": made_up.driving(legs, [stand], [made_up.crossing(0, 3, TO_RUN, 0), made_up.crossing(0, 2, TO_RUN, 0)]),
-            "more time than it has poses": made_up.driving(legs, [stand, made_up.driven(2, GOES, 1, -1, 0, [0] * 3)], []),
+            "a crossing from a pose that is not there": made_up.driving(legs, [stand], [made_up.crossing(0, 0, TO_RUN, 0, last=20)]),
+            "a crossing that ends before it begins": made_up.driving(legs, [stand], [made_up.crossing(0, 3, TO_RUN, 0, last=2)]),
+            "a crossing for nothing": made_up.driving(legs, [stand], [made_up.crossing(0, 0, 0, 0)]),
+            "an exit of more than one pose": made_up.driving(legs, [stand], [made_up.crossing(0, 2, TO_RUN, 0, last=3, exits=1)]),
+            "a blend without end": made_up.driving(legs, [stand], [made_up.crossing(0, 2, TO_RUN, 0, blend=float("inf"))]),
+            "an entry that cannot be": made_up.driving(legs, [stand], [made_up.crossing(0, 2, TO_RUN, 0, start=float("nan"))]),
+            "crossings out of their order": made_up.driving(legs, [stand, *runs], [made_up.crossing(1, 3, TO_RUN, 0), made_up.crossing(0, 2, TO_RUN, 0)]),
+            "more time than it has poses": made_up.driving(legs, [stand, made_up.driven(2, GOES, 1, [0] * 3)], []),
             "two clips that lead to one another at once": made_up.driving(legs, [stand, *runs], [
-                made_up.crossing(1, 2, TO_RUN, 2, 3), made_up.crossing(2, 3, TO_RUN | TO_WALK, 1, 2)]),
+                made_up.crossing(1, 2, TO_RUN, 2, 0.3), made_up.crossing(2, 3, TO_RUN | TO_WALK, 1, 0.2)]),
             "the same by way of turning": made_up.driving(legs, [stand, *runs], [
-                made_up.crossing(1, 2, TO_RUN, 2, 3), made_up.crossing(2, 3, TO_TURN_BACK, 1, 2)]),
-            "a clip that leads to itself": made_up.driving(legs, [stand, *runs], [made_up.crossing(1, 2, TO_RUN, 1, 2)]),
-            "a clip whose end leads to an end": made_up.driving(legs, [stand, made_up.driven(1, SETS_OFF, 1, 1, 5, [0] * 6)], []),
+                made_up.crossing(1, 2, TO_RUN, 2, 0.3), made_up.crossing(2, 3, TO_TURN_BACK, 1, 0.2)]),
+            "a clip that leads to itself": made_up.driving(legs, [stand, *runs], [made_up.crossing(1, 2, TO_RUN, 1, 0.2)]),
+            "the same, from as far into it as they are": made_up.driving(legs, [stand, *runs], [made_up.crossing(1, 0, TO_RUN, 1, last=4, by=1)]),
             "a number that cannot be": made_up.driving(legs, [stand], [], quickly=(0, 1, 1, 1)),
             "one of her body that cannot be": made_up.driving(legs, [stand], [], body=(0.2, 0.8, 0.05, 0.09, 0.004, 0.04, 0.06, 0.05, 0.015, 0.1, 0.3, 2, 0)),
             "the file ends in it": made_up.driving(legs, [stand], [])[:-8],
@@ -310,9 +385,9 @@ class DamagedDriving(Driving):
 
     def test_clips_that_lead_to_one_another_in_turn_are_taken_if_time_passes_or_something_else_is_asked(self):
         legs = [[2, 3, 4, 5], [6, 7, 8, 9]]
-        clips = [made_up.driven(0, STANDS, 0, -1, 0, [DOWN] * 20), *(made_up.driven(clip, GOES, 1, -1, 0, [0] * 5) for clip in (2, 5))]
+        clips = [made_up.driven(0, STANDS, 0, [DOWN] * 20), *(made_up.driven(clip, GOES, 1, [0] * 5) for clip in (2, 5))]
         for there, back_at, back in ((TO_RUN, 4, TO_RUN), (TO_RUN, 3, TO_SPRINT), (TO_RUN, 3, TO_WALK)):
-            crossings = [made_up.crossing(0, at, TO_RUN, 1) for at in range(20)] + [made_up.crossing(1, 2, there, 2, 3), made_up.crossing(2, back_at, back, 1, 2)]
+            crossings = [made_up.crossing(0, 0, TO_RUN, 1, last=19), made_up.crossing(1, 2, there, 2, 0.3), made_up.crossing(2, back_at, back, 1, 0.2)]
             with self.subTest(back_at=back_at, back=back):
                 report = self.after("hold S\nwait 2\nhold Shift\nwait 1\n", character=walker(driving=made_up.driving(legs, clips, crossings)))
                 self.assertEqual((report["game data"], report["driven"]), ("found", "yes"))

@@ -431,6 +431,16 @@ void swing_hand_over(const Swing *swing, const Clip *from, const Clip *to, const
         }
 }
 
+void swing_handed_over(const Swing *swing, const Clip *from, const Clip *to, bool *bones)
+{
+    const Character *character = &swing->character;
+    const bool *before = loose_in(swing, from), *after = loose_in(swing, to);
+    for (uint32_t i = 0; i < character->cloth_count; i++)
+        for (uint32_t k = 0; k < character->cloths[i].head->points; k++, before++, after++)
+            if (*before && !*after)
+                bones[character->cloths[i].points[k].bone] = true;
+}
+
 static void report_bones(const Swing *swing, const bool *loose, bool which, FILE *out)
 {
     const Character *character = &swing->character;

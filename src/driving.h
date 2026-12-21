@@ -1,6 +1,7 @@
 // Drives somebody over the stage by their own clips, as a game does: they set off, go, stop and turn the way they are asked to, seen from
-// above. Which clip may follow which, and at which pose, is in their data (character.h, DrivingHead). Between two clips nothing jumps:
-// what was seen and the next clip does not have is left over, and goes away in a moment.
+// above. Which clip may follow which, at which pose, into which and over how long is in their data (character.h, Crossing), as the
+// game's controller has it; and as the game does, the clip they leave plays on and is mixed into the next for that long. Only what was seen
+// as they were first asked, in the midst of something else, is left over, and goes away in a moment.
 //
 // The way a clip goes and turns them is taken off its poses and added up in a place on the stage instead, as the game does it. It all goes
 // by how much time has passed, in whatever portions; the caller passes steps of one length, so that it is the same at any rate of
@@ -38,19 +39,22 @@ typedef struct DrivingState {
     uint32_t now;     // which of the driven clips they are in,
     float seconds;    // and how far into it
     int64_t round;    // how many times it has begun
-    float quick;      // how fast it is played
     Spot spot;
     Vector carried;   // how fast their hips go meanwhile, as they turn about a foot, in metres to the second
     float turning;    // how fast they come round by what is asked, in radians to the second
     uint32_t wish;    // of the crossing they have chosen; 0 for none
-    int32_t at;       // the pose to leave the clip at, counted on into its next round
-    uint32_t to, entry;
-    float since, fade;  // seconds since the last crossing, and for how long something of it is left over
-    bool in_passing;    // they were in the midst of something else as they were first asked
-    int32_t stands_on;  // the foot they stand on meanwhile, -1 for none: it is led, as bones that turn back one by one keep no foot in its place
-    Vector foot, foot_changing;  // what is left over of that
+    uint32_t crossing;  // which one, of all
+    float due;        // the moment of the clip they are in at which they take it, counted on into its next round
+    float since;      // seconds since the last crossing
+    // The clip they left there, which plays on and is mixed into the one they are in for so many seconds:
+    float blend;
+    int32_t from;         // which, or -1 if they were still mixing two then: then it is how they were, held
+    float from_seconds;   // how far into it they are
+    float passing;    // seconds since they were first asked, in the midst of something else: what is left over of that goes away
     Feet feet;
-    LeftOver left[];  // of each bone; and then so many as hold two numbers for each shape
+    // Of each bone what is left over; then two numbers for each shape. Then how they were as they left the last clip: of each bone, and how
+    // much of each shape; and the bones that are kept so while the clip they left plays on.
+    LeftOver left[];
 } DrivingState;
 
 // What is the same all the time.
@@ -58,7 +62,7 @@ typedef struct Driving {
     Character character;  // a copy; what it points to is the character's own
     struct Gait *gaits;   // what is known of each driven clip
     float speeds[PACES];  // metres a second
-    Pose now, before, here, there;  // to work with
+    Pose now, before, here, there, leaving;  // to work with
 } Driving;
 
 bool driving_create(const Character *character, Driving *driving);  // false if there is no memory for it

@@ -24,7 +24,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 9, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 10, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
 // How a texture's bytes are to be read, by the numbers Direct3D has for it (DXGI_FORMAT). What is AS_SEEN is sRGB, not light.
@@ -346,8 +346,6 @@ typedef enum DrivenKind {
 typedef struct DrivenHead {
     uint32_t clip;
     uint32_t kind, pace;  // what they do in it, and which pace it belongs to
-    int32_t then;         // the driven clip that follows at its end, -1 for one that goes round,
-    uint32_t entry;       // and at which pose of that
     uint32_t poses;       // of one that goes round, without its last, which is its first again
 } DrivenHead;
 
@@ -368,12 +366,17 @@ typedef enum Wish {
 } Wish;
 
 // A place where one of the driven clips can be left for another. They stand by the clip they leave, and by the pose they leave it at.
+// Where they leave one clip for another, as the game's controller has it (Unity's transition). Those of one clip are in the order the game
+// tries them: the first that may be taken is.
 typedef struct Crossing {
-    uint32_t from, at;   // which clip, which pose of it
-    uint32_t when;       // for which wishes
-    uint32_t to, entry;
-    uint32_t wait;       // how many poses before it they may choose it
-    float unlike;        // how far apart the two poses are: about centimetres
+    uint32_t from;         // which clip,
+    uint32_t first, last;  // from which pose of it to which,
+    uint32_t played;       // once so many poses of it have been played since they went into it,
+    uint32_t when;         // for which wishes
+    uint32_t to;
+    uint32_t exits;        // 1: only just as that pose, the first, is passed
+    float start, by;       // they go into the other so many seconds in, and so many more for each second they were into this one
+    float blend;           // seconds over which the one is mixed into the other
 } Crossing;
 
 typedef struct Character {

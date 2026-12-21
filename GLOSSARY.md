@@ -118,7 +118,8 @@ How fast a driven character is asked to go: to walk, to run or to sprint.
 _Avoid_: Gait, speed
 
 **Crossing**:
-A place where one clip can be left for another while a character is driven: a pose of each, as alike as can be.
+Where one clip can be left for another while a character is driven, as the game's controller has it: from which poses, for what, into
+which pose of the other, and for how long the two are mixed.
 _Avoid_: Transition, meeting
 
 **Marks**:
