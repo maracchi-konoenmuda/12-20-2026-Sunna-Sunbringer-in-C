@@ -19,7 +19,7 @@ One of the three figures in Sunbringer's model: Sunbringer, Lindverne and Campus
 _Avoid_: Phase, transformation, variant
 
 **Cat**:
-The pink winged spirit that accompanies Sunna, in everyday clips as well as in her attacks.
+The pink winged spirit that Sunna calls when she fights. The game names it Bubblegum.
 _Avoid_: Pet, familiar
 
 **Owner**:
