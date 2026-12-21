@@ -59,7 +59,8 @@ class HerOutfits(HiddenRun):
                     self.assertEqual(self.places(default, "shape "), self.places(worn, "shape "))
 
     def test_her_shoulders_go_with_her_arms(self):
-        """In the default outfit's skeleton, too, and keyed in most of its clips; but nothing of that outfit hangs on them, so its file has neither."""
+        """In the default outfit's skeleton, too, and keyed in most of its clips; but nothing of that outfit hangs on them, so its file has neither.
+        They hang from her neck, and without their keys would stay as far from it as they were built."""
         script = "{change}press 1\nwait 0.5\n" + "".join(f"wait 0.2\nreport {i}.txt\n" for i in range(40))
         for outfit in self.each(script):
             for side in "LR":
@@ -67,7 +68,7 @@ class HerOutfits(HiddenRun):
                 for i in range(40):
                     report = self.places(self.report(f"{i}.txt"))
                     if f"bone Skn_{side}_Clavicle_B" in report:
-                        far.append(math.dist(report[f"bone Skn_{side}_Clavicle_B"], report[f"bone Bip001 {side} Clavicle"]))
+                        far.append(math.dist(report[f"bone Skn_{side}_Clavicle_B"], report["bone Bip001 Neck"]))
                 if "Summer" in self.report("0.txt")["clip"]:
                     self.assertGreater(max(far) - min(far), 0.002, f"{outfit} {side}")
 
