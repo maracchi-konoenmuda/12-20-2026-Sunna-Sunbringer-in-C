@@ -2,17 +2,47 @@
 flies off as they change. Only who has them can run these."""
 
 import math
+import struct
 import subprocess
 import unittest
 
+import made_up
 from hidden_run import ROOT, VIEWER, HiddenRun
 
 FOLDER = ROOT / "assets" / "characters"
 OUTFITS = sorted(FOLDER.glob("*.outfit"))
 
 
+def own_clips(file, names):
+    """What the file of an outfit has of its own of each clip that can be played, as src/character.h lays it out: whether there are keys for a bone that the
+    default outfit has too, and whether the clip is said to leave out what only this outfit has. The names are those of all its clips."""
+    data = file.read_bytes()
+    at = made_up.HEAD.size + 2 * 64 + 4
+    bones, textures, _, _, shapes, clips, _ = struct.unpack_from("<7I", data, at)
+    in_default = struct.unpack_from(f"<{bones}i", data, at + 28)
+    at = min(data.index(made_up.name(name, 128)) for name in names)
+    found = {}
+    for _ in range(clips):
+        name, why_not = (data[at + a:at + a + 128].split(b"\0")[0].decode() for a in (0, 320))
+        tracks, leaves = struct.unpack_from("<I", data, at + 464)[0], struct.unpack_from("<I", data, at + 476)[0]
+        at += 480
+        shared = False
+        for _ in range(tracks):
+            moves, target, keys = struct.unpack_from("<3I", data, at)
+            shared = shared or (moves < 3 and in_default[target] >= 0)
+            at += 12 + 4 * keys * (3, 4, 3, 1, 3, 4, 1)[moves]
+        if not why_not:
+            before = found.get(name, (False, False))
+            found[name] = shared or before[0], bool(leaves) or before[1]
+    return found
+
+
 @unittest.skipUnless(OUTFITS, "there is no game data here")
 class HerOutfits(HiddenRun):
+    # Of her outfits: how many clips it has that are played instead of the default one's, in how many no clip moves what only it has, and how many bones that
+    # both have swing in one of the two: in any clip at most, and in all of them together. Each is just as measured.
+    NOT_COMPARED = {"Cuteness": (0, 0, 76, 3235), "Tea Break": (7, 44, 79, 3241)}
+
     def each(self, script):
         """Runs the script for each outfit, with {change} for the keys that change from the default one into it, and {back} for those that change back."""
         for file in FOLDER.glob("*.character"):
@@ -37,16 +67,26 @@ class HerOutfits(HiddenRun):
         """Each is picked in turn, and changed into the outfit in the midst of it. Her body, face and hair are where they were; and her shoulders go with
         her arms: of what a clip keys nothing is lost only because the default outfit has no use for it. But in the clips that an outfit has of its own
         instead, as its list says, her body is otherwise too. And what only an outfit with clips of its own has is keyed in each clip but those of
-        which its list says that nothing moves it."""
+        which its list says that nothing moves it.
+
+        What is not compared is counted, so that it cannot grow unseen: those clips, which are found in the outfits' files and not only by what the list
+        says of them, and the bones that swing in one of the two outfits."""
         def rows():
             return [(int(k[4:]), *v.split(" | ")[1:]) for k, v in self.report("list.txt").items() if k.startswith("row ") and v.count(" | ") == 3]
 
-        instead, left_out = {}, {}
+        instead, left_out, all_left_out = {}, {}, {}
         for outfit in self.each("{change}press L\ntype _\nreport list.txt\n"):
             clips = [(row, name) for row, _, name, why in rows() if not why]
             instead[outfit] = {name.split("_Ani_")[1] for _, _, name, why in rows() if "played instead" in why}
+            files = [file for file in OUTFITS if file.name.endswith(f".{outfit.replace(' ', '-')}.outfit")]
+            own = own_clips(files[0], [name for _, _, name, _ in rows()])
+            self.assertEqual(instead[outfit], {name.split("_Ani_")[1] for name, (moves_her, _) in own.items() if moves_her})
             about = {int(k[10:]): v for k, v in self.report("list.txt").items() if k.startswith("about row ")}
+            all_left_out[outfit] = sum(leaves for _, leaves in own.values())
             left_out[outfit] = {name for row, _, name, why in rows() if f"what only {outfit}" in about.get(row, "") or f"In {outfit} nothing" in about.get(row, "")}
+            if outfit in self.NOT_COMPARED:
+                self.assertEqual((len(instead[outfit]), all_left_out[outfit]), self.NOT_COMPARED[outfit][:2])
+            self.assertEqual(len(left_out[outfit]), all_left_out[outfit])
         self.assertGreater(len(clips), 150)
         script, at = "press L\ntype _\n", 1
         for number, (row, _) in enumerate(clips):
@@ -54,6 +94,7 @@ class HerOutfits(HiddenRun):
             at = row
         # The key that changes writes no letter once a clip has been picked.
         for outfit in self.each(script):
+            swinging = []
             for number, (_, name) in enumerate(clips):
                 with self.subTest(outfit=outfit, clip=name):
                     default, worn = self.report(f"a{number}.txt"), self.report(f"b{number}.txt")
@@ -68,12 +109,18 @@ class HerOutfits(HiddenRun):
                     apart = {bone: math.dist(place, there[bone]) for bone, place in self.places(default).items()
                              if bone in there and bone not in swings}
                     self.assertGreater(len(apart), 150)
+                    swinging.append(len(self.places(default).keys() & there.keys()) - len(apart))
                     if own:
                         self.assertGreater(max(apart.values()), 0.02)
                         continue
                     for bone, far in apart.items():
                         self.assertLess(far, 0.004, bone)
                     self.assertEqual(self.places(default, "shape "), self.places(worn, "shape "))
+            self.assertEqual(len(swinging), len(clips))
+            if outfit in self.NOT_COMPARED:
+                most, together = self.NOT_COMPARED[outfit][2:]
+                self.assertLessEqual(max(swinging), most)
+                self.assertLessEqual(sum(swinging), together)
 
     def test_her_shoulders_go_with_her_arms(self):
         """In the default outfit's skeleton, too, and keyed in most of its clips; but nothing of that outfit hangs on them, so its file has neither.

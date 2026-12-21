@@ -203,18 +203,21 @@ class SwaysByItself(Swing):
         who = pendant([still(), keyed], chain, sways=[sway(0, 1.5, up=(20, 0), sideways=(20, 0))])
         for report in self.along("press 1\nwait 2\n", [i / 20 for i in range(30)], who):
             self.assertEqual((report["keyed"], report["swings"]), ("strap", "bell"))
-            for name, below in (("bone bell", LONG), ("end of bell", LONG + 0.1)):
-                self.assertLess(math.dist(self.place(report, name), (0, 1.5 - below, 0)), 0.0003, name)
+            for name, below, most in (("bone bell", LONG, 0.00005), ("end of bell", LONG + 0.1, 0.00015)):  # measured: 0 and 0.0001, the last figure of a report
+                self.assertLess(math.dist(self.place(report, name), (0, 1.5 - below, 0)), most, name)
 
     def test_it_goes_on_evenly_as_a_clip_begins(self):
-        """It is not thrown by it: it is where it would be if she had gone on standing, but for a step of the swinging."""
-        for before in (0.4, 0.75):  # up, and half way
+        """It is not thrown by it: it is where it would be if she had gone on standing, but for a step of the swinging, and goes no faster than its sway does."""
+        fastest = LONG * math.radians(20) * math.tau / 1.5 / 100
+        for before, most, faster in ((0.4, 0.00035, 1.05), (0.75, 0.0009, 1.08)):  # up, and half way; measured: 0.0003 and 1.038, 0.00086 and 1.075; undisturbed 1.025
             films = []
             for pick in ("", "press 1\n"):
                 who = pendant([still(), still("too", DANCE)], [point(1), point(1, 0, (0, -LONG, 0), to_pose=0.5)], sways=[sway(0, 1.5, up=(40, 0))])
                 films.append([self.place(r) for r in self.along(f"wait {before}\n{pick}", [i / 100 for i in range(50)], who)])
             for stands, passes in zip(*films):
-                self.assertLess(math.dist(stands, passes), 0.0012)
+                self.assertLess(math.dist(stands, passes), most)
+            for one, next_one in zip(films[1], films[1][1:]):
+                self.assertLess(math.dist(one, next_one), faster * fastest)
 
 
 class SideBySide(Swing):
