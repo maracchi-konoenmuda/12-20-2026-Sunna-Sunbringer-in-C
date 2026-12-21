@@ -18,7 +18,8 @@ The source for the spec. Words are defined in `GLOSSARY.md`.
 
 - Sunna in the default, Tea Break and Cuteness outfits.
 - Her cat, which is there only when she fights. Corrected by the owner on 2026-12-21: until then it was to be beside her in everyday clips as well. The game's data bears
-  the owner out: she calls it by her special attacks, it comes back after her chain attack and her ultimate, and it fades as the battle ends.
+  the owner out. In battle she calls it by her special attacks; one second after her chain attack or her ultimate one comes too, if she has none; and it fades as the battle ends.
+  In town none goes along with her. Outside battle the game shows it only in some clips of its menus and of the signal search, and once in town, in a story of hers and without her.
 - Sunbringer in all three forms (Sunbringer, Lindverne, Campus Lead), in the default and Moonlit outfits.
 - Attacks and ultimates with the game's effects, and no enemies.
 - The game's sound effects and voice lines, Chinese and English. No AI conversation.
@@ -56,7 +57,9 @@ Every test goes through the viewer itself, run hidden with a script, which gives
 
 ## To find out during the work
 
-- Whether the game has the Cuteness outfit use the default outfit's clips, its dances among them. If it does, so do we.
+- Whether the game has the Cuteness outfit use the default outfit's clips, its dances among them. If it does, so do we. Found on 2026-12-21: it does.
 - How Sunna's ultimate background looks standing still.
 - Where Sunna's voice lines are.
 - Whether a form of Sunbringer changes into another by the game's own clips (`P1SwitchToP2`).
+- To ask the owner before the cat is built: when a fight is over, as there are no enemies; whether the cat is seen in those clips of the menus and the signal search too; whether it floats
+  about by itself while Sunna stands, as it does in the game.
