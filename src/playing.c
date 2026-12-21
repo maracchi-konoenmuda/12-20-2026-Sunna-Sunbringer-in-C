@@ -103,6 +103,7 @@ static void show_driven(Playing *playing)
     playing->driven = driving_moment(&playing->driving, playing->shown);
     for (int side = 0; side < 2; side++)
         playing->down[side] = driving_has_down(&playing->driving, playing->shown, side);
+    playing->cut_short = driving_is_cut_short(playing->shown);
 }
 
 // What hangs on them is let go of as they leave the clip they are in for another, and all of them is handed over: now has them as they were just now,

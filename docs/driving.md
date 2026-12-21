@@ -25,7 +25,7 @@ through hers. While she is driven the viewer takes the first crossing that may b
 
 The controller also has her turn round where she stands by a clip of its own, when the game's code asks for it. Here that is for setting off
 at a walk more than 60 degrees to the side, and she goes on once that clip has turned her. Asked another way
-meanwhile, she comes round to it no faster than she turns otherwise; at a run she turns as she sets off, as in the game.
+meanwhile, she comes round to it no faster than she turns otherwise, on top of what the clip turns her; at a run she turns as she sets off, as in the game.
 How the keys meet the controller's conditions is in `docs/adr/0003-hand-overs-from-the-game-controller.md`.
 
 ## From one clip to the next
@@ -64,5 +64,5 @@ it found is in `found` in `Driving.cs`; a character who is not in it is driven b
 - Asked to turn back at a run, she braces on both feet before the clip turns her on one. At a sprint she does not turn back by a clip: the
   game has no crossing for it, and she comes round as she sprints.
 - Within a clip her hips are up to 7 mm off an even way from one 60th of a second to the next, as a foot comes down; where one clip is
-  mixed into another, up to 2 cm. Where the game cuts one mixing short by another, as keys pressed quickly one after another have
+  mixed into another, up to 1.6 cm. Where the game cuts one mixing short by another, as keys pressed quickly one after another have
   it, up to 6.4 cm in 300 rows of random keys: most of all as a sprint is cut short at once, since the held pose carries her nowhere.

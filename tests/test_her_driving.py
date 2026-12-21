@@ -76,9 +76,9 @@ class HerDriving(unittest.TestCase):
         """The hips are at most so far off the middle between where they were a 60th of a second before and after. Most of all where the game
         cuts one mixing of two clips short by another, as keys pressed one after the other quickly have it: it mixes how they were then, which
         goes nowhere, into the next."""
-        for data, assets in zip(self.those, self.assets):
+        for assets in self.assets:
             for row, watched in zip(ROWS, measured.run_all(assets, [measured.row_of_keys(row) for row in ROWS])):
-                apart, cut_short = watched.roughness_apart(data)
+                apart, cut_short = watched.roughness_apart()
                 self.assertGreater(cut_short, 0, "no mixing was cut short, so nothing was told apart")
                 self.assertLess(apart, 0.03, f"row {row}")
                 self.assertLess(cut_short, 0.07, f"row {row}")  # 6.4 cm, the most of 300 rows of tools/measure_driving.py; the owner accepted it
@@ -138,6 +138,9 @@ class HerDriving(unittest.TestCase):
                 fastest = max(between(a, b) / (now - then) for a, b, then, now in zip(watched.turned, watched.turned[1:], watched.times, watched.times[1:])
                               if now - then > 0.01)
                 self.assertLess(fastest, 1.05 * (by_the_clip + math.degrees(at_most)), script)
+                off = [(turned - watched.turned[-1] + 180) % 360 - 180 for turned in watched.turned]
+                late = [-far if off[0] > 0 else far for far in off[len(off) // 4:]]
+                self.assertLess(max(late), 1, f"turned past the way asked: {script}")
 
     def test_coming_to_stand_they_lift_a_foot_at_most_once_and_set_it_down_softly(self):
         """Let go at any moment of a stride: a foot that is put right as they stop is lifted once where the clip has it down, and not again as soon as it is

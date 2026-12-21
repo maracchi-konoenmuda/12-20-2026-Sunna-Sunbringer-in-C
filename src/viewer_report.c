@@ -179,5 +179,5 @@ void viewer_watch(const Viewer *viewer, FILE *out)
             viewer->them.seen->down[side]);
     }
     const Matrix *hips = &viewer->them.pose.places[character->bones[character->driving->legs[0][0]].parent];
-    fprintf(out, " %.5f %.5f %.5f\n", hips->row[0][3], hips->row[1][3], hips->row[2][3]);
+    fprintf(out, " %.5f %.5f %.5f %d\n", hips->row[0][3], hips->row[1][3], hips->row[2][3], viewer->them.seen->cut_short);
 }
