@@ -76,9 +76,12 @@ class HerDriving(unittest.TestCase):
         """The hips are at most so far off the middle between where they were a 60th of a second before and after. Most of all where the game
         cuts one mixing of two clips short by another, as keys pressed one after the other quickly have it: it mixes how they were then, which
         goes nowhere, into the next."""
-        for assets in self.assets:
+        for data, assets in zip(self.those, self.assets):
             for row, watched in zip(ROWS, measured.run_all(assets, [measured.row_of_keys(row) for row in ROWS])):
-                self.assertLess(watched.roughness(), 0.07, f"row {row}")  # 6.4 cm, the most of 300 rows of tools/measure_driving.py
+                apart, cut_short = watched.roughness_apart(data)
+                self.assertGreater(cut_short, 0, "no mixing was cut short, so nothing was told apart")
+                self.assertLess(apart, 0.03, f"row {row}")
+                self.assertLess(cut_short, 0.07, f"row {row}")  # 6.4 cm, the most of 300 rows of tools/measure_driving.py; the owner accepted it
 
     def test_a_key_is_answered_at_once(self):
         """Within a tenth of a second they move or turn, at each pace and whichever way; in their stride too."""
@@ -118,6 +121,23 @@ class HerDriving(unittest.TestCase):
         for pace, end in (("", "Run_End_"), ("hold Ctrl\n", "Walk_End_")):
             for watched in self.each(f"{pace}hold S\nwait 2.5\nlet go S\nwatch 6 watched.txt\n"):
                 self.assertRegex(" ".join(self.clips(watched)), rf"^\S+ {end}\S+ Idle_Loop$")
+
+    def test_asked_another_way_as_they_turn_round_they_are_not_flung_about(self):
+        """However late in the clip that turns them it is asked, they turn no faster than that clip and the most that is theirs together."""
+        for data, assets in zip(self.those, self.assets):
+            scripts = [f"press H\nhold Ctrl\nhold D\nwait {wait / 60:.4f}\nlet go D\nhold {key}\nwatch 1 watched.txt\n" for wait in range(30, 56, 3) for key in "AWS"]
+            at_most = data.numbers[4]  # radians to the second, as they stand or set off
+            by_the_clip = 0
+            for which, kind, *_ in data.driven:
+                if kind == 5:  # turns round where they stand
+                    (at, keys), = [track for (moves, _), track in data.clips[which]["tracks"].items() if moves == 5]
+                    turns = [2 * math.degrees(math.atan2(y, w)) for _, y, _, w in struct.iter_unpack("<4f", data.data[at:at + 16 * keys])]
+                    by_the_clip = max(by_the_clip, *(between(a, b) * data.clips[which]["rate"] for a, b in zip(turns, turns[1:])))
+            for script, watched in zip(scripts, measured.run_all(assets, scripts)):
+                self.assertTrue(any("TurnAround" in name for name in watched.names) or "Walk_Start" in watched.names[0], script)
+                fastest = max(between(a, b) / (now - then) for a, b, then, now in zip(watched.turned, watched.turned[1:], watched.times, watched.times[1:])
+                              if now - then > 0.01)
+                self.assertLess(fastest, 1.05 * (by_the_clip + math.degrees(at_most)), script)
 
     def test_coming_to_stand_they_lift_a_foot_at_most_once_and_set_it_down_softly(self):
         """Let go at any moment of a stride: a foot that is put right as they stop is lifted once where the clip has it down, and not again as soon as it is

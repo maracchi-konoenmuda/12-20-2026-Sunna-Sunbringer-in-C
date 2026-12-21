@@ -552,7 +552,9 @@ static void come_round(Driving *driving, float seconds, DrivingState *state)
     if (head->kind == DRIVEN_TURNS_BACK || head->kind == DRIVEN_TURNS_ROUND) {
         float gone = turn_at(gait, state->seconds) / gait->turns, next = turn_at(gait, state->seconds + seconds) / gait->turns;
         if (next < 0.999f && head->kind == DRIVEN_TURNS_ROUND) {  // it takes them further round, or less far
-            turn_by(driving, off * between(0, (next - gone) / (1 - gone), 1), true, seconds, state);
+            // Asked another way when little of the clip is left, they would be flung round: what then remains they come round after it.
+            float most = numbers->at_most[0] * seconds;
+            turn_by(driving, between(-most, off * between(0, (next - gone) / (1 - gone), 1), most), true, seconds, state);
             return;
         }
         // Braking before they turn back they stand on both feet: turned further, one of them would be dragged.
