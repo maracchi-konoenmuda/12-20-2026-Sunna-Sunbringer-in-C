@@ -24,11 +24,14 @@ typedef struct Outfit {
     Outside outside;      // of them the camera stays
 } Outfit;
 
+static inline bool outfit_can_be_worn(const Outfit *outfit) { return !*outfit->why_not.text; }
+
 typedef struct Somebody {
     GameData game_data;   // where they come from, or why they do not
     char outfit_files[MOST_OUTFITS][LONGEST_FILE];
     Outfit outfits[1 + MOST_OUTFITS];  // the default one first
     int outfit_count;
+    Reason left_out;      // which more there are, and why they are not here; empty if there are none
     Outfit *worn;         // now, whatever is looked back at
     Outfit *shown;        // in what is seen: that which they wear, or wore then
     Replay replay;        // how their time passes, and what is looked back at

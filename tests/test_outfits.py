@@ -1,8 +1,10 @@
 """Changing somebody's outfit while they go on with what they do, with made-up characters who have a file for each outfit."""
 
 import math
+import pathlib
 import random
 import struct
+import subprocess
 import unittest
 from unittest import mock
 
@@ -11,7 +13,7 @@ import test_driving
 import test_gaze
 import test_playing
 import test_time
-from hidden_run import HiddenRun
+from hidden_run import VIEWER, HiddenRun
 from made_up import (DANCE, NO_BONE, POSITION, ROTATION, SHAPE, STAND, bone, box, character, clip, cloth, joint, material, part, plain, point,
                      sealed, shape, track, with_tracks, worn)
 
@@ -334,6 +336,32 @@ class Remembered(Outfits):
         report = self.after("press V\n", who, outfits={"Blue": who[1], "Azure": who[1][:-1], "Torn-Dress": b""})
         self.assertEqual(report["outfit"], "Blue", "the others are there all the same")
         self.assertIn("Torn Dress", report["card"])
+
+
+    def test_one_too_many_or_with_too_long_a_name_is_told_and_the_others_are_there(self):
+        """There is room for eight besides the default outfit, and for a path of 259 letters."""
+        who = of_two_boxes()
+        eight = {f"Dress-{i}": who[1] for i in range(8)}
+        self.assertNotIn("card", self.after("press V\n", who, outfits=eight))
+        report = self.after("press V\n", who, outfits={**eight, "Dress-8": who[1], "Dress-9": who[1]})
+        self.assertEqual(report["outfit"], "Blue")
+        for word in ("somebody.Dress-8.outfit", "somebody.Dress-9.outfit", "8 outfits", "Default"):
+            self.assertIn(word, report["card"])
+        self.assertNotIn("Dress-7", report["card"])
+        characters = self.folder / "with data" / "characters"
+        long = f"somebody.{'x' * (259 - len(str(characters)) - len('/somebody..outfit'))}{{}}.outfit"
+        for more, there in (("", True), ("x", False)):
+            name = long.format(more)
+            self.do("wait 0\n", character=who[0])
+            pathlib.Path(f"\\\\?\\{characters / name}").write_bytes(who[1])
+            (self.folder / "script.txt").write_text("resize 640 480\npress V\nreport now.txt\n", encoding="utf-8")
+            subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", self.folder / "with data"], cwd=self.folder, check=True, timeout=60)
+            report = self.report("now.txt")
+            self.assertEqual((report["outfit"], "card" in report), ("Blue", False) if there else ("Default", True))
+            if not there:
+                self.assertIn(name, report["card"])
+                self.assertIn("too long", report["card"])
+            pathlib.Path(f"\\\\?\\{characters / name}").unlink()
 
 
 class ThatDoNotGoTogether(Outfits):

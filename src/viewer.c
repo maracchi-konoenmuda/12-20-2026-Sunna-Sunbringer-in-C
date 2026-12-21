@@ -2,7 +2,6 @@
 
 #include "notice.h"
 
-#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -167,18 +166,6 @@ static void tell(Viewer *viewer, const char *title, int64_t how_long)
         write_card(viewer);
 }
 
-// Writes it below what is there already.
-static void tell_more(Reason *told, const char *format, ...)
-{
-    size_t length = strlen(told->text);
-    va_list values;
-    va_start(values, format);
-    if (length && length + 2 < sizeof told->text)
-        strcpy(told->text + length++, "\n");
-    vsnprintf(told->text + length, sizeof told->text - length, format, values);
-    va_end(values);
-}
-
 // The buttons and the list come and go: then it is to fit the room that is left.
 static void fit_card(Viewer *viewer)
 {
@@ -272,12 +259,14 @@ static void take_up_outfit(Viewer *viewer, Reason *told)
     const char *chosen = choices_get(&viewer->choices, name);
     Outfit *outfit = *chosen ? somebody_outfit_named(them, chosen) : them->worn;
     for (int i = 0; i < them->outfit_count; i++)
-        if (*them->outfits[i].why_not.text)
+        if (!outfit_can_be_worn(&them->outfits[i]))
             tell_more(told, "The file of the outfit %s cannot be used:\n%s\nWhat is wrong: %.300s\nHow to make it anew: README.md, under \"Game data\".",
                 them->outfits[i].name.text, them->outfits[i].file, them->outfits[i].why_not.text);
+    if (*them->left_out.text)
+        tell_more(told, "%s", them->left_out.text);
     if (!outfit)
         tell_more(told, "The file of the outfit %s is not there any more. How to make it anew: README.md, under \"Game data\".", chosen);
-    if (outfit && !*outfit->why_not.text)
+    if (outfit && outfit_can_be_worn(outfit))
         wear(viewer, outfit);
     if (*told->text)
         tell_more(told, "%s wears the outfit %s.", them->worn->character.name, them->worn->name.text);
@@ -696,7 +685,7 @@ void viewer_create(Viewer *viewer, const char *assets, const char *character, co
         there = false;
     }
     for (int i = 0; there && i < them->outfit_count; i++)
-        if (!*them->outfits[i].why_not.text)
+        if (outfit_can_be_worn(&them->outfits[i]))
             clip_list_knows_outfit(&viewer->list, &them->outfits[i].character);
     look(viewer);
     if (!there)
@@ -852,7 +841,7 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
     // The outfits that are not seen are hidden there too, so that the graphics card has all of them before they are worn.
     for (int i = 0; somebody_is_there(them) && i < them->outfit_count; i++) {
         const Outfit *outfit = &them->outfits[i];
-        if (!*outfit->why_not.text)
+        if (outfit_can_be_worn(outfit) && count < MOST_FIGURES)
             figures[count++] = (Figure){.character = &outfit->character, .places = outfit->pose.places, .shapes = outfit->pose.shapes,
                 .hidden = outfit != them->shown};
     }

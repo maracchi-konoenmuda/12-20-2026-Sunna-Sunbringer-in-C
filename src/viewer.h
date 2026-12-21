@@ -35,7 +35,7 @@ typedef struct Card {
     int width;  // of the room it was written for
 } Card;
 
-enum { MOST_FIGURES = 16 };
+enum { MOST_FIGURES = 1 + MOST_OUTFITS };  // everybody in each outfit
 
 typedef struct Viewer {
     int64_t time;  // since the start, in microseconds

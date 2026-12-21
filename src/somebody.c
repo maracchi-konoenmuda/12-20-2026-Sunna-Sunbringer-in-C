@@ -49,7 +49,7 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
         return false;
     }
     size_t largest = recording_size(&defaults->character);
-    int files = game_data_outfits(&them->game_data, them->outfit_files);
+    int files = game_data_outfits(&them->game_data, them->outfit_files, &them->left_out);
     for (int i = 0; i < files; i++) {
         Outfit *outfit = &them->outfits[them->outfit_count++];
         if (!outfit_create(them->outfit_files[i], &defaults->character, outfit))
@@ -86,7 +86,7 @@ Outfit *somebody_next_outfit(Somebody *them)
     int now = (int)(them->worn - them->outfits), next = now;
     do
         next = (next + 1) % them->outfit_count;
-    while (*them->outfits[next].why_not.text);
+    while (!outfit_can_be_worn(&them->outfits[next]));
     return &them->outfits[next];
 }
 
