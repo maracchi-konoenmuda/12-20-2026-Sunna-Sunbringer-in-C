@@ -36,6 +36,8 @@ else. Cut short by another crossing, the game mixes how she was then, held, into
 - **When the game's code lets her go on after turning round.** The controller lets her go as soon as she is asked to move, which would cut
   the turn short at once. She goes on once her clip has turned her.
 - **Whether a held pose carries her anywhere.** Unity mixes the movement of the clips it plays; the viewer takes a held pose to carry none.
+  The owner decided so on 2026-12-20, knowing that a sprint cut short can then jerk, rather than have it carry her on as the two clips did,
+  which would be the viewer's own choice and not the game's data.
 - **Her feet.** The controller has no IK on feet, so the game holds none: while two clips are mixed her feet go where the mixed clips have
   them. Otherwise the viewer holds them where they came down as it did (#12), as she turns by the keys.
 
@@ -45,5 +47,5 @@ else. Cut short by another crossing, the game mixes how she was then, held, into
   no longer names what follows its end; an exit at its last frame does.
 - Where the game cuts one mixing short by another, as keys pressed quickly one after another have it, her hips change speed at once: up to
   6.4 cm off an even way from one 60th of a second to the next in 300 rows of random keys, where it was up to 2.4; most of all a sprint cut
-  short. If a held pose is found to carry her on in the game, this is where it shows.
+  short. The owner accepted that.
 - Asked to stop, turn back or sprint, she does it on the next frame the controller allows, without waiting for a pose more like the next.
