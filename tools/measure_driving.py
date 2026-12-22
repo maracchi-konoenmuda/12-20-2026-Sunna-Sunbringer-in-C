@@ -2,7 +2,7 @@
 
     python tools/measure_driving.py CHARACTER [ROWS]
 
-CHARACTER is the name of a file in assets/characters, without its ending. The viewer (build.cmd) is run by a script for each row of random
+CHARACTER is the name of a file in assets/characters, without its ending: a character, or one of their forms, as Sunbringer.Lindverne. The viewer (build.cmd) is run by a script for each row of random
 keys, the same for the same number, and says 60 times a second where the feet are. The same is worked out here from the clips alone.
 
 A foot stands for as long as the clip has it down and it is on the ground, and takes no quick step to get to where the clip has it. How far it shifts meanwhile is the furthest that its ball
@@ -25,11 +25,17 @@ import made_up  # noqa: E402
 
 VIEWER = ROOT / "build" / "sunna_viewer.exe"
 NUMBERS = 13  # of DrivingHead, that are searched
-CROSSING = 40  # bytes of each Crossing (src/character.h)
+CROSSING, CLIP_HEAD = 40, 548  # bytes of each Crossing and ClipHead (src/character.h)
 ON_THE_GROUND = 0.045  # metres: no higher is the ball of a foot that stands in any clip
 STILL = 0.3  # metres a second: a foot slower than this is down, as tools/extract_character/Driving.cs has it
 
 # ---- What is in a character's file ----
+
+
+def file_of(called):
+    """A character's or a form's. The two are written alike."""
+    return next((file for file in (ROOT / "assets" / "characters").glob(f"{called}.*") if file.name in (f"{called}.character", f"{called}.form")), None) or sys.exit(
+        f"There is no {called} in assets/characters.")
 
 
 class Data:
@@ -73,8 +79,8 @@ class Data:
 
     def read_clip(self, at):
         use, goes_round, _, frames, tracks, rate, length = struct.unpack_from("<2Ii2I2f", self.data, at + 448)
-        clip = {"name": self.words(at, 128), "use": use, "round": goes_round, "frames": frames, "rate": rate, "length": length, "tracks": {}}
-        at += 480
+        clip = {"name": self.words(at, 128), "becomes": self.words(at + 480, 64), "gone_at": struct.unpack_from("<f", self.data, at + 544)[0], "use": use, "round": goes_round, "frames": frames, "rate": rate, "length": length, "tracks": {}}
+        at += CLIP_HEAD
         for _ in range(tracks):
             moves, target, keys = struct.unpack_from("<3I", self.data, at)
             size = keys * 4 * (3, 4, 3, 1, 3, 4, 1)[moves]
@@ -318,7 +324,7 @@ def mean(numbers):
 def main():
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
-    data = Data(ROOT / "assets" / "characters" / f"{sys.argv[1]}.character")
+    data = Data(file_of(sys.argv[1]))
     if not data.driven:
         sys.exit(f"{sys.argv[1]} cannot be driven.")
     in_clips = shifts_in_clips(data)

@@ -35,6 +35,7 @@ static partial class ExtractCharacter
     {
         ["Summer"] = new(new[] { 26f, 18, 17.36f, 16 }, new[] { 11.5f, 8.8f, 11.4f, 10 }, .0546f, .115f, .128f, .15f, .0884f),
         ["Sunbringer"] = new(new[] { 26f, 18, 17.41f, 16 }, new[] { 16.52f, 11, 11.28f, 10 }, .05982f, .06561f, .1462f, .1674f, .03746f),
+        ["Lindverne"] = new(new[] { 26f, 18, 18, 16 }, new[] { 16.34f, 11, 12.77f, 8.79f }, .05899f, .1023f, .16f, .24f, .03f),
     };
 
     // What goes by their body and their clips beyond that, and was set for them by hand.
@@ -55,6 +56,9 @@ static partial class ExtractCharacter
         // Her legs are a quarter longer, so her steps and her hips go so much further. The ball of her foot lies lower, so it is as far off the
         // ground as it begins to step. Her clips shift a foot that stands by up to 4 cm, so one that is 3 off at rest is not lifted for it.
         ["Sunbringer"] = new(.275f, .8f, .09f, .004f, .05f, .075f, .0625f, .03f, .1f, .3f, 135, 60),
+        // Her legs are a seventh longer than Sunna's, and the ball of her foot lies as low as Sunbringer's. Coming to rest, her clips draw a foot that stands up to 7 cm
+        // along the ground. The viewer has it do so too, a little later: lifted for it, her knee was off by 22 degrees.
+        ["Lindverne"] = new(.25f, .8f, .09f, .004f, .046f, .069f, .057f, .07f, .1f, .3f, 135, 60),
     };
 
     // The states of their controller in town that they are driven by, the one they stand in first: what they do in each and how fast.
