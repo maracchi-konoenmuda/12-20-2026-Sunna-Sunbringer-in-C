@@ -117,12 +117,12 @@ def track(moves, target, *keys):
     return struct.pack("<3I", moves, target, len(keys)) + b"".join(struct.pack(f"<{len(key)}f", *key) for key in keys)
 
 
-def clip(called, use, tracks, frames, rate=10, length=None, goes_round=1, then=-1, plain=None, group="Clips", button=None, leaves_outfit=0):
+def clip(called, use, tracks, frames, rate=10, length=None, goes_round=1, then=-1, plain=None, group="Clips", button=None, leaves_outfit=0, why=""):
     """Without a length it ends at its last frame, which is then to be like its first, if it goes round. The number in then is that of the
-    clip that comes after it."""
+    clip that comes after it. If it says why it cannot be played, that is so in this outfit alone."""
     length = (frames - 1) / rate if length is None else length
     button = called if button is None else button
-    return b"".join([name(called, 128), name(called if plain is None else plain), name(group), name(button), name("", 128),
+    return b"".join([name(called, 128), name(called if plain is None else plain), name(group), name(button), name(why, 128),
                      struct.pack("<2Ii2I2fI", use, goes_round, then, frames, len(tracks), rate, length, leaves_outfit), *tracks])
 
 

@@ -18,7 +18,8 @@
 //     DrivingHead, driven clips: DrivenHead and its marks, Crossing...
 // The character's own file, whose name ends in .character, has the default outfit. Each other one has a file beside it that ends in .outfit
 // (NAME.OUTFIT.outfit) and is of use only together with that: a clip which is in both holds only the tracks that are not in the
-// default outfit's. Whoever loads it has the whole of it again, as if all lay in one file.
+// default outfit's. Whoever loads it has the whole of it again, as if all lay in one file. Such a clip may be of another length than the default outfit's, if that
+// has nothing for it that moves.
 // Who changes any of it raises CHARACTER_VERSION, and follows in tools/extract_character/Program.cs and tests/made_up.py.
 #pragma once
 
@@ -205,7 +206,8 @@ typedef struct ClipHead {
     Name plain;   // what the owner is to read
     Name group;   // those of one stand one after the other
     Name button;  // what its button says, if it is to have one
-    Words why_not;  // it cannot be played; nothing if it can. It then has neither frames nor tracks
+    Words why_not;  // it cannot be picked in this outfit; nothing if it can. It then has neither frames nor tracks, unless it can be in another: this
+                    // outfit goes along in it (playing.h)
     uint32_t use;
     uint32_t goes_round;  // 1 if at its length it is where it was at 0, and begins again; otherwise it ends there
     int32_t then;         // the clip that comes after it, -1 for none. One that goes round is left for it when she is let go. An expression

@@ -362,8 +362,9 @@ static bool has_track(const Clip *clip, uint32_t count, uint32_t moves, uint32_t
     return false;
 }
 
-// Gives the clip of an outfit what the default outfit's has besides, of all that both have. Its tracks come after its own.
-static void borrow_tracks(Clip *clip, const Clip *from, const int32_t *bones, const int32_t *shapes, uint32_t *count, TrackHead **heads)
+// Gives the clip of an outfit what the default outfit's has besides, of all that both have. Its tracks come after its own. False if they have keys for other
+// frames: a clip of another length than the default outfit's has to have all of its own that changes.
+static bool borrow_tracks(Clip *clip, const Clip *from, const int32_t *bones, const int32_t *shapes, uint32_t *count, TrackHead **heads)
 {
     uint32_t own = *count;
     for (uint32_t i = 0; i < from->track_count; i++) {
@@ -372,16 +373,18 @@ static void borrow_tracks(Clip *clip, const Clip *from, const int32_t *bones, co
         int32_t target = head.moves == TRACK_SHAPE ? shapes[head.target] : head.moves < TRACK_SHAPE ? bones[head.target] : (int32_t)head.target;
         if (target < 0 || has_track(clip, own, head.moves, (uint32_t)target))
             continue;
+        if (head.keys > 1 && head.keys != clip->head->frames)
+            return false;
         head.target = (uint32_t)target;
         **heads = head;
         clip->tracks[(*count)++] = (Track){(*heads)++, track->keys};
     }
+    return true;
 }
 
 static bool goes_with(const ClipHead *clip, const ClipHead *other)
 {
-    return clip->frames == other->frames && clip->rate == other->rate && clip->length == other->length && clip->goes_round == other->goes_round &&
-           clip->use == other->use && !strcmp(clip->name.text, other->name.text) && !*clip->why_not.text == !*other->why_not.text;
+    return clip->goes_round == other->goes_round && clip->use == other->use && !strcmp(clip->name.text, other->name.text) && !clip->frames == !other->frames;
 }
 
 // Makes the clips of an outfit whole.
@@ -399,8 +402,8 @@ static bool borrow_clips(Character *character, const Character *defaults, Reason
     int32_t *bones = find_worn(character->bone_in_default, character->bone_count, defaults->bone_count);
     int32_t *shapes = find_worn(character->shape_in_default, character->shape_count, defaults->shape_count);
     TrackHead *heads = character->borrowed = malloc((most + 1) * sizeof *heads);
-    bool good = bones && shapes && heads;
-    for (uint32_t i = 0; good && i < character->clip_count; i++) {
+    bool good = bones && shapes && heads, fits = true;
+    for (uint32_t i = 0; good && fits && i < character->clip_count; i++) {
         Clip *clip = &character->clips[i];
         const Clip *from = character->clip_in_default[i] < 0 ? nullptr : &defaults->clips[character->clip_in_default[i]];
         if (!from || !from->track_count)
@@ -409,11 +412,14 @@ static bool borrow_clips(Character *character, const Character *defaults, Reason
         good = tracks;
         if (good) {
             clip->tracks = tracks;
-            borrow_tracks(clip, from, bones, shapes, &clip->track_count, &heads);
+            fits = borrow_tracks(clip, from, bones, shapes, &clip->track_count, &heads) ||
+                   refuse(why, "clip %s has not all of its own that moves, and is not as long as that of the default outfit.", clip->head->name.text);
         }
     }
     free(bones);
     free(shapes);
+    if (!fits)
+        return false;
     return good || refuse(why, "there is no memory for it.");
 }
 
@@ -442,9 +448,10 @@ static bool read_clips(Character *character, const Character *defaults, Reader *
         if (!good_clip(head))
             return refuse(reader->why, "clip %u makes no sense.", i);
         if (*head->why_not.text) {
-            if (head->frames || head->tracks || head->then != -1 || head->use == CLIP_STAND)
+            if (head->then != -1 || head->use == CLIP_STAND || (head->tracks && !head->frames))
                 return refuse(reader->why, "clip %s cannot be played, and yet can.", head->name.text);
-            continue;
+            if (!head->frames)
+                continue;
         }
         if (!head->frames || !(head->rate > 0 && head->rate <= kFastest) || !(head->length >= kShortest) ||
             !((double)head->length * head->rate < head->frames))

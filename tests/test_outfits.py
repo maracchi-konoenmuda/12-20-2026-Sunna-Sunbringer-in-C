@@ -61,6 +61,19 @@ def of_two_boxes():
     return default, blue
 
 
+def with_a_longer_wave(*more_in_default):
+    """She has a clip in which her hand goes up and down again, round and round: in the default outfit within 0.4 s, and in Blue by a clip of its own, within 0.6 s and higher. Besides, the
+    default outfit's turns the bones of these numbers."""
+    bones, parts = [bone("hip", -1, (0, 0.5, 0)), bone("hand", 0, (0.5, 0, 0))], [part("glove", *box((-0.1, -0.1, -0.1), (0.1, 0.1, 0.1)), joints=[joint(1)])]
+
+    def wave(high, frames, *more):
+        up = [(0.5, high * (1 - abs(1 - 2 * i / (frames - 1))), 0) for i in range(frames)]
+        return clip("wave", OTHER, [track(POSITION, 1, *up), *more], frames)
+    stand = clip("stand", STAND, [], 2)
+    default = character(bones=bones, parts=parts, clips=[stand, wave(0.4, 5, *[track(ROTATION, number, *map(turn, range(5))) for number in more_in_default])])
+    return default, character(bones=bones, parts=parts, clips=[worn(stand), wave(0.6, 7)], textures=[], outfit="Blue", over=(default, [[0, 1], [0], [], [0, 1]]))
+
+
 def turn(degrees):
     half = math.radians(degrees) / 2
     return (0, 0, math.sin(half), math.cos(half))
@@ -249,6 +262,21 @@ class Changing(Outfits):
             self.assertAlmostEqual(self.at(report, "hand")[1], 0.5 + 0.4 * share, delta=0.001)
             self.assertAlmostEqual(self.at(report, "bag")[1], 0.5 + 0.2 * share, delta=0.001)
             self.assertAlmostEqual(float(report["shape hand grin"]), share, delta=0.01)
+
+
+    def test_a_clip_that_an_outfit_has_instead_goes_by_its_own_length(self):
+        """It goes round by itself, in whichever outfit it was picked; and what follows it does so in both."""
+        who = with_a_longer_wave()
+        pick = "press L\ntype wave\npress Enter\npress Escape\npress Escape\nwait 0.35\nwait 0.95\npress Space\n"
+        for script, outfit, length, high in ((pick, "Default", 0.4, 0.4), (pick + "press V\n", "Blue", 0.6, 0.6), ("press V\n" + pick, "Blue", 0.6, 0.6)):
+            with self.subTest(script=script):
+                report = self.after(script, who)
+                self.assertEqual((report["outfit"], report["clip"]), (outfit, "wave"))
+                seconds = float(report["moment"].split()[0])
+                self.assertAlmostEqual(self.at(report, "hand")[1], 0.5 + high * (1 - abs(1 - 2 * seconds / length)), delta=0.001)
+        rounds = [self.after(f"{on}{pick}{then}", who)["moment"] for on, then in (("press V\n", ""), ("", "press V\n"))]
+        self.assertEqual(*rounds)
+        self.assertNotEqual(rounds[0], self.after(pick, who)["moment"])
 
 
 class GoingOn(Outfits):
@@ -633,6 +661,11 @@ class ThatDoNotGoTogether(Outfits):
                 struct.pack_into("<i", body, first - made_up.HEAD.size + 4 * number, value)
                 self.told(sealed(bytes(body)), who)
 
+    def test_a_clip_of_another_length_has_to_have_all_that_the_default_one_moves(self):
+        """What it borrowed would have keys for the frames of the other."""
+        who = with_a_longer_wave(0)
+        self.assertIn("clip wave", self.told(who[1], who))
+
     def test_one_in_which_she_is_driven_otherwise_is_refused(self):
         lists = lists_of(test_driving.walker)
         default = character(**lists)
@@ -650,6 +683,34 @@ class ThatDoNotGoTogether(Outfits):
                 at = random.randrange(128, len(body) // 4) * 4 if random.random() < 0.5 else random.randrange(128, 128 + 32 + 4 * 24)
                 struct.pack_into("<I", body, at // 4 * 4, random.choice((0, 1, 2, 7, 0x7FFFFFFF, 0xFFFFFFFF, 0x7FC00000, random.getrandbits(32))))
             self.after("press V\nhold S\nwait 0.5\npress V\npress V\npress 1\nwait 0.3\npress R\nwait 0.1\npicture x.png\n", (default, sealed(bytes(body))))
+
+
+class OfOneOutfitAlone(Outfits):
+    """A clip that the game has for the outfit Blue alone, in which her hand goes round and round: it can be picked in no other, but she is in it in all of them."""
+    WAVE = "press L\ntype wave\npress Enter\npress Escape\npress Escape\nwait 0.35\nwait 0.6\n"
+
+    @classmethod
+    def setUpClass(cls):
+        bones, parts = [bone("hip", -1, (0, 0.5, 0)), bone("hand", 0, (0.5, 0, 0))], [part("glove", *box((-0.1, -0.1, -0.1), (0.1, 0.1, 0.1)), joints=[joint(1)])]
+        up, stand = [track(POSITION, 1, *[(0.5, 0.1 * i, 0) for i in (0, 1, 2, 1, 0)])], clip("stand", STAND, [], 2)
+        default = character(bones=bones, parts=parts, clips=[stand, clip("wave", OTHER, up, 5, why="Wear Blue for it.")])
+        cls.who = default, character(bones=bones, parts=parts, clips=[worn(stand), worn(clip("wave", OTHER, up, 5))], textures=[], outfit="Blue",
+                                     over=(default, [[0, 1], [0], [], [0, 1]]))
+
+    def test_it_is_picked_there_and_in_no_other_which_says_why(self):
+        default, blue = self.after(self.WAVE, self.who), self.after("press V\n" + self.WAVE, self.who)
+        self.assertEqual((default["outfit"], default["clip"], blue["outfit"], blue["clip"]), ("Default", "stand", "Blue", "wave"))
+        for on, why in (("", "Wear Blue for it."), ("press V\n", "")):
+            rows = [v for k, v in self.after(f"{on}press L\ntype wave\n", self.who).items() if k.startswith("row ")]
+            self.assertTrue(any(row.endswith(f"| wave | wave | {why}") for row in rows), rows)
+
+    def test_changed_in_the_midst_of_it_she_goes_on_with_it(self):
+        there, changed, back = (self.after(f"press V\n{self.WAVE}{more}", self.who) for more in ("", "press V\n", "press V\npress V\n"))
+        self.assertEqual((there["outfit"], changed["outfit"], back["outfit"]), ("Blue", "Default", "Blue"))
+        for report in (changed, back):
+            for what in (*SAME, "bone hand"):
+                self.assertEqual(report.get(what), there.get(what), what)
+        self.assertGreater(self.at(there, "hand")[1], 0.51)
 
 
 class LookingBack(Outfits):
