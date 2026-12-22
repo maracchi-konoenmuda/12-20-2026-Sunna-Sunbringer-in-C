@@ -33,6 +33,7 @@ How the keys meet the controller's conditions is in `docs/adr/0003-hand-overs-fr
 As in the game, the clip she leaves plays on, and is mixed into the next over the time the crossing says, a tenth to a quarter of a second, more
 of the next at an even pace. If another crossing comes before that is over, how she was then is held and mixed into the next one. Only as she is
 first driven, in the midst of something else, what was seen and her idle clip does not have is left over, and goes away in 0.3 s.
+Half a second after she has come to stand she is no longer driven, and goes on in her idle clip from where she is in it.
 
 **The way she goes and turns** stands in each clip by itself. It is taken off the bones and added up in her place on the stage. So clips can follow one
 another in any order, and the dance or mood that is picked next is played where she has got to.
@@ -42,13 +43,18 @@ another in any order, and the dance or mood that is picked next is played where 
 As she turns over a foot that stands, her leg reaches for it where it came down, and her hips give way by up to 5 cm. If it would be too far
 from where the clip has it, she takes a quick step with it. While two clips are mixed her feet go where the mixed clips have them, as in the
 game, which holds no foot. Standing again, her body comes over her feet, not her feet under her.
-Once she stands, a foot that is put right goes no higher than it has to and takes longer over it. Every step is set down softly, and one at rest
-follows where the clip has the foot until it lands, so it never comes down a little off and has to be lifted again.
+Once she stands, a foot that is off by up to 1.5 cm, or turned by up to 20 degrees, stays on the ground and glides to its place in half a second.
+Her clips keep her legs all but straight then: a foot that is lifted for so little bends her knee by 14 degrees and straightens it again within a
+quarter of a second, and that is seen. One that is further off, as after she has turned round where she stood, is lifted no higher than it has to
+be, and takes longer over it than on her way. Every step is set down softly, and one at rest follows where the clip has the foot until it lands,
+so it never comes down a little off and has to be lifted again.
 
 `python tools/measure_driving.py Sunna` measures how far the ball of a foot shifts while it stands, 60 times a second: in her clips alone, and driven by rows
 of random keys. In the clips a foot shifts by up to 2.7 cm, as it rolls off or is turned on, and on average by 0.75. Driven by 300 such rows, close to
-70 000 times on a foot, it shifts by 0.02 cm on average, and by 1.6 at most. A foot that takes a quick step, or goes where two mixed clips have it,
-does not count as standing. `tests/test_her_driving.py` holds her to the furthest shift in her clips on rows that the search has not seen.
+70 000 times on a foot, it shifts by 0.05 cm on average, and by 2.6 at most: that is as she stops when she has only just set off, by a clip in which her
+left foot slides as far by itself. A foot that glides counts as standing; one that takes a quick step, or goes where two mixed clips have it,
+does not. `tests/test_her_driving.py` holds her to the furthest shift in her clips on rows that the search has not seen, and her knees, as she comes to
+stand from any pace, to how the clip alone bends them: they are off by 1.4 degrees at most, and by 2.4 if she stops while she turns round to the side.
 
 ## How quickly she turns, and when a foot steps
 

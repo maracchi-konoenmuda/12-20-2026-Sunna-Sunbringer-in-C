@@ -342,7 +342,7 @@ class WhatTheOutfitLeftHasNot(Outfits):
                 "a clip as one was mixed into another": "hold S\nwait 1.5\nhold Ctrl\nwait 0.05\npress 1\nwait 0.05\n",
                 "a clip as a mixing was cut short": "hold S\nwait 1.5\nhold Ctrl\nwait 0.05\nlet go Ctrl\nwait 0.04\npress 1\nwait 0.05\n",
                 "a clip as driving had just begun": "press 1\nwait 0.33\nhold S\nwait 0.08\npress 2\nwait 0.05\n",
-                "driven, and standing again within one wait": "hold S\nwait 1.5\nlet go S\nwait 1.15\n",
+                "driven, standing again within one wait, and a dance": "hold S\nwait 1.5\nlet go S\nwait 1.15\npress 1\nwait 0.05\n",
                 "out of standing, while it still swings": "press 1\nwait 1\npress 0\nwait 0.3\npress 1\nwait 0.05\n",
                 "twenty picks": "press 1\nwait 0.33\n" + "press 2\nwait 0.04\npress 1\nwait 0.02\n" * 9 + "press 2\nwait 0.04\npress 0\nwait 0.04\n",
                 "picked and driven, over and over": "press 1\nwait 0.33\n" + "hold S\nwait 0.08\npress 2\nwait 0.05\nlet go S\npress 1\nwait 0.06\n" * 3}

@@ -1,6 +1,7 @@
 """Driving somebody by keys and mouse, with a made-up character who glides over the stage like a statue: 1 m/s at a walk, 4 at a run and
 8 at a sprint. She sets off at a run within half a second, and stops within another."""
 
+import itertools
 import math
 import unittest
 
@@ -109,6 +110,15 @@ class ByKeys(Driving):
         later = self.after("hold D\nwait 1.5\nlet go D\nwait 2.5\nwait 60\n")
         self.assertEqual((later["clip"], later["place"], later["facing"]), ("stand", stopped["place"], stopped["facing"]))
         self.assertGreater(math.hypot(*self.place(later)), 4)
+
+    def test_no_longer_driven_she_goes_on_in_her_idle_clip_from_where_she_is_in_it(self):
+        """Which is half a second after she has come to stand. Begun anew, the clip would have her twitch: the owner saw it in her knees."""
+        self.do("resize 64 64\nhold S\nwait 1.5\nlet go S\nwait 0.5\n" + "".join(f"wait 0.02\nreport {i}.txt\n" for i in range(60)), character=walker())
+        film = [report for report in (self.report(f"{i}.txt") for i in range(60)) if report["clip"] == "stand"]
+        self.assertEqual([driven for driven, _ in itertools.groupby(report["driven"] for report in film)], ["yes", "no"])
+        moments = [float(report["moment"].split()[0]) for report in film]
+        for before, after in zip(moments, moments[1:]):
+            self.assertAlmostEqual(after - before, 0.02, delta=0.0002)
 
     def test_a_key_changed_for_another_is_no_stop(self):
         report = self.after("hold S\nwait 1.5\nlet go S\nwait 0.04\nhold D\nwait 0.1\n")

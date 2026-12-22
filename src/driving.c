@@ -592,6 +592,8 @@ static bool at_rest(const Gait *gait, const DrivingState *state)
         state->seconds * gait->clip->head->rate >= (float)gait->rests_from);
 }
 
+static bool glides(const Foot *foot) { return foot->stepping >= 0 && !foot_is_lifted(foot); }
+
 static void hold_feet(Driving *driving, float seconds, DrivingState *state)
 {
     const Character *character = &driving->character;
@@ -621,7 +623,7 @@ static void hold_feet(Driving *driving, float seconds, DrivingState *state)
     }
     feet_pass(character, &driving->now, treads, rests && !mixing, seconds, &state->feet);
     const Foot *left = &state->feet.foot[0], *right = &state->feet.foot[1];
-    if (rests && left->down && right->down) {  // they come to stand over their feet, and not their feet under them
+    if (rests && (left->down || glides(left)) && (right->down || glides(right))) {  // they come to stand over their feet, and not their feet under them
         float share = (1 - expf(-seconds / kSettles)) / 2;
         state->spot.x += (left->off_x + right->off_x) * share;
         state->spot.z += (left->off_z + right->off_z) * share;
@@ -672,7 +674,7 @@ const Clip *driving_clip(const Driving *driving, const DrivingState *state) { re
 
 bool driving_has_down(const Driving *driving, const DrivingState *state, int side)
 {
-    return has_down(driving, state, 0, side) && state->feet.foot[side].stepping < 0;
+    return has_down(driving, state, 0, side) && !foot_is_lifted(&state->feet.foot[side]);
 }
 
 bool driving_is_cut_short(const DrivingState *state) { return state->from < 0 && share_of_next(state, 0) < 1; }

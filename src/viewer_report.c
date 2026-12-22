@@ -60,9 +60,9 @@ static void report_playing(const Playing *playing, const Moment *now, FILE *out)
         fprintf(out, "clip: %s\n", clip->name.text);
         fprintf(out, "moment: %.4f of %.4f s, round %lld\n", now->seconds, clip->length, (long long)now->round);
     }
-    if (playing->time < playing->began)
+    if (playing->time < playing->arrived)
         fprintf(out, "passing into it: %.6f of %.6f s\n", (double)(playing->time - playing->picked) / 1e6,
-            (double)(playing->began - playing->picked) / 1e6);
+            (double)(playing->arrived - playing->picked) / 1e6);
     fprintf(out, "facing: %.1f degrees\n", playing->spot.turned * 180 / 3.14159265f);
     fprintf(out, "place: %.4f %.4f\n", playing->spot.x, playing->spot.z);
     fprintf(out, "driven: %s\n", playing->is_driven ? "yes" : "no");

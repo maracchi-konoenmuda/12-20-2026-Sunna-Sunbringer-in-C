@@ -16,6 +16,7 @@ enum { MOST_CROSSINGS = 16 };
 static const float kUnderWay = 300000;  // microseconds until it shows in full that they are under way, or no longer
 static const int64_t kNear = 4000;  // microseconds by which it is found out how fast something goes
 static const float kAsItNeeds = -1;  // seconds of a passage that takes as long as the two poses are apart
+static const float kNoLongerDriven = 0.2f;  // seconds of the one from standing, driven, to the same clip as it is
 
 // One outfit after the other, from the one that is worn; null after the last.
 static Playing *outfit_after(const Playing *one, const Playing *worn) { return one->next_outfit == worn ? nullptr : one->next_outfit; }
@@ -28,7 +29,7 @@ Moment playing_moment(const Playing *playing)
 // How the clip, or the passage to it, has them at a time since it was picked: neither turned the way they face, nor with an expression.
 static void take_clip(const Playing *playing, int64_t time, Pose *pose)
 {
-    if (time < playing->began) {
+    if (time < playing->arrived) {
         passage_take(playing->character, &playing->passage, (float)(time - playing->picked) / 1e6f, pose);
         return;
     }
@@ -163,15 +164,15 @@ static void arrive(Playing *playing)
     swing_take_up(&playing->swing, playing->clip, &playing->seen, playing->swung);
 }
 
-// Begins a clip in this outfit, with the passage to it of so many seconds, facing that way.
-static void begin_in(Playing *playing, const Clip *clip, float facing, float seconds)
+// Begins a clip in this outfit, with the passage to it of so many seconds, facing that way. As they arrive they are so many microseconds into it.
+static void begin_in(Playing *playing, const Clip *clip, int64_t into, float facing, float seconds)
 {
     const Character *character = playing->character;
     float apart = leave_for(playing, clip, facing);
-    pose_take(character, &(Moment){.clip = clip, .round = 1}, &playing->next);
-    Moment later = clip_moment(clip, kNear);
+    Moment there = clip_moment(clip, into), later = clip_moment(clip, into + kNear);
+    pose_take(character, &there, &playing->next);
     pose_take(character, &later, &playing->after);
-    Going from = {&playing->now, &playing->near, apart}, to = {&playing->next, &playing->after, (float)later.seconds};
+    Going from = {&playing->now, &playing->near, apart}, to = {&playing->next, &playing->after, (float)(later.seconds - there.seconds)};
     if (seconds == kAsItNeeds)
         passage_lay(character, from, to, &playing->passage);
     else
@@ -181,21 +182,22 @@ static void begin_in(Playing *playing, const Clip *clip, float facing, float sec
     playing->is_driven = playing->cut_short = false;
     playing->down[0] = playing->down[1] = true;
     playing->picked = playing->time;
-    playing->began = playing->time + llroundf(playing->passage.seconds * 1e6f);
+    playing->arrived = playing->time + llroundf(playing->passage.seconds * 1e6f);
+    playing->began = playing->arrived - into;
     arrive(playing);
 }
 
 // Begins it in all of them. The passage takes as long in each as it needs in the one that is worn, so that they are at the same moment of the clip ever after.
 static void begin(Playing *playing, const Clip *clip, float facing)
 {
-    begin_in(playing, clip, facing, kAsItNeeds);
+    begin_in(playing, clip, 0, facing, kAsItNeeds);
     for (Playing *one = outfit_after(playing, playing); one; one = outfit_after(one, playing))
-        begin_in(one, alike_clip(playing->character, one->character, clip), facing, playing->passage.seconds);
+        begin_in(one, alike_clip(playing->character, one->character, clip), 0, facing, playing->passage.seconds);
 }
 
 // ---- Time passes ----
 
-// Once they only stand they are in their idle clip as ever, and no longer driven.
+// Once they only stand they are no longer driven, and go on in their idle clip from where they are in it: begun anew, it would have them twitch.
 static void stop_driving_if_over(Playing *playing, int64_t time)
 {
     if (!driving_is_over(&playing->driving, playing->drives))
@@ -203,7 +205,10 @@ static void stop_driving_if_over(Playing *playing, int64_t time)
     for (Playing *one = playing; one; one = outfit_after(one, playing))
         one->time = time;
     show_driven(playing);
-    begin(playing, playing->clip, playing->spot.turned);
+    double gone = (double)(playing->driven.round - 1) * playing->clip->head->length + playing->driven.seconds;
+    int64_t into = llround((gone + kNoLongerDriven) * 1e6);
+    for (Playing *one = playing; one; one = outfit_after(one, playing))
+        begin_in(one, one->clip, into, playing->spot.turned, kNoLongerDriven);
 }
 
 // What hangs on them hangs the same at that step, and nobody works out what was in between.
@@ -360,7 +365,7 @@ static void set_off(Playing *playing, float facing)  // in this outfit, from how
     driving_begin(&playing->driving, playing->spot, &playing->now, &playing->near, apart, playing->drives);
     playing->is_driven = true;
     playing->held = playing->leaves = false;
-    playing->picked = playing->began = playing->time;
+    playing->picked = playing->arrived = playing->began = playing->time;
     playing->clip = stand;
 }
 

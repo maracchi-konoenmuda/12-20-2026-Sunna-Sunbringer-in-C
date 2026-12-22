@@ -231,6 +231,22 @@ def run(assets, script):
         return Watched((pathlib.Path(folder) / "watched.txt").read_text()), end.read_text(encoding="utf-8") if end.exists() else ""
 
 
+def look(assets, script, times):
+    """The reports so many 60ths of a second one after the other, once that script is over."""
+    with tempfile.TemporaryDirectory(prefix="driving ") as folder:
+        (pathlib.Path(folder) / "script.txt").write_text(script + "".join(f"report {i}.txt\nwait 0.0166667\n" for i in range(times)), encoding="utf-8")
+        done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", assets], cwd=folder, capture_output=True, text=True)
+        if done.returncode:
+            raise RuntimeError(done.stderr or f"the viewer ended with {done.returncode}")
+        texts = [(pathlib.Path(folder) / f"{i}.txt").read_text(encoding="utf-8") for i in range(times)]
+        return [dict(line.split(": ", 1) for line in text.splitlines() if ": " in line) for text in texts]
+
+
+def look_all(assets, scripts, times):
+    with concurrent.futures.ThreadPoolExecutor(max(1, (os.cpu_count() or 2) * 2 // 3)) as at_once:
+        return list(at_once.map(lambda script: look(assets, script, times), scripts))
+
+
 def run_all(assets, scripts):
     with concurrent.futures.ThreadPoolExecutor(max(1, (os.cpu_count() or 2) * 2 // 3)) as at_once:
         return list(at_once.map(lambda script: run(assets, script)[0], scripts))

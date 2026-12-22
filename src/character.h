@@ -349,7 +349,7 @@ typedef struct DrivingHead {
     float comes_down_in;    // so far above the lowest one that goes lower is slowed
     float lowest_step, highest_step;  // how high a step goes
     float deepest;          // by which the hips give way at most
-    float astray_at_rest, turned_at_rest;  // at rest a foot steps that is further than this from where the clip has it
+    float astray_at_rest, turned_at_rest;  // at rest a foot steps that is further than this from where the clip has it, or turned by some times as much
     // And of their clips:
     float sets_off_for;     // so long into one that sets off they turn as from standing
     float turns_back_from, turns_round_from;  // asked to go further round than this, they do so by the clips for it: in their stride, or standing

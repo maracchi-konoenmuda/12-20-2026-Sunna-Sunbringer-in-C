@@ -21,7 +21,8 @@ typedef struct Playing {
     // What is the same in all of their outfits. Some of it is worked out only in the one that is worn: playing_dress copies all of it.
     int64_t time;     // in microseconds
     int64_t picked;   // their clip was, at that time; the passage to it lies between this
-    int64_t began;    // and this
+    int64_t arrived;  // and this
+    int64_t began;    // their clip did: as they arrived, or before if they were led into the midst of it
     bool held;        // a gesture that is to go on until it is let go
     bool leaves;      // what goes round is left for what follows it once its first round is over
     Spot spot;        // where they stand, and which way they face
