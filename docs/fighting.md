@@ -36,6 +36,8 @@ at which she is, which key it answers, and which one waits. Two attacks of the s
 - In the game each trigger waits by itself, so that an attack and an evade can wait at once. Here only the last key pressed does.
 - What she earns for more power in the game changes some crossings. Here she has none of it.
 - That her weapons are switched on in a fight is concluded from her clips: it stands nowhere in the data.
-- In a fight the camera goes up with her when she leaps, by as much as her middle is higher than a fifth of her height above where it is as she stands. How the game's does is not known.
+- In a fight the camera goes up with her when she leaps, as soon as her head or her middle is a little higher than as she stands (in the third attack a
+  few centimetres), and looks a moment ahead, so that her head stays in the picture. **F2** and **F3** stay close on her. How the game's camera does it is not known.
+- The camera pays no heed to her weapons. Her hammer is as large as she is: where it swings past the camera, it fills the picture for a moment.
 
 The controller has no sprint in a fight, and no way from the run back to the walk but by stopping. So **Shift** makes no difference there, and **Ctrl** only as she sets off.

@@ -8,7 +8,10 @@ static const float kNearest = 0.1f, kFarthest = 12;
 static const float kHighest = 2;             // metres, for the point looked at
 static const float kClosest = 0.05f;         // metres, to the ground
 static const float kCloserPerNotch = 0.88f;  // of the distance that is left
-static const float kFollows = 0.05f;         // seconds by which it is behind them
+static const float kFollows = 0.05f;         // seconds by which it is behind them,
+static const float kFallsBehind = 0.1f;      // and metres that it is behind at most where it follows closely
+static const float kLooksAhead = 0.035f;     // seconds of a leap: so it need not set off with a jerk, nor lose them
+static const float kSoftly = 0.2f;           // metres of a leap in which it comes to go up as fast as they do
 enum { GLIDE = 650000 };                     // microseconds
 
 // The ground is not to be seen from below: so the lower the point looked at, the less the camera goes beneath it.
@@ -38,13 +41,21 @@ static float part_done(const Camera *camera)
     return part * part * (3 - 2 * part);
 }
 
+// The point to look at, if they go up so many metres a second.
+static Vector point_of(const Framing *now, float speed)
+{
+    float leap = now->rises ? fmaxf(now->leap + speed * kLooksAhead, 0) : 0;
+    return sum(now->at, (Vector){0, leap < kSoftly ? leap * leap / (2 * kSoftly) : leap - kSoftly / 2, 0});
+}
+
 void camera_pick(Camera *camera, View view, const Framing *now)
 {
-    camera->from = (Framing){camera_target(camera), camera->round, camera->above, camera->distance};
+    camera->from = (Framing){camera_target(camera), camera->round, camera->above, camera->distance, false, false, 0};
     camera->to = *now;
     camera->to.round = camera->round + short_way(camera->round, now->round);
     camera->view = view;
-    camera->at = camera->there = now->at;
+    camera->at = camera->there = point_of(now, 0);
+    camera->leap = now->leap;
     camera->lift = 0;
     camera->moved = false;
     camera->gliding = GLIDE;
@@ -53,10 +64,11 @@ void camera_pick(Camera *camera, View view, const Framing *now)
 int64_t camera_glides(const Camera *camera) { return camera->gliding; }
 
 // How it follows a point that goes evenly from where it was to where it is now. So it makes no difference in how many pieces the time passes.
-static float follow(float behind, float before, float now, float seconds)
+static float follow(float behind, float before, float now, float seconds, bool closely)
 {
-    float lag = (now - before) / seconds * kFollows;
-    return now - lag + (behind - before + lag) * expf(-seconds / kFollows);
+    float speed = (now - before) / seconds, follows = closely ? kFollows / (1 + fabsf(speed) * kFollows / kFallsBehind) : kFollows;
+    float lag = speed * follows;
+    return now - lag + (behind - before + lag) * expf(-seconds / follows);
 }
 
 void camera_wait(Camera *camera, int64_t microseconds, const Framing *now)
@@ -64,10 +76,11 @@ void camera_wait(Camera *camera, int64_t microseconds, const Framing *now)
     if (microseconds <= 0)
         return;
     float seconds = (float)microseconds / 1e6f;
-    Vector before = camera->there, at = camera->at;
-    camera->at = (Vector){follow(at.x, before.x, now->at.x, seconds), follow(at.y, before.y, now->at.y, seconds),
-        follow(at.z, before.z, now->at.z, seconds)};
-    camera->there = now->at;
+    Vector before = camera->there, at = camera->at, there = point_of(now, (now->leap - camera->leap) / seconds);
+    camera->at = (Vector){follow(at.x, before.x, there.x, seconds, now->closely), follow(at.y, before.y, there.y, seconds, now->closely),
+        follow(at.z, before.z, there.z, seconds, now->closely)};
+    camera->there = there;
+    camera->leap = now->leap;
     if (!camera->gliding)
         return;
     // They may be turning: then it goes before them all the same, the way round that it has begun.
