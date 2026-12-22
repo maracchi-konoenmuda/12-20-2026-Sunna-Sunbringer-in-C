@@ -5,7 +5,7 @@
 cbuffer Constants : register(b0)
 {
     float3 eye;         // where the camera is
-    float gap1;
+    float ground_hides; // 1 if what is under the ground is hidden by it, or 0
     float3 forward;     // the way it looks
     float gap2;
     float3 to_right;    // from the middle of the view to its right edge, at a distance of 1

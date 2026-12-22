@@ -37,6 +37,7 @@ typedef struct Frame {
     const Texture *backdrop;  // behind them instead of the plain stage; null for that. Stays as it is for as long as anything is drawn
     Vector middle;  // of the stage, on its ground: there is its ring
     float marks;    // how strong the marks on the ground are, which stay where they are: from 0 to 1
+    bool ground_hides;  // what is under it, for whoever comes out of it. Else a sole that is a little too low is seen whole
     bool without_glow;
     bool light_on_stage;  // the light stays where it is on the stage, and does not go round with the camera
     Overlay overlays[MOST_OVERLAYS];  // each over those before it

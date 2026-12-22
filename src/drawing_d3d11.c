@@ -73,7 +73,7 @@ static const BYTE kOverlayPs[] = {
 // As the shaders have them, in view.hlsl: each vector begins a row of four.
 typedef struct Constants {
     Vector eye;
-    float gap1;
+    float ground_hides;
     Vector forward;
     float gap2;
     Vector to_right;
@@ -1010,6 +1010,7 @@ static Constants constants_of(const Frame *frame)
     float half_height = tanf(sight->height_of_view / 2);
     return (Constants){
         .eye = sight->position,
+        .ground_hides = frame->ground_hides,
         .forward = forward,
         .to_right = scaled(right, half_height * (float)frame->width / (float)frame->height),
         .to_top = scaled(cross(forward, right), half_height),

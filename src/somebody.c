@@ -153,12 +153,51 @@ Outfit *somebody_form_named(Somebody *them, const char *name)
 
 void somebody_wear(Somebody *them, Outfit *outfit)
 {
-    if (outfit->form != them->worn->form)
+    if (outfit->form != them->worn->form) {
         playing_become(&them->worn->playing, &outfit->playing);
-    else if (outfit != them->worn)
+        them->leaving = nullptr;
+    } else if (outfit != them->worn)
         playing_dress(&them->worn->playing, &outfit->playing);
     them->worn = outfit;
     somebody_show(them);
+}
+
+void somebody_change(Somebody *them, Outfit *outfit)
+{
+    Outfit *was = them->worn;
+    if (them->leaving || outfit->form == was->form || !playing_change(&was->playing, &outfit->playing)) {
+        somebody_wear(them, outfit);
+        return;
+    }
+    them->leaving = was;
+    them->worn = outfit;
+    somebody_show(them);
+}
+
+void somebody_wait(Somebody *them, int64_t microseconds)
+{
+    playing_wait(&them->worn->playing, microseconds);
+    if (!them->leaving)
+        return;
+    playing_wait(&them->leaving->playing, microseconds);
+    if (playing_has_left(&them->leaving->playing))
+        them->leaving = nullptr;
+}
+
+static void take_now(Somebody *them)
+{
+    playing_take(&them->worn->playing, &them->worn->pose);
+    if (them->leaving)
+        playing_take(&them->leaving->playing, &them->leaving->pose);
+}
+
+void somebody_record(Somebody *them)
+{
+    if (them->replay.looking)  // then their poses are those of another moment
+        take_now(them);
+    replay_record(&them->replay, &them->worn->playing, &them->worn->pose);
+    if (them->leaving)
+        recording_add_beside(&them->replay.recording, &them->leaving->playing, &them->leaving->pose);
 }
 
 static Outfit *outfit_of(Somebody *them, const Character *character)
@@ -175,10 +214,15 @@ void somebody_show(Somebody *them)
     if (replay->looking) {
         them->shown = outfit_of(them, recording_outfit(&replay->recording, replay->at));
         them->seen = recording_take(&replay->recording, replay->at, &them->shown->pose);
+        const Character *beside = recording_outfit_beside(&replay->recording, replay->at);
+        them->beside = beside ? outfit_of(them, beside) : nullptr;
+        them->seen_beside = beside ? recording_take_beside(&replay->recording, replay->at, &them->beside->pose) : nullptr;
     } else {
         them->shown = them->worn;
         them->seen = &them->worn->playing;
-        playing_take(&them->worn->playing, &them->worn->pose);
+        them->beside = them->leaving;
+        them->seen_beside = them->beside ? &them->beside->playing : nullptr;
+        take_now(them);
     }
     outside_moved(&them->shown->outside);
 }

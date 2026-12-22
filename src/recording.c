@@ -31,10 +31,16 @@ const Recorded *recording_moment(const Recording *recording, size_t number) { re
 int64_t recording_first(const Recording *recording) { return recording_moment(recording, 0)->at; }
 int64_t recording_last(const Recording *recording) { return recording_moment(recording, recording->count - 1)->at; }
 
+static size_t size_of(const Recorded *moment)
+{
+    return recording_size(moment->playing.character) + (moment->beside ? recording_size(moment->beside->playing.character) : 0);
+}
+
 static void drop_first(Recording *recording)
 {
     Recorded **first = slot(recording, 0);
-    recording->taken -= recording_size((*first)->playing.character);
+    recording->taken -= size_of(*first);
+    free((*first)->beside);
     free(*first);
     *first = nullptr;
     recording->first = (recording->first + 1) % recording->room;
@@ -64,6 +70,20 @@ static Recorded *make_room(Recording *recording, size_t size)
     return now;
 }
 
+static void write_down(Recorded *now, int64_t at, const Playing *playing, const Pose *pose)
+{
+    const Character *character = playing->character;
+    now->at = at;
+    now->playing = *playing;
+    now->pose = *pose;
+    now->pose.places = (Matrix *)now->numbers;
+    now->pose.shapes = now->numbers + place_floats(character);
+    now->pose.placed = nullptr;
+    now->beside = nullptr;
+    memcpy(now->pose.places, pose->places, character->bone_count * sizeof *pose->places);
+    memcpy(now->pose.shapes, pose->shapes, character->shape_count * sizeof *pose->shapes);
+}
+
 void recording_add(Recording *recording, const Playing *playing, const Pose *pose)
 {
     const Character *character = playing->character;
@@ -77,18 +97,23 @@ void recording_add(Recording *recording, const Playing *playing, const Pose *pos
     Recorded *now = make_room(recording, size);
     if (!now)
         return;
-    now->at = at;
-    now->playing = *playing;
-    now->pose = *pose;
-    now->pose.places = (Matrix *)now->numbers;
-    now->pose.shapes = now->numbers + place_floats(character);
-    now->pose.placed = nullptr;
-    memcpy(now->pose.places, pose->places, character->bone_count * sizeof *pose->places);
-    memcpy(now->pose.shapes, pose->shapes, character->shape_count * sizeof *pose->shapes);
+    write_down(now, at, playing, pose);
     *slot(recording, recording->count++) = now;
     recording->taken += size;
     while (recording_first(recording) < at - RECORDING_KEEPS)
         drop_first(recording);
+}
+
+void recording_add_beside(Recording *recording, const Playing *playing, const Pose *pose)
+{
+    size_t size = recording_size(playing->character);
+    while (recording->count > 1 && recording->taken + size > RECORDING_LARGEST)
+        drop_first(recording);
+    Recorded *last = recording->count ? *slot(recording, recording->count - 1) : nullptr;
+    if (!last || last->beside || !(last->beside = malloc(size)))
+        return;
+    write_down(last->beside, last->at, playing, pose);
+    recording->taken += size;
 }
 
 size_t recording_before(const Recording *recording, int64_t time)
@@ -125,13 +150,12 @@ static void lay_between(const float *from, const float *to, float share, size_t 
         between[i] = from[i] + (to[i] - from[i]) * share;
 }
 
-const Playing *recording_take(Recording *recording, int64_t time, Pose *pose)
+// How somebody was in that moment, or between it and the one after it, if they were there then too. What they played in between is written into that.
+static const Playing *take(const Recorded *then, const Recorded *after, int64_t time, Playing *between, Pose *pose)
 {
-    size_t number = recording_before(recording, time);
-    const Recorded *then = recording_moment(recording, number), *after = then;
     const Character *character = then->playing.character;
-    if (number + 1 < recording->count && recording_moment(recording, number + 1)->playing.character == character)
-        after = recording_moment(recording, number + 1);
+    if (!after || after->playing.character != character)
+        after = then;
     int64_t since = time - then->at, apart = after->at - then->at;
     float share = after != then && since > 0 && apart <= kApart ? (float)since / (float)apart : 0;
 
@@ -144,13 +168,41 @@ const Playing *recording_take(Recording *recording, int64_t time, Pose *pose)
     if (share > 0) {
         lay_between(&then->pose.places->row[0][0], &after->pose.places->row[0][0], share, places, &pose->places->row[0][0]);
         lay_between(then->pose.shapes, after->pose.shapes, share, shapes, pose->shapes);
-        recording->between = then->playing;
+        *between = then->playing;
         const Spot *from = &then->playing.spot, *to = &after->playing.spot;
-        recording->between.spot = (Spot){from->x + (to->x - from->x) * share, from->z + (to->z - from->z) * share, from->turned};
-        recording->between.under_way += (after->playing.under_way - then->playing.under_way) * share;
+        between->spot = (Spot){from->x + (to->x - from->x) * share, from->z + (to->z - from->z) * share, from->turned};
+        between->under_way += (after->playing.under_way - then->playing.under_way) * share;
     } else {  // to the last bit
         memcpy(pose->places, then->pose.places, places * sizeof(float));
         memcpy(pose->shapes, then->pose.shapes, shapes * sizeof(float));
     }
-    return share > 0 ? &recording->between : &then->playing;
+    return share > 0 ? between : &then->playing;
+}
+
+static const Recorded *moment_after(const Recording *recording, int64_t time)
+{
+    size_t number = recording_before(recording, time) + 1;
+    return number < recording->count ? recording_moment(recording, number) : nullptr;
+}
+
+const Playing *recording_take(Recording *recording, int64_t time, Pose *pose)
+{
+    return take(recording_moment(recording, recording_before(recording, time)), moment_after(recording, time), time, &recording->between, pose);
+}
+
+static const Recorded *beside_then(const Recording *recording, int64_t time)
+{
+    return recording_moment(recording, recording_before(recording, time))->beside;
+}
+
+const Character *recording_outfit_beside(const Recording *recording, int64_t time)
+{
+    const Recorded *then = beside_then(recording, time);
+    return then ? then->playing.character : nullptr;
+}
+
+const Playing *recording_take_beside(Recording *recording, int64_t time, Pose *pose)
+{
+    const Recorded *then = beside_then(recording, time), *after = moment_after(recording, time);
+    return then ? take(then, after ? after->beside : nullptr, time, &recording->beside, pose) : nullptr;
 }

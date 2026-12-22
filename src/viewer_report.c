@@ -140,6 +140,16 @@ static void report_character(const Character *character, const Pose *pose, const
             pose->places[i].row[1][3], pose->places[i].row[2][3]);
 }
 
+// Whoever is leaving while another form comes.
+static void report_beside(const Outfit *beside, const Playing *playing, FILE *out)
+{
+    Moment now = playing_moment(playing);
+    fprintf(out, "leaving: %s in %s\nshe leaves by: %s\nshe is at: %.4f s\n", beside->form->name.text, beside->name.text, now.clip->head->name.text, now.seconds);
+    for (uint32_t i = 0; i < beside->character.bone_count; i++)
+        fprintf(out, "her bone %s: %.4f %.4f %.4f\n", beside->character.bones[i].name.text, beside->pose.places[i].row[0][3], beside->pose.places[i].row[1][3],
+            beside->pose.places[i].row[2][3]);
+}
+
 void viewer_report(const Viewer *viewer, FILE *out)
 {
     int64_t milliseconds = (viewer->time + 500) / 1000;
@@ -171,6 +181,8 @@ void viewer_report(const Viewer *viewer, FILE *out)
         replay_bar_report(&viewer->bar, &viewer->them.replay, out);
         report_character(&viewer->them.shown->character, &viewer->them.shown->pose, &viewer->them.shown->playing.swing, viewer->them.seen->clip, out);
         swing_report(&viewer->them.shown->playing.swing, viewer->them.seen->clip, &viewer->them.shown->pose, out);
+        if (viewer->them.beside)
+            report_beside(viewer->them.beside, viewer->them.seen_beside, out);
     }
 }
 

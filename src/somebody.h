@@ -5,7 +5,7 @@
 // is to go on in it with what they do.
 //
 // They may have other forms too (docs/forms.md). Each is a character by herself, with a skeleton, clips and outfits of her own, and is loaded from the first as well. But who is not
-// there does nothing: she comes where they are as they change into her.
+// there does nothing: she comes where they are as they change into her. If the game has a clip for that, whoever was there is still seen leaving in it.
 #pragma once
 
 #include "backdrop.h"
@@ -51,9 +51,12 @@ typedef struct Somebody {
     int outfit_count;
     Reason left_out;      // which more there are, and why they are not here; empty if there are none
     Outfit *worn;         // now, whatever is looked back at; and by it, which form they are
+    Outfit *leaving;      // another form of theirs, who is still seen as she leaves; null for nobody
     Outfit *shown;        // in what is seen: that which they wear, or wore then
+    Outfit *beside;       // and who is leaving in it, or was then
     Replay replay;        // how their time passes, and what is looked back at
-    const Playing *seen;  // what they do in it, or did then
+    const Playing *seen;  // what they do in it, or did then,
+    const Playing *seen_beside;  // and whoever is leaving
     Backdrop backdrop;    // without a file if there is none
     Reason no_backdrop;   // why, if there is one that cannot be used
 } Somebody;
@@ -76,8 +79,15 @@ Outfit *somebody_outfit_named(Somebody *them, const char *name);  // null if the
 Outfit *somebody_next_form(Somebody *them);                  // the one they wear if there is no other
 Outfit *somebody_form_named(Somebody *them, const char *name);    // null if there is none
 
-// Has them wear it and go on with what they do. If it is another form's, she comes instead, just where they are. They are to be live.
+// Has them wear it and go on with what they do. If it is another form's, she comes instead, just where they are, and is there at once. They are to be live.
 void somebody_wear(Somebody *them, Outfit *outfit);
 
-// Has them be seen as they are, or as they were at the moment that is looked back at, in the outfit they wore then.
+// The same, but another form comes by the clip that the game has for it, while whoever was there leaves. She is there at once all the same if there is no such clip, if they are on their
+// way, as that clip is made for the spot, or if somebody is still leaving.
+void somebody_change(Somebody *them, Outfit *outfit);
+
+void somebody_wait(Somebody *them, int64_t microseconds);  // so much of their time passes
+void somebody_record(Somebody *them);                      // how they are now, to be looked back at
+
+// Has them, and whoever is leaving, be seen as they are, or as they were at the moment that is looked back at, in the outfit they wore then.
 void somebody_show(Somebody *them);

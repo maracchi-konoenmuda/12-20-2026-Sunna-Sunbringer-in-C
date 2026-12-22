@@ -4,7 +4,7 @@
 // of it later lies in Playing itself and not behind a pointer.
 //
 // Each moment is in the outfit they wore then, which is the character of its Playing, and has the size of that one. The outfits have to stay for as
-// long as what is recorded of them.
+// long as what is recorded of them. While one of their forms leaves and another comes, whoever leaves is beside them in it, and is kept just so.
 #pragma once
 
 #include "playing.h"
@@ -16,6 +16,7 @@ typedef struct Recorded {
     int64_t at;       // its time, in their time; no two have the same: one in another outfit at the very time of the last is a microsecond after it
     Playing playing;  // what it points to is not of that moment, but for clips
     Pose pose;        // places and shapes are its own; it has no placed
+    struct Recorded *beside;  // who was seen beside them; null for nobody
     float numbers[];  // for those
 } Recorded;
 
@@ -24,7 +25,7 @@ typedef struct Recording {
     size_t room, first, count;
     Recorded *begin;     // memory for the very first, so that there always is one
     size_t taken;        // how many bytes there are of them, and of the ring
-    Playing between;     // what they played between two moments, where it was looked at last
+    Playing between, beside;  // what they, and who was beside them, played between two moments, where it was looked at last
 } Recording;
 
 size_t recording_size(const Character *character);  // of one moment in that outfit, in bytes
@@ -36,6 +37,9 @@ void recording_free(Recording *recording);
 // Takes in how they are now. At the same time as the last, and in the same outfit, they are left out, as that is how they were seen then. The earliest go
 // when they are too long ago, or there is no more room, in whichever outfit they are.
 void recording_add(Recording *recording, const Playing *playing, const Pose *pose);
+
+// To the last one belongs somebody who is seen beside them, if nobody is there yet. Without memory for her she is left out.
+void recording_add_beside(Recording *recording, const Playing *playing, const Pose *pose);
 
 // Once there is something in it. Moments go by their time (at), and are numbered from the earliest.
 const Recorded *recording_moment(const Recording *recording, size_t number);
@@ -51,3 +55,7 @@ const Character *recording_outfit(const Recording *recording, int64_t time);
 // outfits: then it is the earlier. It gives what they played at the earlier, in
 // the place where they were; that stays until something is added, or this is asked for again.
 const Playing *recording_take(Recording *recording, int64_t time, Pose *pose);
+
+// The same of whoever was beside them; null for nobody.
+const Character *recording_outfit_beside(const Recording *recording, int64_t time);
+const Playing *recording_take_beside(Recording *recording, int64_t time, Pose *pose);

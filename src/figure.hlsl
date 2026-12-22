@@ -143,6 +143,7 @@ struct Seen
     sample float3 across : ACROSS;      // the way v grows
     sample float wraps : WRAPS;         // how much the light is taken round here
     nointerpolation uint4 marks : MARKS;
+    float above : SV_ClipDistance;      // only that much above what hides her is she seen
 };
 
 struct Posed
@@ -180,6 +181,8 @@ float metres_before(float depth)
     return kNearest / max(1 - depth * (kFarthest - kNearest) / kFarthest, kNearest / kFarthest);
 }
 
+float above_ground(float3 place) { return ground_hides > 0 ? place.y : 1; }
+
 Seen figure_vs(Corner corner)
 {
     Posed posed = pose(corner);
@@ -193,6 +196,7 @@ Seen figure_vs(Corner corner)
     result.across = posed.across;
     result.marks = uint4(corner.marks * 255 + 0.5);
     result.wraps = result.marks.b & 32 ? 0 : corner.marks.a;
+    result.above = above_ground(posed.position);
     return result;
 }
 
@@ -438,6 +442,7 @@ struct Line
     sample float2 uv : UV;
     sample float3 normal : NORMAL;
     nointerpolation uint4 marks : MARKS;
+    float above : SV_ClipDistance;
 };
 
 Line line_vs(Corner corner)
@@ -460,6 +465,7 @@ Line line_vs(Corner corner)
     result.uv = corner.uv * piece.xy + piece.zw;
     result.normal = normal;
     result.marks = uint4(corner.marks * 255 + 0.5);
+    result.above = above_ground(posed.position);
     return result;
 }
 

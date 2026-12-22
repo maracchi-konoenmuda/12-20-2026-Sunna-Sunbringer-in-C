@@ -45,6 +45,7 @@ typedef struct Viewer {
     bool full_screen;  // asked for by the owner; whoever runs the viewer sees to it and gives the new size
 
     Camera camera;  // as the owner wants it
+    const Form *framed;  // whom of their forms its view was made for
     Sight sight;    // and as it is: it stays outside of whoever is on the stage,
     float distance;  // so far from the point it looks at
 
