@@ -35,6 +35,11 @@ def windows_seen_of(process_id):
 
 
 class RealWindow(HiddenRun):
+    def late(self, report):
+        """How many pictures came late, of how many, and the longest in milliseconds."""
+        count, of, longest = re.fullmatch(r"(\d+) of (\d+), longest (\S+) ms", self.report(report)["pictures late"]).groups()
+        return int(count), int(of), float(longest)
+
     def do_in_window(self, script, **more):
         done = self.run_viewer(script, "--window", **more)
         self.assertEqual((done.returncode, done.stderr), (0, ""))
@@ -76,13 +81,10 @@ class RealWindow(HiddenRun):
 
     def test_pictures_that_come_late_are_counted_and_told_in_its_title(self):
         """By the clock, on the processor alone: so large a picture takes far longer there than the screen waits for it."""
-        def late(report):
-            count, of, longest = re.fullmatch(r"(\d+) of (\d+), longest (\S+) ms", self.report(report)["pictures late"]).groups()
-            return int(count), int(of), float(longest)
         self.do_in_window("resize 3840 2160\nreport before.txt\nplay 3\nreport after.txt\n")
-        self.assertEqual(late("before.txt"), (0, 0, 0))
+        self.assertEqual(self.late("before.txt"), (0, 0, 0))
         self.assertNotIn("late", self.report("before.txt")["window title"])
-        count, of, longest = late("after.txt")
+        count, of, longest = self.late("after.txt")
         self.assertGreater(count, 0)  # how many there are goes by the machine: with one or two processors, four pictures in all were seen
         self.assertLess(count, of)  # there is nothing the first could be late after
         self.assertGreater(longest, 25)
@@ -90,7 +92,9 @@ class RealWindow(HiddenRun):
 
     def test_by_the_clock_as_much_time_passes_for_them_as_for_the_owner(self):
         self.do_in_window("resize 640 480\nwait 5\nplay 0.5\nreport after.txt\n")
-        self.assertAlmostEqual(float(self.report("after.txt")["time"].split()[0]), 5.5, delta=0.1)
+        passed, slowest = float(self.report("after.txt")["time"].split()[0]), self.late("after.txt")[2] / 1000
+        self.assertGreaterEqual(passed, 5.5)
+        self.assertLess(passed, 5.6 + slowest)  # it ends with a picture, and on a busy machine one takes seconds
 
     def test_its_picture_is_that_of_a_run_without_it(self):
         """So a scaled screen has no part in it either, as the letters of the notice would show."""
