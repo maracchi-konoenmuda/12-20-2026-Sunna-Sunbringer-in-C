@@ -20,5 +20,5 @@ same moment, until that part has her gone.
 
 - `CHARACTER_VERSION` is 15: a clip says into whom somebody changes by it, and when they are gone.
 - No name of a form is in the viewer. The next one is another file, and a clip for her change is played if her file has one.
-- All forms are in memory from the start, some 260 MB for one with two outfits. Summing the files eight bytes at a time made up for the longer start.
+- All forms are in memory from the start, 260 to 280 MB for one with two outfits. Summing the files eight bytes at a time made up for the longer start.
 - Attacks and ultimates that show two forms (#38, #39) can use the same: a clip of each at the same moment, and whoever leaves, beside.

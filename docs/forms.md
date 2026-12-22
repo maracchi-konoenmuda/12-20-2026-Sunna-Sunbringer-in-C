@@ -21,7 +21,8 @@ is in that of the fight alone.
 ## In the viewer
 
 All forms are loaded as the viewer starts, with their outfits (`Form` and `Outfit` in `src/somebody.h`). The outfits of the form that is there go along together, as ever. **The others stand still and cost no
-time**: with Lindverne beside her a picture took 0.84 ms instead of 0.83. They cost memory, some 260 MB for each in both outfits.
+time** with a picture: it took 1.08 ms with one form there and with all three. They cost memory, 260 to 280 MB for each in both outfits, and a quarter of a second each as the viewer starts: with all three it
+was there after 1.03 s and had 953 MB, with Sunbringer alone after 0.50 s with 413.
 
 **F5** changes into the next form: from Sunbringer to Lindverne, to Campus Lead, and to Sunbringer again. That is from the tallest to the smallest as they are built (1.89, 1.68 and 1.40 m), whoever the character is by themselves
 first. It is the order of the game too, which numbers the sizes of their figures 03, 02 and 01. **Shift** with F5, or with a click on the button, goes the other way round. While she is driven at a sprint Shift is for that
