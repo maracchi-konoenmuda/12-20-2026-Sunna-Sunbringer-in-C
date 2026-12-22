@@ -26,7 +26,7 @@ through hers. Sunbringer's lets her stop from a run only as frame 18 or 40 of th
 
 The controller also has her turn round where she stands by a clip of its own, when the game's code asks for it. Here that is for setting off
 at a walk more than 60 degrees to the side. Sunna goes on once that clip has turned her, since her controller lets her go at any frame. Sunbringer's
-names the frame, 39 for a turn to the side (35 in her form Lindverne), and she goes on from then on: her clip has turned her nearly as far by then, and the rest she comes
+names the frame, 39 for a turn to the side (35 in her form Lindverne, 43 in Campus Lead), and she goes on from then on: her clip has turned her nearly as far by then, and the rest she comes
 round as she walks. Asked another way meanwhile, she comes round to it no faster than she turns otherwise, on top of what the clip turns her; at a run she turns as she sets off, as in the game.
 How the keys meet the controller's conditions is in `docs/adr/0003-hand-overs-from-the-game-controller.md`.
 
@@ -67,6 +67,10 @@ Her form Lindverne is driven by clips, a controller and numbers of her own as we
 They draw a foot along the ground as she comes to rest, so one that is off by up to 7 cm glides to its place: lifted, it bent her knee by 22 degrees too much. Now a knee is off by 7.6 at most
 as she stops, and by 1.4 on her way.
 
+So is her form Campus Lead. Her clips alone shift a foot by up to 5.2 cm, and by 0.58 on average; driven by 100 rows, 24 000 times on a foot, it is 3.0 and 0.05. Up to 3 cm off, a foot glides to its place, as Sunbringer's
+does. A knee is off by 1.7 at most as she stops, and by 3.4 if she stops while she turns round to the side. On her way it is 13 once, as she sets off at a walk: that clip draws her right foot along the ground by 2.5 cm
+before it leaves it, and here it stays. Beside the clip that is hardly seen.
+
 ## How quickly she turns, and when a foot steps
 
 No clip says that, nor does the game's data. `python tools/search_driving.py Sunna` tries some hundred settings through the viewer itself: it counts against
@@ -74,11 +78,12 @@ them how far her feet shift, how rough the way of her hips is, and how long know
 numbers end at the bounds it is given; she never comes round faster than she does in the fastest of her clips, the one that turns her back. The best is proved on rows that the search has not seen. What
 it found for each of them, and for each form, is in `found` in `Driving.cs`; a character who is not in it is driven by the numbers that the search began with, and the tool says so.
 
-## Sunbringer's cape and hair, and Lindverne's
+## Sunbringer's cape and hair, and those of her forms
 
 In every clip that she is driven by the animators keyed each bone of them, 150 in all, so nothing swings by itself: they move as in the game, and
 from one clip to the next they are mixed as the rest of her. `tests/test_her_driving.py` holds them to how far and how low they get in those clips.
 Lindverne's are keyed in all of them as well, 129 bones as she runs. Only what Moonlit alone has swings on her: ears, collar, strings, knots and what hangs on her shoes, 30 bones.
+Campus Lead's hair and skirt are keyed in all of them too. Only what Moonlit alone has swings on her: shawl, ribbons, antlers, cap, and what hangs on her ears and shoes.
 
 ## What differs from the game
 
