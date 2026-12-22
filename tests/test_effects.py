@@ -3,6 +3,7 @@ looked for in the pictures of a hidden run, and what the report says of them in 
 
 import math
 import re
+import struct
 import unittest
 
 import made_up
@@ -13,6 +14,7 @@ from made_up_effects import ONE, Effects
 from test_fighting import fighter
 
 RED, GREEN = (4, 0, 0, 1), (0, 4, 0, 1)
+PLAIN = (1, 0, 0, 1)  # red that does not spread
 FACES = {"on_stage": 1, "shape": made_up_effects.BOX, "shape_scale": (0, 0, 0)}
 
 
@@ -85,11 +87,13 @@ class Beginnings(Seen):
         self.assertEqual([one["began"] for one in self.effects_of(report).values()], [0.3, 2.3, 4.3])
 
     def test_what_lies_before_the_moment_at_which_they_enter_a_clip_does_not_begin(self):
-        """The first attack follows the second from its third pose on, 0.2 s into it, if the crossing says so."""
-        effects = with_sheet("evade back", 0)
-        effects.begin(0, "evade back", 0.1)
-        report, _ = self.after("press X\nwait 0.3\n", effects)
-        self.assertEqual([one["began"] for one in self.effects_of(report).values()], [0, 0.1])
+        """Out of an evade they come into the second attack 0.2 s late: what it has before that is over, and the rest comes so much sooner."""
+        effects = with_sheet("strike two", 0.1, seconds=9)
+        for when in (0.2, 0.3):
+            effects.begin(0, "strike two", when)
+        report, _ = self.after("press X\nwait 0.4\npress F\nwait 0.2\n", effects, character=fighter(late=0.2))
+        since = float(re.search(r"since (\S+) s", report["state"])[1])
+        self.assertPlace([one["began"] for one in self.effects_of(report).values()], [since, since + 0.1])
 
     def test_a_key_pressed_at_any_time_begins_those_of_the_first_moment(self):
         """What they do goes on in steps of 8 ms, and hardly ever is a key pressed at one of them."""
@@ -247,6 +251,59 @@ class Drawn(Seen):
         """A sheet over all that is there."""
         return sheet(effects, tint=tint, material=effects.material(own=ONE, there=made_up_effects.ZERO, nearer=0, queue=2000), size=50)
 
+    def assertSeenAs(self, source, place, wide, high, after=0.2, **of_effect):
+        """What this makes looks, so long after it began, as a plain sheet of that size which stands there."""
+        def box(make, **more):
+            effects = Effects()
+            effects.begin(effects.effect("drawn", make(effects), seconds=9, **more), "strike one", 0)
+            return self.after(f"{FROM_THE_LIST}wait {after}\n", effects)[1].box_of(is_red)
+        wanted = box(lambda effects: sheet(effects, place, PLAIN, size=wide, size_y=high, sized_apart=1))
+        found = box(source, **of_effect)
+        self.assertIsNotNone(found, "nothing is seen")
+        self.assertLessEqual(max(abs(a - b) for a, b in zip(found, wanted)), 2, f"{found} and not {wanted}")
+
+    def test_a_mesh_stands_as_its_node_is_turned_and_as_large_as_that_is(self):
+        """A bar half a metre long that points to the side, on a node that is turned upwards and twice as long."""
+        def bar(effects):
+            mesh = effects.box((0, -0.05, -0.05), (0.5, 0.05, 0.05))
+            return effects.source(effects.material(), node=1, drawn=made_up_effects.AS_MESH, faces=made_up_effects.WITH_NODE, meshes=(mesh,), lasts=5,
+                                  tints={"colour": PLAIN})
+        half = math.sqrt(0.5)
+        for turned, moves in (((0, 0, half, half), ()), ((0, 0, 0, 1), [(1, made_up_effects.TURN, 2, [(0, 90), (1, 90)])])):
+            with self.subTest(by_a_clip=bool(moves)):
+                nodes = [bone("root"), bone("arm", 0, (1, 0.3, 0), turned, (2, 1, 1))]
+                self.assertSeenAs(bar, (1, 0.8, 0), 0.1, 1, nodes=nodes, moves=moves)
+
+    def test_particles_fall_and_leave_ribbons_and_are_stretched_the_way_they_came(self):
+        """One that falls freely for 0.4 s is 0.8 m further down. Two fly to the side at 2 m/s, for 0.2 s."""
+        self.assertSeenAs(lambda effects: sheet(effects, (1, 1.6, 0), PLAIN, size=0.1, falls=1), (1, 0.8, 0), 0.1, 0.1, after=0.4)
+        self.assertSeenAs(lambda effects: sheet(effects, (0, 1.2, 0.5), PLAIN, size=0.1, push=2, drawn=made_up_effects.STRETCHED, by_length=2, by_speed=0.3),
+                          (0, 1.2, 0.5), 0.8, 0.1)
+
+        def ribbon(effects):
+            stuff = effects.material()
+            return effects.source(stuff, **FACES, shape_place=(0, 1.2, 0.5), lasts=5, size=0.1, push=2, drawn=made_up_effects.NOT_DRAWN, has_ribbon=1,
+                                  ribbon_material=stuff, ribbon=1, tints={"ribbon_colour": PLAIN})
+        self.assertSeenAs(ribbon, (0.2, 1.2, 0.5), 0.4, 0.1)
+
+    def test_noise_blows_them_about(self):
+        def middle(**more):
+            effects = Effects()
+            left, top, right, bottom = self.drawn(sheet(effects, (0.7, 1.2, 0), PLAIN, size=0.1, **more), effects=effects).box_of(is_red)
+            return (left + right) / 2, (top + bottom) / 2
+        self.assertGreater(math.dist(middle(), middle(octaves=1, noise=2, noise_moves=1)), 4)
+
+    def test_of_a_sheet_of_pictures_each_shows_its_own(self):
+        """They go from the upper left on, line by line. The rows of a texture begin at the lower edge; the stage counts to the left."""
+        first, second, third, fourth = colours = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)]
+        effects = Effects()
+        stuff = effects.material("painted_ps", painting=made_up.texture(b"".join(bytes((*one, 255)) for one in (third, fourth, first, second)), 2, 2))
+        picture = self.drawn(*[sheet(effects, (0.6 - 0.4 * i, 0.8, 0.6), (1, 1, 1, 1), stuff, size=0.3, across=2, down=2, picture=(i + 0.5) / 4)
+                               for i in range(4)], effects=effects)
+        boxes = [picture.box_of(lambda *seen, wanted=wanted: max(abs(a - b) for a, b in zip(seen, wanted)) < 5) for wanted in colours]
+        self.assertNotIn(None, boxes)
+        self.assertEqual(sorted(boxes), boxes)
+
     def test_what_is_behind_them_is_hidden_and_what_is_before_them_is_not(self):
         for ahead, seen in ((0.5, True), (-0.5, False)):
             effects = Effects()
@@ -384,6 +441,25 @@ class Faults(Seen):
                 for words in ("somebody.effects", why, "README.md"):
                     self.assertIn(words, report["card"])
                 self.assertNotIn("button Fight - Effects", report)
+
+    def test_one_that_points_at_what_is_not_there_is_told_too(self):
+        def with_number(kind, at, number):
+            """The file, with another number at that byte of the first of that kind."""
+            effects = with_sheet()
+            effects.box((0, 0, 0), (1, 1, 1))
+            whole = bytearray(effects.lists[kind][0])
+            struct.pack_into("<I", whole, at if at >= 0 else len(whole) + at, number)
+            effects.lists[kind][0] = bytes(whole)
+            return effects.file()
+        moving = 64 + 12 + 176  # in a pass: behind its head, that of its first buffer, and the numbers of that. Kind, place and how many
+        for damaged, why in ((with_number("meshes", -4, 24), "mesh 0 makes no sense"), (with_sheet(source={"meshes": (0,)}).file(), "source 0 of effect flash"),
+                             (with_number("passes", 40, 2), "a program that is not there"), (with_number("passes", moving, 11), "a number that is not known"),
+                             (with_number("passes", moving + 4, 2), "a number that is not known"),
+                             (with_number("passes", moving + 4, 116), "a number that is not known"),
+                             (with_number("passes", moving + 8, 17), "a number that is not known"),
+                             (with_sheet(source={"loops": 1, "seconds": 0.0001}).file(), "source 0 of effect flash")):
+            with self.subTest(why=why):
+                self.assertRegex(self.told(damaged)["effects"], f"cannot be used: .*{why}")
 
     def test_a_missing_one_is_told_if_they_can_fight(self):
         self.assertIn("somebody.effects", self.told(None)["card"])

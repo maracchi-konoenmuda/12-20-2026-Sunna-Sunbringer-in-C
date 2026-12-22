@@ -23,7 +23,8 @@ HIGH = {TWO: [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]}  # she leaps, so many metres
 BLADE = {ONE: [0, 0, 1, 1, 1, 0, 0, 0, 0, 0], TWO: [2, 2, 2, 0, 0, 0, 0, 0, 0, 0]}
 
 
-def fighter(**more):
+def fighter(late=0, **more):
+    """If that is said, she comes out of the evade back into her second attack so many seconds late."""
     def doing(name, number, use=OTHER, goes_round=0, fights=1):
         ways = AHEAD[number]
         sizes = BLADE.get(number, [0])
@@ -42,9 +43,9 @@ def fighter(**more):
     names = ["Idle", "Run", "Ready", "Attack_01", "Attack_02", "Attack_End", "Evade_Front", "Evade_Back", "Jog"]
     driven = [made_up.driven(number, kind, pace, [0 if kind == GOES else DOWN] * poses, names[number]) for number, (kind, pace, poses) in kinds.items()]
 
-    def leaves(here, to, when=ALL, first=0, last=None, exits=0, pressed=0):
+    def leaves(here, to, when=ALL, first=0, last=None, exits=0, pressed=0, start=0):
         last = first if exits else kinds[here][2] - 1 if last is None else last
-        return made_up.crossing(here, first, when, to, last=last, exits=exits, blend=0.1, pressed=pressed)
+        return made_up.crossing(here, first, when, to, last=last, exits=exits, blend=0.1, pressed=pressed, start=start)
 
     def evades(here, first=0):
         return [leaves(here, FORWARDS, MOVING, first, pressed=EVADE), leaves(here, BACK, TO_STAND, first, pressed=EVADE)]
@@ -57,7 +58,7 @@ def fighter(**more):
                  leaves(TWO, ONE, first=4, pressed=ATTACK), *evades(TWO, 7), leaves(TWO, JOG, TO_RUN, 6), leaves(TWO, END, first=9, exits=1),
                  *answers(END), leaves(END, JOG, TO_RUN), leaves(END, READY, first=4, exits=1),
                  leaves(FORWARDS, TWO, first=3, pressed=ATTACK), leaves(FORWARDS, JOG, TO_RUN, 5, exits=1), leaves(FORWARDS, READY, first=9, exits=1),
-                 leaves(BACK, TWO, first=3, pressed=ATTACK), leaves(BACK, JOG, TO_RUN, 5), leaves(BACK, READY, first=9, exits=1),
+                 leaves(BACK, TWO, first=3, pressed=ATTACK, start=late), leaves(BACK, JOG, TO_RUN, 5), leaves(BACK, READY, first=9, exits=1),
                  *answers(JOG), leaves(JOG, READY, TO_STAND)]
     legs = [bone("root"), bone("hips", 0, (0, 0.8, 0))]
     for side in (-0.1, 0.1):
