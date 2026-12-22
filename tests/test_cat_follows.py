@@ -143,6 +143,8 @@ class ToHer(Follows):
         report = self.after(WITH_HER + "hold W\nwait 8\nlet go W\nwait 8\n", follows=STAYS_BEHIND)
         self.assertEqual(report["cat's state"], "Idle")
         self.assertAlmostEqual(self.apart(report), 2, delta=0.25)
+        nearer = self.after(WITH_HER + "hold W\nwait 8\nlet go W\nwait 8\n", follows={**STAYS_BEHIND, "up_to": 2.6})
+        self.assertAlmostEqual(self.apart(nearer), 2.6, delta=0.25)
 
     def test_left_too_far_behind_it_is_at_her_side_at_once(self):
         """It is slower than she is here. From 4 m on it goes on for a second, and is faded as that is over."""

@@ -175,6 +175,7 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `game_data.c` | whether the game data is there |
 | `character.c` | a character's data file: what is in it, and whether it is whole |
 | `cat.c` | the cat a character calls: when it comes, what it plays and how it goes ([how](docs/the-cat.md)); `cat_file.c` is the file it is in |
+| `following.c` | how the cat goes along with them: whether it is to run, walk or stand, and which way |
 | `backdrop.c` | the background of a character's ultimate, in a file of its own |
 | `clip.c` | which clip is which, and where in one a moment lies: what a song would be kept in time by |
 | `pose.c` | how a character is at that moment: the bones, what hangs on them, and the face |
