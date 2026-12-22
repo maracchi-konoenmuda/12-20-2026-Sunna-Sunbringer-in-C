@@ -80,6 +80,21 @@ class Beginnings(Seen):
                     self.assertEqual(picture.box_of(is_red) is not None, there)
                     self.assertEqual([one["began"] for one in self.effects_of(report).values()], [0.2] if there else [])
 
+    def test_a_node_is_turned_about_z_first_then_x_then_y(self):
+        """A sheet beside it by 0.7 m goes up by the first, towards the camera by the second, and to the other side by the third: in any other order elsewhere."""
+        nodes = [bone("root"), bone("arc", 0, (0, 1.2, 0))]
+        for degrees, place in (((0, 0, 90), (0, 1.9)), ((90, 0, 90), (0, 1.2)), ((90, 90, 90), (0.7, 1.2)), ((0, 180, 0), (-0.7, 1.2))):
+            with self.subTest(degrees=degrees):
+                effects = Effects()
+                moves = [(1, made_up_effects.TURN, axis, [(0, by), (1, by)]) for axis, by in enumerate(degrees)]
+                at = sheet(effects, (0.7, 0, 0), node=1, on_stage=0, material=effects.material(nearer=0))
+                effects.begin(effects.effect("turned", at, nodes=nodes, moves=moves), "strike one", 0)
+                beside = Effects()
+                beside.begin(beside.effect("there", sheet(beside, (*place, 0), material=beside.material(nearer=0))), "strike one", 0)
+                boxes = [self.after("press F\nwait 0.1\n", one)[1].box_of(is_red) for one in (effects, beside)]
+                middles = [((a + c) / 2, (b + d) / 2) for a, b, c, d in boxes]
+                self.assertLess(math.dist(*middles), 12, boxes)
+
     def test_in_a_clip_that_goes_round_it_begins_each_time(self):
         report, _ = self.after("press L\ntype ready\npress Enter\nwait 4.5\n", with_sheet("ready", 0.3, seconds=9))
         self.assertEqual([one["began"] for one in self.effects_of(report).values()], [0.3, 2.3, 4.3])

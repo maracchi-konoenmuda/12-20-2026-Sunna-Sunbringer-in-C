@@ -165,7 +165,7 @@ static partial class ExtractCharacter
         b:Sheet | i:sheet_of i:sheet_by f C:picture C:first_picture f2 i:across i:down i:rows i f:rounds i2 Sprites[ r ] f:flip_u f:flip_v
         b:Pushed | C:push C:push_y C:push_z C:orbit C:orbit_y C:orbit_z C:middle_x C:middle_y C:middle_z C:away C:times b:pushed_on_stage |
         b:Carried | i:carried_how C:carried
-        b:Force | C3 b2 |
+        b:Force | C:force_x C:force_y C:force_z b2 |
         b:Wind | C i2 Winds[ r ]
         b:Slowed | C3 C:fastest b:slowed_apart b:slowed_on_stage b2 | f:damp C:drag
         b:Noise | C:noise C2 b:noise_apart | f:often b:noise_damped | i:octaves f:octave_weaker f:octave_finer i C:noise_flows C3 b:noise_mapped |
