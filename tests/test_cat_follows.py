@@ -195,8 +195,11 @@ class AboutHer(Follows):
         self.assertGreater(sum(seconds > 0.95 for seconds in goes), 0.8 * len(goes))
 
     def test_it_goes_round_her_where_she_is_in_its_way(self):
+        """And does not have to be pushed out of her way: it goes no faster than it walks."""
         reports = self.film(WITH_HER, 200, 0.05)
-        self.assertGreater(min(map(self.apart, reports)), 0.55)
+        self.assertGreater(min(map(self.apart, reports)), 0.78)
+        places = [[float(x) for x in report["cat's place"].split()] for report in reports]
+        self.assertLess(max(math.dist(a, b) / 0.05 for a, b in zip(places, places[1:])), 1.05)
         behind = [self.seen_by_her(report)[0] for report in reports if self.seen_by_her(report)[1] < 0.2]
         self.assertTrue(min(behind) < -0.5 and max(behind) > 0.5)
 
@@ -241,13 +244,22 @@ class FromClipToClip(Follows):
             self.assertAlmostEqual(speeds[i], wanted, delta=0.12)
 
 
-KEYS = ["hold W\n", "hold S\n", "hold A\n", "hold D\n", "let go\n", "let go\n", "let go\n", "press F\n", "press X\n", "press X\n", "press 8\n", "press E\n", "press Z\n"]
+KEYS = "WASD" + "...." + "FXX8EZ"  # to go one way or another, to stand, and to do something else
 
 
 def pressed(number, count, waits=(0.03, 0.1, 0.2, 0.4, 0.8, 1.5)):
     """Keys pressed fast one after another, by lot: each with how long that lasts, in thousandths of a second."""
-    lots = random.Random(number)
-    return [(lots.choice(KEYS), round(1000 * lots.choice(waits)) + lots.randrange(8)) for _ in range(count)]
+    lots, held, found = random.Random(number), "", []
+    for _ in range(count):
+        key, lasts = lots.choice(KEYS), round(1000 * lots.choice(waits)) + lots.randrange(8)
+        if key in "WASD.":
+            goes = "" if key == "." else held[-1:].replace(key, "") + key  # one or two of them at a time
+            does = "".join(f"let go {other}\n" for other in held if other not in goes) + "".join(f"hold {other}\n" for other in goes if other not in held)
+            held = goes
+        else:
+            does = f"press {key}\n"
+        found.append((does, lasts))
+    return found
 
 
 class WithKeysPressedFast(Follows):
@@ -277,6 +289,10 @@ class InTime(Follows):
     def test_it_does_the_same_at_any_rate_of_pictures(self):
         """Also with a time that no step of hers and none of its own fits into."""
         keys = [("press E\n", 3500), ("hold W\n", 2000), ("let go W\n", 700), ("hold A\n", 1300), ("press X\n", 900), ("let go A\n", 4000)]
+        for count in (2, 4, 6):
+            self.does_the_same(keys[:count])
+
+    def does_the_same(self, keys):
         found = []
         for step in (7.004, 16.667, 33.1, 100, 5000):
             script = ""
@@ -288,7 +304,7 @@ class InTime(Follows):
             found.append([report["cat's state"], report["cat's frame"], report["cat's facing"], *map(float, report["cat's place"].split())])
         for other in found[1:]:
             self.assertEqual(other[:3], found[0][:3])
-            self.assert_near(other[3:], found[0][3:], 0.002)
+            self.assert_near(other[3:], found[0][3:], 0.00005)
 
     def test_the_same_script_gives_the_same(self):
         script = WITH_HER + "".join(f"{key}wait {thousandths / 1000}\n" for key, thousandths in pressed(7, 30)) + "wait 7\n"
