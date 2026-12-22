@@ -25,6 +25,10 @@ for enlarging and one for the drag of the air, whose use is not known.
 **In Tea Break** its own clips key the upper half of the skirt and the shorts under it. The lower half of the skirt, the frills of sleeves and wrists, the scarf, bows, ears and bell have
 settings and hardly a key that changes, so they swing in every clip; where the outfit has no clip of its own, such as in the first dance, all of the skirt does.
 
+**Sunbringer** is keyed by hand nearly everywhere too: hair, cape, collar, straps and ears. In 71 of the 122 clips of her body nothing swings. In most of the others it is
+an ear, a side of the collar, a corner of the cape or the stars at her leg. In six all of her hair and cape swings: `UI_Skill_02`, `S3CH04_SquareSpeechPose`,
+and four of her special attacks (`Attack_ExSp_01_Sw_01_E`, and the ends of `_01`, `_01_E` and `_02`). Her settings come from her figures as Sunna's do.
+
 **The strap at her chest can rest in more than one place.** It swings wherever a clip leaves it still: in the middle of three of the moods (thinking, surprise and sadness), in the still poses, and in some clips
 of the menus and of her attacks. In six of these it was seen to rest on either side of her right upper arm, by the way it came: in the middle of thinking and of surprise, and in `MainCity_Pose01`, `02`, `04` and `07`.
 The middle of thinking has it inside that arm, by the game's own body for it (`CapsuleCollider`), so it is pressed out: played as a mood it hangs behind the arm, but before it if that clip is picked
@@ -83,6 +87,16 @@ Of Tea Break's not used, and why:
 | `DragLift` | how the air bears it; the unit is not known |
 | `TopoMesh` | the faces between the pieces, for collisions that the file does not ask for |
 
-Not used either, as nothing of Sunna's has it: lying on another cloth (`ColPrevCloth`), discs to keep out of, states. Sunbringer's clothes have some; the tool says which as it takes a
-character out. It also leaves out lines whose bones lie side by side instead of hanging from one another, such as the spirit's tail: those would have to be moved, not only turned.
+Of Sunbringer's not used, and why. The tool says which of her clothes has which as it takes her out:
+
+| In the file | Why not |
+|---|---|
+| `ColPrevCloth` | one cloth lies on another: straps and hair on her cape, one half of the cape on the other. Here each keeps out of her body only, so in the six clips above they may pass through one another |
+| `ColWithScene`, `PlaneCollider` | the ground and walls of the game's scenes, and a plane to keep out of. Her cape may dip into the ground where it swings |
+| `Lift`, `Drag`, `Enlarge` | how the air bears it, and a number for enlarging: units not known |
+| `CurvLimit`, `VSmooth`, `Resample` | how far a line may bend, a smoothing, and points between the bones: by which measure is not known |
+| `Tension`, `TopoMesh` | as for Tea Break above |
+
+The tool also leaves out lines whose bones lie side by side instead of hanging from one another: the spirit's tail, for Sunbringer three bones for effects and, by the settings for her chest,
+those that begin at `Skn_L_Chest_Cj_01` and `Skn_R_Chest_Cj_01`. Those would have to be moved, not only turned; they stay as the clip has them. What is Lindverne's is left out with her.
 Friction and the width of ribbons are not used either.

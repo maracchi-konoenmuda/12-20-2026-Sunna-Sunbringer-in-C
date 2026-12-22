@@ -115,6 +115,9 @@ sealed partial class DrawnLook
         ("_MatCap[UV]Speed#", 0, "a matcap that moves"),
         ("_RefractParam#|_RefractDepth#", null, "how gems bend what is behind them; counts only with _MatCapRefract"),
         ("_SymmetryUV", 0, "a second half of the texture's coordinates for mirrored clothes"),
+        ("_SpecialWeaponEmission", 0, "a glow for weapons: off for Sunbringer, her clothes and her lance"),
+        ("_EnableBlush", 0, "a blush laid on the face: off for her, without a texture"),
+        ("_MultiplyGI", 0, "light of the streets by which a colour is multiplied"),
         ("_UseOverlayTex|_ScreenImage|_SecondaryEmission|_OverrideRimGlow|_OverrideOutline|_OutlineFX|_MatCapFX|_PropertyType", 0, "what an effect switches on for a while"),
         ("_Override|_Override2Tone|_OverrideMainLight|_Transition|_Dither|_AlphaClip|_ClipPlane|_ClipPlaneXZ|_UseClipPlane|_VertexStretch|_Glitch|_UseChannelMixer|_ColorBlocks|_HardLight|_SoftLight", 0, "what an effect switches on for a while"),
         ("_ReceiveShadows|_ReceiveAddShadows|_CastUIShadow|_PerObjectShadow.*|_Shadow(NormalBias|ZOffset|ZOffsetWholeMesh|Cull|DitherOff)|_ShadowmapSmoothness", null, "the shadow she casts, which belongs to the stage's light"),
@@ -140,6 +143,8 @@ sealed partial class DrawnLook
         ("_RenderType", null, "which of the game's programs a material has; read for what may be hair"),
 
         // These say what something of the above looks like while it is on.
+        ("_SpecialWeapon(Emission|Merge).+|_Blush.+", null, "goes with _SpecialWeaponEmission and _EnableBlush"),
+        ("_FxUVDitherValue|_FxTransparentValue", null, "how an effect fades; the running game sets it"),
         ("_Override.+|_Fresnel(Color|Width|Flashing|MaskWidth)|_DetailColor|_(Outline(Color|Width)|MatCap.*)F[Xx]|_OverrideRimGlowTexFX", null, "goes with _Override, _OutlineFX or _MatCapFX"),
         ("_SecondaryEmission.+|_UseInvSecondaryEmissionMask|_Screen.+|_MaskRChannelUVSpeed|_MaskTexFactor|_Blink.*|_Line.+|_Block.+|_NoiseScale|_[RGB]Shift|_OverlayTexScale", null, "goes with _SecondaryEmission, _ScreenImage and _UseOverlayTex"),
         ("_(Property|Abnormal).+|_Transition.+|_TransSpeed|_Dither.+|_UseDitherCenter|_CenterMinAlpha|_Stretch.+|_VertexOffset|_PlaneXZScale", null, "goes with _PropertyType, _Transition, _Dither and _VertexStretch"),
@@ -155,7 +160,7 @@ sealed partial class DrawnLook
     {
         var all = m.m_SavedProperties;
         var values = all.m_Floats.Select(x => (x.Key, Value: (float?)x.Value)).Concat(all.m_Colors.Select(x => (x.Key, (float?)null)))
-            .Concat(all.m_TexEnvs.Select(x => (x.Key, (float?)null))).Where(x => !used.Contains(x.Key) && !ReadElsewhere.Contains(x.Key));
+            .Concat(all.m_TexEnvs.Where(x => !x.Value.m_Texture.IsNull).Select(x => (x.Key, (float?)null))).Where(x => !used.Contains(x.Key) && !ReadElsewhere.Contains(x.Key));
         var (unknown, inUse) = (new List<string>(), new List<string>());
         foreach (var (key, value) in values)
         {
