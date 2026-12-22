@@ -29,6 +29,10 @@ settings and hardly a key that changes, so they swing in every clip; where the o
 an ear, a side of the collar, a corner of the cape or the stars at her leg. In six all of her hair and cape swings: `UI_Skill_02`, `S3CH04_SquareSpeechPose`,
 and four of her special attacks (`Attack_ExSp_01_Sw_01_E`, and the ends of `_01`, `_01_E` and `_02`). Her settings come from her figures as Sunna's do.
 
+**In Moonlit** her hair is keyed by the default outfit's clips, and skirt and belt mostly by Moonlit's own. As she stands the ends of the skirt, the links and what is on her boots swing. All of her hair does in seven clips,
+among them `UI_Skill_02`, and in the pose that only this outfit has. For her long hair this outfit has settings of its own, by which the game turns it down by some ten degrees at its roots, all the time and on top of the keys (`AnimBoneSet`);
+no cape is under it here. By the rule above that is left out where the hair is keyed: so seen from the side it stands off her back as it does over the cape, a little further than the game's settings say.
+
 **The strap at her chest can rest in more than one place.** It swings wherever a clip leaves it still: in the middle of three of the moods (thinking, surprise and sadness), in the still poses, and in some clips
 of the menus and of her attacks. In six of these it was seen to rest on either side of her right upper arm, by the way it came: in the middle of thinking and of surprise, and in `MainCity_Pose01`, `02`, `04` and `07`.
 The middle of thinking has it inside that arm, by the game's own body for it (`CapsuleCollider`), so it is pressed out: played as a mood it hangs behind the arm, but before it if that clip is picked
@@ -61,7 +65,7 @@ The game's own code is not known; this is our reading of the words in its files.
 
 Steps here are 8 ms long, at any rate of pictures, and a share becomes a spring that would go as far in a step of the game's.
 
-Two more, which only Tea Break has:
+Two more, which only Tea Break and Moonlit have:
 
 | In the file | Read as |
 |---|---|
@@ -91,11 +95,11 @@ Of Sunbringer's not used, and why. The tool says which of her clothes has which 
 
 | In the file | Why not |
 |---|---|
-| `ColPrevCloth` | one cloth lies on another: straps and hair on her cape, one half of the cape on the other. Here each keeps out of her body only, so in the six clips above they may pass through one another |
+| `ColPrevCloth` | one cloth lies on another: straps and hair on her cape, one half of the cape on the other, and in Moonlit her hair and belt on another. Here each keeps out of her body only, so in the six clips above they may pass through one another |
 | `ColWithScene`, `PlaneCollider` | the ground and walls of the game's scenes, and a plane to keep out of. Her cape may dip into the ground where it swings |
 | `Lift`, `Drag`, `Enlarge` | how the air bears it, and a number for enlarging: units not known |
 | `CurvLimit`, `VSmooth`, `Resample` | how far a line may bend, a smoothing, and points between the bones: by which measure is not known |
-| `Tension`, `TopoMesh` | as for Tea Break above |
+| `Tension`, `TopoMesh`, and in Moonlit `DecayBeg`, `DecayEnd`, `WaveNoisy` | as for Tea Break above |
 
 The tool also leaves out lines whose bones lie side by side instead of hanging from one another: the spirit's tail, for Sunbringer three bones for effects and, by the settings for her chest,
 those that begin at `Skn_L_Chest_Cj_01` and `Skn_R_Chest_Cj_01`. Those would have to be moved, not only turned; they stay as the clip has them. What is Lindverne's is left out with her.

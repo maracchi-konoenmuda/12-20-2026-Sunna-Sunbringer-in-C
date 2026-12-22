@@ -4,7 +4,7 @@ A desktop viewer of Sunna and Sunbringer from Zenless Zone Zero, for Windows, wr
 you pick, and nothing by their own choice: how they look, move and sound comes from the game's own data.
 
 It is at its beginning: Sunna stands on a bright stage, in her default outfit, in Cuteness or in Tea Break, and does what you pick from all the clips the game has for her,
-both her dances and her moods among them, without a song yet, and you can look at her from any side. Sunbringer has a room of her own, in her default outfit: her clips, moods and expressions are the game's too, and it has no
+both her dances and her moods among them, without a song yet, and you can look at her from any side. Sunbringer has a room of her own, in her default outfit or in Moonlit: her clips, moods and expressions are the game's too, and it has no
 dances for her. What it is to become is in
 [the spec](docs/spec-sunna-and-sunbringer-viewer.md); the words used for it are in [the glossary](GLOSSARY.md).
 
@@ -91,15 +91,15 @@ tools\extract_character.cmd Summer Sunna
 ```
 
 This writes `assets\characters\Sunna.character` (285 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
-For Sunbringer it is `tools\extract_character.cmd Sunbringer Sunbringer`, which writes `Sunbringer.character`: herself in her default outfit, without Lindverne, who hangs on the same figure in the game.
-Beside it goes a file for each other outfit, such as `Sunna.Cuteness.outfit` (29 MB) and `Sunna.Tea-Break.outfit` (126 MB); it holds only what the outfit does not share with the default one, so the two are
+For Sunbringer it is `tools\extract_character.cmd Sunbringer Sunbringer`, which writes `Sunbringer.character` (268 MB): herself in her default outfit, without Lindverne, who hangs on the same figure in the game.
+Beside it goes a file for each other outfit: `Sunna.Cuteness.outfit` (29 MB), `Sunna.Tea-Break.outfit` (126 MB) and `Sunbringer.Moonlit.outfit` (69 MB); it holds only what the outfit does not share with the default one, so the two are
 always made together. If one is missing or damaged, the others can be worn all the same.
 What is in such files is written down in `src\character.h`, and how an outfit is put on in `docs\outfits.md`.
 Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage, and **B** says so on a card;
 if it is damaged, a card says that for a while, with the reason. Only a character whose ultimate has a flat picture behind it in the game can have one, as Sunna's
 has. Sunbringer's plays in a space of its own, built of things and effects, with no such picture: so there is none for her.
-All clips that bear the character's name are in it; of those that cannot be played, such as those for another outfit, only the name and the
-reason. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Nothing in the tool is for one of the two alone.
+All clips that bear the character's name are in it; of those that cannot be played, such as those laid over another in one outfit, only the name and the
+reason. One that is made for one outfit alone can be picked in that. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Nothing in the tool is for one of the two alone.
 
 `tools\extract_character.cmd Summer --controller` prints how the game goes from clip to clip: of each state of a controller its clip, and each way
 into another, from which frame, for what, into which frame and over how long. It takes the figure in town; name another after it, such as one of
@@ -149,7 +149,7 @@ moves here with how [Blender](https://www.blender.org/) plays the same clips, at
 python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.anim ...
 ```
 
-An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put right by the model itself, and named. `Sunna.Cuteness` instead of `Sunna` does it for that outfit, with its own FBX file. For `Sunna.Tea-Break` give the outfit's own clip after the default outfit's: `CLIP.anim+OVER.anim`.
+An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put right by the model itself, and named. `Sunna.Cuteness` instead of `Sunna` does it for that outfit, with its own FBX file. For `Sunna.Tea-Break` and `Sunbringer.Moonlit` give the outfit's own clip after the default outfit's: `CLIP.anim+OVER.anim`.
 
 ## Where things are
 
