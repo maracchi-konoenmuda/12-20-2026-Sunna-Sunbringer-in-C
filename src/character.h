@@ -28,7 +28,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 14, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 16, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
 enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
@@ -132,6 +132,12 @@ typedef struct Material {
     float nose_line[2];          // how squarely a face has to be looked at for its nose line to be seen: from below, and level
     uint32_t fades;              // for LOOK_DRAWN: 1 if it lets brows and eyes through, as much as finish says
     uint32_t shows_through;      // for LOOK_FACE: 1 if it is seen through what fades
+
+    // For LOOK_DRAWN: so much of its colours shines by itself, whatever the light, where the red of that texture says; -1 for nowhere
+    int32_t shines_where;
+    float shines[3];
+    uint32_t edge_is_own;        // 1 if the light along its edges is this, the same all round and whatever the light,
+    float edge[3];               // and not what the light and its stuffs make of it
 } Material;
 
 typedef struct Vertex {
@@ -161,6 +167,7 @@ typedef enum PartShown {
     PART_HIDDEN = 0,
     PART_SHOWN = 1,
     PART_IN_FIGHT = 2,  // only in a fight, such as a weapon: how large each clip of one has its bones, down to nothing, says when
+    PART_CAT = 3,       // the cat in their own model, only in clips that show it: these too have its bones at no size while it is not there
 } PartShown;
 
 typedef struct PartHead {
@@ -221,6 +228,7 @@ typedef struct ClipHead {
     float length;             // in seconds; no frame further on than the last one is needed for it
     uint32_t leaves_outfit;   // 1 if the outfit has clips of its own, and none for this one: then what only that outfit has is moved by no key: it swings, or stays as it was built
     uint32_t fights;          // 1 if the game plays it in a fight
+    uint32_t shows_cat;       // 1 if the game shows the cat in their own model in it. Others may leave it lying somewhere
 } ClipHead;
 
 typedef enum TrackMoves {
@@ -466,14 +474,22 @@ uint64_t size_of_texture(const TextureHead *head);
 // Checks all of the file before anything of it is used. If it is not whole, makes no sense or has nothing to be seen, this says why
 // and gives nothing. An outfit's is loaded with the default outfit, which stays for as long as it does.
 bool character_load(const char *path, const Character *defaults, Character *character, Reason *why);
+// The same from a whole file of the default outfit that lies in memory, such as within another, and stays with whoever has it.
+bool character_take(const uint8_t *file, size_t size, Character *character, Reason *why);
 void character_free(Character *character);
 
-// Whether that section of a part is ever seen, and whether anything of the part is: in a fight, or out of one.
-bool section_is_seen(const Part *part, const Section *section, bool fights);
-bool part_is_seen(const Part *part, bool fights);
+// What is seen besides what always is: any of these together.
+typedef enum SeenToo {
+    SEEN_IN_FIGHT = 1,
+    SEEN_CAT = 2,  // the one in their own model
+} SeenToo;
 
-// Whether it is seen with its bones there: one that is seen in a fight alone is not while none of them has any size.
-bool part_is_there(const Part *part, const Matrix *places, bool fights);
+// Whether that section of a part is ever seen, and whether anything of the part is, with these seen too.
+bool section_is_seen(const Part *part, const Section *section, uint32_t too);
+bool part_is_seen(const Part *part, uint32_t too);
+
+// Whether it is seen with its bones there: one that is not always seen is not while none of them has any size.
+bool part_is_there(const Part *part, const Matrix *places, uint32_t too);
 
 // Whether any shape is of that part, and a copy of the part's vertices, shifted by so much of each of the character's shapes.
 bool part_has_shapes(const Character *character, uint32_t part);

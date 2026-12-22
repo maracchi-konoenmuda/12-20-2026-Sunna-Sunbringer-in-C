@@ -44,7 +44,7 @@ class Data:
             at += 108
         for _ in range(counts[1]):
             at += 84 + (struct.unpack_from("<I", data, at + 80)[0] + 3) // 4 * 4
-        at += 844 * counts[2]
+        at += 876 * counts[2]
         for _ in range(counts[3]):
             vertices, joints, indices, sections = struct.unpack_from("<4I", data, at + 68)
             at += 112 + 92 * vertices + 52 * joints + 4 * indices + 12 * sections
@@ -76,7 +76,7 @@ class Data:
         use, goes_round, _, frames, tracks, rate, length = struct.unpack_from("<2Ii2I2f", self.data, at + 448)
         clip = {"name": self.words(at, 128), "use": use, "round": goes_round, "frames": frames, "rate": rate, "length": length,
                 "fights": struct.unpack_from("<I", self.data, at + 480)[0], "tracks": {}}
-        at += 484
+        at += 488
         for _ in range(tracks):
             moves, target, keys = struct.unpack_from("<3I", self.data, at)
             size = keys * 4 * (3, 4, 3, 1, 3, 4, 1)[moves]

@@ -3,7 +3,7 @@
 // Nothing here is about any one character. The figure is the one the game's menus show, and the game's
 // own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it. With it go all its clips
 // (Clips.cs), what swings on it (Cloths.cs), how it looks at something (Gaze.cs), and how it is driven by keys (Driving.cs).
-// Each other outfit has a figure of its own, and is taken into a file of its own (Outfits.cs).
+// Each other outfit has a figure of its own, and is taken into a file of its own (Outfits.cs); and so is their cat, if they have one (Cat.cs).
 //
 // Things in the game's bundles refer to one another by the file they lie in (its "cab") and a number. A bundle is read when
 // something first refers to what is in it.
@@ -20,7 +20,7 @@ using Newtonsoft.Json;
 
 static partial class ExtractCharacter
 {
-    const uint Version = 14;
+    const uint Version = 16;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 
@@ -154,6 +154,7 @@ static partial class ExtractCharacter
         public Mesh Mesh;
         public List<Transform> Joints;
         public List<Stuff> Stuffs;  // null for what is never seen as it is
+        public bool IsCat;          // the one in their own model
         public bool ShadesFace;     // and such a thing has the form of the hair's shadow on the face
 
         // Each is on the mesh's section of the same number. If there are more of them, the rest lie on the last section as well; if
@@ -243,11 +244,11 @@ static partial class ExtractCharacter
         return known.TryGetValue(m, out var stuff) ? stuff : known[m] = StuffOf(bundles, t, m);
     }
 
-    static Part PartOf(Bundles bundles, Dictionary<(string, string), List<string>> index, Transform top, Transform t, SkinnedMeshRenderer r)
+    static Part PartOf(Bundles bundles, Dictionary<(string, string), List<string>> index, Transform top, Transform t, SkinnedMeshRenderer r, Part looksAs)
     {
         var materials = r.m_Materials.Select(p => bundles.Follow(r, p) ?? throw Wrong($"{NameOf(t)}: a material is missing")).ToList();
         bool shades = materials.Count == 1 && IsShadeOfHair(materials[0]);
-        var stuffs = shades ? new List<Stuff> { null } : materials.Select(m => StuffOnce(bundles, t, m)).ToList();
+        var stuffs = shades ? new List<Stuff> { null } : looksAs?.Stuffs ?? materials.Select(m => StuffOnce(bundles, t, m)).ToList();
         return new Part
         {
             Name = NameOf(t),
@@ -360,7 +361,7 @@ static partial class ExtractCharacter
                 foreach (uint v in mesh.m_Indices.Skip(first).Take(length)) backHasOwnUv[v] = true;
 
         WriteName(w, part.Name);
-        foreach (int x in new[] { part.Shown ? 1 : OnlyInFight(part) ? 2 : 0, count, part.Joints.Count, mesh.m_Indices.Count, part.Stuffs.Count }) w.Write(x);
+        foreach (int x in new[] { part.Shown ? 1 : part.IsCat ? 3 : OnlyInFight(part) ? 2 : 0, count, part.Joints.Count, mesh.m_Indices.Count, part.Stuffs.Count }) w.Write(x);
         WriteHead(w, part, heads, bones);
         void Some(float[] from, int vertex, int numbers)
         {
@@ -434,6 +435,20 @@ static partial class ExtractCharacter
         return ~bytes.Aggregate(~0u, (sum, b) => sum >> 8 ^ table[(sum ^ b) & 255]);
     }
 
+    // With the head that every file of ours begins with.
+    static byte[] Whole(byte[] body, string kind = "CHARACTR", uint version = Version)
+    {
+        var file = new MemoryStream();
+        var w = new BinaryWriter(file);
+        w.Write(Encoding.ASCII.GetBytes(kind));
+        w.Write(version);
+        w.Write(20 + body.Length);
+        w.Write(Checksum(body));
+        w.Write(body);
+        w.Flush();
+        return file.ToArray();
+    }
+
     // Beside the old file first, so that a run that fails leaves that as it was.
     static void Replace(string path, byte[] body, string kind = "CHARACTR", uint version = Version)
     {
@@ -441,14 +456,7 @@ static partial class ExtractCharacter
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
         try
         {
-            using (var w = new BinaryWriter(File.Create(unfinished)))
-            {
-                w.Write(Encoding.ASCII.GetBytes(kind));
-                w.Write(version);
-                w.Write(20 + body.Length);
-                w.Write(Checksum(body));
-                w.Write(body);
-            }
+            File.WriteAllBytes(unfinished, Whole(body, kind, version));
             File.Move(unfinished, path, true);
         }
         finally
@@ -457,7 +465,7 @@ static partial class ExtractCharacter
         }
     }
 
-    // One of the game's figures, as the menus show it.
+    // One of the game's figures: as the menus show it, but for the cat, which they do not have.
     sealed class Figure
     {
         public string Name;       // without "_UI"
@@ -471,16 +479,19 @@ static partial class ExtractCharacter
         public Movable Movable;   // the same, as its clips name it
     }
 
-    static Figure ReadFigure(string name, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
+    // Where looksAs is given, it is the figure of a fight, and what has a part of the same name in that one has the look of it.
+    static Figure ReadFigure(string name, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, Figure looksAs = null)
     {
-        var bundle = index[("Animator", $"{name}_UI")][0];
-        Console.WriteLine($"{name}_UI in {Path.GetFileName(bundle)}");
-        var top = Object(bundles.Read(bundle).SelectMany(f => f.Objects).OfType<Animator>().First(a => a.Name == $"{name}_UI")).m_Transform;
+        var animator = looksAs == null ? $"{name}_UI" : name;
+        var bundle = index[("Animator", animator)][0];
+        Console.WriteLine($"{animator} in {Path.GetFileName(bundle)}");
+        var top = Object(bundles.Read(bundle).SelectMany(f => f.Objects).OfType<Animator>().First(a => a.Name == animator)).m_Transform;
         var (p, q, s) = (top.m_LocalPosition, top.m_LocalRotation, top.m_LocalScale);
         if (new[] { p.X, p.Y, p.Z, q.X, q.Y, q.Z, s.X - 1, s.Y - 1, s.Z - 1 }.Any(x => MathF.Abs(x) > 1e-5f)) throw Wrong("the figure does not stand at the middle");
         var figure = new Figure { Name = name, Top = top };
         foreach (var t in Tree(top))
-            if (Components(t).OfType<SkinnedMeshRenderer>().FirstOrDefault() is { } renderer) figure.Parts.Add(PartOf(bundles, index, top, t, renderer));
+            if (Components(t).OfType<SkinnedMeshRenderer>().FirstOrDefault() is { } renderer)
+                figure.Parts.Add(PartOf(bundles, index, top, t, renderer, looksAs?.Parts.FirstOrDefault(x => x.Name == NameOf(t))));
 
         // The bones are all that carries a vertex, and what that hangs from.
         var needed = new HashSet<Transform>();
@@ -498,8 +509,8 @@ static partial class ExtractCharacter
             Parts = figure.Parts,
             Shapes = figure.Shapes,
         };
-        Animator Called(string animator) => index.GetValueOrDefault(("Animator", animator))?.Take(1).SelectMany(bundles.Read).SelectMany(f => f.Objects)
-            .OfType<Animator>().First(a => a.Name == animator);
+        Animator Called(string called) => index.GetValueOrDefault(("Animator", called))?.Take(1).SelectMany(bundles.Read).SelectMany(f => f.Objects)
+            .OfType<Animator>().First(a => a.Name == called);
         (figure.InTown, figure.InFight) = (Called($"{name}_MainCity"), Called(name));
         return figure;
     }
@@ -532,7 +543,7 @@ static partial class ExtractCharacter
         foreach (var part in parts)
         {
             WritePart(w, part, heads, bones, stuffs);
-            Console.WriteLine($"  {(part.ShadesFace ? "shade " : part.Shown ? "shown " : OnlyInFight(part) ? "fight " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
+            Console.WriteLine($"  {(part.ShadesFace ? "shade " : part.Shown ? "shown " : part.IsCat ? "cat   " : OnlyInFight(part) ? "fight " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
         }
         foreach (var shape in shapes) WriteShape(w, shape);
         for (int i = 0; i < clips.Count; i++) WriteClip(w, clips[i], clips, defaults == null ? clips[i].Tracks : OwnTracks(clips[i], i, defaults));
@@ -553,11 +564,13 @@ static partial class ExtractCharacter
         var figure = ReadFigure(figures[0].Name[..^"_UI".Length], bundles, index);
         var clips = FindClips(bundles, index, figure.Name, figure.Movable);
         foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
+        var cat = CatOf(wanted, figure, clips, bundles, index);
         var body = BodyOf(figure, clips, wanted, called, "Default", bundles);
         var outfits = OutfitsOf(figure, clips, wanted, called, Checksum(body), bundles, index);  // all is read before any file is changed
         Replace(path, body);
         SayWhatIsIn(called, figure, clips, path);
         WriteOutfits(outfits, path);
+        cat?.Write(path);
     }
 
     static object Reason(Exception e) => e is InvalidDataException or IOException or UnauthorizedAccessException ? e.Message : e;

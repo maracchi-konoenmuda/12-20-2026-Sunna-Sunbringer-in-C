@@ -77,9 +77,14 @@ cbuffer Material : register(b2)
     float line_width;
     float line_back;
     uint shows_through;     // 1 where brows and eyes are behind it: then its alpha is how solid it is, and not how much glows
-    float gap5;
+    float faded;            // so much of the whole figure is left out: from 0 to 1
     Stuff stuffs[kStuffs];
     float2 nose_line;       // how squarely a face has to be looked at for its nose line to be seen: from below, and level
+    float2 gap10;
+    float3 shines;          // so much of its colours shines by itself, where shines_where says; 0 for nothing
+    float gap11;
+    float3 edge_colour;     // the light along its edges,
+    uint edge_is_own;       // if it is the material's own and not what light and stuff make of it
 };
 
 // The head that a part belongs to; all 0 if it belongs to none.
@@ -113,6 +118,7 @@ Texture2D<float4> made_of : register(t3);
 Texture2D<float4> finish : register(t4);
 Texture2D<float4> matcaps[kStuffs] : register(t5);
 Texture2DMS<float> depths : register(t10);      // of all that hides what is behind it, without the outlines
+Texture2D<float4> shines_where : register(t16);
 SamplerState smooth : register(s0);
 SamplerState bounded : register(s1);
 
@@ -196,9 +202,22 @@ Seen figure_vs(Corner corner)
     return result;
 }
 
+// What fades as a whole does so as in the game: more and more of its pixels are left out, in a pattern of 4 by 4.
+void leave_out(float4 position)
+{
+    static const float kFirst[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    uint2 at = uint2(position.xy) & 3;
+    if ((kFirst[4 * at.y + at.x] + 0.5) / 16 < faded)
+        discard;
+}
+
+// Where only how far away it is counts, and for its shadow.
+void depth_ps(float4 position : SV_Position) { leave_out(position); }
+
 // What has no drawn look: its colours as they are.
 float4 painted_ps(Seen input, bool from_the_front : SV_IsFrontFace) : SV_Target
 {
+    leave_out(input.position);
     return texture_of_material.Sample(smooth, from_the_front ? input.uv : input.back_uv) * colour_of_material;
 }
 
@@ -335,7 +354,8 @@ float before_a_gap(int2 pixel, uint point_in_pixel, float metres, float width)
     {
         float2 way;
         sincos(i * 0.785398, way.y, way.x);
-        int2 there = clamp(int2(round(pixel + way * width)), 0, int2(across, down) - 1);
+        // Of what fades, the pixel that is so many whole patterns away is there too: so no edge runs round those that are left out.
+        int2 there = clamp(faded > 0 ? pixel + 4 * int2(round(way * width / 4)) : int2(round(pixel + way * width)), 0, int2(across, down) - 1);
         furthest = max(furthest, metres_before(depths.Load(there, point_in_pixel)));
     }
     return smoothstep(kGapBehindEdge, 3 * kGapBehindEdge, furthest - metres);
@@ -376,8 +396,9 @@ uint stuff_number(float painted)
 
 float4 drawn_ps(Seen input, bool from_the_front : SV_IsFrontFace, uint point_in_pixel : SV_SampleIndex) : SV_Target
 {
+    leave_out(input.position);
     float2 uv = from_the_front ? input.uv : input.back_uv;
-    float3 colour = texture_of_material.Sample(smooth, uv).rgb * colour_of_material.rgb;
+    float3 colour = texture_of_material.Sample(smooth, uv).rgb * colour_of_material.rgb, colour_painted = colour;
     float3 bump = normals.Sample(smooth, uv).rgb;
     float3 of = saturate(made_of.Sample(smooth, uv).rgb);
     float3 finished = saturate(finish.Sample(smooth, uv).rgb);
@@ -412,8 +433,12 @@ float4 drawn_ps(Seen input, bool from_the_front : SV_IsFrontFace, uint point_in_
     float3 result = matt * lit + shine + max(0, shine - 1) + kAmbient * colour;
     if (glows)
         result += stuff.glow * max(0, 1.25 * (finished.b - 0.2)) * colour;
+    if (any(shines))
+        result += shines * shines_where.Sample(smooth, uv).r * colour_painted;
 
     float3 edge = light_along_edges(normal, to_eye, metres, matt, colour, metal, stuff, is_skin) * (is_hair ? 0.2 : 1);
+    if (edge_is_own)
+        edge = edge_colour;
     float depth = dot(input.place - eye, forward);
     uint across, down, points;
     depths.GetDimensions(across, down, points);
@@ -482,6 +507,7 @@ float3 line_colour(Line input, float3 colour, float3 tint)
 
 float4 line_ps(Line input) : SV_Target
 {
+    leave_out(input.position);
     float2 of = made_of.Sample(smooth, input.uv).rg;
     float3 colour = texture_of_material.Sample(smooth, input.uv).rgb * (1 - saturate(metallic * of.g));
     return float4(line_colour(input, colour, stuffs[stuff_number(of.r)].line_colour), 1);

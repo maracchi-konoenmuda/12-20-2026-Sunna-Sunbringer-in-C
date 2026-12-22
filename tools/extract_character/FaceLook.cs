@@ -72,6 +72,8 @@ sealed partial class DrawnLook
             return floats.TryGetValue(key, out float x) ? x : throw new InvalidDataException($"{name}: it has no {key}");
         }
 
+        public float Value(string key) => floats.GetValueOrDefault(key);  // 0 if it has none
+
         // The game's shader takes these as they are seen (sRGB), and those that may be brighter than white as light.
         public float[] Colour(string key, bool asLight)
         {

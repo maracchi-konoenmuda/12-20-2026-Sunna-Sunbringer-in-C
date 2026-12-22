@@ -7,9 +7,9 @@
 #include <string.h>
 
 // The file holds these as they are, so none may have gaps, and all begin at a multiple of 4.
-static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 844);
+static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 876);
 static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 112);
-static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 484 && sizeof(TrackHead) == 12);
+static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 488 && sizeof(TrackHead) == 12);
 static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 96 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36 && sizeof(ClothSpring) == 16 &&
               sizeof(ClothSway) == 32);
 static_assert(sizeof(DrivingHead) == 152 && sizeof(DrivenHead) == 80 && sizeof(Crossing) == 44);
@@ -173,9 +173,10 @@ static bool check_look(const Character *character, const Material *material, Rea
         return check_face(character, material, why);
     bool missing = material->texture < 0 || material->normals < 0 || material->made_of < 0 || material->finish < 0 ||
                    no_such_texture(character, material->normals) || no_such_texture(character, material->made_of) ||
-                   no_such_texture(character, material->finish);
+                   no_such_texture(character, material->finish) || no_such_texture(character, material->shines_where);
     bool good = material->skin <= STUFFS && material->glows <= 1 && material->matcaps_painted <= 1 && material->fades <= 1 && !(material->fades && material->laid_over) &&
-                within(&material->bumps, 6, kFarthest);
+                within(&material->bumps, 6, kFarthest) && within(material->shines, 3, kFarthest) && material->edge_is_own <= 1 &&
+                within(material->edge, 3, kFarthest);
     for (int i = 0; i < STUFFS; i++) {
         missing = missing || no_such_texture(character, material->matcaps[i]);
         good = good && check_stuff(&material->stuffs[i]);
@@ -256,7 +257,7 @@ static bool read_parts(Character *character, Reader *reader)
         const PartHead *head = part->head = take(reader, 1, sizeof *head, "a part");
         if (!head)
             return false;
-        if (!good_name(&head->name) || head->shown > PART_IN_FIGHT)
+        if (!good_name(&head->name) || head->shown > PART_CAT)
             return refuse(reader->why, "part %u makes no sense.", i);
         if (!(part->vertices = take(reader, head->vertices, sizeof *part->vertices, "a part")) ||
             !(part->joints = take(reader, head->joints, sizeof *part->joints, "a part")) ||
@@ -339,7 +340,7 @@ static bool good_clip(const ClipHead *head)
 {
     return *head->name.text && good_words(head->name.text, WORDS_SIZE) && good_name(&head->plain) && good_name(&head->group) &&
            good_words(head->button.text, NAME_SIZE) && good_words(head->why_not.text, WORDS_SIZE) && head->use >= CLIP_STAND &&
-           head->use <= CLIP_OTHER && head->goes_round <= 1 && head->leaves_outfit <= 1 && head->fights <= 1 && (head->use != CLIP_STAND || (head->goes_round && head->then < 0));
+           head->use <= CLIP_OTHER && head->goes_round <= 1 && head->leaves_outfit <= 1 && head->fights <= 1 && head->shows_cat <= 1 && (head->use != CLIP_STAND || (head->goes_round && head->then < 0));
 }
 
 // Which of the outfit's things each of the default outfit's is; -1 for none.
@@ -689,26 +690,27 @@ static bool read_driving(Character *character, Reader *reader)
     return check_crossings(character, reader->why);
 }
 
-bool section_is_seen(const Part *part, const Section *section, bool fights)
+bool section_is_seen(const Part *part, const Section *section, uint32_t too)
 {
-    bool shown = part->head->shown == PART_SHOWN || (part->head->shown == PART_IN_FIGHT && fights);
+    uint32_t how = part->head->shown;
+    bool shown = how == PART_SHOWN || (how == PART_IN_FIGHT && too & SEEN_IN_FIGHT) || (how == PART_CAT && too & SEEN_CAT);
     return shown && section->count && section->material != NO_MATERIAL && section->material != SHADES_FACE;
 }
 
-bool part_is_seen(const Part *part, bool fights)
+bool part_is_seen(const Part *part, uint32_t too)
 {
     for (uint32_t i = 0; i < part->head->sections; i++)
-        if (section_is_seen(part, &part->sections[i], fights))
+        if (section_is_seen(part, &part->sections[i], too))
             return true;
     return false;
 }
 
 static const float kNoSize = 0.01f;  // a clip has what is put away at nothing, or at a ten-thousandth of its size
 
-bool part_is_there(const Part *part, const Matrix *places, bool fights)
+bool part_is_there(const Part *part, const Matrix *places, uint32_t too)
 {
-    if (!part_is_seen(part, fights) || part->head->shown == PART_SHOWN)
-        return part_is_seen(part, fights);
+    if (!part_is_seen(part, too) || part->head->shown == PART_SHOWN)
+        return part_is_seen(part, too);
     for (uint32_t i = 0; i < part->head->joints; i++)
         for (int axis = 0; axis < 3; axis++) {
             const Matrix *bone = &places[part->joints[i].bone];
@@ -743,7 +745,7 @@ void shifted_vertices(const Character *character, uint32_t part, const float *sh
 static bool anything_to_see(const Character *character)
 {
     for (uint32_t i = 0; i < character->part_count; i++)
-        if (part_is_seen(&character->parts[i], false))
+        if (part_is_seen(&character->parts[i], 0))
             return true;
     return false;
 }
@@ -925,20 +927,34 @@ uint8_t *read_data_file(const char *path, const DataKind *kind, size_t *size, Re
     return file;
 }
 
-bool character_load(const char *path, const Character *defaults, Character *character, Reason *why)
+static const DataKind kCharacter = {"CHARACTR", CHARACTER_VERSION, "a character's"};
+
+// The file is whole, and stays where it is.
+static bool read_whole(const uint8_t *file, size_t size, const Character *defaults, Character *character, Reason *why)
 {
-    *character = (Character){};
-    size_t size = 0;
-    uint8_t *file = read_data_file(path, &(DataKind){"CHARACTR", CHARACTER_VERSION, "a character's"}, &size, why);
-    if (!file)
-        return false;
-    character->file = file;
     character->checksum = ((const FileHead *)file)->checksum;
     Reader reader = {file + sizeof(FileHead), size - sizeof(FileHead), why};
     if (read_character(character, defaults, &reader))
         return true;
     character_free(character);
     return false;
+}
+
+bool character_load(const char *path, const Character *defaults, Character *character, Reason *why)
+{
+    *character = (Character){};
+    size_t size = 0;
+    uint8_t *file = read_data_file(path, &kCharacter, &size, why);
+    if (!file)
+        return false;
+    character->file = file;
+    return read_whole(file, size, defaults, character, why);
+}
+
+bool character_take(const uint8_t *file, size_t size, Character *character, Reason *why)
+{
+    *character = (Character){};
+    return check_head(file, size, &kCharacter, why) && read_whole(file, size, nullptr, character, why);
 }
 
 void character_free(Character *character)

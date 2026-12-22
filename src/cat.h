@@ -1,0 +1,63 @@
+// The cat that a character calls by their attacks: when it comes and where, which of its own clips it plays, and how it goes. All that differs
+// between characters is in its file (cat_file.h). It is not there until a clip of theirs calls it, and goes once their fight is over.
+//
+// Its time is theirs. What it does goes by the times at which something of theirs came about, never by how often it is looked at; so it is
+// the same at any number of pictures a second. How it is at one moment is a CatNow and its places: these are recorded with theirs
+// (recording.h), and the cat itself is not touched while they are looked back at.
+//
+// Where it is lies in the clip it plays (CatRun): where that began, and the way the clip leads from there. Whoever has it go anywhere else
+// begins another run, as come() does.
+#pragma once
+
+#include "cat_file.h"
+#include "playing.h"
+
+// A clip of its own that it plays.
+typedef struct CatRun {
+    const Clip *clip;
+    int64_t began;  // their time as the clip was at its beginning, which may lie before it came
+    int64_t since;  // and as it went into it
+    Spot from;      // where it stood at the clip's beginning
+} CatRun;
+
+// How it is at one moment.
+typedef struct CatNow {
+    bool there;
+    bool unseen;    // for a moment, before it is at another place
+    Doing doing;    // which clip of its own, since when, and where in it: whatever goes with that, such as its effects, goes by this alone
+    Spot spot;      // where it stands
+    float faded;    // how much of it is no longer seen: from 0 to 1 for all
+    uint32_t came;  // how many times it has come. From one place to another it goes at once
+} CatNow;
+
+typedef struct Cat {
+    CatFile file;
+    Reason why_not;       // why there is none; empty if there is one
+    int64_t time;         // theirs, up to which all this is known
+    const char *their;    // the clip they are in,
+    int64_t their_since;  // since when,
+    bool answered;        // and whether it has come for that already
+    bool unseen;          // it is about to
+
+    bool there;
+    CatRun run, before;   // what it plays; and what it played before, which is mixed into that
+    float blend;          // over so many seconds
+    uint32_t came;
+    bool goes;            // it fades, as their fight is over
+    int64_t goes_since;   // since then
+
+    CatNow now;           // as it is at that time
+    Pose pose, other;     // of it; and one to work with
+} Cat;
+
+// The one of the character of that file. If there is none, why_not says why. It stays where it is from then on.
+void cat_create(const char *character_file, Cat *cat);
+void cat_free(Cat *cat);
+static inline bool cat_can_come(const Cat *cat) { return cat->file.file; }
+
+// How much of it is seen, from 1 for all of it to 0.
+static inline float cat_seen(const CatNow *now) { return now->there && !now->unseen ? 1 - now->faded : 0; }
+
+// How long they may go on, of so many microseconds, before the cat has to be told: it goes to where they are as they call it, not a little later.
+int64_t cat_due_in(const Cat *cat, const Playing *them, int64_t most);
+void cat_wait(Cat *cat, const Playing *them);  // that is what they do now

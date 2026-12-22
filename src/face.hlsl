@@ -111,6 +111,7 @@ float shade_of_hair(float3 place)
 
 float4 face_ps(Seen input) : SV_Target
 {
+    leave_out(input.position);
     uint number = min(input.marks.b & 3, 2);
     Stuff stuff = stuffs[number];
     bool is_skin = number == 0 && input.marks.a < 128;
@@ -146,6 +147,7 @@ float4 face_ps(Seen input) : SV_Target
 // Each piece is marked with the number of the colour it is multiplied by, 16 to a row, the first in the last row. Half is as painted.
 float4 eyes_ps(Seen input) : SV_Target
 {
+    leave_out(input.position);
     float4 texel = texture_of_material.Sample(smooth, input.uv) * colour_of_material;
     float4 tint = eye_colours.Load(int3(input.marks.r & 15, 15 - (input.marks.r >> 4), 0));
     float3 colour = enriched_bright(texel.rgb * 2 * tint.rgb, dot(normalize(input.normal), kToLight));
@@ -157,6 +159,7 @@ float4 eyes_ps(Seen input) : SV_Target
 
 float4 face_line_ps(Line input) : SV_Target
 {
+    leave_out(input.position);
     float3 colour = texture_of_material.Sample(smooth, input.uv).rgb;
     return float4(line_colour(input, colour, stuffs[min(input.marks.b & 3, 2)].line_colour), 1);
 }

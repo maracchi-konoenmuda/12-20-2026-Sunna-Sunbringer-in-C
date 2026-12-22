@@ -107,7 +107,7 @@ class OutfitFile:
         for _ in range(self.clip_count):
             name, why_not = self.name(at, 128), self.name(at + 320, 128)
             tracks, leaves = self.numbers("I", at + 464)[0], self.numbers("I", at + 476)[0]
-            at += 484
+            at += 488
             shared = False
             for _ in range(tracks):
                 moves, target, keys = self.numbers("3I", at)

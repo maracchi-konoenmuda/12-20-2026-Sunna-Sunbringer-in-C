@@ -14,13 +14,15 @@ sealed partial class DrawnLook
 {
     const int Stuffs = 5;
 
-    public Texture2D Normals, MadeOf, Finish;
+    public Texture2D Normals, MadeOf, Finish, ShinesWhere;
+    float[] shines = new float[3], edge = new float[3];
+    bool edgeIsOwn;
     public Texture2D[] Matcaps = new Texture2D[Stuffs];
     uint skin, glows, matcapsPainted;
     float[] whole;                        // bumps ... line_back in src/character.h
     readonly List<byte[]> stuffs = new();
 
-    public IEnumerable<Texture2D> Textures => new[] { Normals, MadeOf, Finish }.Concat(Matcaps).Append(faceMap).Append(eyeColours).Where(t => t != null);
+    public IEnumerable<Texture2D> Textures => new[] { Normals, MadeOf, Finish, ShinesWhere }.Concat(Matcaps).Append(faceMap).Append(eyeColours).Where(t => t != null);
 
     public bool IsFace => way == 2;
 
@@ -53,6 +55,21 @@ sealed partial class DrawnLook
             Number("_BumpScale"), Number("_Metallic"), Number("_Glossiness"), Number("_SpecIntensity"),
             Number("_Outline") >= .5f ? Number("_OutlineWidth") * Number("_OutlineWidthUIAdjustment") : 0, Number("_MaxOutlineZOffset"),
         };
+        // An effect switches both on for a while, but a few materials have them for good. Only the simplest kind is drawn: still, by the red of the mask, times
+        // the colours; and an edge that is the same all over.
+        foreach (var key in new[] { "_SecondaryEmission", "_OverrideRimGlow" }) used.Add(key);
+        void NotKnown(string what) => Console.WriteLine($"  {m.m_Name} on {on}: left out though it is on: {what}, which is not of the kind that is known");
+        if (values.Value("_SecondaryEmission") >= .5f)
+        {
+            if (hasTexture("_SecondaryEmissionTex") || !hasTexture("_SecondaryEmissionMaskTex") || values.Value("_MultiplyAlbedo") != 1
+                || new[] { "_SecondaryEmissionMaskChannel", "_UseInvSecondaryEmissionMask", "_SecondaryEmissionUseUV2" }.Any(k => values.Value(k) != 0)) NotKnown("_SecondaryEmission");
+            else (look.ShinesWhere, look.shines) = (Picture("_SecondaryEmissionMaskTex"), Colour("_SecondaryEmissionColor", true));
+        }
+        if (values.Value("_OverrideRimGlow") >= .5f)
+        {
+            if (hasTexture("_OverrideRimGlowTexFX") || values.Value("_OverrideRimGlowMode") != 0) NotKnown("_OverrideRimGlow");
+            else (look.edgeIsOwn, look.edge) = (true, Colour("_OverrideRimGlowColor", true));
+        }
         for (int i = 0; i < Stuffs; i++)
         {
             used.Add(Nth("_MatCapTex", i));
@@ -90,6 +107,8 @@ sealed partial class DrawnLook
             w.Write(-1);
             w.Write(-1);
             w.Write(new byte[4 * 4]);
+            w.Write(-1);
+            w.Write(new byte[7 * 4]);
             return;
         }
         w.Write(look.way);
@@ -103,6 +122,10 @@ sealed partial class DrawnLook
         foreach (float x in look.noseLine) w.Write(x);
         w.Write(look.fades);
         w.Write(look.showsThrough);
+        w.Write(look.ShinesWhere == null ? -1 : textures.IndexOf(look.ShinesWhere));
+        foreach (float x in look.shines) w.Write(x);
+        w.Write(look.edgeIsOwn ? 1 : 0);
+        foreach (float x in look.edge) w.Write(x);
     }
 
     // ---- What is left out ----
@@ -115,7 +138,7 @@ sealed partial class DrawnLook
         ("_MatCap[UV]Speed#", 0, "a matcap that moves"),
         ("_RefractParam#|_RefractDepth#", null, "how gems bend what is behind them; counts only with _MatCapRefract"),
         ("_SymmetryUV", 0, "a second half of the texture's coordinates for mirrored clothes"),
-        ("_UseOverlayTex|_ScreenImage|_SecondaryEmission|_OverrideRimGlow|_OverrideOutline|_OutlineFX|_MatCapFX|_PropertyType", 0, "what an effect switches on for a while"),
+        ("_UseOverlayTex|_ScreenImage|_OverrideOutline|_OutlineFX|_MatCapFX|_PropertyType", 0, "what an effect switches on for a while"),
         ("_Override|_Override2Tone|_OverrideMainLight|_Transition|_Dither|_AlphaClip|_ClipPlane|_ClipPlaneXZ|_UseClipPlane|_VertexStretch|_Glitch|_UseChannelMixer|_ColorBlocks|_HardLight|_SoftLight", 0, "what an effect switches on for a while"),
         ("_ReceiveShadows|_ReceiveAddShadows|_CastUIShadow|_PerObjectShadow.*|_Shadow(NormalBias|ZOffset|ZOffsetWholeMesh|Cull|DitherOff)|_ShadowmapSmoothness", null, "the shadow she casts, which belongs to the stage's light"),
 

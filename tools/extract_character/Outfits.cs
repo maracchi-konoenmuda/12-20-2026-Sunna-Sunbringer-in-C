@@ -33,6 +33,7 @@ static partial class ExtractCharacter
             var words = Words(name);
             Console.WriteLine($"{words} outfit");
             var figure = ReadFigure(defaults.Name + name, bundles, index);
+            foreach (var part in figure.Parts) part.IsCat = defaults.Parts.Any(p => p.IsCat && p.Name == part.Name);
             var own = WornIn(clips, figure, defaults, name, bundles, index);
             all.Add(OutfitOf(words, figure, defaults, clips, own, wanted, called, checksum, bundles));
         }

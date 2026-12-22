@@ -30,8 +30,9 @@ static partial class ExtractCharacter
         public Func<List<Track>, List<Shape>, List<Track>> Made;  // what is ours of it, if anything
         public Clip Then;
         public bool Fights => Order >= Array.FindIndex(groups, g => g.Group == "Attacks") && Order < groups.Length;  // the game plays it in a fight
+        public bool ShowsCat;  // the one in their own model
         public bool LeavesOutfit;  // the outfit has clips of its own, and none for this one
-        public Clip Alike() => new() { Name = Name, Plain = Plain, Group = Group, Button = Button, Why = Why, Rest = Rest, Of = Of, Use = Use, Order = Order, Frames = Frames, GoesRound = GoesRound, Rate = Rate, Length = Length };
+        public Clip Alike() => new() { Name = Name, Plain = Plain, Group = Group, Button = Button, Why = Why, Rest = Rest, Of = Of, Use = Use, Order = Order, Frames = Frames, GoesRound = GoesRound, Rate = Rate, Length = Length, ShowsCat = ShowsCat };
         public bool FaceOnly => Frames > 0 && Tracks.Any(t => t.Moves == 3) && Tracks.Where(t => t.Moves < 3).Select(t => t.Target).Distinct().Count() < 10;
     }
 
@@ -263,7 +264,7 @@ static partial class ExtractCharacter
                 bool outfit = index.ContainsKey(("Animator", $"{figure}{of}_UI"));  // who else there is has no figure in the menus
                 var whose = outfit ? $"{Words(of)} outfit" : Words(of);
                 read.Add(("", new Clip { Name = name, Rest = rest, Group = whose, Order = outfit ? 1001 : 1002,
-                    Of = outfit ? of : "", Why = outfit ? $"It is made for the {whose}: wear that, and it is in the clip of that name." : $"It is made for the {whose.ToLowerInvariant()}, which is not here yet." }));
+                    Of = outfit ? of : "", Why = outfit ? $"It is made for the {whose}: wear that, and it is in the clip of that name." : of == CatName ? "It is the cat's, and moves nobody else." : $"It is made for the {whose.ToLowerInvariant()}, which is not here yet." }));
             }
             else
                 foreach (var bundle in index[("AnimationClip", name)])
@@ -343,6 +344,7 @@ static partial class ExtractCharacter
         var own = all.Where(c => c.Order < groups.Length && c.Frames > 0).ToList();
         Clip Called(string rest) => own.FirstOrDefault(c => c.Rest == rest);
         var stands = own.Where(c => Regex.IsMatch(c.Rest, "^(MainCity|MC)_Idle_Loop$")).ToList();
+        if (stands.Count == 0) stands = own.Where(c => c.Rest == "Idle_Loop").ToList();  // who has no clips of their own for the town
         if (stands.Count != 1) throw Wrong($"the index has {(stands.Count == 0 ? "no" : "more than one")} clip to stand by. Was it made with AnimationClip among its types?");
         (stands[0].Use, stands[0].Button) = (Stand, "Stand");
         foreach (var clip in own)
@@ -380,6 +382,7 @@ static partial class ExtractCharacter
         WriteNumbers(w, clip.Rate, clip.Length);
         w.Write(clip.LeavesOutfit ? 1 : 0);
         w.Write(clip.Fights ? 1 : 0);
+        w.Write(clip.ShowsCat ? 1 : 0);
         foreach (var track in tracks)
         {
             foreach (int x in new[] { track.Moves, track.Target, track.Keys.Length / track.Numbers }) w.Write(x);

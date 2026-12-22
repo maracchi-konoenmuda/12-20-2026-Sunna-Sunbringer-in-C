@@ -40,8 +40,8 @@ typedef struct Box {
     Vector low, high;
 } Box;
 
-// The smallest box that holds all that is seen of a part, in a fight or not. False if that is nothing or nowhere, or there
+// The smallest box that holds all that is seen of a part, with these seen too (SeenToo). False if that is nothing or nowhere, or there
 // is no memory to find out.
-bool pose_box(const Character *character, const Pose *pose, uint32_t part, bool fights, Box *box);
-bool pose_box_without(const Character *character, const Pose *pose, uint32_t part, bool fights, const bool *bones, Box *box);  // but for what hangs on any of those
+bool pose_box(const Character *character, const Pose *pose, uint32_t part, uint32_t too, Box *box);
+bool pose_box_without(const Character *character, const Pose *pose, uint32_t part, uint32_t too, const bool *bones, Box *box);  // but for what hangs on any of those
 Box box_round(const Box *a, const Box *b);  // the smallest that holds both

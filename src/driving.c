@@ -210,15 +210,6 @@ static float share_of_next(const DrivingState *state, float ago)
     return state->blend > 0 && since < state->blend ? fmaxf(since, 0) / state->blend : 1;
 }
 
-static Vector mixed(Vector a, Vector b, float share) { return sum(a, scaled(from_to(a, b), share)); }
-
-static Quaternion mixed_turn(Quaternion a, Quaternion b, float share)
-{
-    float sign = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1.0f : 1.0f, rest = 1 - share;
-    share *= sign;
-    return whole((Quaternion){a.x * rest + b.x * share, a.y * rest + b.y * share, a.z * rest + b.z * share, a.w * rest + b.w * share});
-}
-
 // How the clips have them so long ago, over the middle of the stage and facing the front: the one they are in, and the one they left mixed
 // into it.
 static void take_clips(Driving *driving, const DrivingState *state, float ago, Pose *pose)
@@ -237,9 +228,9 @@ static void take_clips(Driving *driving, const DrivingState *state, float ago, P
     for (uint32_t i = 0; i < character->bone_count; i++) {
         const Placement *was = plays_on && !kept[i] ? &driving->leaving.placed[i] : &held[i];
         Placement *bone = &pose->placed[i];
-        bone->position = mixed(was->position, bone->position, share);
+        bone->position = mixed_vector(was->position, bone->position, share);
         bone->rotation = mixed_turn(was->rotation, bone->rotation, share);
-        bone->scale = mixed(was->scale, bone->scale, share);
+        bone->scale = mixed_vector(was->scale, bone->scale, share);
     }
     for (uint32_t i = 0; i < character->shape_count; i++) {
         float was = plays_on ? driving->leaving.shapes[i] : held_shapes[i];
@@ -255,7 +246,7 @@ static Vector goes_by(const Driving *driving, const DrivingState *state, float l
     if (share >= 1)
         return way;
     Vector was = state->from < 0 ? (Vector){} : goes(&driving->gaits[state->from], state->from_seconds, state->from_seconds + later);
-    return mixed(was, way, share);
+    return mixed_vector(was, way, share);
 }
 
 static float turns_by(const Driving *driving, const DrivingState *state, float later)

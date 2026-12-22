@@ -6,6 +6,7 @@
 #pragma once
 
 #include "backdrop.h"
+#include "cat.h"
 #include "framing.h"
 #include "game_data.h"
 #include "outside.h"
@@ -38,6 +39,7 @@ typedef struct Somebody {
     const Playing *seen;  // what they do in it, or did then
     Backdrop backdrop;    // without a file if there is none
     Reason no_backdrop;   // why, if there is one that cannot be used
+    Cat cat;              // that they call
 } Somebody;
 
 // With the game data of that folder, and of it that character, as game_data_find has it. False if nobody comes of it; game_data then says why. They
@@ -53,6 +55,10 @@ Outfit *somebody_outfit_named(Somebody *them, const char *name);  // null if the
 
 // Has them wear it and go on with what they do. They are to be live.
 void somebody_wear(Somebody *them, Outfit *outfit);
+
+// What is seen of them besides what always is (SeenToo), in what is seen. The cat in their own model comes and goes with the other: without its
+// file, and while the owner does not want to see it, there is neither.
+uint32_t somebody_seen_too(const Somebody *them);
 
 // Has them be seen as they are, or as they were at the moment that is looked back at, in the outfit they wore then.
 void somebody_show(Somebody *them);

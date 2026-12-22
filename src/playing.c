@@ -475,6 +475,15 @@ void playing_stand(Playing *playing)
     begin(playing, end ? end : stand, end ? facing_now(playing) : 0);
 }
 
+void playing_end_fight(Playing *playing)
+{
+    const Clip *stand = clip_find(playing->character, CLIP_STAND, 0);
+    if (!stand || !playing_fights(playing))
+        return;
+    playing->held = playing->leaves = false;
+    begin(playing, stand, facing_now(playing));
+}
+
 void playing_wear(Playing *playing, const Clip *expression)
 {
     for (Playing *one = playing; one; one = outfit_after(one, playing)) {

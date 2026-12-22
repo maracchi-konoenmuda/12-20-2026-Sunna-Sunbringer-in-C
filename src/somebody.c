@@ -65,11 +65,13 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
         return false;
     }
     backdrop_load(them->game_data.file, &them->backdrop, &them->no_backdrop);
+    cat_create(them->game_data.file, &them->cat);
     return true;
 }
 
 void somebody_free(Somebody *them)
 {
+    cat_free(&them->cat);
     backdrop_free(&them->backdrop);
     replay_free(&them->replay);
     for (int i = them->outfit_count; i-- > 0;)  // the default one last, as the others have much of it
@@ -115,6 +117,11 @@ static Outfit *outfit_of(Somebody *them, const Character *character)
     while (&outfit->character != character)
         outfit++;
     return outfit;
+}
+
+uint32_t somebody_seen_too(const Somebody *them)
+{
+    return (playing_fights(them->seen) ? SEEN_IN_FIGHT : 0) | (playing_shows_cat(them->seen) && cat_can_come(&them->cat) ? SEEN_CAT : 0);
 }
 
 void somebody_show(Somebody *them)

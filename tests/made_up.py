@@ -10,7 +10,7 @@ NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
 SHADES_FACE = 0xFFFFFFFE  # instead of a material: what the shadow of the hair on the face has the form of
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 14
+VERSION = 16
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK = range(7)  # what a track moves
@@ -50,12 +50,14 @@ def stuff(half_shadow=(1, 1, 1), softness=0.05, shadow=(1, 1, 1), streaks=0, hig
 def material(of_texture=-1, over=0, both_sides=0, colour=(1, 1, 1, 1), piece=(1, 1, 0, 0), called="stuff", look=AS_PAINTED,
              normals=-1, made_of=-1, finish=-1, matcaps=(-1,) * 5, skin=5, glows=0, matcaps_painted=0, bumps=1, metallic=1,
              glossiness=1, highlights=0.1, line_width=1, line_back=0, stuffs=None,
-             face_map=-1, eye_colours=-1, nose_line=(0.62, 0.92), fades=0, shows_through=0):
+             face_map=-1, eye_colours=-1, nose_line=(0.62, 0.92), fades=0, shows_through=0,
+             shines_where=-1, shines=(0, 0, 0), edge=None):
     return b"".join([
         name(called), struct.pack("<i2I8f", of_texture, over, both_sides, *colour, *piece),
         struct.pack("<I8i3I6f", look, normals, made_of, finish, *matcaps, skin, glows, matcaps_painted, bumps, metallic, glossiness,
                     highlights, line_width, line_back),
         *(stuffs or [stuff()] * 5), struct.pack("<2i2f2I", face_map, eye_colours, *nose_line, fades, shows_through),
+        struct.pack("<i3fI3f", shines_where, *shines, edge is not None, *(edge or (0, 0, 0))),
     ])
 
 
@@ -70,7 +72,7 @@ def joint(of_bone=0, from_stage=(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)):
 
 
 def part(called, vertices, indices, sections=None, joints=None, shown=1, head=NO_BONE, faces=(0, 0, 1), top=(0, 1, 0)):
-    """It is shown always (1), in a fight alone (2) or never (0). The head is the bone its face turns with, if it has or goes with one; that faces +z if that bone is not turned."""
+    """It is shown always (1), in a fight alone (2), as the cat in their own model (3) or never (0). The head is the bone its face turns with, if it has or goes with one; that faces +z if that bone is not turned."""
     joints = joints or [joint()]
     sections = sections or [(0, len(indices), 0)]
     return b"".join([
@@ -117,19 +119,20 @@ def track(moves, target, *keys):
     return struct.pack("<3I", moves, target, len(keys)) + b"".join(struct.pack(f"<{len(key)}f", *key) for key in keys)
 
 
-def clip(called, use, tracks, frames, rate=10, length=None, goes_round=1, then=-1, plain=None, group="Clips", button=None, leaves_outfit=0, fights=0):
+def clip(called, use, tracks, frames, rate=10, length=None, goes_round=1, then=-1, plain=None, group="Clips", button=None, leaves_outfit=0, fights=0, shows_cat=0):
     """Without a length it ends at its last frame, which is then to be like its first, if it goes round. The number in then is that of the
-    clip that comes after it. One that fights is of a fight: then parts are seen that are seen in a fight alone."""
+    clip that comes after it. One that fights is of a fight: then parts are seen that are seen in a fight alone. In one that
+    shows it the cat in their own model is seen."""
     length = (frames - 1) / rate if length is None else length
     button = called if button is None else button
     return b"".join([name(called, 128), name(called if plain is None else plain), name(group), name(button), name("", 128),
-                     struct.pack("<2Ii2I2f2I", use, goes_round, then, frames, len(tracks), rate, length, leaves_outfit, fights), *tracks])
+                     struct.pack("<2Ii2I2f3I", use, goes_round, then, frames, len(tracks), rate, length, leaves_outfit, fights, shows_cat), *tracks])
 
 
 def worn(of_clip, *own_tracks, leaves_outfit=0):
     """A clip in the file of an outfit, which has the rest of it from the default outfit's. It leaves the outfit if that has clips of its own, and none for
     this one."""
-    return of_clip[:464] + struct.pack("<I", len(own_tracks)) + of_clip[468:476] + struct.pack("<I", leaves_outfit) + of_clip[480:484] + b"".join(own_tracks)
+    return of_clip[:464] + struct.pack("<I", len(own_tracks)) + of_clip[468:476] + struct.pack("<I", leaves_outfit) + of_clip[480:488] + b"".join(own_tracks)
 
 
 def with_tracks(of_clip, tracks):
@@ -141,7 +144,7 @@ def with_tracks(of_clip, tracks):
 
 def clip_not_to_be_played(called, why, use=OTHER, plain=None, group="Clips", then=-1, frames=0):
     return b"".join([name(called, 128), name(called if plain is None else plain), name(group), name(""), name(why, 128),
-                     struct.pack("<2Ii2I2f2I", use, 0, then, frames, 0, 0, 0, 0, 0)])
+                     struct.pack("<2Ii2I2f3I", use, 0, then, frames, 0, 0, 0, 0, 0, 0)])
 
 
 def point(of_bone, hangs_from=-1, tip=None, facing=(0, 0, 1), radius=0.01, mass=0.3, drop=1, slowing=0.2, follows=0.5, to_pose=0.5,
@@ -221,6 +224,23 @@ def character(called="Somebody", bones=None, textures=None, materials=None, part
         counts[1] = len(is_in_default[1])
         those = b"".join(struct.pack(f"<{len(which)}i", *which) for which in is_in_default)
     return sealed(name(called) + name(outfit) + struct.pack("<8I", checksum, *counts) + those + b"".join(everything) + looks + driving)
+
+
+def call(clip, does, at=0, after=None, unseen_from=None, right=0, ahead=0, turned=0, into=0):
+    """What becomes of the cat in one of their clips: at that frame of it, or so many seconds after it, it comes at that place, as they face, and is so many
+    seconds into that clip of its own. One that is there already is not seen from that other frame on until then."""
+    return name(clip, 128) + struct.pack("<I5fIf", after is not None, at if after is None else after, at if unseen_from is None else unseen_from, right, ahead,
+                                         turned, does, into)
+
+
+def leave(of_clip, at, to, blend=0):
+    """Where the cat leaves one of its clips for another: so many seconds into it, mixed over so many."""
+    return struct.pack("<IfIf", of_clip, at, to, blend)
+
+
+def cat(of_cat, calls=(), leaves=(), fades=0.5, version=1):
+    """The file of somebody's cat, as src/cat_file.h describes it, around that of the cat itself, which is a character's."""
+    return sealed(struct.pack("<2If", len(calls), len(leaves), fades) + b"".join([*calls, *leaves]) + of_cat, version, b"CAT FILE")
 
 
 def stage(picture, version=1):

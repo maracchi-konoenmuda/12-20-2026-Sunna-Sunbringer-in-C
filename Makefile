@@ -11,7 +11,7 @@ LIBS := -ld3d11 -ldxgi -ldxguid -luuid -lole32 -lwindowscodecs -lgdi32 -luser32 
 OUT := build/objects
 OBJECTS := $(patsubst src/%.c,$(OUT)/%.o,$(wildcard src/*.c))
 SHADERS := $(addprefix $(OUT)/,full_vs.cso stage_ps.cso backdrop_ps.cso overlay_ps.cso)
-FIGURE_SHADERS := $(addprefix $(OUT)/,figure_vs.cso painted_ps.cso drawn_ps.cso line_vs.cso line_ps.cso shadow_vs.cso)
+FIGURE_SHADERS := $(addprefix $(OUT)/,figure_vs.cso painted_ps.cso drawn_ps.cso depth_ps.cso line_vs.cso line_ps.cso shadow_vs.cso)
 GLOW_SHADERS := $(addprefix $(OUT)/,gather_ps.cso smaller_ps.cso larger_ps.cso glow_ps.cso)
 FACE_SHADERS := $(addprefix $(OUT)/,face_ps.cso eyes_ps.cso face_line_ps.cso hair_shade_vs.cso hair_shade_ps.cso)
 

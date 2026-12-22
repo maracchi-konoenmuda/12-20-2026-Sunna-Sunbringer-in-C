@@ -39,7 +39,7 @@ static void add_controls(Viewer *viewer)
     Controls *controls = &viewer->controls;
     controls_add(controls, "Dance", "Stand", '0', DO_STAND, nullptr);
     add_clips(viewer, "Dance", CLIP_DANCE, "12");
-    add_clips(viewer, "Mood  \u00b7  hold to go on", CLIP_MOOD, "3456789");
+    add_clips(viewer, "Mood  \u00b7  hold to go on", CLIP_MOOD, "34567");
     add_clips(viewer, "Face, with any clip", CLIP_EXPRESSION, "RTYUIOPJ");
     if (driving_can(&viewer->them.worn->character)) {
         const char *group = "Drive  \u00b7  Shift sprint, Ctrl walk";
@@ -49,9 +49,14 @@ static void add_controls(Viewer *viewer)
         controls_add(controls, group, "\u2192", 'D', DO_GO, nullptr);
         controls_add(controls, group, "Mouse", KEY_TAB, DO_LOOK_ROUND, nullptr);
     }
+    bool fights = false;
     for (int i = 0; i < kActKeyCount; i++)
-        if (driving_answers(&viewer->them.worn->character, kActKeys[i].press))
+        if (driving_answers(&viewer->them.worn->character, kActKeys[i].press)) {
             controls_add(controls, "Fight", kActKeys[i].label, kActKeys[i].key, DO_ACT, nullptr);
+            fights = true;
+        }
+    if (fights)
+        controls_add(controls, "Fight", "End fight", '9', DO_END_FIGHT, nullptr);
     controls_add(controls, "Camera", "Whole body", KEY_F1, DO_SEE_WHOLE, nullptr);
     controls_add(controls, "Camera", "Upper body", KEY_F2, DO_SEE_UPPER, nullptr);
     controls_add(controls, "Camera", "Face", KEY_F3, DO_SEE_FACE, nullptr);
@@ -113,6 +118,7 @@ static bool is_on(const Viewer *viewer, const Control *control)
     case DO_LIST:
         return viewer->list.open;
     case DO_HIDE:
+    case DO_END_FIGHT:
         return false;
     case DO_GO:
         return drive_keys_hold(&viewer->drive_keys, control->key);
@@ -358,8 +364,15 @@ static void go_live(Viewer *viewer)
 // So much of their time passes. They follow the camera with their eyes only then: what is looked back at stays as it was, wherever it is now.
 static void go_on(Viewer *viewer, int64_t microseconds)
 {
-    playing_look(&viewer->them.worn->playing, viewer->them.worn->playing.gaze.on, viewer->sight.position);
-    playing_wait(&viewer->them.worn->playing, microseconds);
+    Playing *playing = &viewer->them.worn->playing;
+    Cat *cat = &viewer->them.cat;
+    playing_look(playing, playing->gaze.on, viewer->sight.position);
+    do {
+        int64_t now = cat_due_in(cat, playing, microseconds);
+        playing_wait(playing, now);
+        cat_wait(cat, playing);
+        microseconds -= now;
+    } while (microseconds > 0);
 }
 
 // Has them go where the keys say.
@@ -547,6 +560,13 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         break;
     case DO_ACT:
         act(viewer, act_key_asks(control->key));
+        break;
+    case DO_END_FIGHT:  // a key that is held drives them on from there, as every day
+        if (!playing_fights(&viewer->them.worn->playing))
+            break;
+        viewer->held = KEY_NONE;
+        go_live(viewer);
+        playing_end_fight(&viewer->them.worn->playing);
         break;
     case DO_LOOK_ROUND:
         viewer->takes_mouse = !viewer->takes_mouse;
@@ -880,8 +900,11 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
         const Outfit *outfit = &them->outfits[i];
         if (outfit_can_be_worn(outfit) && count < MOST_FIGURES)
             figures[count++] = (Figure){.character = &outfit->character, .places = outfit->pose.places, .shapes = outfit->pose.shapes,
-                .hidden = outfit != them->shown, .fights = playing_fights(them->seen)};
+                .hidden = outfit != them->shown, .too = somebody_seen_too(them)};
     }
+    if (cat_can_come(&them->cat) && count < MOST_FIGURES)
+        figures[count++] = (Figure){.character = &them->cat.file.character, .places = them->cat.pose.places, .shapes = them->cat.pose.shapes,
+            .hidden = !cat_seen(&them->cat.now), .faded = them->cat.now.faded};
     return count;
 }
 
