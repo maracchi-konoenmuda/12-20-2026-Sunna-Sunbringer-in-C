@@ -145,7 +145,7 @@ const Pose *somebody_cat(const Somebody *them)
 
 static Acts cat_acts(const Cat *cat, const CatNow *now, const Pose *pose, int64_t time)
 {
-    Acts acts = {.time = time, .character = &cat->file.character, .came = now->came};
+    Acts acts = {.time = time, .character = &cat->file.character, .came = now->came, .seen = cat_seen(now)};
     if (now->there) {
         acts.doing = now->doing;
         acts.spot = now->spot;
@@ -187,6 +187,8 @@ const EffectsSeen *somebody_show_effects(Somebody *them, const Eye *eye)
     seen_forget(&them->effects_seen);
     effects_show(&them->effects, &acts, eye, &them->effects_seen);
     acts = cat_acts(&them->cat, &them->cat_seen, replay->looking ? &them->cat_then : &them->cat.pose, acts.time);
+    if (acts.places)
+        acts.seen *= 1 - cat_left_out(&them->cat.file.character, replay->looking ? &them->cat_then : &them->cat.pose, false, eye->at);
     them->cat_effects.off = them->effects.off || them->cat.hidden;
     effects_show(&them->cat_effects, &acts, eye, &them->effects_seen);
     seen_put_in_order(&them->effects_seen);

@@ -11,7 +11,7 @@ from made_up import OTHER, POSITION, ROTATION, SCALE, STAND, bone, call, cat, cl
 from made_up_effects import NOT_DRAWN, PLACE, Effects
 from test_cat import WithACat, the_cat
 from test_effects import RED as RED_LIGHT
-from test_effects import Seen, is_red
+from test_effects import Seen, is_red, sheet
 
 
 def trail(effects, node, ribbon=0.2, wide=0.2, on_stage=1, **more):
@@ -122,16 +122,76 @@ class OfTheCat(WithACat):
             ((_, at),) = self.places(f"press E\nwait {seconds}\n", effects, cat=cat(its, [call("shoot", 1, at=2, ahead=0.8, into=0.2)], [leave(1, 1, 0)])).items()
             self.assert_near(at, place)
 
-    def test_as_the_cat_comes_anew_elsewhere_what_was_there_stays_there(self):
-        """Also if it goes with it: at 0.3 s into the next attack the cat is at 0.5 m beside her."""
-        effects = self.with_one(with_place=1)
+    def green(self, script, on_stage=0):
+        """How much light there is of a green sheet that hangs on a bone of the cat's, or was let go there into the room."""
+        effects = Effects()
+        green = sheet(effects, (0.4, 0.5, 0), (0, 1, 0, 1), material=effects.material(nearer=0), size=0.3, lasts=9, on_stage=on_stage)
+        effects.begin(effects.effect("puff", green, seconds=9, goes=2, with_place=1), "leap", 0.3, figure="Cat", on_bone="middle")
+        effects.begin(0, "menu")
+        self.after(script, effects=effects.file())
+        return self.strength_of_green()
+
+    def strength_of_green(self):
+        """How much more light of it than of any other colour there is, where that is most. The floor alone has 0.06."""
+        light = [((value / 255 + 0.055) / 1.055) ** 2.4 for value in range(256)]
+        pixels = {bytes(row[x:x + 3]) for row in self.seen.rows for x in range(0, len(row), 3)}
+        return max(light[green] - max(light[red], light[blue]) for red, green, blue in pixels)
+
+    def test_what_hangs_on_the_cat_fades_and_goes_with_it_and_what_was_let_go_stays(self):
+        """It fades for half a second, whatever has it go. What is in the room ends as that effect does, in two seconds."""
+        whole = self.green("press E\nwait 0.7\n")
+        self.assertGreater(whole, 0.6)
+        for go in ("press 0\n", "press 9\n", "press 1\n", "press L\ntype dance\npress Enter\npress Escape\npress Escape\npress H\n"):
+            with self.subTest(go=go):
+                self.assertAlmostEqual(self.green(f"press E\nwait 0.7\n{go}wait 0.25\n") / whole, 0.5, delta=0.1)
+                self.assertLess(self.green(f"press E\nwait 0.7\n{go}wait 0.6\n"), 0.07)
+                self.assertEqual(self.report("now.txt")["cat"], "not there")
+                self.assertGreater(self.green(f"press E\nwait 0.7\n{go}wait 0.6\n", on_stage=1), whole * 0.8)
+                self.assertLess(self.green(f"press E\nwait 0.7\n{go}wait 2.6\n", on_stage=1), 0.07)
+
+    def test_as_the_cat_comes_anew_elsewhere_what_hung_on_it_is_gone(self):
+        """At 0.3 s into the next attack."""
+        for wait, on_stage, there in ((0.1, 0, True), (0.32, 0, False), (0.32, 1, True)):
+            green = self.green(f"press E\nwait 1.3\npress Z\nwait {wait}\n", on_stage)
+            self.assertEqual((green > 0.6, green < 0.07), (there, not there), (wait, on_stage, green))
+
+    def test_looked_back_at_it_fades_with_the_cat_as_it_did(self):
+        go = "press E\nwait 0.7\npress 0\nwait 0.256\n"
+        then = self.green(go)
+        self.assertTrue(0.3 < then < 0.6, then)
+        self.assertAlmostEqual(self.green(f"{go}picture then.png\n" + "wait 0.05\n" * 20 + "press Space\n" + "press Comma\n" * 20), then, delta=0.01)
+
+    def test_what_hangs_on_the_cat_is_left_out_with_it_near_the_camera(self):
+        """The cat stands still before the camera, nearer each time, and is all left out in the end; the sheet hangs before it."""
+        begin = "press Z\nwait 0.5\n"
+        eye, at = ([float(x) for x in self.after(begin)[name].split()] for name in ("camera", "camera looks at"))
+        ahead = [(b - a) / math.dist(eye, at) for a, b in zip(eye, at)]
+        effects = Effects()
+        green = sheet(effects, (0, 0, 0.12), (0, 1, 0, 1), material=effects.material(nearer=0), size=0.04, lasts=9, on_stage=0)
+        effects.begin(effects.effect("puff", green, seconds=9, with_place=1), "idle", 0, figure="Cat", on_bone="middle")
+        effects.begin(0, "menu")
+        seen = []
+        for away in (1, 0.35, 0.12):
+            x, y, z = (e + away * a for e, a in zip(eye, ahead))
+            there = the_cat(clips=[clip("idle", STAND, [track(POSITION, 0, (0, y, 0))], 11)])
+            report = self.after(begin, cat=cat(there, [call("throw", 0, at=3, right=x, ahead=z)]), effects=effects.file())
+            seen.append((1 - float(report["cat's share left out for the camera"]), self.strength_of_green()))
+        (whole, strong), (some, less), (none, gone) = seen
+        self.assertEqual((whole, none), (1, 0))
+        self.assertGreater(strong, 0.6)
+        self.assertAlmostEqual(less / strong, some, delta=0.1)
+        self.assertLess(gone, 0.07)
+
+    def test_as_the_cat_comes_anew_elsewhere_what_was_where_it_stood_stays_there(self):
+        """Also if it goes with it, but on no bone: at 0.3 s into the next attack the cat is at 0.5 m beside her."""
+        effects = self.with_one(on_bone="", with_place=1)
         for seconds in (0.29, 0.31, 1):
             ((began, place),) = self.places(f"press E\nwait 1.3\npress Z\nwait {seconds}\n", effects).items()
             self.assertEqual(began, 0.4)
-            self.assert_near(place, (0, 1, 2.4))
+            self.assert_near(place, (0, 0, 2.4))
 
     def test_gone_it_leaves_them_where_it_was(self):
-        ((_, place),) = self.places("press E\nwait 0.7\npress 0\nwait 1.5\nwait 0.3\n", self.with_one(with_place=1)).items()
+        ((_, place),) = self.places("press E\nwait 0.7\npress 0\nwait 1.5\nwait 0.3\n", self.with_one(on_bone="", with_place=1)).items()
         self.assertEqual(self.report("now.txt")["cat"], "not there")
         self.assertGreater(place[2], 2)
 

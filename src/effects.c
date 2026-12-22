@@ -119,6 +119,21 @@ static void let_go(Effects *effects, const Clip *clip, int64_t at)
     }
 }
 
+static bool hangs(const Effects *effects, uint32_t beginning) { return effects->hangs[beginning] != NO_BONE && effect_of(effects, beginning)->with_place; }
+
+// They are gone from there: what has begun stays behind, and what hung on them is let go.
+static void leave_behind(Effects *effects, int64_t at)
+{
+    for (uint32_t i = first_begun(&effects->past); i < effects->past.count; i++) {
+        Begun *begun = begun_by_number(&effects->past, i);
+        if (begun->left <= at)
+            continue;
+        begun->left = at;
+        if (hangs(effects, begun->beginning) && begun->let_go > at)
+            begun->let_go = at > begun->at ? at : begun->at;
+    }
+}
+
 // Keeps where they are at each step. While they are not there that is where they were last, and so it is at steps nobody told of.
 static void keep_places(Effects *effects, const Acts *acts)
 {
@@ -146,10 +161,10 @@ void effects_note(Effects *effects, const Acts *acts)
     int64_t now = acts->time, before = past->noted;
     keep_places(effects, acts);
     if (doing.clip && acts->came != past->came) {
-        for (uint32_t i = first_begun(past); i < past->count; i++)
-            if (begun_by_number(past, i)->left == INT64_MAX)
-                begun_by_number(past, i)->left = doing.since;
+        leave_behind(effects, doing.since);
         past->came = acts->came;
+    } else if (!doing.clip && past->clip) {  // at some time since they were asked last: at a step, whatever else that goes by
+        leave_behind(effects, (now + EFFECT_STEP - 1) / EFFECT_STEP * EFFECT_STEP);
     }
     bool goes_on = before >= 0 && llabs(doing.since - past->since) < kRoundedOff && (doing.clip == past->clip || acts->character != past->character);
     if (goes_on) {
@@ -190,7 +205,7 @@ int64_t effects_due_in(const Effects *effects, int64_t most)
 
 Acts effects_acts(const Playing *playing)
 {
-    return (Acts){.time = playing->time, .character = playing->character, .doing = playing_doing(playing), .spot = playing->spot};
+    return (Acts){.time = playing->time, .character = playing->character, .doing = playing_doing(playing), .spot = playing->spot, .seen = 1};
 }
 
 static void note(Effects *effects, const Playing *playing)
@@ -320,6 +335,7 @@ static bool bring_to(Effects *effects, const Begun *begun, const Acts *acts, Sho
     Matrix here = placed(file, begun, time, goes_along ? is_at(effects, begun->beginning, acts) : was_at(effects, begun, time / EFFECT_STEP));
     if (rest > 0)
         played_step(&shown->now, rest, &here);
+    shown->now.seen = !hangs(effects, begun->beginning) ? 1 : goes_along ? acts->seen : 0;
     return true;
 }
 

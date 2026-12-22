@@ -27,11 +27,13 @@ paused, slowed down, and backwards. What the game draws by lot goes by the effec
 the same picture.
 
 There are two such sets, hers and the cat's (`src/somebody.h`), and one file. The cat's is told what the cat does and where its bones are, in the same steps. As the cat
-comes anew elsewhere, or goes, what it had begun stays where it was. **C** hides its effects with it.
+comes anew elsewhere, or goes, what it had let go in the room stays where it was, such as smoke. What hangs on one of its bones, such as the hearts on its eyes, fades and goes
+with it. **C** hides all its effects with it.
 
 `src/particles.c` moves the particles as Unity does. Some sources bear them for each metre their node goes, and some leave a trail: a band on the stage where
 the node has been in the last while, such as the one behind the cat's tail.
- `src/particles_seen.c` makes sheets, ribbons and shapes of them.
+
+`src/particles_seen.c` makes sheets, ribbons and shapes of them.
 
 ## How they are drawn
 

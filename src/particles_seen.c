@@ -425,10 +425,10 @@ static int by_distance(const void *a, const void *b)
     return one->which < other->which ? -1 : one->which > other->which;
 }
 
-static Piece piece_of(const Played *played, const Source *source, int32_t material, size_t first, const EffectsSeen *seen, float away)
+static Piece piece_of(const Played *played, const Source *source, int32_t material, bool on_stage, size_t first, const EffectsSeen *seen, float away)
 {
     return (Piece){.material = (uint32_t)material, .first = (uint32_t)first, .count = (uint32_t)(seen->index_count - first), .order = source->order,
-        .queue = played->effects->materials[material].queue, .away = away, .shows = played_shows(played), .seconds = (float)played->time / 1e6f};
+        .queue = played->effects->materials[material].queue, .away = away, .shows = played_shows(played) * (on_stage ? 1 : played->seen), .seconds = (float)played->time / 1e6f};
 }
 
 static bool show_source(const Played *played, const Source *source, const Flow *flow, const Eye *eye, EffectsSeen *seen)
@@ -437,7 +437,7 @@ static bool show_source(const Played *played, const Source *source, const Flow *
         return true;
     NodePlace node = node_place(played, source);
     float nearest = INFINITY;
-    if (source->drawn != DRAWN_NOT && source->material >= 0) {
+    if (source->drawn != DRAWN_NOT && source->material >= 0 && (source->on_stage || played->seen > 0)) {
         InTurn *turns = malloc(flow->count * sizeof *turns);
         if (!turns)
             return false;
@@ -455,14 +455,15 @@ static bool show_source(const Played *played, const Source *source, const Flow *
             shown = source->drawn == DRAWN_AS_MESH ? show_mesh(played, source, &node, eye, &aspect, seen) : show_sheet(source, &node, eye, &aspect, seen);
         }
         free(turns);
-        if (!shown || !seen_add_piece(seen, piece_of(played, source, source->material, first, seen, nearest + source->further)))
+        if (!shown || !seen_add_piece(seen, piece_of(played, source, source->material, source->on_stage, first, seen, nearest + source->further)))
             return false;
     }
-    for (uint32_t i = 0; source->has_ribbon && source->ribbon_material >= 0 && i < flow->count; i++) {
+    bool stays = source->on_stage || source->ribbon_on_stage;
+    for (uint32_t i = 0; source->has_ribbon && source->ribbon_material >= 0 && (stays || played->seen > 0) && i < flow->count; i++) {
         size_t first = seen->index_count;
         nearest = INFINITY;
         if (!show_ribbon(played, source, &node, eye, &flow->particles[i], flow->ribbons + (size_t)i * MOST_RIBBON_PLACES, seen, &nearest) ||
-            !seen_add_piece(seen, piece_of(played, source, source->ribbon_material, first, seen, nearest)))
+            !seen_add_piece(seen, piece_of(played, source, source->ribbon_material, stays, first, seen, nearest)))
             return false;
     }
     return true;
