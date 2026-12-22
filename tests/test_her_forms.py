@@ -16,6 +16,7 @@ import measure_driving as measured  # noqa: E402
 class HerForms(HiddenRun):
     # By which clip each comes, and when whoever leaves is gone, in seconds.
     CHANGES = {"Lindverne": ("UI_EtoS2", "Sunbringer", 0.917), "Sunbringer": ("UI_S2toD", "Lindverne", 0.65)}
+    TO = {"Lindverne": "press F5\n", "Sunbringer": "hold Shift\npress F5\nlet go Shift\n"}  # from the other of the two
 
     def after(self, script):
         (self.folder / "script.txt").write_text(f"resize 480 360\npress H\n{script}report now.txt\n", encoding="utf-8")
@@ -42,7 +43,7 @@ class HerForms(HiddenRun):
                 with self.subTest(outfit=outfit, comes=comes):
                     script = wear + ("press F5\nwait 5\n" if leaves == "Lindverne" else "wait 1\n")
                     before = self.after(script)
-                    self.after(script + "press F5\n" + "".join(f"report {i}.txt\nwait 0.0166667\n" for i in range(240)) + "wait 1\n")
+                    self.after(script + self.TO[comes] + "".join(f"report {i}.txt\nwait 0.0166667\n" for i in range(240)) + "wait 1\n")
                     film, end = [self.report(f"{i}.txt") for i in range(240)], self.report("now.txt")
                     self.assertEqual({(report["character"], report["outfit"]) for report in film}, {(comes, outfit)})
                     for report in film:
@@ -66,9 +67,9 @@ class HerForms(HiddenRun):
 
     def test_from_a_mood_nobody_jumps_as_the_change_begins(self):
         """Whoever leaves passes into the clip from where the mood has her."""
-        for begin, key in (("", "3"), ("press F5\nwait 5\n", "3")):
+        for begin, key, comes in (("", "3", "Lindverne"), ("press F5\nwait 5\n", "3", "Sunbringer")):
             script = f"{begin}press {key}\nwait 1.4\n"
-            before, first = self.after(script), self.after(script + "press F5\n")
+            before, first = self.after(script), self.after(script + self.TO[comes])
             for bone in (name for name in before if name.startswith("bone ")):
                 here, there = [float(x) for x in before[bone].split()], [float(x) for x in first[f"her {bone}"].split()]
                 self.assertLess(math.dist(here, there), 0.001, bone)

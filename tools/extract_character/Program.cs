@@ -502,8 +502,10 @@ static partial class ExtractCharacter
         public string Name;       // without "_UI"
         public Transform Top;
         public Animator InTown;   // the same in town; null if there is none
+        public IEnumerable<Transform> AllInTown;  // all copies of it, and then of the default outfit's, read as they are asked for
         public List<Part> Parts = new();
         public List<string> Others = new();  // the models of whoever else is in it
+        public List<Part> InMenusAlone = new();  // of its parts those that would be seen here, and that the same in town has not
         public List<Transform> Bones;
         public List<Stuff> Stuffs;
         public List<Texture2D> Textures;
@@ -544,15 +546,17 @@ static partial class ExtractCharacter
             Parts = figure.Parts,
             Shapes = figure.Shapes,
         };
-        var nameInTown = $"{name}_MainCity";
-        figure.InTown = index.GetValueOrDefault(("Animator", nameInTown))?.Take(1).SelectMany(bundles.Read).SelectMany(f => f.Objects)
-            .OfType<Animator>().First(a => a.Name == nameInTown);
+        IEnumerable<Animator> InTown(string called) => index.GetValueOrDefault(("Animator", $"{called}_MainCity"), new()).SelectMany(bundles.Read).SelectMany(f => f.Objects)
+            .OfType<Animator>().Where(a => a.Name == $"{called}_MainCity");
+        figure.InTown = InTown(name).FirstOrDefault();
+        figure.AllInTown = InTown(name).Concat(InTown(whose)).Select(a => Object(a).m_Transform);
 
         // They stand and go about as in town. What they have in the menus alone, such as a weapon, is only there at times.
         var inTown = figure.InTown == null ? null : Tree(Object(figure.InTown).m_Transform).Where(t => Components(t).OfType<SkinnedMeshRenderer>().Any()).Select(NameOf).ToHashSet();
         foreach (var part in figure.Parts.Where(x => x.Shown && inTown?.Contains(x.Name) == false))
         {
             part.Shown = false;
+            figure.InMenusAlone.Add(part);
             Console.WriteLine($"  hidden, as the figure in town has it not: {part.Name}");
         }
         return figure;
@@ -591,7 +595,7 @@ static partial class ExtractCharacter
         foreach (var shape in shapes) WriteShape(w, shape);
         for (int i = 0; i < clips.Count; i++) WriteClip(w, clips[i], clips, defaults == null ? clips[i].Tracks : OwnTracks(clips[i], i, defaults));
         w.Write(cloths.ToArray());
-        WriteGaze(w, bundles, figure.Top, figure.InTown == null ? null : Object(figure.InTown).m_Transform, bones);
+        WriteGaze(w, bundles, figure.Top, figure.AllInTown, bones);
         WriteDriving(w, wanted, clips, bones, bundles, figure.InTown);
         w.Flush();
         return body.ToArray();
@@ -617,15 +621,16 @@ static partial class ExtractCharacter
     static Taken Take(string name, string wanted, string called, string path, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, Taken of = null)
     {
         var figure = ReadFigure(name, name, bundles, index);
-        var clips = FindClips(bundles, index, figure.Name, figure.Movable, of?.Figure.Name);
+        var clips = FindClips(bundles, index, figure.Name, figure.Movable, of?.Figure.Name, wanted);
         SayWhoComes(clips, figure, wanted, of);
+        var armed = of == null ? null : ShowInMenusAlone(figure, clips, new());
         foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
         byte[] body;
         List<Outfit> outfits;  // all is read before any file is changed
         do
         {
             body = BodyOf(figure, clips, wanted, called, "Default", bundles);
-            outfits = OutfitsOf(figure, clips, wanted, called, Checksum(body), path, bundles, index);
+            outfits = OutfitsOf(figure, clips, wanted, called, Checksum(body), path, bundles, index, armed);
         }
         while (SayWhatIsNotThere(clips, outfits));  // then all are made once more, as each lists the clips of the others
         return new(wanted, called, path, figure, clips, body, outfits);

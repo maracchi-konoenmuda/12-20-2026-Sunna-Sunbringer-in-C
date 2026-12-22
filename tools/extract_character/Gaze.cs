@@ -41,22 +41,28 @@ static partial class ExtractCharacter
         var eyes = Bones(Count());
         float[] Three() => new[] { r.ReadSingle(), r.ReadSingle(), r.ReadSingle() };
         var gaze = new Gaze { Neck = neck.FirstOrDefault(), Head = head[0], Eyes = eyes, Shares = Three(), Clamps = Three() };
-        if (neck.Length != 1 || eyes.Length != 2 || gaze.Head == null || eyes.Append(gaze.Neck).Contains(null)) throw Wrong("it is not for one neck, a head and two eyes");
+        if (neck.Length != 1 || eyes.Length != 2) throw Wrong("it is not for one neck, a head and two eyes");
         if (gaze.Shares.Concat(gaze.Clamps).Any(x => !(x >= 0 && x < 1))) throw Wrong("its settings are no shares");
         return gaze;
     }
 
-    // The figure in the menus may have the component without a bone in it: then it is as in town, where the same figure has one of its own.
-    static void WriteGaze(BinaryWriter w, Bundles bundles, Transform top, Transform inTown, List<Transform> bones)
+    // The figure in the menus may have the component without a bone in it: then those are as in town, where the same figure has one of its own. Of that the game may have several copies, each
+    // for some scene, and not all of them name all the bones. How far she looks is as in the menus: for a scene it may be set otherwise.
+    static void WriteGaze(BinaryWriter w, Bundles bundles, Transform top, IEnumerable<Transform> inTown, List<Transform> bones)
     {
-        Gaze gaze = null;
+        Gaze gaze = null, first = null;
         string why = null;
-        foreach (var figure in new[] { top, inTown }.Where(t => t != null))
+        foreach (var figure in inTown.Prepend(top))
         {
             var component = Components(figure).OfType<MonoBehaviour>().FirstOrDefault(m => (bundles.Follow(m.assetsFile, m.m_Script.m_FileID, m.m_Script.m_PathID) as MonoScript)?.m_ClassName == "LookAtIK");
             try
             {
-                gaze ??= component != null ? ReadGaze(bundles, component) : throw Wrong("it has no settings for it");
+                var read = component != null ? ReadGaze(bundles, component) : throw Wrong("it has no settings for it");
+                first ??= read;
+                if (read.Eyes.Append(read.Neck).Append(read.Head).Contains(null)) throw Wrong("no figure of hers names all the bones for it");
+                gaze = read;
+                (gaze.Shares, gaze.Clamps) = (first.Shares, first.Clamps);
+                break;
             }
             catch (Exception e) when (e is InvalidDataException or EndOfStreamException)
             {

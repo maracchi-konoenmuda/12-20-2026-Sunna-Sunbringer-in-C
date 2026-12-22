@@ -233,6 +233,10 @@ static partial class ExtractCharacter
         a.Tracks.OrderBy(t => (t.Moves, t.Target)).Zip(b.Tracks.OrderBy(t => (t.Moves, t.Target)))
             .All(x => (x.First.Moves, x.First.Target) == (x.Second.Moves, x.Second.Target) && x.First.Keys.AsSpan().SequenceEqual(x.Second.Keys));
 
+    // Whether all that the one moves the other moves just so, and more besides. The game has some clips twice, and one of the two moves next to nothing of this figure.
+    static bool IsPartOf(Clip one, Clip other) => one.Frames > 0 && AsLong(one, other) && one.Tracks.Count < other.Tracks.Count &&
+        one.Tracks.All(t => other.Tracks.Any(x => (x.Moves, x.Target) == (t.Moves, t.Target) && x.Keys.AsSpan().SequenceEqual(t.Keys)));
+
     static Clip ReadClip(string name, string rest, AnimationClip clip, Movable figure)
     {
         var read = new Clip { Name = name, Rest = rest };
@@ -251,11 +255,12 @@ static partial class ExtractCharacter
     }
 
     // The clips made for the figure itself, or for the outfit it wears; the latter have "Default" or the like after its name. Of a form also her part in those by
-    // which she and the others change into one another: they are made for the figure of the character, in which she stands as well.
-    static List<Clip> FindClips(Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, string figure, Movable movable, string character = null)
+    // which she and another change into one another: they are made for the figure of the character, in which she stands as well.
+    static List<Clip> FindClips(Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, string figure, Movable movable, string character, string wanted)
     {
         const string wears = "Default";
-        var changing = character == null ? "" : $"|{Regex.Escape(character)}(?=_Ani_(?:{string.Join('|', changes.Select(c => c.Clip))})$)";
+        var hers = changes.Where(c => character != null && (c.From == wanted || c.To == wanted)).Select(c => c.Clip).ToList();
+        var changing = hers.Count == 0 ? "" : $"|{Regex.Escape(character)}(?=_Ani_(?:{string.Join('|', hers)})$)";
         var mine = new Regex($"^(?:{Regex.Escape(figure)}{changing})_(?:(?<of>[A-Za-z0-9_]+?)_)?(?<kind>Ani|Cam)_(?<rest>.+)$");
         var names = index.Keys.Where(k => k.Kind == "AnimationClip").Select(k => mine.Match(k.Name)).Where(m => m.Success).OrderBy(m => m.Value, StringComparer.Ordinal).ToList();
         var restsOf = names.Where(m => m.Groups["kind"].Value == "Ani").ToLookup(m => m.Groups["of"].Value, m => m.Groups["rest"].Value);
@@ -299,6 +304,8 @@ static partial class ExtractCharacter
                 }
             var different = new List<Clip>();
             foreach (var (_, clip) in read) if (!different.Any(x => Same(x, clip))) different.Add(clip);
+            bool faces = Regex.IsMatch(rest, "^Gal(game)?_Facial");  // which the game has without her body as well, for any clip
+            different.RemoveAll(clip => different.Any(x => IsPartOf(clip, x) && (x.FaceOnly || !faces)));
             foreach (var clip in different)
             {
                 clip.Plain = PlainName(rest, restsOf[of].Contains);

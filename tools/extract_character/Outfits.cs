@@ -28,7 +28,7 @@ static partial class ExtractCharacter
     // One that cannot be taken is left out, if there is no file of it yet. If there is, it would no longer go with the default outfit's:
     // then no file is changed.
     static List<Outfit> OutfitsOf(Figure defaults, List<Clip> clips, string wanted, string called, uint checksum, string path, Bundles bundles,
-        Dictionary<(string Kind, string Name), List<string>> index)
+        Dictionary<(string Kind, string Name), List<string>> index, List<int> armed)  // in which clips a form has what she has in the menus alone; null for no form
     {
         var all = new List<Outfit>();
         foreach (var name in OutfitNames(defaults.Name, index))
@@ -39,6 +39,7 @@ static partial class ExtractCharacter
             {
                 var figure = ReadFigure(defaults.Name + name, defaults.Name, bundles, index);
                 var own = WornIn(clips, figure, defaults, name, bundles, index);
+                if (armed != null) ShowInMenusAlone(figure, own, armed);
                 all.Add(OutfitOf(words, figure, defaults, clips, own, wanted, called, checksum, bundles));
             }
             catch (InvalidDataException e) when (!File.Exists(OutfitPath(path, words)))
