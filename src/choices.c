@@ -44,15 +44,12 @@ static bool put(Choices *choices, const char *name, const char *value)
     return true;
 }
 
-void choices_read(const char *file, Choices *choices)
+// False if it cannot be read, or is not there.
+static bool read_file(Choices *choices)
 {
-    *choices = (Choices){};
-    if (!file || !*file || strlen(file) >= sizeof choices->file - sizeof ".unfinished")
-        return;
-    strcpy(choices->file, file);
-    FILE *from = fopen(file, "rb");
+    FILE *from = fopen(choices->file, "rb");
     if (!from)
-        return;
+        return false;
     char line[2 * CHOICE_SIZE];
     while (fgets(line, sizeof line, from)) {
         line[strcspn(line, "\r\n")] = 0;
@@ -63,6 +60,16 @@ void choices_read(const char *file, Choices *choices)
         put(choices, line, value + 2);
     }
     fclose(from);
+    return true;
+}
+
+void choices_read(const char *file, Choices *choices)
+{
+    *choices = (Choices){};
+    if (!file || !*file || strlen(file) >= sizeof choices->file - sizeof ".unfinished")
+        return;
+    strcpy(choices->file, file);
+    read_file(choices);
 }
 
 const char *choices_get(const Choices *choices, const char *name)
@@ -92,5 +99,10 @@ void choices_set(Choices *choices, const char *name, const char *value)
 {
     if (!strcmp(choices_get(choices, name), value) || !put(choices, name, value) || !*choices->file)
         return;
-    write_file(choices);
+    Choices now = {};  // another viewer may have written there since
+    strcpy(now.file, choices->file);
+    if (!read_file(&now))
+        now = *choices;
+    if (put(&now, name, value))
+        write_file(&now);
 }

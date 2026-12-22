@@ -1,12 +1,16 @@
 """The buttons over the stage, the list of all clips with its search, and what the owner chose last, with a made-up character."""
 
+import ctypes
 import os
 import pathlib
 import re
+import subprocess
+import time
 import unittest
+from ctypes import wintypes
 
 import made_up
-from hidden_run import HiddenRun
+from hidden_run import VIEWER, HiddenRun
 from made_up import (DANCE, EXPRESSION, MOOD, OTHER, POSITION, SHAPE, STAND, box, character, clip, clip_not_to_be_played, part, shape, track)
 
 WHY = "It is made for another outfit, which is not here yet."
@@ -222,6 +226,18 @@ class TheButtons(Shown):
         left, top, right, bottom = (self.after("press H\n"), self.button("Hide"))[1][0]
         self.assertEqual(self.after(f"press H\nclick {left + 3} {top + 3}\n")["buttons"], "shown")
 
+    def test_the_one_for_the_stage_is_lit_only_while_it_is_answered(self):
+        """If the file of the stage is damaged, a card says so as the viewer opens too: nobody has pressed anything then."""
+        bad = self.background[:-9]
+        self.assertIn("The second stage cannot be shown", self.after("wait 1\n", stage=bad)["card"])
+        self.assertFalse(self.button("One stage only")[2])
+        self.assertIn("The second stage cannot be shown", self.after("press B\nwait 1\n", stage=bad)["card"])
+        self.assertTrue(self.button("One stage only")[2])
+        self.assertNotIn("card", self.after("press B\nwait 30\n", stage=bad))
+        self.assertFalse(self.button("One stage only")[2])
+        self.assertIn("The picture is saved", self.after("press B\npress F12\nwait 1\n", "--pictures", "saved", stage=bad)["card"])
+        self.assertFalse(self.button("One stage only")[2], "the card is of something else")
+
     def test_a_drag_that_begins_on_them_leaves_the_camera(self):
         before = self.after("")["camera"]
         left, top, *_ = self.button("Dance 1")[0]
@@ -266,6 +282,35 @@ class LastChoices(Shown):
         abby = with_them("Abby", "press Y\npress H\n")
         self.assertEqual(with_them("Zoe", ""), zoe)
         self.assertEqual(with_them("Abby", ""), abby)
+
+    def test_what_is_chosen_in_two_rooms_that_are_open_at_once_is_kept_in_both(self):
+        """One viewer is held still as soon as it has read what was chosen. Meanwhile another one opens, is asked for something, and is gone. Then the first is asked."""
+        (self.folder / "both" / "characters").mkdir(parents=True)
+        for name in ("Zoe", "Abby"):
+            (self.folder / "both" / "characters" / f"{name}.character").write_bytes(somebody(name))
+        (self.folder / "kept.txt").write_text("of nobody here: stays\nexpression of Abby: Face_Sad\n", encoding="utf-8")
+
+        def opened(name, script):
+            (self.folder / f"{name}.txt").write_text(script, encoding="utf-8")
+            running = subprocess.Popen([VIEWER, "--script", f"{name}.txt", "--processor", "--assets", "both", "--character", name, "--choices", "kept.txt"], cwd=self.folder)
+            self.addCleanup(running.wait)
+            self.addCleanup(running.kill)
+            return running
+        zoe = opened("Zoe", "report open.txt\n" + "wait 0.1\npicture on its way.png\n" * 60 + "press R\npress H\n")
+        ends = time.monotonic() + 60
+        while not (self.folder / "open.txt").exists():
+            self.assertLess(time.monotonic(), ends, "it does not open")
+            time.sleep(0.005)
+        still = ctypes.WinDLL("ntdll")
+        self.assertEqual(still.NtSuspendProcess(wintypes.HANDLE(int(zoe._handle))), 0)
+        self.assertNotIn("Zoe", (self.folder / "kept.txt").read_text(encoding="utf-8"), "it was not held still in time")
+        self.assertEqual(opened("Abby", "press Y\npress L\n").wait(60), 0)
+        by_abby = (self.folder / "kept.txt").read_text(encoding="utf-8").splitlines()
+        self.assertIn("expression of Abby: Face_Idle", by_abby)
+        self.assertEqual(still.NtResumeProcess(wintypes.HANDLE(int(zoe._handle))), 0)
+        self.assertEqual(zoe.wait(60), 0)
+        self.assertEqual((self.folder / "kept.txt").read_text(encoding="utf-8").splitlines(),
+                         [*by_abby, "last clip of Zoe: Face_Angry", "expression of Zoe: Face_Angry", "buttons of Zoe: hidden", "list of Zoe: shut"])
 
     def test_what_was_chosen_while_there_was_one_room_counts_until_something_else_is(self):
         """Then nobody's name stood beside it."""
