@@ -439,3 +439,18 @@ class ByAClip(Forms):
         for what in ("camera", "camera looks at"):
             for a, b in zip(end[what].split(), last[what].split()):
                 self.assertAlmostEqual(float(a), float(b), delta=0.01)
+
+    def test_a_view_that_is_picked_amid_it_waits_as_well(self):
+        """Whoever comes is still under the floor when it is picked. Until the other is gone the camera stays as it is, and then goes over to her."""
+        for begin, key in (("", "F1"), ("", "F2"), ("", "F3"), ("", "F4"), ("press F5\nwait 2\n", "F2"), ("press F5\nwait 2\n", "F3"), ("press F1\nwait 2\n", "F3")):
+            with self.subTest(begin=begin, key=key):
+                film = self.film(f"{begin}press F5\nwait 0.1\nreport asked.txt\npress {key}\n", 100)
+                asked, end = self.report("asked.txt"), self.after(f"{begin}press F5\nwait 3\npress {key}\nwait 3\n")
+                self.assertEqual("leaving" in film[0], True)
+                for report in film:
+                    if "leaving" in report:
+                        self.assertEqual([report[k] for k in ("camera", "camera looks at")], [asked[k] for k in ("camera", "camera looks at")])
+                    self.assertGreater(float(report["camera looks at"].split()[1]), 0.5)
+                for what in ("camera", "camera looks at"):
+                    for a, b in zip(film[-1][what].split(), end[what].split()):
+                        self.assertAlmostEqual(float(a), float(b), delta=0.01)

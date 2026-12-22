@@ -568,6 +568,20 @@ static void go_to_next_form(Viewer *viewer)
     choose(viewer, "outfit", viewer->them.worn->name.text);
 }
 
+// While one form leaves and the other comes, it is only chosen: follow_with_camera goes there once the other is gone.
+static void pick_view(Viewer *viewer, View view)
+{
+    Camera *camera = &viewer->camera;
+    if (viewer->them.beside) {
+        camera->view = view;
+        camera->moved = false;
+        viewer->framed = nullptr;
+        return;
+    }
+    Framing now = framing(viewer, view);
+    camera_pick(camera, view, &now);
+}
+
 static void do_deed(Viewer *viewer, const Control *control, Key by)
 {
     switch (control->deed) {
@@ -596,12 +610,9 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
     case DO_SEE_WHOLE:
     case DO_SEE_UPPER:
     case DO_SEE_FACE:
-    case DO_SEE_BACK: {
-        View view = view_of(control->deed);
-        Framing now = framing(viewer, view);
-        camera_pick(&viewer->camera, view, &now);
+    case DO_SEE_BACK:
+        pick_view(viewer, view_of(control->deed));
         break;
-    }
     case DO_PICTURE:
         viewer->picture_asked = true;
         break;
