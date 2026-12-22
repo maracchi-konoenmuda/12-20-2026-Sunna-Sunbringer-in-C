@@ -26,8 +26,7 @@ def somebody(called="Somebody"):
         *(clip(f"Ani_Walk_{i:02}", OTHER, still, 2, plain=f"Walk {i}", group="Walks", button="") for i in range(1, 31)),
         clip_not_to_be_played("Other_Ani_Walk", WHY, plain="Walk", group="Another outfit"),
     ]
-    return character(called, shapes=[shape("smile"
-, [(0, (0, 0, 0))])], parts=[part("body", *box((-0.1, 0, -0.1), (0.1, 0.5, 0.1)))], clips=clips)
+    return character(called, shapes=[shape("smile", [(0, (0, 0, 0))])], parts=[part("body", *box((-0.1, 0, -0.1), (0.1, 0.5, 0.1)))], clips=clips)
 
 
 class Shown(HiddenRun):
