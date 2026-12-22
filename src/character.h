@@ -29,7 +29,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 13, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 15, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
 enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
@@ -216,6 +216,8 @@ typedef struct ClipHead {
     float rate;               // frames a second
     float length;             // in seconds; no frame further on than the last one is needed for it
     uint32_t leaves_outfit;   // 1 if the outfit has clips of its own, and none for this one: then what only that outfit has is moved by no key: it swings, or stays as it was built
+    Name becomes;             // the form they change into by it, if any: she comes by the clip that is called the same in her file, at the same moment
+    float gone_at;            // of such a clip, in seconds: until then they are seen in it, and then only she is
 } ClipHead;
 
 typedef enum TrackMoves {

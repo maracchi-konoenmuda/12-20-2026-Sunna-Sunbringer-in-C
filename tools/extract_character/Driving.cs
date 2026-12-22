@@ -109,10 +109,9 @@ static partial class ExtractCharacter
 
     const float still = .3f, low = .05f;  // metres a second, metres: a foot slower than this, and with its ball lower, is on the ground
 
-    static DrivenClip Measure(Clip clip, List<Transform> bones, int[] parents, int[] look)
+    // Where a clip has those bones: for each frame of its length all of them, as seen from the middle of the figure.
+    static Vector3[][] PlacesIn(Clip clip, List<Transform> bones, int[] parents, int[] look)
     {
-        var measured = new DrivenClip { Clip = clip };
-        int last = (int)MathF.Round(clip.Length * clip.Rate);
         var tracks = clip.Tracks.Where(t => t.Moves < 3).ToDictionary(t => (t.Target, t.Moves), t => t.Keys);
         float[] Key(int target, int moves, int numbers, int pose, float[] built)
         {
@@ -130,7 +129,14 @@ static partial class ExtractCharacter
             var on = Where(parents[bone], pose);
             return (on.Place + Turned(on.Turn, own), Both(on.Turn, round));
         }
-        var places = Enumerable.Range(0, last + 1).Select(pose => look.Select(bone => Where(bone, pose).Place).ToArray()).ToArray();
+        return Enumerable.Range(0, (int)MathF.Round(clip.Length * clip.Rate) + 1).Select(pose => look.Select(bone => Where(bone, pose).Place).ToArray()).ToArray();
+    }
+
+    static DrivenClip Measure(Clip clip, List<Transform> bones, int[] parents, int[] look)
+    {
+        var measured = new DrivenClip { Clip = clip };
+        var places = PlacesIn(clip, bones, parents, look);
+        int last = places.Length - 1;
         int middle = look.Length - 1;  // their hips
         measured.Poses = clip.GoesRound ? last : last + 1;
         measured.Round = clip.GoesRound ? places[last][middle] - places[0][middle] : Vector3.Zero;
@@ -293,11 +299,19 @@ static partial class ExtractCharacter
         for (int i = 0; i < 2 + legs.Length + 28; i++) w.Write(0);
     }
 
+    static int[] ParentsOf(List<Transform> bones) => bones.Select(b => bones.IndexOf(Parent(b))).ToArray();
+
+    // The bone that is called so on a character's own skeleton; -1 if there is none.
+    static int BoneCalled(string name, List<Transform> bones)
+    {
+        var skeleton = bones.Select(b => Regex.Match(NameOf(b), "^(Bip[0-9]+) Pelvis$")).FirstOrDefault(m => m.Success)?.Groups[1].Value;
+        return bones.FindIndex(b => NameOf(b) == name.Replace("Bip001", skeleton));
+    }
+
     static void WriteDriving(BinaryWriter w, string wanted, List<Clip> all, List<Transform> bones, Bundles bundles, Animator inTown)
     {
-        var parents = bones.Select(b => bones.IndexOf(Parent(b))).ToArray();
-        var skeleton = bones.Select(b => Regex.Match(NameOf(b), "^(Bip[0-9]+) Pelvis$")).FirstOrDefault(m => m.Success)?.Groups[1].Value;
-        int Bone(string name) => bones.FindIndex(b => NameOf(b) == name.Replace("Bip001", skeleton));
+        var parents = ParentsOf(bones);
+        int Bone(string name) => BoneCalled(name, bones);
         var look = watched.Append(hips).Select(Bone).ToArray();
         var leg = legs.Select(Bone).ToArray();
         var controller = inTown == null ? null : bundles.Follow<AnimatorController>(inTown, inTown.m_Controller.Cast<AnimatorController>());

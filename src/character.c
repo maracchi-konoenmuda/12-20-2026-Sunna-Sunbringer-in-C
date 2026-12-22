@@ -9,7 +9,7 @@
 // The file holds these as they are, so none may have gaps, and all begin at a multiple of 4.
 static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 844);
 static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 112);
-static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 480 && sizeof(TrackHead) == 12);
+static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 548 && sizeof(TrackHead) == 12);
 static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 96 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36 && sizeof(ClothSpring) == 16 &&
               sizeof(ClothSway) == 32);
 static_assert(sizeof(DrivingHead) == 152 && sizeof(DrivenHead) == 16 && sizeof(Crossing) == 40);
@@ -339,7 +339,8 @@ static bool good_clip(const ClipHead *head)
 {
     return *head->name.text && good_words(head->name.text, WORDS_SIZE) && good_name(&head->plain) && good_name(&head->group) &&
            good_words(head->button.text, NAME_SIZE) && good_words(head->why_not.text, WORDS_SIZE) && head->use >= CLIP_STAND &&
-           head->use <= CLIP_OTHER && head->goes_round <= 1 && head->leaves_outfit <= 1 && (head->use != CLIP_STAND || (head->goes_round && head->then < 0));
+           head->use <= CLIP_OTHER && head->goes_round <= 1 && head->leaves_outfit <= 1 && (head->use != CLIP_STAND || (head->goes_round && head->then < 0)) &&
+           good_words(head->becomes.text, NAME_SIZE) && (*head->becomes.text ? head->gone_at > 0 && head->gone_at <= head->length : head->gone_at == 0);
 }
 
 // Which of the outfit's things each of the default outfit's is; -1 for none.

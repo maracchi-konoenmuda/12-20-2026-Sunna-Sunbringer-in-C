@@ -30,7 +30,10 @@ static partial class ExtractCharacter
         public Func<List<Track>, List<Shape>, List<Track>> Made;  // what is ours of it, if anything
         public Clip Then;
         public bool LeavesOutfit;  // the outfit has clips of its own, and none for this one
-        public Clip Alike() => new() { Name = Name, Plain = Plain, Group = Group, Button = Button, Why = Why, Rest = Rest, Of = Of, Use = Use, Order = Order, Frames = Frames, GoesRound = GoesRound, Rate = Rate, Length = Length };
+        public string Becomes = "";  // the form they change into by it (Forms.cs),
+        public float GoneAt;         // and until when they are seen in it, in seconds
+        public Clip Alike() => new() { Name = Name, Plain = Plain, Group = Group, Button = Button, Why = Why, Rest = Rest, Of = Of, Use = Use, Order = Order, Frames = Frames, GoesRound = GoesRound, Rate = Rate, Length = Length,
+            Becomes = Becomes, GoneAt = GoneAt };
         public bool FaceOnly => Frames > 0 && Tracks.Any(t => t.Moves == 3) && Tracks.Where(t => t.Moves < 3).Select(t => t.Target).Distinct().Count() < 10;
     }
 
@@ -247,11 +250,13 @@ static partial class ExtractCharacter
         return read;
     }
 
-    // The clips made for the figure itself, or for the outfit it wears; the latter have "Default" or the like after its name.
-    static List<Clip> FindClips(Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, string figure, Movable movable)
+    // The clips made for the figure itself, or for the outfit it wears; the latter have "Default" or the like after its name. Of a form also her part in those by
+    // which she and the others change into one another: they are made for the figure of the character, in which she stands as well.
+    static List<Clip> FindClips(Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, string figure, Movable movable, string character = null)
     {
         const string wears = "Default";
-        var mine = new Regex($"^{Regex.Escape(figure)}_(?:(?<of>[A-Za-z0-9_]+?)_)?(?<kind>Ani|Cam)_(?<rest>.+)$");
+        var changing = character == null ? "" : $"|{Regex.Escape(character)}(?=_Ani_(?:{string.Join('|', changes.Select(c => c.Clip))})$)";
+        var mine = new Regex($"^(?:{Regex.Escape(figure)}{changing})_(?:(?<of>[A-Za-z0-9_]+?)_)?(?<kind>Ani|Cam)_(?<rest>.+)$");
         var names = index.Keys.Where(k => k.Kind == "AnimationClip").Select(k => mine.Match(k.Name)).Where(m => m.Success).OrderBy(m => m.Value, StringComparer.Ordinal).ToList();
         var restsOf = names.Where(m => m.Groups["kind"].Value == "Ani").ToLookup(m => m.Groups["of"].Value, m => m.Groups["rest"].Value);
         var played = new Lazy<HashSet<string>>(() => ControllersOf(figure, bundles, index).SelectMany(c => c.m_AnimationClips.Select(clip => bundles.Follow<AnimationClip>(c, clip)?.m_Name)).ToHashSet());
@@ -391,6 +396,8 @@ static partial class ExtractCharacter
         foreach (int x in new[] { clip.Use, clip.GoesRound ? 1 : 0, clip.Then == null ? -1 : all.IndexOf(clip.Then), clip.Frames, tracks.Count }) w.Write(x);
         WriteNumbers(w, clip.Rate, clip.Length);
         w.Write(clip.LeavesOutfit ? 1 : 0);
+        WriteWords(w, clip.Becomes, NameSize);
+        WriteNumbers(w, clip.GoneAt);
         foreach (var track in tracks)
         {
             foreach (int x in new[] { track.Moves, track.Target, track.Keys.Length / track.Numbers }) w.Write(x);
