@@ -588,8 +588,14 @@ static partial class ExtractCharacter
         var figure = ReadFigure(name, name, bundles, index);
         var clips = FindClips(bundles, index, figure.Name, figure.Movable);
         foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
-        var body = BodyOf(figure, clips, wanted, called, "Default", bundles);
-        var outfits = OutfitsOf(figure, clips, wanted, called, Checksum(body), path, bundles, index);  // all is read before any file is changed
+        byte[] body;
+        List<Outfit> outfits;  // all is read before any file is changed
+        do
+        {
+            body = BodyOf(figure, clips, wanted, called, "Default", bundles);
+            outfits = OutfitsOf(figure, clips, wanted, called, Checksum(body), path, bundles, index);
+        }
+        while (SayWhatIsNotThere(clips, outfits));  // then all are made once more, as each lists the clips of the others
         Replace(path, body);
         SayWhatIsIn(called, figure, clips, path);
         WriteOutfits(outfits, path);

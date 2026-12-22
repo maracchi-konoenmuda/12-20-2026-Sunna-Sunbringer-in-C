@@ -2,6 +2,7 @@
 them can run these."""
 
 import math
+import re
 import subprocess
 import unittest
 
@@ -91,6 +92,13 @@ class HerClips(HiddenRun):
                     away = self.after(f"drag {sideways} 0\nwait 2\n", file.stem)
                     self.assertGreater(facing(away), 45)
                     self.assertLess(facing(looks), 0.75 * facing(away))
+
+    def test_one_for_another_outfit_says_to_wear_that_only_if_it_is_there(self):
+        for file in FILES:
+            there = {outfit.stem.split(".")[1].replace("-", " ") for outfit in file.parent.glob(f"{file.stem}.*.outfit")}
+            for _, _, name, why in self.rows(file.stem):
+                if made_for := re.match("It is made for the (.+) outfit", why):
+                    self.assertEqual("wear that" in why, made_for[1] in there, f"{name}: {why}")
 
     def test_no_bone_of_what_is_seen_jumps(self):
         """Into both dances, if she has them, and two moods, half way through a passage into another, and through a whole mood; at 240 pictures a second
