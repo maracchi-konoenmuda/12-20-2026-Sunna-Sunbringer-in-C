@@ -87,4 +87,5 @@ void effects_show(Effects *effects, const Acts *acts, const Eye *eye, EffectsSee
 
 // Whether there are any, each that was seen last, and what is left out of them: "name: value" on each line.
 void effects_report(const Effects *effects, FILE *out);
+void effects_report_whether(const Effects *effects, const char *called, FILE *out);  // only whether there are any, on a line of that name
 void effects_report_shown(const Effects *effects, const char *called, FILE *out);  // only each that was seen last, by that name

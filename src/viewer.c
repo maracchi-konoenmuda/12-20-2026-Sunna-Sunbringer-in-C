@@ -300,7 +300,7 @@ static void take_up_outfit(Viewer *viewer, Reason *told)
 // What is wrong with their effects. That there are none is a fault only with somebody who fights: the game has some with every blow.
 static void tell_of_effects(const Viewer *viewer, Reason *told)
 {
-    const Effects *effects = *viewer->them.cat_effects.why_not.text ? &viewer->them.cat_effects : &viewer->them.effects;
+    const Effects *effects = &viewer->them.effects, *of_cat = &viewer->them.cat_effects;
     const Character *character = &viewer->them.worn->character;
     bool fights = false;
     for (uint32_t i = 0; i < character->clip_count; i++)
@@ -310,6 +310,9 @@ static void tell_of_effects(const Viewer *viewer, Reason *told)
             effects->why_not.text, kMakeAnew);
     else if (!effects_can_be_seen(effects) && fights)
         tell_more(told, "The file of the effects is not there, so there are none:\n%s\n%s", effects->file.path, kMakeAnew);
+    else if (*of_cat->why_not.text)
+        tell_more(told, "What the file of the effects has for the cat cannot be used, so it has none:\n%s\nWhat is wrong: %.1000s\n%s", of_cat->file.path,
+            of_cat->why_not.text, kMakeAnew);
 }
 
 static void take_up_choices(Viewer *viewer)
@@ -786,7 +789,8 @@ void viewer_create(Viewer *viewer, const char *assets, const char *character, co
     Reason told = {};
     add_controls(viewer);
     take_up_outfit(viewer, &told);
-    const char *title = *told.text ? "An outfit cannot be worn" : *them->no_backdrop.text ? "The second stage cannot be shown" : *them->cat.why_not.text ? "The cat cannot be shown" : kNoEffects;
+    const char *title = *told.text ? "An outfit cannot be worn" : *them->no_backdrop.text ? "The second stage cannot be shown" : *them->cat.why_not.text ? "The cat cannot be shown"
+        : effects_can_be_seen(&them->effects) ? "The cat's effects cannot be shown" : kNoEffects;
     if (*them->no_backdrop.text)
         tell_more(&told, "The file of the second stage cannot be used, so there is only the plain one:\n%s\nWhat is wrong: %.1000s\n"
             "%s", them->backdrop.path, them->no_backdrop.text, kMakeAnew);
