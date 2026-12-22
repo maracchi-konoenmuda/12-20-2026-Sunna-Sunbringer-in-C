@@ -340,6 +340,7 @@ static bool save_report(Run *run, const char *path)
     FILE *file = fopen(path, "wb");
     if (!file)
         return refuse(run->why, "The report cannot be written: %s", path);
+    viewer_frame(run->viewer);  // brings to now what is worked out for a picture only, such as the effects
     viewer_report(run->viewer, file);
     fprintf(file, "drawn by: %s\n", drawing_is_on_processor(run->drawing) ? "the processor" : "the graphics card");
     const Character *taken[MOST_FIGURES + MOST_OTHERS];
@@ -445,8 +446,12 @@ bool script_run(const char *path, Viewer *viewer, bool in_window, bool on_proces
     }
     bool good = run.drawing && resize(&run, 1280, 720, 1);
     for (size_t i = 0; good && i < script.count; i++)
-        if ((good = do_step(&run, &script.steps[i])))
+        if ((good = do_step(&run, &script.steps[i]))) {
             saved_picture_if_asked(viewer, run.drawing);
+            const Reason *why_not = nullptr;
+            int refused = drawing_refused(run.drawing, &why_not);
+            viewer_tell_of_refused(viewer, refused, why_not);
+        }
 
     if (in_window)
         window_close(run.window);

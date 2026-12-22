@@ -286,7 +286,10 @@ bool effects_load(const char *character_file, EffectsFile *effects, Reason *why)
     const char *ending = strrchr(character_file, '.');
     char path[sizeof effects->path];
     int length = ending ? snprintf(path, sizeof path, "%.*s.effects", (int)(ending - character_file), character_file) : -1;
-    if (length < 0 || (size_t)length >= sizeof path || !file_is_there(path))
+    if (length < 0 || (size_t)length >= sizeof path)
+        return true;
+    memcpy(effects->path, path, sizeof path);
+    if (!file_is_there(path))
         return true;
     size_t size = 0;
     uint8_t *file = read_data_file(path, &(DataKind){"EFFECTS!", EFFECTS_VERSION, "an effect's"}, &size, why);

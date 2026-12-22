@@ -58,6 +58,9 @@ static void draw(Window *window)
         window->failed = true;
         PostQuitMessage(1);
     }
+    const Reason *why = nullptr;
+    int refused = drawing_refused(window->drawing, &why);
+    viewer_tell_of_refused(window->viewer, refused, why);
 }
 
 static RECT screen_of(HWND handle)

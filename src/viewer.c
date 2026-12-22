@@ -12,6 +12,7 @@ static const float kRoundPerCount = 0.05f / 180;  // half turns for each count o
 
 static const char *const kStages[STAGES] = {[STAGE_DREAM_WORLD] = "dream world", [STAGE_ULTIMATE] = "ultimate background"};
 
+static const char kNoEffects[] = "Effects cannot be shown", kMakeAnew[] = "How to make it anew: README.md, under \"Game data\".";
 static const int64_t kTold = 8 * 1000000, kToldAtFirst = 20 * 1000000;  // microseconds for which a card is seen: of a picture, and of what is wrong at the start
 
 static const char kSaved[] = "The picture is saved", kNotSaved[] = "No picture was saved";
@@ -52,6 +53,8 @@ static void add_controls(Viewer *viewer)
     for (int i = 0; i < kActKeyCount; i++)
         if (driving_answers(&viewer->them.worn->character, kActKeys[i].press))
             controls_add(controls, "Fight", kActKeys[i].label, kActKeys[i].key, DO_ACT, nullptr);
+    if (effects_can_be_seen(&viewer->them.effects))
+        controls_add(controls, "Fight", "Effects", 'N', DO_EFFECTS, nullptr);
     controls_add(controls, "Camera", "Whole body", KEY_F1, DO_SEE_WHOLE, nullptr);
     controls_add(controls, "Camera", "Upper body", KEY_F2, DO_SEE_UPPER, nullptr);
     controls_add(controls, "Camera", "Face", KEY_F3, DO_SEE_FACE, nullptr);
@@ -121,6 +124,8 @@ static bool is_on(const Viewer *viewer, const Control *control)
         uint32_t press = act_key_asks(control->key);
         return doing.answers == press || doing.waits == press;
     }
+    case DO_EFFECTS:
+        return !viewer->them.effects.off;
     case DO_LOOK_ROUND:
         return viewer->takes_mouse;
     }
@@ -282,6 +287,20 @@ static void take_up_outfit(Viewer *viewer, Reason *told)
         tell_more(told, "%s wears the outfit %s.", them->worn->character.name, them->worn->name.text);
 }
 
+// What is wrong with their effects. That there are none is a fault only with somebody who fights: the game has some with every blow.
+static void tell_of_effects(const Viewer *viewer, Reason *told)
+{
+    const Effects *effects = &viewer->them.effects;
+    const Character *character = &viewer->them.worn->character;
+    bool fights = false;
+    for (uint32_t i = 0; i < character->clip_count; i++)
+        fights = fights || character->clips[i].head->fights;
+    if (*effects->why_not.text)
+        tell_more(told, "The file of the effects cannot be used, so there are none:\n%s\nWhat is wrong: %.1000s\n%s", effects->file.path, effects->why_not.text, kMakeAnew);
+    else if (!effects_can_be_seen(effects) && fights)
+        tell_more(told, "The file of the effects is not there, so there are none:\n%s\n%s", effects->file.path, kMakeAnew);
+}
+
 static void take_up_choices(Viewer *viewer)
 {
     char name[CHOICE_SIZE];
@@ -289,6 +308,7 @@ static void take_up_choices(Viewer *viewer)
         if (!strcmp(choices_get(&viewer->choices, "stage"), kStages[stage]))
             viewer_choose_stage(viewer, stage);
     viewer->hidden = !strcmp(choices_get(&viewer->choices, "buttons"), "hidden");
+    viewer->them.effects.off = !strcmp(choices_get(&viewer->choices, "effects"), "off");
     clip_list_open(&viewer->list, !strcmp(choices_get(&viewer->choices, "list"), "open"));
     viewer->list.typing = false;
     name_choice(viewer, "last clip", name);
@@ -548,6 +568,10 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
     case DO_ACT:
         act(viewer, act_key_asks(control->key));
         break;
+    case DO_EFFECTS:
+        viewer->them.effects.off = !viewer->them.effects.off;
+        choices_set(&viewer->choices, "effects", viewer->them.effects.off ? "off" : "on");
+        break;
     case DO_LOOK_ROUND:
         viewer->takes_mouse = !viewer->takes_mouse;
         break;
@@ -730,10 +754,11 @@ void viewer_create(Viewer *viewer, const char *assets, const char *character, co
     Reason told = {};
     add_controls(viewer);
     take_up_outfit(viewer, &told);
-    const char *title = *told.text ? "An outfit cannot be worn" : "The second stage cannot be shown";
+    const char *title = *told.text ? "An outfit cannot be worn" : *them->no_backdrop.text ? "The second stage cannot be shown" : kNoEffects;
     if (*them->no_backdrop.text)
         tell_more(&told, "The file of the second stage cannot be used, so there is only the plain one:\n%s\nWhat is wrong: %.1000s\n"
-            "How to make it anew: README.md, under \"Game data\".", them->backdrop.path, them->no_backdrop.text);
+            "%s", them->backdrop.path, them->no_backdrop.text, kMakeAnew);
+    tell_of_effects(viewer, &told);
     if (*told.text) {
         viewer->card.text = told;
         tell(viewer, title, kToldAtFirst);
@@ -792,6 +817,17 @@ void viewer_tell_of_picture(Viewer *viewer, bool saved, const char *about)
     refuse(&viewer->about_picture, "%s", about);
     viewer->card.text = viewer->about_picture;
     tell(viewer, picture_title(viewer), kTold);
+    repaint(viewer);
+}
+
+void viewer_tell_of_refused(Viewer *viewer, int refused, const Reason *why)
+{
+    if (!refused || viewer->refused)
+        return;
+    viewer->refused = refused;
+    viewer->card.text = (Reason){};
+    tell_more(&viewer->card.text, "The graphics card does not take %d of what the effects are drawn with, so that is not seen. The first: %.1000s", refused, why->text);
+    tell(viewer, kNoEffects, kToldAtFirst);
     repaint(viewer);
 }
 

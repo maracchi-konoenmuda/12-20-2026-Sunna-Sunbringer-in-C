@@ -16,7 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 LIGHT, BENDS = 0, 1  # what a pass does
 ZERO, ONE, SOURCE_ALPHA, REST_OF_ALPHA = 1, 2, 5, 6  # how it is laid over, as Direct3D numbers it
-TO_PICTURE, SIZE, DEPTH, SECONDS, SHOWS = 2, 5, 7, 9, 10  # what moves
+TO_WHO_LOOKS, TO_PICTURE, SIZE, DEPTH, SECONDS, SHOWS = 0, 2, 5, 7, 9, 10  # what moves
 POINT, BALL, HALF_BALL, CONE, BOX, WHOLE_CONE, EDGE = 100, 0, 2, 4, 5, 8, 12  # where particles are born
 FACING, STRETCHED, LYING, UPRIGHT, AS_MESH, NOT_DRAWN = range(6)
 TO_VIEW, TO_STAGE, WITH_NODE, TO_EYE, ITS_WAY = range(5)
@@ -82,9 +82,10 @@ class Effects:
 
     def material(self, function="flat_ps", kind=LIGHT, own=SOURCE_ALPHA, there=REST_OF_ALPHA, nearer=4, sides=1, queue=3000, painting=None, called="stuff", hides=0):
         """Nearer is how its depth is compared: 4 where it is not behind what is there, 0 always. Sides 1 is both."""
-        moving = [(TO_PICTURE, 0, 16), (SHOWS, 64, 1), (SECONDS, 68, 1), (DEPTH, 80, 4), (SIZE, 96, 4)]
-        numbers = struct.pack("<3I", 0, 112, len(moving)) + bytes(112) + b"".join(struct.pack("<3I", *one) for one in moving)
-        textures = [(0, 0, -1)] if function == "far_from_all_ps" else []
+        moving = [(TO_PICTURE, 0, 16), (SHOWS, 64, 1), (SECONDS, 68, 1), (DEPTH, 80, 4), (SIZE, 96, 4),
+                  (TO_WHO_LOOKS, 112, 16)]
+        numbers = struct.pack("<3I", 0, 176, len(moving)) + bytes(176) + b"".join(struct.pack("<3I", *one) for one in moving)
+        textures = [(0, 0, -1)] if function in ("far_from_all_ps", "bends_ps") else []
         if painting is not None:
             textures.append((1, 1, self.add("textures", struct.pack("<3I", 1, 1, 0) + painting)))
         programs = [self.program(program("flat_vs")), self.program(program(function))]
