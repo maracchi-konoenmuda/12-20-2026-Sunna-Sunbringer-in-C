@@ -6,11 +6,13 @@
 // the same at any number of pictures a second. How it is at one moment is a CatNow and its places: these are recorded with theirs
 // (recording.h), and the cat itself is not touched while they are looked back at.
 //
-// Where it is lies in the clip it plays (CatRun): where that began, and the way the clip leads from there. Whoever has it go anywhere else
-// begins another run, as come() does.
+// Where it is lies in the clip it plays (CatRun): where that began, and the way the clip leads from there. What it is to do once an attack is over is asked
+// at steps of one length (following.h); as it comes round, its clip is laid anew from where it stands (lay_from), and what else takes it over the stage is
+// how it drifts from there until the next step.
 #pragma once
 
 #include "cat_file.h"
+#include "following.h"
 #include "playing.h"
 
 // A clip of its own that it plays.
@@ -44,9 +46,17 @@ typedef struct Cat {
     int64_t after_since;  // since then
 
     bool there;
+    uint32_t state;       // which one of its controller it is in,
+    bool called;          // whether that is the one it came into, which nothing but its clip moves it in;
     CatRun run, before;   // what it plays; and what it played before, which is mixed into that
     float blend;          // over so many seconds
     uint32_t came;
+    int64_t stepped;      // their time up to which it was asked what it is to do; and how that is:
+    CatFollowing following;
+    Spot them;            // where they were then,
+    Vector gives_way;     // and how fast it was giving way to them, in metres to the second
+    Vector drifts;        // beside the way its clip takes it, also in metres to the second,
+    int64_t drifts_since; // since then
     bool goes;            // it fades, as their fight is over
     int64_t goes_since;   // since then
 

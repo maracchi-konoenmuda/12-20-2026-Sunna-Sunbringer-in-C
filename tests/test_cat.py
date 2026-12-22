@@ -19,7 +19,7 @@ AWAY = [0, 0, 0, 0, 0.3, 0.6, 1.0, 1.4, 1.6, 1.6, 1.6]  # so far ahead its leap 
 SMALL = (-0.1, -0.1, -0.1), (0.1, 0.1, 0.1)
 
 
-def the_cat(**more):
+def the_cat(more_clips=(), **more):
     """At 1 m, but for its pounce, in which it is at 1.4 m."""
     def there(height):
         return track(POSITION, 0, (0, height, 0))
@@ -27,7 +27,7 @@ def the_cat(**more):
     leaps = [track(POSITION, 0, *[(0, 1, way) for way in AWAY]), track(WAY, 0, *[(0, 0, way) for way in AWAY])]
     return character(**{"called": "Cat", "bones": [bone("middle")], "textures": [plain(*RED, 255)], "parts": [part("cat", *box(*SMALL))],
                         "clips": [clip("idle", STAND, [there(1)], 11), clip("leap", OTHER, leaps, 11, goes_round=0),
-                                  clip("pounce", OTHER, [there(1.4)], 21, goes_round=0), clip("coming in", OTHER, [there(1)], 6, goes_round=0)], **more})
+                                  clip("pounce", OTHER, [there(1.4)], 21, goes_round=0), clip("coming in", OTHER, [there(1)], 6, goes_round=0), *more_clips], **more})
 
 
 CALLS = [call("shoot", LEAP, at=2, unseen_from=1, ahead=0.8, into=0.2), call("throw", POUNCE, at=3, unseen_from=2, right=0.5, ahead=1.2, into=0.3)]
@@ -422,9 +422,9 @@ class WhatCannotBeUsed(WithBoth):
         for number in range(60):
             body = bytearray(good[made_up.HEAD.size:])
             for _ in range(lots.randint(1, 3)):
-                at = lots.randrange(0, len(body) - 4) & ~3 if number % 3 else lots.randrange(0, 12 + 3 * 160 + 3 * 16) & ~3
+                at = lots.randrange(0, len(body) - 4) & ~3 if number % 3 else lots.randrange(0, 192 + 3 * 160 + 4 * 68 + 3 * 32) & ~3
                 body[at:at + 4] = lots.choice([b"\0\0\0\0", b"\xff\xff\xff\xff", b"\xff\xff\xff\x7f", b"\0\0\xc0\x7f", bytes(lots.randrange(256) for _ in range(4))])
-            report = self.after("press E\nwait 0.6\npress Z\nwait 2.2\n" + pick("ride") + "wait 0.2\npress F\nwait 1.2\n", cat=made_up.sealed(bytes(body), 1, b"CAT FILE"))
+            report = self.after("press E\nwait 0.6\npress Z\nwait 2.2\n" + pick("ride") + "wait 0.2\npress F\nwait 1.2\n", cat=made_up.sealed(bytes(body), 2, b"CAT FILE"))
             self.assertEqual(report["game data"], "found")
 
 

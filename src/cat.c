@@ -3,25 +3,51 @@
 #include <string.h>
 
 static const int64_t kAtOnce = 16000;  // microseconds that pass at once, at most, while they fight: they may go over into another clip at any time
+static const float kStep = SWING_STEP / 1e6f;  // seconds from one time it is asked what it is to do to the next: theirs, so that each time they are where they are
+static const float kGivesWayIn = 0.1f;         // seconds until it gives way as fast as it can
 
 // ---- What it plays ----
 
 static Moment moment_of(const CatRun *run, int64_t time) { return clip_moment(run->clip, time - run->began); }
 
-// Where it stands at that time; and in placed how it is there, as seen from the way it faced as the run began.
+// How far the clip has taken it by then, with all its rounds.
+static Vector gone_by(const Cat *cat, const CatRun *run, int64_t time, Pose *pose)
+{
+    Moment moment = moment_of(run, time), whole = {.clip = run->clip, .seconds = run->clip->head->length};
+    Vector rounds = {};
+    if (moment.round > 1) {
+        pose_take(&cat->file.character, &whole, pose);
+        rounds = scaled(pose->way, (float)(moment.round - 1));
+    }
+    pose_take(&cat->file.character, &moment, pose);
+    return sum(rounds, pose->way);
+}
+
+// Where it stands at that time, but for how it drifts; and in placed how it is there, as seen from the way it faced as the run began.
 static Spot take_run(const Cat *cat, const CatRun *run, int64_t time, Pose *pose)
 {
-    Moment moment = moment_of(run, time);
-    pose_take(&cat->file.character, &moment, pose);
-    Vector way = turned(turn_about_up(run->from.turned), pose->way);
+    Vector way = turned(turn_about_up(run->from.turned), gone_by(cat, run, time, pose));
     return (Spot){run->from.x + way.x, run->from.z + way.z, run->from.turned + pose->turn};
+}
+
+static Spot where(const Cat *cat, int64_t time, Pose *pose)
+{
+    Spot spot = take_run(cat, &cat->run, time, pose);
+    float since = (float)(time - cat->drifts_since) / 1e6f;
+    return (Spot){spot.x + cat->drifts.x * since, spot.z + cat->drifts.z * since, spot.turned};
+}
+
+static float share_of_run(const Cat *cat, int64_t time)  // or else it is still mixed with what it played before
+{
+    float since = (float)(time - cat->run.since) / 1e6f;
+    return since < cat->blend ? since / cat->blend : 1;
 }
 
 // What it played before goes on for a little while, and is mixed into what it plays now. Where it stands, that alone says.
 static void mix_in_before(Cat *cat)
 {
-    float since = (float)(cat->time - cat->run.since) / 1e6f;
-    if (!(since < cat->blend))
+    float share = share_of_run(cat, cat->time);
+    if (share >= 1)
         return;
     const Character *character = &cat->file.character;
     take_run(cat, &cat->before, cat->time, &cat->other);
@@ -29,9 +55,9 @@ static void mix_in_before(Cat *cat)
     for (uint32_t i = 0; i < character->bone_count; i++) {
         const Placement *was = &cat->other.placed[i];
         Placement *bone = &cat->pose.placed[i];
-        bone->position = mixed_vector(was->position, bone->position, since / cat->blend);
-        bone->rotation = mixed_turn(was->rotation, bone->rotation, since / cat->blend);
-        bone->scale = mixed_vector(was->scale, bone->scale, since / cat->blend);
+        bone->position = mixed_vector(was->position, bone->position, share);
+        bone->rotation = mixed_turn(was->rotation, bone->rotation, share);
+        bone->scale = mixed_vector(was->scale, bone->scale, share);
     }
 }
 
@@ -39,37 +65,150 @@ static void mix_in_before(Cat *cat)
 static void stand(Cat *cat)
 {
     const Character *character = &cat->file.character;
-    Spot spot = cat->now.spot = take_run(cat, &cat->run, cat->time, &cat->pose);
+    Spot spot = cat->now.spot = where(cat, cat->time, &cat->pose);
     mix_in_before(cat);
     pose_turn(character, cat->run.from.turned, &cat->pose);
     pose_shift(character, (Vector){spot.x, 0, spot.z}, &cat->pose);
     pose_place(character, &cat->pose);
 }
 
-// It goes into that clip where it stands. The way that the clip has gone by then is not gone: so it began that much behind.
-static void begin(Cat *cat, uint32_t clip, float into, int64_t time, Spot stands, float blend)
+// It stands there at that time, and its clip leads on from there.
+static void lay_from(Cat *cat, int64_t time, Spot stands)
 {
-    cat->before = cat->run;
-    cat->blend = blend;
-    cat->run = (CatRun){.clip = &cat->file.character.clips[clip], .began = time - llroundf(into * 1e6f), .since = time};
+    cat->run.from = (Spot){};
     Spot gone = take_run(cat, &cat->run, time, &cat->other);
     float turn = stands.turned - gone.turned;
     Vector way = turned(turn_about_up(turn), (Vector){gone.x, 0, gone.z});
     cat->run.from = (Spot){stands.x - way.x, stands.z - way.z, turn};
+    cat->drifts_since = time;
 }
 
-// It goes from clip to clip up to that time, as each is left for the next.
-static void play_until(Cat *cat, int64_t time)
+// It goes into that state where it stands. The way that the clip has gone by then is not gone: so it began that much behind.
+static void begin(Cat *cat, uint32_t state, float into, int64_t time, Spot stands, float blend)
 {
-    uint32_t i = 0;
-    while (i < cat->file.head->leaves) {
-        const CatLeave *leave = &cat->file.leaves[i++];
-        int64_t at = cat->run.began + llroundf(leave->at * 1e6f);
-        if (&cat->file.character.clips[leave->from] != cat->run.clip || at > time)
-            continue;
-        begin(cat, leave->to, 0, at, take_run(cat, &cat->run, at, &cat->other), leave->blend);
-        i = 0;
+    cat->before = cat->run;
+    cat->blend = blend;
+    cat->state = state;
+    cat->run = (CatRun){.clip = &cat->file.character.clips[cat->file.states[state].clip], .began = time - llroundf(into * 1e6f), .since = time};
+    lay_from(cat, time, stands);
+}
+
+static Spot beside(Spot them, float right, float ahead, float turned)
+{
+    float c = cosf(them.turned), s = sinf(them.turned);
+    return (Spot){them.x + right * c + ahead * s, them.z + ahead * c - right * s, them.turned + turned};
+}
+
+static void take_way(Cat *cat, const CatWay *way, int64_t time, Spot them)
+{
+    const Clip *next = &cat->file.character.clips[cat->file.states[way->to].clip];
+    Moment moment = moment_of(&cat->run, time);
+    float into = way->in_step ? (float)(moment.seconds / moment.clip->head->length) * next->head->length : way->into;
+    const CatFollows *rules = &cat->file.head->follows;
+    if (way->with) {
+        cat->gives_way = cat->drifts = (Vector){};
+        cat->them = them;
+        cat->came++;
     }
+    begin(cat, way->to, into, time, way->with ? beside(them, rules->right, rules->ahead, 0) : where(cat, time, &cat->other), way->blend);
+    cat->called = false;
+    if (way->when == WAY_TOO_FAR)
+        cat->following.at_once = false;
+}
+
+static const CatWay *way_for(const Cat *cat, WayWhen when)
+{
+    for (uint32_t i = 0; i < cat->file.head->ways; i++)
+        if (cat->file.ways[i].from == cat->state && cat->file.ways[i].when == when)
+            return &cat->file.ways[i];
+    return nullptr;
+}
+
+static int64_t time_of_way(const Cat *cat, const CatWay *way) { return way ? cat->run.began + llroundf(way->at * 1e6f) : INT64_MAX; }
+
+// ---- What it is to do ----
+
+static bool they_move(const Cat *cat, const Playing *them)
+{
+    Doing doing = playing_doing(them);
+    for (uint32_t i = 0; doing.state && doing.clip->head->fights && i < cat->file.head->moves; i++)
+        if (!strcmp(cat->file.moves[i].text, doing.state))
+            return true;
+    return false;
+}
+
+static Vector limited(Vector a, float most) { return length_of(a) > most ? scaled(a, most / length_of(a)) : a; }
+
+// How fast the clip takes it over the stage in the next step.
+static Vector speed_of(Cat *cat, const CatRun *run, int64_t time)
+{
+    Spot now = take_run(cat, run, time, &cat->other), then = take_run(cat, run, time + SWING_STEP, &cat->other);
+    return (Vector){(then.x - now.x) / kStep, 0, (then.z - now.z) / kStep};
+}
+
+// The next step begins, with them where they are now.
+static void step(Cat *cat, int64_t time, const Playing *them)
+{
+    const CatFollows *rules = &cat->file.head->follows;
+    Spot at = where(cat, time, &cat->other);
+    Goes goes = following_step(rules, at, them->spot, they_move(cat, them), SWING_STEP, &cat->following);
+    Vector they_go = scaled((Vector){them->spot.x - cat->them.x, 0, them->spot.z - cat->them.z}, 1 / kStep);
+    cat->them = them->spot;
+    cat->stepped = time;
+    if (cat->called)
+        return;
+    if (share_of_run(cat, time) >= 1) {
+        const CatWay *way = cat->following.at_once ? way_for(cat, WAY_TOO_FAR) : nullptr;
+        way = way ? way : way_for(cat, !goes.goes ? WAY_STANDS : goes.runs ? WAY_RUNS : WAY_WALKS);
+        if (way) {
+            take_way(cat, way, time, them->spot);
+            at = where(cat, time, &cat->other);
+        }
+    }
+    if (goes.goes && (way_for(cat, WAY_STANDS) || way_for(cat, WAY_RUNS))) {
+        float turn = way_round(goes.way - at.turned) * fminf(rules->quickly * kStep, 1);
+        turn = between(-rules->at_most * kStep, turn, rules->at_most * kStep);
+        at.turned += turn;
+        cat->before.from.turned += turn;
+    }
+    lay_from(cat, time, at);
+    Vector goes_by = speed_of(cat, &cat->run, time);
+    float share = share_of_run(cat, time + SWING_STEP / 2);
+    if (share < 1)
+        goes_by = mixed_vector(speed_of(cat, &cat->before, time), goes_by, share);
+    Vector gives_way = following_give_way(rules, at, goes_by, them->spot, they_go);
+    Vector change = limited(from_to(cat->gives_way, gives_way), rules->aside_at_most * kStep / kGivesWayIn);
+    cat->gives_way = sum(cat->gives_way, change);
+    cat->drifts = sum(cat->gives_way, from_to(speed_of(cat, &cat->run, time), goes_by));
+}
+
+static int64_t next_step(const Cat *cat) { return cat->file.can_follow ? (cat->stepped / SWING_STEP + 1) * SWING_STEP : INT64_MAX; }
+
+// It goes from state to state as each is left for the next, and does what it is to do, up to that time.
+static void play_until(Cat *cat, int64_t time, const Playing *them)
+{
+    for (;;) {
+        const CatWay *way = way_for(cat, WAY_AT);
+        int64_t left = time_of_way(cat, way), next = next_step(cat);
+        if (left > time && next > time)
+            return;
+        if (left <= next)
+            take_way(cat, way, left, them->spot);
+        else
+            step(cat, next, them);
+    }
+}
+
+// How much of it is no longer seen as it is about to be with them at once.
+static float goes_to_them(const Cat *cat)
+{
+    const CatFollows *rules = &cat->file.head->follows;
+    const CatWay *way = way_for(cat, WAY_AT);
+    int64_t left = way && way->with ? time_of_way(cat, way) - cat->time : INT64_MAX;
+    int64_t sooner = way_for(cat, WAY_TOO_FAR) ? following_at_once_in(rules, &cat->following) : INT64_MAX;
+    sooner -= sooner && sooner < INT64_MAX ? cat->time - cat->stepped : 0;
+    left = sooner < left ? sooner : left;
+    return left == INT64_MAX || rules->fades <= 0 ? 0 : 1 - between(0, (float)left / 1e6f / rules->fades, 1);
 }
 
 // ---- When it comes and goes ----
@@ -77,9 +216,15 @@ static void play_until(Cat *cat, int64_t time)
 // It is there from now on, or there anew.
 static void come(Cat *cat, const CatCall *call, int64_t time, Spot them)
 {
-    float c = cosf(them.turned), s = sinf(them.turned);
-    Spot spot = {them.x + call->right * c + call->ahead * s, them.z + call->ahead * c - call->right * s, them.turned + call->turned};
-    begin(cat, call->does, call->into, time, spot, 0);
+    if (!cat->there)
+        cat->following = (CatFollowing){.lots = cat->following.lots};
+    cat->following.far = 0;
+    cat->following.at_once = false;
+    cat->gives_way = cat->drifts = (Vector){};
+    cat->them = them;
+    cat->stepped = time;
+    begin(cat, call->state, call->into, time, beside(them, call->right, call->ahead, call->turned), 0);
+    cat->called = true;
     cat->there = true;
     cat->goes = false;
     cat->came++;
@@ -106,6 +251,12 @@ static bool is_same(const Cat *cat, const Doing *doing) { return cat->their && !
 int64_t cat_due_in(const Cat *cat, const Playing *them, int64_t most)
 {
     Doing doing = playing_doing(them);
+    if (cat->there) {
+        const CatWay *way = way_for(cat, WAY_AT);
+        int64_t next = next_step(cat), left = way && way->with ? time_of_way(cat, way) : INT64_MAX;
+        next = (left < next ? left : next) - them->time;
+        most = next > 0 && next < most ? next : most;
+    }
     if (!cat_can_come(cat) || !doing.clip || !(doing.clip->head->fights || cat->after))
         return most;
     most = kAtOnce < most ? kAtOnce : most;
@@ -179,10 +330,12 @@ void cat_wait(Cat *cat, const Playing *them)
     cat->now = (CatNow){.there = cat->there, .unseen = cat->unseen, .faded = faded, .came = cat->came};
     if (!cat->there)
         return;
-    play_until(cat, cat->time);
+    play_until(cat, cat->time, them);
+    cat->now.faded = fmaxf(faded, goes_to_them(cat));
+    cat->now.came = cat->came;
     Moment moment = moment_of(&cat->run, cat->time);
     float rate = moment.clip->head->rate;
-    cat->now.doing = (Doing){.clip = moment.clip, .since = cat->run.since, .from = (float)(cat->run.since - cat->run.began) / 1e6f * rate, .frame = (float)moment.seconds * rate};
+    cat->now.doing = (Doing){.clip = moment.clip, .state = cat->file.states[cat->state].name.text, .since = cat->run.since, .from = (float)(cat->run.since - cat->run.began) / 1e6f * rate, .frame = (float)moment.seconds * rate};
     stand(cat);
 }
 
