@@ -161,16 +161,22 @@ static void tell_cat_effects(Somebody *them)
     effects_note(&them->cat_effects, &acts);
 }
 
+// The viewer was held up for long: after so many microseconds what they were at is over, and before the last so many nothing began that is still seen.
+static const int64_t kSettled = 21 * 1000000;
+
 void somebody_wait(Somebody *them, int64_t microseconds)
 {
     Playing *playing = &them->worn->playing;
+    int64_t passed = 0;
     tell_cat_effects(them);  // something else may have been asked of them
     do {
-        int64_t now = effects_due_in(&them->cat_effects, cat_due_in(&them->cat, playing, microseconds));
+        int64_t left = microseconds - passed, now = effects_due_in(&them->cat_effects, cat_due_in(&them->cat, playing, left));
+        if (passed > kSettled && left > 2 * kSettled)
+            now = left - kSettled;
         effects_wait(&them->effects, playing, now);
         tell_cat_effects(them);
-        microseconds -= now;
-    } while (microseconds > 0);
+        passed += now;
+    } while (passed < microseconds);
 }
 
 const EffectsSeen *somebody_show_effects(Somebody *them, const Eye *eye)

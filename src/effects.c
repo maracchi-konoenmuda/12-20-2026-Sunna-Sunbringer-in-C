@@ -4,7 +4,8 @@
 #include <string.h>
 
 enum { SPOTS_KEPT = 9000 };  // steps: more than what is recorded of them (recording.h), and before it the longest effect
-static_assert((int64_t)SPOTS_KEPT * EFFECT_STEP > 120 * 1000000 + 21 * 1000000);
+enum { OVER_BY_THEN = 21 * 1000000 };  // microseconds: longer than any effect lasts (effects_file.c)
+static_assert((int64_t)SPOTS_KEPT * EFFECT_STEP > 120 * 1000000 + OVER_BY_THEN);
 static const uint32_t kNoClip = UINT32_MAX;
 static const int64_t kRoundedOff = 1000;  // microseconds that are none, when it comes to when they went into a clip
 
@@ -79,8 +80,8 @@ static int64_t begins_from(const Beginning *beginning, const Clip *clip, int64_t
     int64_t at = since + in_microseconds(beginning->seconds - from_frame / clip->head->rate), round = in_microseconds(clip->head->length);
     if (at < since && since - at < kRoundedOff)
         at = since;
-    for (; at < from && clip->head->goes_round && round > 0; at += round)
-        ;
+    if (at < from && clip->head->goes_round && round > 0)
+        at += (from - at + round - 1) / round * round;
     return at < from ? INT64_MAX : at;
 }
 
@@ -198,6 +199,14 @@ static void note(Effects *effects, const Playing *playing)
     effects_note(effects, &acts);
 }
 
+// The viewer was held up for long. What began before the last while of that is over by now, and nobody has seen where they stood in between:
+// so that time passes at once, as it does without effects.
+static void skip_ahead(Effects *effects, Playing *playing, int64_t until)
+{
+    playing_wait(playing, until - playing->time);
+    note(effects, playing);
+}
+
 void effects_wait(Effects *effects, Playing *playing, int64_t microseconds)
 {
     if (!effects->past.spots) {
@@ -207,6 +216,8 @@ void effects_wait(Effects *effects, Playing *playing, int64_t microseconds)
     int64_t until = playing->time + microseconds;
     note(effects, playing);  // something else may have been asked of them
     while (playing->time < until) {
+        if (until - playing->time > 2 * OVER_BY_THEN && !playing->is_driven)  // what they are driven through goes from step to step anyway
+            skip_ahead(effects, playing, until - OVER_BY_THEN);
         int64_t next = (playing->time / EFFECT_STEP + 1) * EFFECT_STEP;
         playing_wait(playing, (next < until ? next : until) - playing->time);
         note(effects, playing);

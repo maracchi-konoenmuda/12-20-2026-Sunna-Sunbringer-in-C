@@ -18,6 +18,7 @@ enum { MOST_OF_A_KIND = 1 << 20, LARGEST_BUFFER = 65536, LARGEST_PROGRAM = 1 << 
 static const float kFurthest = 1e6f;       // of any number of an effect
 static const float kLongestEffect = 20;    // seconds; what is remembered of the past (effects.h) is longer than any effect
 static const float kMostAtATime = 2000;    // particles of a source
+static const float kShortestRound = 0.05f; // seconds, as in Unity, of a source that goes on and on: each round of it is work
 
 // Whether that many from the first on are among them all.
 static bool among(uint32_t first, uint32_t count, uint32_t all) { return first <= all && count <= all - first; }
@@ -158,9 +159,10 @@ static bool good_source(const EffectsFile *effects, const Source *source, uint32
 {
     const EffectsHead *head = effects->head;
     static const uint32_t kShapes = 1u << SHAPE_BALL | 1u << SHAPE_HALF_BALL | 1u << SHAPE_CONE | 1u << SHAPE_BOX | 1u << SHAPE_WHOLE_CONE | 1u << SHAPE_EDGE;
-    bool good = good_name(&source->name) && source->node < nodes && within(&source->seconds, 1, kFurthest) && source->seconds >= 0 && source->loops <= 1 &&
-                source->on_stage <= 1 && source->scaled <= SCALED_WHERE_BORN && source->most <= kMostAtATime && source->sized_apart <= 1 &&
-                source->turned_apart <= 1 && among(source->first_burst, source->bursts, head->bursts) &&
+    bool good = good_name(&source->name) && source->node < nodes && within(&source->seconds, 1, kFurthest) && source->loops <= 1 &&
+                source->seconds >= (source->loops ? kShortestRound : 0) && source->on_stage <= 1 &&
+                source->scaled <= SCALED_WHERE_BORN && source->most <= kMostAtATime && source->sized_apart <= 1 && source->turned_apart <= 1 &&
+                among(source->first_burst, source->bursts, head->bursts) &&
                 (source->shape == SHAPE_POINT || (source->shape < 32 && kShapes >> source->shape & 1)) && within(&source->angle, 5, kFurthest) &&
                 source->round <= SPOT_SPREAD && source->along <= SPOT_SPREAD && within(&source->shape_place.x, 11, kFurthest) && source->octaves <= 4 &&
                 within(&source->often, 3, kFurthest) && source->across - 1 < 256 && source->down - 1 < 256 && within(&source->rounds, 1, kFurthest) &&

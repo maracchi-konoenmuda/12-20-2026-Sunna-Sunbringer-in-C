@@ -9,7 +9,7 @@ using AnimeStudio;
 
 static partial class ExtractCharacter
 {
-    const int Acts = 6;  // DriveKind in src/character.h
+    const int Acts = 6;  // DrivenKind in src/character.h
 
     // What a key of the viewer (Press in src/character.h) says to the controller: the trigger it pulls, and what else is then so, or 1. In the game one
     // button does several of these, and its code decides which by how things stand: the special attack is the first EX special once they have the energy,

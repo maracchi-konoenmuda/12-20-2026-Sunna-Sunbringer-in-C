@@ -26,12 +26,13 @@ HIGH = {TWO: [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]}  # she leaps, so many metres
 BLADE = {ONE: [0, 0, 1, 1, 1, 0, 0, 0, 0, 0], TWO: [2, 2, 2, 0, 0, 0, 0, 0, 0, 0]}
 
 
-def fighter(bones=(), parts=(), clips=(), moves=(), **more):
-    """With more bones, parts and clips, if any; those that are not her own do not move but by these tracks, in every clip of hers."""
+def fighter(bones=(), parts=(), clips=(), moves=(), late=0, leap=None, **more):
+    """With more bones, parts and clips, if any; those that are not her own do not move but by these tracks, in every clip of hers.
+    And if that is said, she comes out of the evade back into her second attack so many seconds late; or that takes her so far up and ahead."""
     def doing(name, number, use=OTHER, goes_round=0, fights=1):
-        ways = AHEAD[number]
+        high, ways = leap if leap and number == TWO else (HIGH.get(number, [0] * 10), AHEAD[number])
         sizes = BLADE.get(number, [0])
-        return clip(name, use, [track(POSITION, 0, *[(0, up, way) for up, way in zip(HIGH.get(number, [0] * 10), ways)]), track(WAY, 0, *[(0, 0, way) for way in ways]),
+        return clip(name, use, [track(POSITION, 0, *[(0, up, way) for up, way in zip(high, ways)]), track(WAY, 0, *[(0, 0, way) for way in ways]),
                                 track(SCALE, 10, *[(size,) * 3 for size in sizes]), *moves], len(ways), goes_round=goes_round, fights=fights)
 
     def round_and_round(name, speed, frames, use=OTHER, fights=0):
@@ -46,9 +47,9 @@ def fighter(bones=(), parts=(), clips=(), moves=(), **more):
     names = ["Idle", "Run", "Ready", "Attack_01", "Attack_02", "Attack_End", "Evade_Front", "Evade_Back", "Jog", "Special", "ExSpecial", "ExSpecial_02", "Counter"]
     driven = [made_up.driven(number, kind, pace, [0 if kind == GOES else DOWN] * poses, names[number]) for number, (kind, pace, poses) in kinds.items()]
 
-    def leaves(here, to, when=ALL, first=0, last=None, exits=0, pressed=0):
+    def leaves(here, to, when=ALL, first=0, last=None, exits=0, pressed=0, start=0):
         last = first if exits else kinds[here][2] - 1 if last is None else last
-        return made_up.crossing(here, first, when, to, last=last, exits=exits, blend=0.1, pressed=pressed)
+        return made_up.crossing(here, first, when, to, last=last, exits=exits, blend=0.1, pressed=pressed, start=start)
 
     def evades(here, first=0):
         return [leaves(here, FORWARDS, MOVING, first, pressed=EVADE), leaves(here, BACK, TO_STAND, first, pressed=EVADE)]
@@ -61,7 +62,7 @@ def fighter(bones=(), parts=(), clips=(), moves=(), **more):
                  leaves(TWO, ONE, first=4, pressed=ATTACK), *evades(TWO, 7), leaves(TWO, JOG, TO_RUN, 6), leaves(TWO, END, first=9, exits=1),
                  *answers(END), leaves(END, JOG, TO_RUN), leaves(END, READY, first=4, exits=1),
                  leaves(FORWARDS, TWO, first=3, pressed=ATTACK), leaves(FORWARDS, JOG, TO_RUN, 5, exits=1), leaves(FORWARDS, READY, first=9, exits=1),
-                 leaves(BACK, TWO, first=3, pressed=ATTACK), leaves(BACK, JOG, TO_RUN, 5), leaves(BACK, READY, first=9, exits=1),
+                 leaves(BACK, TWO, first=3, pressed=ATTACK, start=late), leaves(BACK, JOG, TO_RUN, 5), leaves(BACK, READY, first=9, exits=1),
                  *answers(JOG), leaves(JOG, READY, TO_STAND), leaves(SHOOT, READY, first=9, exits=1),
                  leaves(THROW, SPIN, first=3, exits=1, pressed=SECOND_EX_SPECIAL), leaves(THROW, SPIN, first=7, pressed=SECOND_EX_SPECIAL),
                  leaves(THROW, READY, first=9, exits=1), leaves(SPIN, READY, first=9, exits=1), leaves(STRIKE_BACK, READY, first=9, exits=1)]
@@ -182,6 +183,31 @@ class Camera(Fighting):
         self.after("press F\nwait 0.3\npress F\nwait 0.5\npicture now.png\n")
         _, top, _, bottom = self.picture("now.png").box_of(lambda r, g, b: b > 120 and r < 150 and g < 110)
         self.assertTrue(0 < top < bottom < 359, (top, bottom))  # none of her is cut off
+
+    def test_it_keeps_up_with_her_however_fast_she_leaps(self):
+        """At 16 m/s, over two metres up and two ahead, towards the camera: her head never leaves the picture. Where all of her is seen, the camera
+        does not set off with a jerk either."""
+        def head_above(report):
+            """How far the top of her is above the point looked at, in halves of the height that is seen."""
+            eye, at = ([float(x) for x in report[line].split()] for line in ("camera", "camera looks at"))
+            x, y, z = (float(x) for x in report["bone hips"].split())
+            ahead = [(b - a) / math.dist(eye, at) for a, b in zip(eye, at)]
+            up = [-ahead[1] * ahead[0], ahead[0] ** 2 + ahead[2] ** 2, -ahead[1] * ahead[2]]
+            to = [x - eye[0], y + 0.8 - eye[1], z - eye[2]]
+            return sum(a * b for a, b in zip(to, up)) / math.hypot(*up) / sum(a * b for a, b in zip(to, ahead)) / math.tan(0.305)
+        fast = fighter(leap=([0, 0, 0, 0.4, 2, 2.6, 2, 1, 0, 0], [0, 0, 0, 0.2, 1, 2, 2, 2, 2, 2]))
+        for view in ("", "press F1\nwait 2\n", "press F2\nwait 2\n", "press F4\nwait 2\n"):
+            with self.subTest(view=view):
+                film = self.film(f"resize 480 360\n{view}press F\nwait 0.3\npress F\nwait 0.2\n", 0.6, 1 / 60, character=fast)
+                self.assertEqual({report["clip"] for report in film}, {"strike two"})
+                self.assertLess(max(map(head_above, film)), 1)
+                if "F2" not in view:  # that shows her upper body, and goes with it
+                    heights = [float(report["camera looks at"].split()[1]) for report in film]
+                    ways = [b - a for a, b in zip(heights, heights[1:])]
+                    self.assertLess(max(b - a for a, b in zip(ways, ways[1:])), 0.14)  # metres from one picture to the next; she goes 0.27
+        film = self.film("press F1\nwait 1\npress 1\n", 0.6, character=fast)
+        self.assertEqual({report["clip"] for report in film}, {"dance"})  # which has her most of a metre up
+        self.assertEqual(len({report["camera looks at"].split()[1] for report in film}), 1)  # and is seen from one height
 
 
 class Weapons(Fighting):

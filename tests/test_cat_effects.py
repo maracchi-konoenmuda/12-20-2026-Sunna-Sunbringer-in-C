@@ -3,6 +3,7 @@ at its tail: a band that is left on the stage. All of it is made up, with the ca
 
 import math
 import re
+import time
 import unittest
 
 import made_up_effects
@@ -133,6 +134,14 @@ class OfTheCat(WithACat):
         ((_, place),) = self.places("press E\nwait 0.7\npress 0\nwait 1.5\nwait 0.3\n", self.with_one(with_place=1)).items()
         self.assertEqual(self.report("now.txt")["cat"], "not there")
         self.assertGreater(place[2], 2)
+
+    def test_a_long_gap_passes_at_once_with_the_cat_there(self):
+        """As after a day minimised. The cat idles by then, which begins one each second: those of the last while are there."""
+        effects = self.with_one(clip="idle", when=0.5, seconds=2.5)
+        before = time.perf_counter()
+        found = self.places("press E\nwait 1.5\nwait 86400\n", effects)
+        self.assertLess(time.perf_counter() - before, 5)
+        self.assertEqual(len(found), 3)
 
     def test_the_switch_for_effects_holds_for_them_and_a_hidden_cat_has_none(self):
         effects, script = self.with_one(), "press E\nwait 0.6\n"
