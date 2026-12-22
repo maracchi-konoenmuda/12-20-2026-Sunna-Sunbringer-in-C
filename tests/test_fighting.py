@@ -252,6 +252,7 @@ class WhatSheIsDoing(Fighting):
 
 class Keys(Fighting):
     def test_each_has_its_button_that_is_lit_as_long_as_it_is_done(self):
+        """The one for effects beside them is a switch, and on."""
         report = self.after("press H\npress F\nwait 0.2\n", "1280 720")
         self.assertRegex(report["button Fight - Attack"], "key F, on$")
         self.assertRegex(report["button Fight - Evade"], "key X, off$")
@@ -260,7 +261,7 @@ class Keys(Fighting):
             with self.subTest(button=name):
                 report = self.after(f"press H\npress {key}\nwait 0.2\n", "1280 720")
                 lit = [button for button, about in report.items() if button.startswith("button Fight") and about.endswith("on")]
-                self.assertEqual((lit, report[f"button Fight - {name}"].split(", ")[1]), ([f"button Fight - {name}"], f"key {key}"))
+                self.assertEqual((lit, report[f"button Fight - {name}"].split(", ")[1]), ([f"button Fight - {name}", "button Fight - Effects"], f"key {key}"))
         left, top, right, bottom = map(int, report["button Fight - Evade"].split(",")[0].split())
         self.assertEqual(self.after(f"press H\nclick {(left + right) // 2} {(top + bottom) // 2}\nwait 0.1\n", "1280 720")["clip"], "evade back")
 
