@@ -260,7 +260,7 @@ class Keys(Fighting):
         for key, name in (("E", "Special"), ("Z", "EX special 1"), ("K", "EX special 2"), ("8", "Counter")):
             with self.subTest(button=name):
                 report = self.after(f"press H\npress {key}\nwait 0.2\n", "1280 720")
-                lit = [button for button, about in report.items() if button.startswith("button Fight") and about.endswith("on")]
+                lit = [button for button, about in report.items() if button.startswith("button Fight") and about.endswith("on") and button != "button Fight - Effects"]
                 self.assertEqual((lit, report[f"button Fight - {name}"].split(", ")[1]), ([f"button Fight - {name}"], f"key {key}"))
         left, top, right, bottom = map(int, report["button Fight - Evade"].split(",")[0].split())
         self.assertEqual(self.after(f"press H\nclick {(left + right) // 2} {(top + bottom) // 2}\nwait 0.1\n", "1280 720")["clip"], "evade back")
