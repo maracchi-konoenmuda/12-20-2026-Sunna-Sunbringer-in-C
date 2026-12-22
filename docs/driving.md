@@ -26,7 +26,7 @@ through hers. Sunbringer's lets her stop from a run only as frame 18 or 40 of th
 
 The controller also has her turn round where she stands by a clip of its own, when the game's code asks for it. Here that is for setting off
 at a walk more than 60 degrees to the side. Sunna goes on once that clip has turned her, since her controller lets her go at any frame. Sunbringer's
-names the frame, 39 for a turn to the side, and she goes on from then on: her clip has turned her nearly as far by then, and the rest she comes
+names the frame, 39 for a turn to the side (35 in her form Lindverne), and she goes on from then on: her clip has turned her nearly as far by then, and the rest she comes
 round as she walks. Asked another way meanwhile, she comes round to it no faster than she turns otherwise, on top of what the clip turns her; at a run she turns as she sets off, as in the game.
 How the keys meet the controller's conditions is in `docs/adr/0003-hand-overs-from-the-game-controller.md`.
 
