@@ -125,6 +125,8 @@ class HerOutfits(HiddenRun):
     NOT_COMPARED = {"Cuteness": (0, 0, 76, 3235), "Tea Break": (7, 44, 79, 3241)}
     # On so many bones something of the default outfit hangs, and the other one has none of that name: most are of what it does not have on, such as a skirt.
     NOT_THERE = {"Cuteness": 42, "Tea Break": 48}
+    # So many parts that the default outfit has not are to be seen, of its clothes and hair.
+    OF_ITS_OWN_PARTS = {"Cuteness": 3, "Tea Break": 3}
     WHO = "Sunna"
     # What of the default outfit is to be seen in the others too: her face, and what is on her belt.
     SEEN_IN_ALL = {"Summer_Eyebrow", "Summer_Face", "Summer_Shy", "Summer_Weapon_3"}
@@ -180,6 +182,7 @@ class HerOutfits(HiddenRun):
                     self.assertEqual(default.carry & set(outfit.bones) - outfit.carry, set())
                     if outfit.outfit in self.NOT_THERE:
                         self.assertEqual({part for part in outfit.seen if part in default.parts}, self.SEEN_IN_ALL)
+                        self.assertEqual(sum(part not in default.parts for part in outfit.seen), self.OF_ITS_OWN_PARTS[outfit.outfit])
                         self.assertEqual(len(default.carry - set(outfit.bones)), self.NOT_THERE[outfit.outfit])
 
     def test_all_that_is_to_be_seen_is_drawn_and_nothing_else(self):
@@ -402,14 +405,18 @@ class HerOutfits(HiddenRun):
             for what, was in films[all_along].items():
                 with self.subTest(what, changed=changed):
                     self.assert_alike(films[changed][what], was)
+        otherwise, how_far = self.HANGS_OTHERWISE
+        furthest = 0
         for (outfit, way, when), was in films["the default one worn all along"].items():
             if when == "at once" and not any(name in way for name in self.OF_ITS_OWN):
                 before, after = self.places(was), self.places(films["put on"][outfit, way, when])
                 both = [bone for bone in before if bone in after and "Elf" not in bone]
                 with self.subTest(outfit=outfit, way=way):
                     self.assertGreater(len(both), 200)
+                    furthest = max([furthest, *(math.dist(before[bone], after[bone]) for bone in both if otherwise in bone)])
                     for bone in both:
-                        self.assertLess(math.dist(before[bone], after[bone]), self.HANGS_OTHERWISE[1] if self.HANGS_OTHERWISE[0] in bone else 0.0015, bone)
+                        self.assertLess(math.dist(before[bone], after[bone]), how_far if otherwise in bone else 0.0015, bone)
+        self.assertGreaterEqual(furthest, how_far / 2, "it goes by the settings of the default outfit")
 
     def test_it_makes_no_difference_since_when_an_outfit_is_worn(self):
         """Clips from the list, dances, moods, faces, looking at the camera and driving, at random, for a moment each or so long that nobody works out all of it. All of it is asked in one
@@ -470,6 +477,7 @@ class SunbringersOutfits(HerOutfits):
     WHO = "Sunbringer"
     NOT_COMPARED = {"Moonlit": (2, 24, 52, 1168)}
     NOT_THERE = {"Moonlit": 104}
+    OF_ITS_OWN_PARTS = {"Moonlit": 4}
     SEEN_IN_ALL = {"Sunbringer_Body_3", "Sunbringer_Eyebrow", "Sunbringer_Face", "Sunbringer_Hair", "Sunbringer_HairShadow"}
     ALONE = {"Moonlit": ["S3CH04_SquareMusicPose"]}
     OF_ANOTHER_LENGTH = "UI_MainPage_01",
