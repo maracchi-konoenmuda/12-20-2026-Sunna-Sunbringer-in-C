@@ -970,6 +970,13 @@ static Overlay overlay_of(const Picture *picture, unsigned version, Area area)
     return (Overlay){.picture = seen ? picture : nullptr, .version = version, .left = area.left, .top = area.top};
 }
 
+// How much of the cat in their own model is left out as the camera comes near it, while they are like that. The game's camera is as near to it as it is to be.
+static float own_cat_left_out(const Viewer *viewer, const Pose *pose)
+{
+    const Somebody *them = &viewer->them;
+    return somebody_seen_too(them) & SEEN_CAT && !viewer->in_shot ? cat_left_out(&them->shown->character, pose, true, viewer->sight.position) : 0;
+}
+
 // Gives the figures on the stage, seen or not, and how many there are.
 static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
 {
@@ -981,8 +988,8 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
         if (outfit_can_be_worn(outfit) && count < MOST_FIGURES)
             figures[count++] = (Figure){.character = &outfit->character, .places = outfit->pose.places, .shapes = outfit->pose.shapes, .seen = outfit->pose.seen,
                 .hidden = outfit != them->shown, .too = somebody_seen_too(them)};
-        if (outfit == them->shown && count && somebody_seen_too(them) & SEEN_CAT && !viewer->in_shot)  // the game's camera is as near to it as it is to be
-            figures[count - 1].cat_left_out = cat_left_out(&outfit->character, &outfit->pose, true, viewer->sight.position);
+        if (outfit == them->shown && count)
+            figures[count - 1].cat_left_out = own_cat_left_out(viewer, &outfit->pose);
     }
     if (cat_can_come(&them->cat) && count < MOST_FIGURES) {
         const Pose *seen = somebody_cat(them), *pose = seen ? seen : &them->cat.pose;
@@ -1002,7 +1009,7 @@ static size_t put_after_images(Viewer *viewer, Figure figures[MOST_AFTER_IMAGES]
     for (size_t i = 0; i < them->after_image_count; i++) {
         const Pose *pose = &them->shown->before[i];
         figures[i] = (Figure){.character = &them->shown->character, .places = pose->places, .shapes = pose->shapes, .seen = pose->seen, .too = somebody_seen_too(them),
-            .faded = 1 - them->after_images[i].shows};
+            .faded = 1 - them->after_images[i].shows, .cat_left_out = own_cat_left_out(viewer, pose)};
     }
     return them->after_image_count;
 }

@@ -26,14 +26,15 @@ HIGH = {TWO: [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]}  # she leaps, so many metres
 BLADE = {ONE: [0, 0, 1, 1, 1, 0, 0, 0, 0, 0], TWO: [2, 2, 2, 0, 0, 0, 0, 0, 0, 0]}
 
 
-def fighter(bones=(), parts=(), clips=(), moves=(), own={}, sizes={}, late=0, leap=None, **more):
+def fighter(bones=(), parts=(), clips=(), moves=(), own={}, sizes={}, late=0, leap=None, shows=(), **more):
     """With more bones, parts and clips, if any; those that are not her own do not move but by these tracks, in every clip of hers,
-    or by its own, for some of her attacks, each by its number; and so with how large her hilt is. And if that is said, she comes out of the evade back into her second attack so many seconds late; or that takes her so far up and ahead."""
+    or by its own, for some of her attacks, each by its number; and so with how large her hilt is. And if that is said, she comes out of the evade back into her second attack so many seconds late; or that takes her so far up and ahead. Some of her
+    attacks, by their numbers, show the cat in her own model."""
     def doing(name, number, use=OTHER, goes_round=0, fights=1):
         high, ways = leap if leap and number == TWO else (HIGH.get(number, [0] * 10), AHEAD[number])
         large = sizes.get(number, BLADE.get(number, [0]))
         return clip(name, use, [track(POSITION, 0, *[(0, up, way) for up, way in zip(high, ways)]), track(WAY, 0, *[(0, 0, way) for way in ways]),
-                                track(SCALE, 10, *[(size,) * 3 for size in large]), *moves, *own.get(number, ())], len(ways), goes_round=goes_round, fights=fights)
+                                track(SCALE, 10, *[(size,) * 3 for size in large]), *moves, *own.get(number, ())], len(ways), goes_round=goes_round, fights=fights, shows_cat=number in shows)
 
     def round_and_round(name, speed, frames, use=OTHER, fights=0):
         ways = [(0, 0, speed * frame / 10) for frame in range(frames)]
