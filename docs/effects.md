@@ -4,10 +4,10 @@ Light, smoke, stars and bent pictures that the game plays with a clip. **N** or 
 
 ## Where they come from
 
-`tools\extract_character.cmd` writes them into a file of their own beside the character's, such as `Sunna.effects` (41 MB). `src\effects_file.h` says what is in it.
+`tools\extract_character.cmd` writes them into a file of their own beside the character's, such as `Sunna.effects` (43 MB). `src\effects_file.h` says what is in it.
 
 - **When and where one begins** is in the game's tables of events: by which clip, at which frame, how far from her, whether it goes with her, and in which clips it goes on.
-  In any other clip it is let go before its time (`EventTables.cs`).
+  In any other clip it is let go before its time (`EventTables.cs`). Some name only clips in which they never begin, as they were first made for those: they are not cut short.
 - **How long it lasts and how it goes** is in its prefab and in the game's settings for a fight.
 - **What it is made of** are sources of particles with the game's own numbers, clips that move them, textures, and shapes (`Effects.cs`, `Layouts.cs`).
 - **What draws it** are the game's own compiled programs, as they are, with the numbers of each material filled in (`EffectMaterials.cs`).
@@ -44,4 +44,6 @@ and names each that is left out, with the reason: `effect 0: ...`, `left out 1: 
 - Where a material has two programs, one of which fades near the camera, that one is taken if the material says how far. Which the game takes is not known.
 - Smoke has its own colour. In the game it takes on some of the light's, and is different in the shadow; how much, each of its scenes sets.
 - The lots are not the game's, so single particles are elsewhere.
+- In the second EX special attack rings of light spread before the camera in the game, and a wind blows about her. No effect goes with the camera here yet, and what the wind moves is not known.
+- A few sparks of the first EX special attack are pushed aside by less than 5 cm in the game. Here they are not.
 - That an effect which ends early fades as it does at its usual end is concluded: it stands nowhere.
