@@ -6,6 +6,7 @@
 enum { SPOTS_KEPT = 9000 };  // steps: more than what is recorded of them (recording.h), and before it the longest effect
 static_assert((int64_t)SPOTS_KEPT * EFFECT_STEP > 120 * 1000000 + 21 * 1000000);
 static const uint32_t kNoClip = UINT32_MAX;
+static const int64_t kRoundedOff = 1000;  // microseconds that are none, when it comes to when they went into a clip
 
 static int64_t in_microseconds(float seconds) { return llround((double)seconds * 1e6); }
 
@@ -56,6 +57,8 @@ static void begin_between(Effects *effects, const Clip *clip, int64_t since, flo
         if (beginning->clip != name || strcmp(beginning->figure.text, effects->figure.text))
             continue;
         int64_t at = since + in_microseconds(beginning->seconds - from_frame / clip->head->rate), round = in_microseconds(clip->head->length);
+        if (at < since && since - at < kRoundedOff)
+            at = since;
         for (; at < from && clip->head->goes_round && round > 0; at += round)
             ;
         for (; at >= from && at < until; at += round) {
@@ -90,21 +93,23 @@ static void note(Effects *effects, const Playing *playing)
     int64_t now = playing->time, before = past->noted;
     if (now % EFFECT_STEP == 0)
         *spot_at_step(past, now / EFFECT_STEP) = playing->spot;
-    bool goes_on = before >= 0 && doing.since == past->since && (doing.clip == past->clip || playing->character != past->character);
+    bool goes_on = before >= 0 && llabs(doing.since - past->since) < kRoundedOff && (doing.clip == past->clip || playing->character != past->character);
     if (goes_on) {
-        begin_between(effects, doing.clip, doing.since, doing.from, before + 1, now + 1);
+        begin_between(effects, doing.clip, past->since, past->from, before + 1, now + 1);
     } else {
-        int64_t left = doing.since < now ? doing.since : now;  // a clip that was picked begins once they have got to it; but they have left
-        left = left > before ? left : before < 0 ? 0 : before;
+        // A clip that was picked begins once they have got to it; but they have left. And what a key asks for counts from the step before it was
+        // pressed (playing.h), so from a time up to which the clip before has been noted already.
+        int64_t left = doing.since < now ? doing.since : now;
+        left = left > 0 ? left : 0;
         if (past->clip)
             begin_between(effects, past->clip, past->since, past->from, before + 1, left);
         let_go(effects, doing.clip, left);
         begin_between(effects, doing.clip, doing.since, doing.from, left, now + 1);
+        past->since = doing.since;
+        past->from = doing.from;
     }
     past->character = playing->character;
     past->clip = doing.clip;
-    past->since = doing.since;
-    past->from = doing.from;
     past->noted = now;
 }
 

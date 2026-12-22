@@ -90,6 +90,25 @@ class Beginnings(Seen):
         report, _ = self.after("press X\nwait 0.3\n", effects)
         self.assertEqual([one["began"] for one in self.effects_of(report).values()], [0, 0.1])
 
+    def test_a_key_pressed_at_any_time_begins_those_of_the_first_moment(self):
+        """What they do goes on in steps of 8 ms, and hardly ever is a key pressed at one of them."""
+        for clip, press in (("evade back", "press X\n"), ("strike one", "press F\n")):
+            for wait in (1, 1.0001, 1.004, 1.0079, 1.012, 1.0159):
+                with self.subTest(clip=clip, wait=wait):
+                    report, picture = self.after(f"wait {wait}\n{press}wait 0.1\n", with_sheet(clip, 0, place=(0.7, 1.2, 0)))
+                    (one,) = self.effects_of(report).values()
+                    self.assertAlmostEqual(one["began"], wait, delta=0.0081)
+                    self.assertIsNotNone(picture.box_of(is_red))
+
+    def test_in_the_same_attack_again_too(self):
+        """Each time an attack goes over into another, or into itself, its first moment is seen once."""
+        effects = with_sheet("strike one", 0, seconds=9)
+        effects.begin(0, "strike two", 0)
+        report, _ = self.after("wait 1.003\npress F\nwait 0.401\npress F\nwait 0.403\npress F\nwait 0.402\npress F\nwait 0.1\n", effects)
+        film = [one["began"] for one in self.effects_of(report).values()]
+        self.assertEqual(len(film), 4, film)
+        self.assertEqual(sorted(set(film)), film)
+
     def test_those_of_somebody_else_do_not_begin(self):
         """A file can have the effects of another who is on the stage with them."""
         effects = with_sheet()
@@ -106,15 +125,23 @@ class Endings(Seen):
         self.assertEqual([picture.box_of(is_red) is not None for _, picture in shown.values()], [True, False, False])
 
     def test_it_ends_early_where_the_game_says_so_and_only_there(self):
-        """She evades 0.3 s into her attack, or goes on into its end by herself."""
+        """She evades 0.3 s into her attack, which counts from the step before, at 0.296 s; or goes on into its end by herself."""
         def shows(stays, script):
             report, _ = self.after(script, with_sheet(seconds=5, goes=0.2, begins={"stays": stays}))
             return [one["shows"] for one in self.effects_of(report).values()]
         evades = "press F\nwait 0.3\npress X\nwait 0.1\n"
-        self.assertEqual(shows(["strike one", "strike, end"], evades), [0.5])
+        self.assertEqual(shows(["strike one", "strike, end"], evades), [0.48])
         self.assertEqual(shows((), evades), [1])
         self.assertEqual(shows(["strike one", "strike, end"], "press F\nwait 1.3\n"), [1])
         self.assertEqual(shows(["strike one"], "press F\nwait 1.3\n"), [])
+
+
+    def test_the_early_end_is_when_they_leave_the_clip_whenever_the_key_is_pressed(self):
+        for wait in (0.3, 0.3001, 0.304, 0.3079):
+            report, _ = self.after(f"press F\nwait {wait}\npress X\nwait 0.1\n", with_sheet(seconds=5, goes=0.2, begins={"stays": ["strike one"]}))
+            since = float(re.search(r"since (\S+) s", report["state"])[1])
+            (one,) = self.effects_of(report).values()
+            self.assertAlmostEqual(one["shows"], 1 - (wait + 0.1 - since) / 0.2, delta=0.006, msg=f"{wait}, {since}")
 
 
 class Places(Seen):
