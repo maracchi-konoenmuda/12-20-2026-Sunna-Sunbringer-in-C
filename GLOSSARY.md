@@ -171,3 +171,11 @@ _Avoid_: Blend shape, morph, shape key
 **Effect**:
 Light, particles or shapes the game plays with a clip.
 _Avoid_: VFX, FX, particle effect
+
+**Source**:
+What bears the particles of an effect, and says how they move and look. An effect has one or more.
+_Avoid_: Emitter, particle system
+
+**Bend**:
+Where an effect moves the picture behind it aside, as hot air does.
+_Avoid_: Distortion, refraction
