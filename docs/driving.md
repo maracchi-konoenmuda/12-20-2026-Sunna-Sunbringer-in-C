@@ -63,17 +63,22 @@ stand from any pace, to how the clip alone bends them: they are off by 1.4 degre
 As she sets off and goes on straight ahead, once the clip before is mixed out, a knee is off by up to 6.6 degrees, for a moment as its foot leaves the ground.
 With Sunbringer it is 2.1 as she stops, and 7.2 on her way: her clip of running draws her right foot forward by 2 to 3 cm while it stands, and here it stays.
 
+Her form Lindverne is driven by clips, a controller and numbers of her own as well. Her clips alone shift a foot by up to 6.7 cm, and by 0.86 on average; driven by 100 rows, it is 3.7 and 0.09.
+They draw a foot along the ground as she comes to rest, so one that is off by up to 7 cm glides to its place: lifted, it bent her knee by 22 degrees too much. Now a knee is off by 7.6 at most
+as she stops, and by 1.4 on her way.
+
 ## How quickly she turns, and when a foot steps
 
 No clip says that, nor does the game's data. `python tools/search_driving.py Sunna` tries some hundred settings through the viewer itself: it counts against
 them how far her feet shift, how rough the way of her hips is, and how long known turns take her. Quicker turns cost the others next to nothing, so most of those
 numbers end at the bounds it is given; she never comes round faster than she does in the fastest of her clips, the one that turns her back. The best is proved on rows that the search has not seen. What
-it found for each of them is in `found` in `Driving.cs`; a character who is not in it is driven by the numbers that the search began with, and the tool says so.
+it found for each of them, and for each form, is in `found` in `Driving.cs`; a character who is not in it is driven by the numbers that the search began with, and the tool says so.
 
-## Sunbringer's cape and hair
+## Sunbringer's cape and hair, and Lindverne's
 
 In every clip that she is driven by the animators keyed each bone of them, 150 in all, so nothing swings by itself: they move as in the game, and
 from one clip to the next they are mixed as the rest of her. `tests/test_her_driving.py` holds them to how far and how low they get in those clips.
+Lindverne's are keyed in all of them as well, 129 bones as she runs. Only what Moonlit alone has swings on her: ears, collar, strings, knots and what hangs on her shoes, 30 bones.
 
 ## What differs from the game
 

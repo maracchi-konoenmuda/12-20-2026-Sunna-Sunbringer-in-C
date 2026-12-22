@@ -111,7 +111,7 @@ Of Sunbringer in her default outfit no such value is left: what her materials ha
 
 - **Her lance.** It is a part of her figure in the menus, but hidden there and not on her figure in town. When the game shows it is a matter of her attacks (#38).
 - **Three shimmers about the lance** (`Sunbringer_Weapon_FX`), which are effects and go with it.
-- **All of Lindverne**, who hangs on the same figure (#35).
+- **All of Lindverne**, who hangs on the same figure: she has files of her own (`docs/forms.md`). Of her weapon the same holds as of the lance (#38).
 
 ## What differs from the trailer
 

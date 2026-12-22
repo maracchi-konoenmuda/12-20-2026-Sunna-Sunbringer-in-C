@@ -15,7 +15,7 @@ The second character, independent of Sunna.
 _Avoid_: Side character, NPC
 
 **Form**:
-One of the three figures in Sunbringer's model: Sunbringer, Lindverne and Campus Lead, each with a face, hair and weapon of her own.
+One of the three characters Sunbringer can be: Sunbringer, Lindverne and Campus Lead, each with a model, face, hair and weapon of her own.
 _Avoid_: Phase, transformation, variant
 
 **Cat**:

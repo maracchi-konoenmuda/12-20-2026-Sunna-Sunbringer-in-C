@@ -102,5 +102,5 @@ Of Sunbringer's not used, and why. The tool says which of her clothes has which 
 | `Tension`, `TopoMesh`, and in Moonlit `DecayBeg`, `DecayEnd`, `WaveNoisy` | as for Tea Break above |
 
 The tool also leaves out lines whose bones lie side by side instead of hanging from one another: the spirit's tail, for Sunbringer three bones for effects and, by the settings for her chest,
-those that begin at `Skn_L_Chest_Cj_01` and `Skn_R_Chest_Cj_01`. Those would have to be moved, not only turned; they stay as the clip has them. What is Lindverne's is left out with her.
+those that begin at `Skn_L_Chest_Cj_01` and `Skn_R_Chest_Cj_01`. Those would have to be moved, not only turned; they stay as the clip has them. What is Lindverne's is left out with her, and is in her own files.
 Friction and the width of ribbons are not used either.
