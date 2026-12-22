@@ -486,8 +486,8 @@ class HerOwnCat(HiddenRun):
         rows = [value.split(" | ") for name, value in self.report("now.txt").items() if name.startswith("row ")]
         clips = [row[2] for row in rows if len(row) == 4 and not row[3] and "Fac_" not in row[2]]
         self.assertGreater(len(clips), 100)
-        script = "".join(pick(name) + f"wait 0.4\nreport {i}.txt\n" for i, name in enumerate(clips))
-        self.after(script)
+        for first in range(0, len(clips), 30):  # not all in one go: that takes long on a busy machine
+            self.after("".join(pick(name) + f"wait 0.4\nreport {first + i}.txt\n" for i, name in enumerate(clips[first:first + 30])))
         found = {name for i, name in enumerate(clips) if self.report(f"{i}.txt")["cat"] == "in their own model"}
         parts = {name: self.report(f"{i}.txt")["shown parts"] for i, name in enumerate(clips)}
         self.assertEqual(found, {self.CLIPS + name for name in shows})
