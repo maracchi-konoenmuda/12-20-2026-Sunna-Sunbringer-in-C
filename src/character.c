@@ -42,17 +42,28 @@ static const void *take(Reader *reader, size_t count, size_t size, const char *w
     return taken;
 }
 
+// Eight bytes at a time, each by a table of its own: byte by byte it took most of the time in which the viewer opens, as the files are large.
 static uint32_t checksum_of(const uint8_t *bytes, size_t size)
 {
-    uint32_t table[256];
+    uint32_t tables[8][256];  // what a byte comes to with so many more after it
     for (uint32_t i = 0; i < 256; i++) {
-        table[i] = i;
+        tables[0][i] = i;
         for (int bit = 0; bit < 8; bit++)
-            table[i] = table[i] >> 1 ^ (table[i] & 1 ? 0xEDB88320u : 0);
+            tables[0][i] = tables[0][i] >> 1 ^ (tables[0][i] & 1 ? 0xEDB88320u : 0);
     }
+    for (int after = 1; after < 8; after++)
+        for (uint32_t i = 0; i < 256; i++)
+            tables[after][i] = tables[after - 1][i] >> 8 ^ tables[0][tables[after - 1][i] & 255];
     uint32_t sum = UINT32_MAX;
-    for (size_t i = 0; i < size; i++)
-        sum = sum >> 8 ^ table[(sum ^ bytes[i]) & 255];
+    size_t at = 0;
+    for (; size - at >= 8; at += 8) {
+        uint32_t next = 0;
+        for (int i = 0; i < 4; i++)
+            next ^= tables[7 - i][(sum >> 8 * i ^ bytes[at + i]) & 255] ^ tables[3 - i][bytes[at + 4 + i]];
+        sum = next;
+    }
+    for (; at < size; at++)
+        sum = sum >> 8 ^ tables[0][(sum ^ bytes[at]) & 255];
     return ~sum;
 }
 
