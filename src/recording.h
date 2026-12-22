@@ -17,7 +17,7 @@ enum { RECORDING_LARGEST = 256 * 1024 * 1024 };         // but no more than so m
 typedef struct Recorded {
     int64_t at;       // its time, in their time; no two have the same: one in another outfit at the very time of the last is a microsecond after it
     Playing playing;  // what it points to is not of that moment, but for clips
-    Pose pose;        // places and shapes are its own; it has no placed
+    Pose pose;        // places and shapes are its own; it has no placed, and what is seen of it says its playing
     CatNow cat;
     float *cats;      // its places and shapes, one behind the other; null if it was not there
     size_t size;      // of all this, in bytes

@@ -7,7 +7,7 @@ static void report_parts(const Character *character, const Pose *pose, uint32_t 
     const char *between = "";
     fprintf(out, "%s parts: ", shown ? "shown" : "hidden");
     for (uint32_t i = 0; i < character->part_count; i++)
-        if (part_is_there(&character->parts[i], pose->places, too) == shown) {
+        if (part_is_there(&character->parts[i], pose->seen[i], pose->places, too) == shown) {
             fprintf(out, "%s%s", between, character->parts[i].head->name.text);
             between = ", ";
         }
@@ -165,7 +165,7 @@ static void report_cat(const Somebody *them, Vector eye, FILE *out)
         return;
     const Character *character = &cat->file.character;
     const Matrix *places = (them->replay.looking ? &them->cat_then : &cat->pose)->places;
-    fprintf(out, "cat's clip: %s\ncat's frame: %.2f\n", now->doing.clip->head->name.text, now->doing.frame);
+    fprintf(out, "cat's clip: %s\ncat's frame: %.2f\ncat's state: %s\n", now->doing.clip->head->name.text, now->doing.frame, now->doing.state);
     fprintf(out, "cat's place: %.4f %.4f\ncat's facing: %.1f degrees\n", now->spot.x, now->spot.z, now->spot.turned * 180 / 3.14159265f);
     for (uint32_t i = 0; i < character->bone_count; i++)
         fprintf(out, "cat's bone %s: %.4f %.4f %.4f\n", character->bones[i].name.text, places[i].row[0][3], places[i].row[1][3], places[i].row[2][3]);
@@ -203,6 +203,7 @@ void viewer_report(const Viewer *viewer, FILE *out)
         replay_bar_report(&viewer->bar, &viewer->them.replay, out);
         report_character(&viewer->them.shown->character, &viewer->them.shown->pose, &viewer->them.shown->playing.swing, viewer->them.seen->clip, somebody_seen_too(&viewer->them), out);
         report_cat(&viewer->them, eye, out);
+        effects_report_whether(&viewer->them.cat_effects, "cat's effects", out);
         effects_report_shown(&viewer->them.cat_effects, "cat's effect", out);
         swing_report(&viewer->them.shown->playing.swing, viewer->them.seen->clip, &viewer->them.shown->pose, out);
     }

@@ -1,5 +1,5 @@
 """Sunna's attacks and evades, held against what her controller of a fight says, as it was read from the game: which state follows
-which, from which frame on, and at which frames her clips have her weapons at a size. Only who has her can run these."""
+which, from which frame on, at which frames her clips have her weapons at a size, and in which the game's table has them drawn. Only who has her can run these."""
 
 import itertools
 import math
@@ -19,6 +19,9 @@ HAMMER, GUN = {"Summer_Weapon_2A", "Summer_Weapon_2B", "Summer_Weapon_2C"}, {"Su
 SEEN = {"Attack_Normal_01": (HAMMER, 1, 20), "Attack_Normal_02": (HAMMER, 0, 45), "Attack_Normal_03": (GUN, 10, 26),
         "Attack_Normal_04": (HAMMER, 6, 53), "Attack_Rush": (HAMMER, 1, 22), "Attack_Special_01": (GUN, 0, 50), "Attack_ExSpecial_01": (GUN, 0, 92),
         "Attack_ExSpecial_01_End": (GUN, 0, 9), "Attack_ExSpecial_02": (HAMMER, 0, 30), "Attack_Counter": (HAMMER, 0, 54)}
+# While she holds the hammer, the small one that hangs on her bag is not there: in these frames, and in every other it is.
+SMALL_HAMMER = "Summer_Weapon_3"
+TAKEN_OFF = {"Attack_Normal_01": 21, "Attack_Normal_02": 46, "Attack_Normal_04": 53, "Attack_Rush": 24, "Attack_ExSpecial_02": 30, "Attack_Counter": 55}  # until then
 SPECIAL = {"E": "Attack_Special_01", "Z": "Attack_ExSpecial_01", "K": "Attack_ExSpecial_02", "8": "Attack_Counter"}  # by its key
 
 
@@ -139,7 +142,7 @@ class HerFighting(HiddenRun):
 
     def test_her_weapons_are_seen_in_the_frames_in_which_her_clips_have_them_and_in_no_others(self):
         """In all of her outfits. While two clips are mixed, a tenth of a second, what the one has is still there as the other begins. Her phone is never seen:
-        the clips of her EX specials have it at its size, but under the ground, where it stays as she goes on."""
+        the clips of her EX specials have it at its size, but under the ground, where it stays as she goes on. The small hammer on her bag is there whenever the big one is not."""
         for outfit in range(3):
             film = self.film("press V\n" * outfit + "wait 0.5\n" + "report a.txt\n" + "press F\n", 0.9) + \
                 self.film("press V\n" * outfit + "press F\nwait 0.6\npress F\nwait 0.6\npress F\nwait 0.8\npress F\n", 6) + \
@@ -153,6 +156,10 @@ class HerFighting(HiddenRun):
                 parts = report["shown parts"].split(", ")
                 seen = set(parts) & (HAMMER | GUN)
                 self.assertNotIn("Summer_Phone", parts)
+                back = TAKEN_OFF.get(state, 0)
+                if state == "none" or abs(self.frame(report) - back) > 1 or not back:
+                    with self.subTest(outfit=report["outfit"], state=state, small_hammer=report.get("state")):
+                        self.assertEqual(SMALL_HAMMER in parts, not back or self.frame(report) > back)
                 if state == "none" or self.frame(report) < 7 and state not in ("Idle",):
                     continue
                 weapon, first, last = SEEN.get(state, (set(), 0, 0))
@@ -208,14 +215,15 @@ class HerFighting(HiddenRun):
                 self.assertAlmostEqual(float(last["place"].split()[1]) - float(first["place"].split()[1]), goes[1] - goes[0], delta=0.01)
 
     def test_paused_slowed_down_and_looked_back_at_it_is_the_same_attack(self):
-        """Half a second into each, with her weapon: live, at a quarter of the speed, picture by picture, and when it has long been over."""
+        """28 frames into each, with her weapon: live, at a quarter of the speed, picture by picture, and when it has long been over. At the 30th the second EX special
+        puts it away, and a script's times are not exact enough to say on which side of that they are."""
         for key, state in SPECIAL.items():
-            now = f"press {key}\n" + f"wait {FRAME}\n" * 30
-            slowly = f"press Minus\npress Minus\npress {key}\nwait 2\n"
-            step_by_step = f"press {key}\npress Space\n" + "press Period\n" * 30
+            now = f"press {key}\n" + f"wait {FRAME}\n" * 28
+            slowly = f"press Minus\npress Minus\npress {key}\nwait {28 * 4 * FRAME}\n"
+            step_by_step = f"press {key}\npress Space\n" + "press Period\n" * 28
             back = now + f"wait {FRAME}\n" * 200 + "press Space\n" + "press Comma\n" * 200
             live, *others = (self.film(script, FRAME)[0] for script in (now, slowly, step_by_step, back))
-            self.assertEqual((self.state(live), round(self.frame(live))), (state, 30))
+            self.assertEqual((self.state(live), round(self.frame(live))), (state, 28))
             self.assertIn("looking back", others[2]["seen"])
             for name, other, off in zip(("slowly", "step by step", "looked back at"), others, (0.001, 0.001, 0)):  # a script gives times to a millionth of a second
                 with self.subTest(attack=state, seen=name):

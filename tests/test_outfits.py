@@ -14,7 +14,7 @@ import test_gaze
 import test_playing
 import test_time
 from hidden_run import VIEWER, HiddenRun
-from made_up import (DANCE, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SHAPE, STAND, TURN, body, bone, box, character, clip, cloth, joint, material, part, plain,
+from made_up import (DANCE, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SEEN, SHAPE, STAND, TURN, body, bone, box, character, clip, cloth, joint, material, part, plain,
                      point, sealed, shape, sway, track, with_tracks, worn)
 
 RED, BLUE = (255, 0, 0), (0, 0, 255)
@@ -44,13 +44,13 @@ def dressed(make, *others):
     return who
 
 
-def of_two_boxes():
+def of_two_boxes(hidden=()):
     """Her default outfit has a hat, and in the other she has a bag: each on a bone that the other has not. Her hand is another bone in each by its
-    number. In her dance her hand and her bag go up and down."""
+    number. In her dance her hand and her bag go up and down. The default outfit's hides the parts there of these numbers."""
     small = box((-0.1, -0.1, -0.1), (0.1, 0.1, 0.1))
     hip, hat, hand = bone("hip", -1, (0, 0.5, 0)), bone("hat", 0, (0, 0.6, 0)), bone("hand", 0, (0.5, 0, 0))
     up = [track(POSITION, 2, (0.5, 0, 0), (0.5, 0.4, 0), (0.5, 0, 0)), track(SHAPE, 1, (0,), (1,), (0,))]
-    clips = [clip("stand", STAND, [], 2), clip("dance", DANCE, up, 3)]
+    clips = [clip("stand", STAND, [], 2), clip("dance", DANCE, [*up, *(track(SEEN, number, (0,)) for number in hidden)], 3)]
     grin = shape("grin", [(0, (0, 0.1, 0))], 1)
     default = character(bones=[hip, hat, hand], textures=[plain(*RED, 255)], shapes=[shape("tilt", [(0, (0, 0.1, 0))], 0), grin],
                         parts=[part("hat", *small, joints=[joint(1)]), part("hand", *small, joints=[joint(2)])], clips=clips)
@@ -249,6 +249,13 @@ class Changing(Outfits):
             self.assertAlmostEqual(self.at(report, "hand")[1], 0.5 + 0.4 * share, delta=0.001)
             self.assertAlmostEqual(self.at(report, "bag")[1], 0.5 + 0.2 * share, delta=0.001)
             self.assertAlmostEqual(float(report["shape hand grin"]), share, delta=0.01)
+
+    def test_which_parts_a_clip_has_seen_each_outfit_says_of_its_own(self):
+        """The first of her parts is another thing in each."""
+        two = of_two_boxes(hidden=(0,))
+        for script, seen in (("press 1\nwait 3.1\n", "hand"), ("press V\npress 1\nwait 3.1\n", "bag, hand"), ("press 1\nwait 3.1\npress 0\nwait 3\n", "hat, hand")):
+            with self.subTest(script=script):
+                self.assertEqual(self.after(script, two)["shown parts"], seen)
 
 
 class GoingOn(Outfits):

@@ -520,6 +520,8 @@ void playing_take(Playing *playing, Pose *pose)
         set_down(playing, pose);
     gaze_lay(playing->character, &playing->gaze, playing->time, over(playing->spot), pose, &playing->gazed);
     swing_show(&playing->swing, playing->clip, playing->swung, playing->time, pose);
+    Moment now = playing_moment(playing);
+    pose_see(playing->character, &now, pose);
 }
 
 void playing_dress(const Playing *worn, Playing *playing)

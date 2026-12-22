@@ -250,6 +250,7 @@ uint32_t numbers_in_key(uint32_t moves)
         return 4;
     case TRACK_SHAPE:
     case TRACK_BLINK:
+    case TRACK_SEEN:
         return 1;
     default:
         return 0;
@@ -259,7 +260,7 @@ uint32_t numbers_in_key(uint32_t moves)
 // How many things there are that such a track can move.
 static uint32_t targets_of(const Character *character, uint32_t moves)
 {
-    return moves == TRACK_SHAPE ? character->shape_count : moves < TRACK_SHAPE ? character->bone_count : 1;
+    return moves == TRACK_SEEN ? character->part_count : moves == TRACK_SHAPE ? character->shape_count : moves < TRACK_SHAPE ? character->bone_count : 1;
 }
 
 static bool read_track(const Character *character, const ClipHead *clip, Track *track, Reader *reader)
@@ -277,6 +278,8 @@ static bool read_track(const Character *character, const ClipHead *clip, Track *
     for (uint32_t i = 0; i < head->keys; i++) {
         const float *key = &track->keys[(size_t)i * numbers];
         bool good = within(key, numbers, kFarthest);
+        if (good && head->moves == TRACK_SEEN)
+            good = *key == 0 || *key == 1;
         if (good && numbers == 4)
             good = fabsf(key[0] * key[0] + key[1] * key[1] + key[2] * key[2] + key[3] * key[3] - 1) < 0.01f;
         if (!good)
@@ -313,7 +316,7 @@ static bool has_track(const Clip *clip, uint32_t count, uint32_t moves, uint32_t
     return false;
 }
 
-// Gives the clip of an outfit what the default outfit's has besides, of all that both have. Its tracks come after its own.
+// Gives the clip of an outfit what the default outfit's has besides, of all that both have; what it says of parts is of others there. Its tracks come after its own.
 static void borrow_tracks(Clip *clip, const Clip *from, const int32_t *bones, const int32_t *shapes, uint32_t *count, TrackHead **heads)
 {
     uint32_t own = *count;
@@ -321,7 +324,7 @@ static void borrow_tracks(Clip *clip, const Clip *from, const int32_t *bones, co
         const Track *track = &from->tracks[i];
         TrackHead head = *track->head;
         int32_t target = head.moves == TRACK_SHAPE ? shapes[head.target] : head.moves < TRACK_SHAPE ? bones[head.target] : (int32_t)head.target;
-        if (target < 0 || has_track(clip, own, head.moves, (uint32_t)target))
+        if (target < 0 || head.moves == TRACK_SEEN || has_track(clip, own, head.moves, (uint32_t)target))
             continue;
         head.target = (uint32_t)target;
         **heads = head;
@@ -666,10 +669,10 @@ bool character_has_cat(const Character *character)
 static const float kNoSize = 0.01f;    // a clip has what is put away at nothing, or at a ten-thousandth of its size
 static const float kBeneath = -0.2f;   // metres: or it has the cat in their own model beneath the ground, where the plain stage hides it and the other does not
 
-bool part_is_there(const Part *part, const Matrix *places, uint32_t too)
+bool part_is_there(const Part *part, bool seen, const Matrix *places, uint32_t too)
 {
-    if (!part_is_seen(part, too) || part->head->shown == PART_SHOWN)
-        return part_is_seen(part, too);
+    if (!seen || !part_is_seen(part, too) || part->head->shown == PART_SHOWN)
+        return seen && part_is_seen(part, too);
     for (uint32_t i = 0; i < part->head->joints; i++)
         for (int axis = 0; axis < 3; axis++) {
             const Matrix *bone = &places[part->joints[i].bone];

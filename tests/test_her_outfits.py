@@ -112,7 +112,7 @@ class OutfitFile:
             for _ in range(tracks):
                 moves, target, keys = self.numbers("3I", at)
                 shared = shared or (moves < 3 and self.in_default[target] >= 0)
-                at += 12 + 4 * keys * (3, 4, 3, 1, 3, 4, 1)[moves]
+                at += 12 + 4 * keys * (3, 4, 3, 1, 3, 4, 1, 1)[moves]
             if not why_not:
                 before = found.get(name, (False, False))
                 found[name] = shared or before[0], bool(leaves) or before[1]

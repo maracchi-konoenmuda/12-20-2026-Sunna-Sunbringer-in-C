@@ -33,11 +33,16 @@ So a press waits until the clip can be left for it. Of two the later counts.
 
 ## Her weapons
 
-The game's files have them switched off in all her figures, and only the clips of a fight size them, down to nothing while she does not hold them.
-So they are seen in clips of a fight alone, whenever such a clip gives them a size, also if it is picked from the list. Outside of one they are put away, though the clips
-of town leave them at full size.
+The game's files have them switched off in all her figures. Two things say when one is seen in a fight, and both have to:
 
-Her phone stays hidden. The clips of her EX special attacks have it at full size too, but under the ground, where it stays as she goes on.
+- a table of the game's, `AnimatorZone`, with the frames of each state in which her hammer, her gun and her phone are drawn (`tools/extract_character/Zones.cs`);
+- the size that the clip gives them, down to nothing while she does not hold them.
+
+The same table takes something off her: the small hammer that hangs on her bag is gone for as long as she holds the big one. All that is the same in her three outfits, and holds
+for a clip that is picked from the list too. A few clips are played by no state of the controller, such as an attack together with a comrade: there the size alone says it.
+Outside of a fight her weapons are put away, though the clips of town leave them at full size.
+
+Her phone is drawn in none of these attacks. The clips of her EX specials have it at full size, but under the ground.
 
 ## What she is doing
 
@@ -53,7 +58,6 @@ at which she is, which key it answers, and which one waits. Two attacks of the s
 - After her first EX special attack the game gives only the second for a while. Here **E** and **Z** work then too.
 - The second EX special attack has a camera of its own in the game, and time slows down after an evade at the last moment. Neither is built.
 - What she earns for more power in the game changes some crossings. Here she has none of it.
-- That her weapons are switched on in a fight is concluded from her clips: it stands nowhere in the data.
 - In a fight the camera goes up with her when she leaps, as soon as her head or her middle is a little higher than as she stands (in the third attack a
   few centimetres), and looks a moment ahead, so that her head stays in the picture. **F2** and **F3** stay close on her. How the game's camera does it is not known.
 - The camera pays no heed to her weapons. Her hammer is as large as she is: where it swings past the camera, it fills the picture for a moment.

@@ -13,7 +13,7 @@ HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all t
 VERSION = 16
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
-POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK = range(7)  # what a track moves
+POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK, SEEN = range(8)  # what a track moves, or says of a part
 
 AS_PAINTED, DRAWN, FACE, EYES = 0, 1, 2, 3  # how a material is drawn
 
@@ -228,19 +228,46 @@ def character(called="Somebody", bones=None, textures=None, materials=None, part
 
 def call(clip, does, at=0, after=None, unseen_from=None, right=0, ahead=0, turned=0, into=0):
     """What becomes of the cat in one of their clips: at that frame of it, or so many seconds after it, it comes at that place, as they face, and is so many
-    seconds into that clip of its own. One that is there already is not seen from that other frame on until then."""
+    seconds into that of its own states. One that is there already is not seen from that other frame on until then."""
     return name(clip, 128) + struct.pack("<I5fIf", after is not None, at if after is None else after, at if unseen_from is None else unseen_from, right, ahead,
                                          turned, does, into)
 
 
-def leave(of_clip, at, to, blend=0):
-    """Where the cat leaves one of its clips for another: so many seconds into it, mixed over so many."""
-    return struct.pack("<IfIf", of_clip, at, to, blend)
+AT, WALKS, RUNS, STANDS, TOO_FAR = range(5)
 
 
-def cat(of_cat, calls=(), leaves=(), fades=0.5, version=1):
-    """The file of somebody's cat, as src/cat_file.h describes it, around that of the cat itself, which is a character's."""
-    return sealed(struct.pack("<2If", len(calls), len(leaves), fades) + b"".join([*calls, *leaves]) + of_cat, version, b"CAT FILE")
+def way(here, when, to, at=0, into=0, in_step=0, blend=0, beside=0):
+    """Where the cat leaves one of its states for another: when it is to do that, or so many seconds into it. It is mixed over so many, and it may be with them
+    from then on, wherever it was."""
+    return struct.pack("<3I2fIfI", here, to, when, at, into, in_step, blend, beside)
+
+
+def leave(here, at, to, blend=0, beside=0):
+    return way(here, AT, to, at, blend=blend, beside=beside)
+
+
+def bends(*points):
+    """A curve through these, which bends there."""
+    points = [*points, *points[-1:] * (4 - len(points))]
+    return [x for x, _ in points] + [y for _, y in points]
+
+
+# As the ticket has the game's numbers (#22), and what is ours made simple: how quickly it comes round, how far it keeps from them, how far it looks ahead for that and
+# how fast it gives way.
+FOLLOWS = {"aside_after": 0.25, "around_after": 0.5, "around_from": 5, "runs_from": 4.5, "stands_to": 3, "walks_from": 2, "walks_to": 5.5, "up_to": 2, "aside_runs_from": 3.5,
+           "sidewards": bends((0, 1), (2, 0), (4, -1), (6, -2)), "onwards": bends((0, 1.75), (1, 1.75), (4, -1.75)), "around_least": 1, "around_most": 3, "around_to": 1.745,
+           "walks_least": 1, "walks_most": 1.5, "waits_least": 1, "waits_most": 1.5, "too_far": 25, "too_far_for": 1, "not_again_for": 1, "right": -1, "ahead": -1, "fades": 0.1,
+           "quickly": 10, "at_most": 6, "clear": 0.7, "looks_ahead": 0.5, "aside_at_most": 6}
+
+
+def cat(of_cat, calls=(), ways=(), fades=0.5, version=2, states=None, moves=(), body=0, **follows):
+    """The file of somebody's cat, as src/cat_file.h describes it, around that of the cat itself, which is a character's. Of its states each says which clip that is; left as it
+    is, there is one for each clip. The moves are the states of theirs in which they get somewhere, and the body is the bone in the middle of it."""
+    clips = struct.unpack_from("<I", of_cat, HEAD.size + 2 * 64 + 6 * 4)[0] if len(of_cat) > 300 else 0
+    states = [(f"state {i}", i) for i in range(clips)] if states is None else states
+    numbers = [x for number in {**FOLLOWS, **follows}.values() for x in (number if isinstance(number, list) else [number])]
+    return sealed(struct.pack(f"<4IfI{len(numbers)}f", len(calls), len(states), len(ways), len(moves), fades, body, *numbers) + b"".join(calls) +
+                  b"".join(name(called) + struct.pack("<I", of_clip) for called, of_clip in states) + b"".join(ways) + b"".join(map(name, moves)) + of_cat, version, b"CAT FILE")
 
 
 def stage(picture, version=1):

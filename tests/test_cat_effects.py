@@ -179,7 +179,19 @@ class OfTheCat(WithACat):
     def test_one_that_hangs_on_no_bone_of_the_cat_is_told_and_hers_are_there(self):
         report = self.after("press E\nwait 0.6\n", effects=self.with_one(on_bone="nowhere").file(), size="900 600")
         self.assertIn("nowhere", report["card"])
+        self.assertIn("The cat's effects cannot be shown", report["card"])
+        self.assertIn("so it has none", report["card"])
+        self.assertNotIn("so there are none", report["card"])
         self.assertEqual((report["effects"], report["cat"]), ("on", "there"))
+        self.assertRegex(report["cat's effects"], "^cannot be used: .*nowhere")
+
+    def test_the_report_says_whether_the_cat_has_any(self):
+        self.assertEqual(self.after("press E\nwait 0.6\n", effects=self.with_one().file())["cat's effects"], "on")
+        self.assertEqual(self.after("press E\nwait 0.6\npress N\n", effects=self.with_one().file())["cat's effects"], "off")
+        self.assertEqual(self.after("press E\nwait 0.6\n", effects=None)["cat's effects"], "none")
+        damaged = self.after("press E\nwait 0.6\n", effects=self.with_one().file()[:-9], size="900 600")
+        self.assertRegex(damaged["effects"], "^cannot be used: ")
+        self.assertIn("so there are none", damaged["card"])
 
 
 if __name__ == "__main__":

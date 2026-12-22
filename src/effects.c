@@ -357,14 +357,20 @@ void effects_report_shown(const Effects *effects, const char *called, FILE *out)
     }
 }
 
+void effects_report_whether(const Effects *effects, const char *called, FILE *out)
+{
+    fprintf(out, "%s: ", called);
+    if (effects_can_be_seen(effects))
+        fprintf(out, effects->off ? "off\n" : "on\n");
+    else
+        fprintf(out, *effects->why_not.text ? "cannot be used: %s\n" : "none\n", effects->why_not.text);
+}
+
 void effects_report(const Effects *effects, FILE *out)
 {
-    fprintf(out, "effects: ");
-    if (!effects_can_be_seen(effects)) {
-        fprintf(out, *effects->why_not.text ? "cannot be used: %s\n" : "none\n", effects->why_not.text);
+    effects_report_whether(effects, "effects", out);
+    if (!effects_can_be_seen(effects))
         return;
-    }
-    fprintf(out, effects->off ? "off\n" : "on\n");
     effects_report_shown(effects, "effect", out);
     for (uint32_t i = 0; i < effects->file.head->left_out; i++)
         fprintf(out, "left out %u: %s: %s\n", i + 1, effects->file.left_out[i].what.text, effects->file.left_out[i].why.text);
