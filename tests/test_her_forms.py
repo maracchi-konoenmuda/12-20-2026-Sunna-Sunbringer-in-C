@@ -1,4 +1,4 @@
-"""Sunbringer's form Lindverne, as the game has the two of them change into one another. Only who has them can run these."""
+"""Sunbringer's forms: how the game has her and Lindverne change into one another, and what is Campus Lead's own. Only who has them can run these."""
 
 import math
 import subprocess
@@ -12,17 +12,19 @@ sys.path.insert(0, str(ROOT / "tools"))
 import measure_driving as measured  # noqa: E402
 
 
-@unittest.skipUnless((OWN / "Sunbringer.Lindverne.form").exists(), "there is no game data of Sunbringer's form here")
-class HerForms(HiddenRun):
-    # By which clip each comes, and when whoever leaves is gone, in seconds.
-    CHANGES = {"Lindverne": ("UI_EtoS2", "Sunbringer", 0.917), "Sunbringer": ("UI_S2toD", "Lindverne", 0.65)}
-    TO = {"Lindverne": "press F5\n", "Sunbringer": "hold Shift\npress F5\nlet go Shift\n"}  # from the other of the two
-
+class InHerRoom(HiddenRun):
     def after(self, script):
         (self.folder / "script.txt").write_text(f"resize 480 360\npress H\n{script}report now.txt\n", encoding="utf-8")
         done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--character", "Sunbringer"], cwd=self.folder, capture_output=True, text=True, encoding="utf-8", timeout=120)
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         return self.report("now.txt")
+
+
+@unittest.skipUnless((OWN / "Sunbringer.Lindverne.form").exists(), "there is no game data of Sunbringer's form here")
+class HerForms(InHerRoom):
+    # By which clip each comes, and when whoever leaves is gone, in seconds.
+    CHANGES = {"Lindverne": ("UI_EtoS2", "Sunbringer", 0.917), "Sunbringer": ("UI_S2toD", "Lindverne", 0.65)}
+    TO = {"Lindverne": "press F5\n", "Sunbringer": "hold Shift\npress F5\nlet go Shift\n"}  # from the other of the two
 
     def test_whoever_leaves_is_gone_once_the_clip_has_her_under_the_ground(self):
         """That is after the last frame that has her hips above it: they stay under it from then on, and were above it all the time before."""
@@ -81,6 +83,62 @@ class HerForms(HiddenRun):
             self.assertNotIn("leaving", self.report("c.txt"))
             for names, wanted in ((("a.txt", "b.txt"), speeds[0]), (("d.txt", "now.txt"), speeds[1])):
                 self.assertAlmostEqual(math.dist(*([float(x) for x in self.report(name)["place"].split()] for name in names)), wanted, delta=0.03 * wanted, msg=pace)
+
+
+@unittest.skipUnless((OWN / "Sunbringer.Campus-Lead.form").exists(), "there is no game data of Campus Lead here")
+class CampusLead(InHerRoom):
+    ROUND = ["Lindverne", "Campus Lead", "Sunbringer"]  # the game numbers the sizes of their figures 03, 02 and 01: that is Sunbringer, then these two
+    BACK = "hold Shift\npress F5\nlet go Shift\n"
+    # The clips of the menus in which the game has her weapon in the room. In all others it is under the floor; and her figure in town, which her moods are played on too, has none.
+    ARMED = {"Default": {"Gacha_Start", "Gacha_Loop", "Gacha_Loop_02", "UI_CharSel_Loop_02", "UI_CharSel_Loop_03", "UI_MainPage_01"}}
+    ARMED["Moonlit"] = ARMED["Default"] - {"UI_MainPage_01"}
+
+    def test_they_go_round_by_their_size_and_with_shift_the_other_way(self):
+        for outfit, wear in (("Default", ""), ("Moonlit", "press V\n")):
+            for keys, order in (("press F5\n", self.ROUND), (self.BACK, [*self.ROUND[1::-1], self.ROUND[2]])):
+                self.after(wear + "".join(f"{keys}report {i}.txt\nwait 4\n" for i in range(3)))
+                self.assertEqual([(self.report(f"{i}.txt")["character"], self.report(f"{i}.txt")["outfit"]) for i in range(3)], [(form, outfit) for form in order])
+
+    def test_into_her_and_out_of_her_the_other_is_there_at_once_where_she_stood(self):
+        """No clip of the game turns another into her alone, or her into another."""
+        for file in FILES:
+            if file.stem != "Sunna":
+                self.assertNotIn("Campus Lead", {clip["becomes"] for clip in measured.Data(file).clips}, file.stem)
+            if file.stem == "Campus-Lead":
+                self.assertEqual({clip["becomes"] for clip in measured.Data(file).clips}, {""})
+        for begin, keys, comes in (("press F5\nwait 5\n", "press F5\n", "Campus Lead"), ("", self.BACK, "Campus Lead"), (self.BACK, "press F5\n", "Sunbringer"), (self.BACK, self.BACK, "Lindverne")):
+            with self.subTest(begin=begin, comes=comes):
+                before = self.after(f"{begin}hold D\nwait 1\nlet go D\nwait 4\n")
+                now = self.after(f"{begin}hold D\nwait 1\nlet go D\nwait 4\n{keys}")
+                self.assertEqual((now["character"], now["facing"], now["place"]), (comes, before["facing"], before["place"]))
+                self.assertNotIn("leaving", now)
+                self.assertTrue(now["clip"].endswith("_MC_Idle_Loop"), now["clip"])
+                self.assertGreater(of_the_body(now, "Pelvis")[1], 0.6)
+
+    def test_her_weapon_is_seen_in_the_clips_that_have_it_in_the_room_and_in_no_other(self):
+        """Each clip in turn, in both outfits, once she has passed into it. Where it is seen it is with her."""
+        for outfit, wear in (("Default", ""), ("Moonlit", "press V\n")):
+            open_list = f"{self.BACK}{wear}press L\ntype _\n"
+            rows = [about.split(" | ") for row, about in self.after(open_list).items() if row.startswith("row ")]
+            clips = [(number, row[2]) for number, row in enumerate(rows) if len(row) == 4 and not row[3]]
+            self.assertGreater(len(clips), 115)
+            script, at = open_list, 1
+            for number, _ in clips:
+                script += "press Down\n" * (number - at) + f"press Enter\nwait 0.5\nreport {number}.txt\n"
+                at = number
+            self.after(script)
+            armed = set()
+            for number, name in clips:
+                report = self.report(f"{number}.txt")
+                self.assertIn("CampusLead_Weapon", report["shown parts"] + report["hidden parts"], name)
+                if "CampusLead_Weapon" in report["shown parts"]:
+                    self.assertEqual(report["clip"], name)
+                    armed.add(name.split("_Ani_")[1])
+                    low, high = ([float(x) for x in corner.split()] for corner in report["part CampusLead_Weapon fills"].split(" to "))
+                    self.assertGreater(low[1], -0.06, name)
+                    self.assertGreater(math.dist(low, high), 0.8, name)
+                    self.assertLess(math.dist([(a + b) / 2 for a, b in zip(low, high)], of_the_body(report, "Pelvis")), 1.5, name)
+            self.assertEqual(armed, self.ARMED[outfit], outfit)
 
 
 if __name__ == "__main__":
