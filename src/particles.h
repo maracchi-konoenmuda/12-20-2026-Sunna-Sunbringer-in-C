@@ -43,6 +43,7 @@ typedef struct Played {
     const Effect *effect;  // null if none has begun
     int64_t time;          // since it began, in microseconds
     int64_t let_go;        // the same, when it is: from then on nothing is born, and it goes
+    float seen;            // how much is seen, from 0 to 1, of what does not stay on the stage
     Flow *flows;           // one for each source
     Matrix *nodes;         // on the stage
 } Played;

@@ -92,6 +92,18 @@ class HerEffects(Seen):
                 self.assertEqual(seen[2][0], {})
                 self.assertNotEqual(seen[2][1], seen[0][1])
 
+    def test_the_hearts_on_the_eyes_of_the_cat_lie_over_nothing_once_that_is_behind_the_camera_or_gone(self):
+        """Their program has them half a metre nearer to the camera, for the cat's face. It flies past there; then the picture is as without a cat."""
+        for then in ("wait 2.1\n", "wait 1.6\npress 1\nwait 1\n"):
+            with self.subTest(then=then):
+                pictures = []
+                for hidden in ("", "press C\n"):
+                    self.film(f"resize 640 360\npress B\n{hidden}wait 1\npress K\n{then}press H\npicture seen.png\n", FRAME)
+                    pictures.append(self.picture("seen.png"))
+                with_it, without = pictures
+                differ = sum(max(abs(a - b) for a, b in zip(one[x:x + 3], other[x:x + 3])) > 40 for one, other in zip(with_it.rows, without.rows) for x in range(0, len(one), 3))
+                self.assertLess(differ, 640 * 360 / 100)
+
     def test_the_two_clips_of_the_list_that_no_key_plays_have_none_in_the_game(self):
         for clip in ("Attack_ExSpecial_01_02", "Attack_ExSpecial_03"):
             for report in self.film(f"resize 480 360\npress L\ntype {clip}\npress Enter\npress L\nwait 0.3\n", 0.9, 0.3):

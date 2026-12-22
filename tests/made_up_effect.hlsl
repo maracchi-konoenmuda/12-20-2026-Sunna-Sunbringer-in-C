@@ -40,6 +40,14 @@ Pixel flat_vs(Corner corner)
     return pixel;
 }
 
+// The same, but 0.5 m nearer to who looks on, as some of the game's have it for what is to lie before a face.
+Pixel nearer_vs(Corner corner)
+{
+    float3 eye = -mul(float3(to_view._m03, to_view._m13, to_view._m23), (float3x3)to_view);
+    corner.place += normalize(eye - corner.place) * 0.5;
+    return flat_vs(corner);
+}
+
 // Of one colour, as far as it shows.
 float4 flat_ps(Pixel pixel) : SV_Target
 {

@@ -1,5 +1,7 @@
 // The effects of somebody's clips, or of the cat's: which have begun, when and where, and how they are at any time that can be looked back at.
 //
+// What hangs on a bone and goes with it is seen as much as they are, and gone with them. But what it has let go on the stage, such as smoke, ends there by itself.
+//
 // They go by what is done alone (Acts), and are told of it as time passes. What is kept is only that; every picture of an effect is
 // worked out from its beginning, in steps that lie at the same times whatever the rate of pictures (particles.h). So an effect looks the same
 // live, looked back at, paused and at any rate; and whoever goes back does not undo anything.
@@ -21,6 +23,7 @@ typedef struct Acts {
     Spot spot;
     const Matrix *places;  // of their bones, on the stage; null if none of their effects hangs on one
     uint32_t came;         // another number: they are at another place at once. What has begun stays behind
+    float seen;            // how much of them, from 0 to 1, and with them of what hangs on their bones
 } Acts;
 
 typedef struct Begun {

@@ -1,6 +1,7 @@
 #include "particles.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 static const Vector kRight = {1, 0, 0}, kUp = {0, 1, 0}, kAhead = {0, 0, 1};
 
@@ -337,16 +338,47 @@ static bool show_sheet(const Source *source, const NodePlace *node, const Eye *e
 
 // ---- Ribbons ----
 
+static const float kSamePlace = 1e-4f;  // metres
+
 enum { SMOOTHED = 4, MOST_SMOOTHED = (MOST_RIBBON_PLACES + 1) * SMOOTHED };  // places for each that was left
 
-static Vector on_a_curve(const Vector *four, float t)  // Catmull and Rom's, through the second and third
+// Which way the curve goes through the middle one of three, in the time from one end of its part to the other. At its ends two of the three are the same.
+static Vector passes(Vector before, Vector at, Vector after, float part)
 {
-    float t2 = t * t, t3 = t2 * t;
-    float by[] = {(-t3 + 2 * t2 - t) / 2, (3 * t3 - 5 * t2 + 2) / 2, (-3 * t3 + 4 * t2 + t) / 2, (t3 - t2) / 2};
-    Vector at = {};
-    for (int i = 0; i < 4; i++)
-        at = sum(at, scaled(four[i], by[i]));
-    return at;
+    float come = sqrtf(length_of(from_to(before, at))), go = sqrtf(length_of(from_to(at, after)));
+    if (come <= 0 && go <= 0)
+        return (Vector){};
+    if (come <= 0 || go <= 0)
+        return scaled(from_to(before, after), part / (come + go));
+    Vector way = sum(scaled(from_to(before, at), 1 / come), scaled(from_to(at, after), 1 / go));
+    return scaled(sum(way, scaled(from_to(before, after), -1 / (come + go))), part);
+}
+
+// Catmull and Rom's, through the second and third. It takes its time by how far apart they are: else it would swing out over a place that has another close
+// by, and back, and the band would fold over itself there.
+static Vector on_a_curve(const Vector *four, float t)
+{
+    float t2 = t * t, t3 = t2 * t, part = sqrtf(length_of(from_to(four[1], four[2])));
+    Vector leaves = passes(four[0], four[1], four[2], part), arrives = passes(four[1], four[2], four[3], part);
+    return sum(sum(scaled(four[1], 2 * t3 - 3 * t2 + 1), scaled(leaves, t3 - 2 * t2 + t)), sum(scaled(four[2], 3 * t2 - 2 * t3), scaled(arrives, t3 - t2)));
+}
+
+// Goes on with both edges of the band. Where it bends more tightly than it is wide, the inner one would run back and forth again, and the band cover that spot
+// more than once, in spikes: so an edge waits as long as it would come to lie behind the line across the band, as that is seen from the eye.
+static void go_on(const Eye *eye, Vector edges[2], const Vector next[2])
+{
+    Vector was[2], is[2];
+    for (int v = 0; v < 2; v++) {
+        was[v] = or_else(from_to(eye->at, edges[v]), eye->ahead);
+        is[v] = or_else(from_to(eye->at, next[v]), eye->ahead);
+    }
+    Vector ahead = cross(sum(was[0], was[1]), from_to(was[0], was[1]));
+    bool waits[2];
+    for (int v = 0; v < 2; v++)
+        waits[v] = along(from_to(was[v], is[v]), ahead) < 0;
+    for (int v = 0; v < 2; v++)
+        if (!waits[v] || waits[1 - v])  // both: it goes back the way it came
+            edges[v] = next[v];
 }
 
 static Tinge ribbon_colour(const Played *played, const Source *source, const Particle *one)
@@ -363,7 +395,10 @@ static bool show_ribbon(const Played *played, const Source *source, const NodePl
     uint32_t count = 0;
     for (uint32_t i = 0; i < one->ribbon_places; i++)
         given[count++] = source->on_stage || source->ribbon_on_stage ? left[i].at : out_of_node(node, left[i].at);
-    given[count++] = source->on_stage ? one->at : out_of_node(node, one->at);
+    Vector head = source->on_stage ? one->at : out_of_node(node, one->at);
+    if (count && length_of(from_to(given[count - 1], head)) < kSamePlace)
+        count--;
+    given[count++] = head;
     if (count < 2)
         return true;
     uint32_t all = 0;
@@ -385,7 +420,7 @@ static bool show_ribbon(const Played *played, const Source *source, const NodePl
     float wide = source->ribbon_as_wide ? size_of(played, source, one, at).x * (source->ribbon_on_stage ? 1 : node->scale.x) : 1;
     Tinge whole_tint = ribbon_colour(played, source, one);
     uint32_t from = (uint32_t)seen->corner_count;
-    Vector side = {};
+    Vector side = {}, edges[2] = {};
     for (uint32_t i = 0; i < all; i++) {
         Vector way = from_to(places[i ? i - 1 : 0], places[i + 1 < all ? i + 1 : i]), out = from_to(eye->at, places[i]);
         side = or_else(cross(way, out), side);
@@ -396,9 +431,14 @@ static bool show_ribbon(const Played *played, const Source *source, const NodePl
         times_colour(&colour, whole_tint);
         for (int k = 0; k < 3; k++)
             colour.part[k] = as_light(colour.part[k]);
+        Vector next[] = {sum(places[i], scaled(side, -half)), sum(places[i], scaled(side, half))};
+        if (i)
+            go_on(eye, edges, next);
+        else
+            memcpy(edges, next, sizeof edges);
         for (int v = 0; v < 2; v++) {
             SeenCorner *corner = &seen->corners[seen->corner_count++];
-            *corner = (SeenCorner){.place = sum(places[i], scaled(side, v ? half : -half)), .normal = scaled(eye->ahead, -1), .tangent = {1, 0, 0, 1}};
+            *corner = (SeenCorner){.place = edges[v], .normal = scaled(eye->ahead, -1), .tangent = {1, 0, 0, 1}};
             for (int k = 0; k < 4; k++)
                 corner->colour[k] = colour.part[k];
             corner->given[0][0] = source->ribbon_tiled ? gone : part;
@@ -425,10 +465,21 @@ static int by_distance(const void *a, const void *b)
     return one->which < other->which ? -1 : one->which > other->which;
 }
 
-static Piece piece_of(const Played *played, const Source *source, int32_t material, size_t first, const EffectsSeen *seen, float away)
+static Piece piece_of(const Played *played, const Source *source, int32_t material, bool on_stage, size_t first, const EffectsSeen *seen, float away)
 {
     return (Piece){.material = (uint32_t)material, .first = (uint32_t)first, .count = (uint32_t)(seen->index_count - first), .order = source->order,
-        .queue = played->effects->materials[material].queue, .away = away, .shows = played_shows(played), .seconds = (float)played->time / 1e6f};
+        .queue = played->effects->materials[material].queue, .away = away, .shows = played_shows(played) * (on_stage ? 1 : played->seen), .seconds = (float)played->time / 1e6f};
+}
+
+// Takes back what was added since then if all of it is behind the eye. The programs of some materials have a thing nearer to the eye than it is, so that it lies
+// before a face: one that is right behind the eye would come out on its other side.
+static void leave_out_behind(const Eye *eye, EffectsSeen *seen, size_t first_corner, size_t first)
+{
+    for (size_t i = first_corner; i < seen->corner_count; i++)
+        if (along(from_to(eye->at, seen->corners[i].place), eye->ahead) > 0)
+            return;
+    seen->corner_count = first_corner;
+    seen->index_count = first;
 }
 
 static bool show_source(const Played *played, const Source *source, const Flow *flow, const Eye *eye, EffectsSeen *seen)
@@ -437,7 +488,7 @@ static bool show_source(const Played *played, const Source *source, const Flow *
         return true;
     NodePlace node = node_place(played, source);
     float nearest = INFINITY;
-    if (source->drawn != DRAWN_NOT && source->material >= 0) {
+    if (source->drawn != DRAWN_NOT && source->material >= 0 && (source->on_stage || played->seen > 0)) {
         InTurn *turns = malloc(flow->count * sizeof *turns);
         if (!turns)
             return false;
@@ -451,18 +502,21 @@ static bool show_source(const Played *played, const Source *source, const Flow *
         size_t first = seen->index_count;
         bool shown = true;
         for (uint32_t i = 0; shown && i < flow->count; i++) {
+            size_t own_corner = seen->corner_count, own = seen->index_count;
             Aspect aspect = aspect_of(played, source, &node, &flow->particles[turns[i].which]);
             shown = source->drawn == DRAWN_AS_MESH ? show_mesh(played, source, &node, eye, &aspect, seen) : show_sheet(source, &node, eye, &aspect, seen);
+            leave_out_behind(eye, seen, own_corner, own);
         }
         free(turns);
-        if (!shown || !seen_add_piece(seen, piece_of(played, source, source->material, first, seen, nearest + source->further)))
+        if (!shown || !seen_add_piece(seen, piece_of(played, source, source->material, source->on_stage, first, seen, nearest + source->further)))
             return false;
     }
-    for (uint32_t i = 0; source->has_ribbon && source->ribbon_material >= 0 && i < flow->count; i++) {
+    bool stays = source->on_stage || source->ribbon_on_stage;
+    for (uint32_t i = 0; source->has_ribbon && source->ribbon_material >= 0 && (stays || played->seen > 0) && i < flow->count; i++) {
         size_t first = seen->index_count;
         nearest = INFINITY;
         if (!show_ribbon(played, source, &node, eye, &flow->particles[i], flow->ribbons + (size_t)i * MOST_RIBBON_PLACES, seen, &nearest) ||
-            !seen_add_piece(seen, piece_of(played, source, source->ribbon_material, first, seen, nearest)))
+            !seen_add_piece(seen, piece_of(played, source, source->ribbon_material, stays, first, seen, nearest)))
             return false;
     }
     return true;
