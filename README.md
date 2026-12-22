@@ -32,6 +32,8 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **W A S D** | drive her over the stage, as you see her: she runs. **Shift** to sprint, **Ctrl** to walk. Let go, and she comes to stand |
 | **F** | she attacks; again and again, and she goes through her four attacks. Pressed a little too early it waits. Out of an evade or a run it is another attack |
 | **X** | she evades: backwards, or forwards while she is driven |
+| **E**, **Z**, **K** | her special attack, her first and her second EX special attack. **K** soon after **Z**, and the one leads into the other |
+| **8** | her counter |
 | **Tab** | the mouse looks round, as in a game; its left button then attacks and its right one evades. **Tab** or **Esc** gives the cursor back |
 | **0** | she stands again where she is, facing the front, and no longer as in a fight; a mood ends by its own clip first |
 | **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves. Driven, she keeps her way until you press anew or turn the camera |
@@ -178,7 +180,7 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `driving.c` | drives a character over the stage by their own clips ([how](docs/driving.md)) |
 | `feet.c` | keeps a foot where it came down meanwhile |
 | `drive_keys.c` | the keys for that |
-| `act_keys.c` | the keys that ask for something once: to attack or to evade ([how she does it](docs/fighting.md)) |
+| `act_keys.c` | the keys that ask for something once: to attack in one way or another, or to evade ([how she does it](docs/fighting.md)) |
 | `swing.c` | how what hangs on them swings where the clip leaves it still ([what does](docs/what-swings.md)) |
 | `camera.c`, `vector.h` | the camera that goes round, glides and follows, and places and turns in space |
 | `framing.c` | where she, her upper body and her face are for the one-key views, and which way they face |
