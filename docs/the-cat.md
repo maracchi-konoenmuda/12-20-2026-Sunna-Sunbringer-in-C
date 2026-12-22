@@ -73,7 +73,7 @@ As it fades, more and more of its pixels are left out, evenly, and so is its sha
   game's own clips and distances, but here is more room to run on and on. When she runs away from the camera, it is then behind the camera, and not seen.
 - In the game it finds its way round walls. There are none here.
 - The camera is in another place in the game. Here the cat flies wherever its clip leads it, and that may be straight through the camera. So more and more of it is left out from half a metre
-  on, and nothing is left at 5 cm. The camera stays where it is, or it would be thrown about at each attack; the one-key views have Sunna in them, as without the cat.
+  on, and nothing is left at 5 cm, but for the shot of her ultimate, whose camera is the game's own. The camera stays where it is, or it would be thrown about at each attack; the one-key views have Sunna in them, as without the cat.
 - The wind about her in her second EX special attack, which moves what swings on her, is not built.
 - The tail of the one in her own model does not swing, as before (`docs/what-swings.md`).
 - In the game the first EX special attack has two frames for its coming, one for a cat that is there and one for a new one. Here it is one.

@@ -34,6 +34,8 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **X** | she evades: backwards, or forwards while she is driven |
 | **E**, **Z**, **K** | her special attack, her first and her second EX special attack. **K** soon after **Z**, and the one leads into the other |
 | **8** | her counter |
+| **Q** | her ultimate. Its beginning is seen through the game's own camera, which cannot be moved; then you look at her from behind |
+| **M** | her chain attack |
 | **9** | the fight is over: she stands as every day, and her cat goes |
 | **C** | her cat, which **E**, **Z** and **K** call: hidden, and shown again |
 | **N** | the effects of her attacks and evades, and of her cat: off, and on again |
