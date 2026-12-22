@@ -11,6 +11,7 @@ import unittest
 import made_up
 from hidden_run import ROOT, VIEWER, HiddenRun
 from test_driving import walker
+from test_fighting import fighter
 from made_up import (BLINK, DANCE, EXPRESSION, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SCALE, SHAPE, STAND, TURN, WAY, body, bone, box, character, clip,
                      clip_not_to_be_played, cloth, gaze, joint, material, part, plain, point, sealed, shape, spring, stuff,
                      sway, texture, track, vertex)
@@ -52,7 +53,7 @@ def whole():
     return character("Somebody", bones, textures, materials, parts, shapes, clips, cloths, felt=(0, 0.25, 0.5), looks=gaze(0, 1, (2, 3)))
 
 
-DRIVING_SIZE = 4700  # about as much of the end of walker() says how she is driven
+DRIVING_SIZE = 5200  # about as much of the end of walker() says how she is driven
 DRIVE = """hold W
 hold Shift
 wait 1
@@ -169,7 +170,7 @@ class Damaged(HiddenRun):
             "triangles past all numbers": dict(parts=[part("p", plate, turn, sections=[(0xFFFFFFFF, 3, 0)])]),
             "two thirds of a triangle": dict(parts=[part("p", plate, turn, sections=[(0, 2, 0)])]),
             "a material that is not there": dict(parts=[part("p", plate, turn, sections=[(0, 3, 1)])]),
-            "neither shown nor hidden": dict(parts=[part("p", plate, turn, shown=2)]),
+            "neither shown nor hidden, nor in a fight alone": dict(parts=[good, part("p", plate, turn, shown=3)]),
             "nothing to be seen": dict(parts=[]),
             "a shape of no part": dict(shapes=[shape("s", [], 1)]),
             "a shape without a name": dict(shapes=[shape("", [])]),
@@ -194,6 +195,7 @@ class Damaged(HiddenRun):
             "a clip in no group": dict(clips=[clip("c", STAND, [], 2, group="")]),
             "a button with a line break": dict(clips=[clip("c", STAND, [], 2, button="a\nb")]),
             "a clip that goes round more than round": dict(clips=[clip("c", DANCE, [], 2, goes_round=2)]),
+            "a clip that is neither of a fight nor not": dict(clips=[clip("c", DANCE, [], 2, fights=2)]),
             "an idle clip that ends": dict(clips=[clip("c", STAND, [], 2, goes_round=0)]),
             "a clip that is followed by none there is": dict(clips=[clip("c", OTHER, [], 2, then=1)]),
             "a clip that is followed by one before the first": dict(clips=[clip("c", OTHER, [], 2, then=-2)]),
@@ -241,6 +243,15 @@ class Damaged(HiddenRun):
         for name, wrong in cases.items():
             with self.subTest(name):
                 self.told(character(**{"parts": [good], **wrong}))
+
+    def test_a_fight_that_makes_no_sense_is_refused(self):
+        """What her first attack is, and what key the last crossing in the file asks for."""
+        good = fighter()
+        attack, last_pressed = good.index(made_up.name("Attack_01")), len(good) - 44 + 20
+        for wrong, at, number in (("doing what nobody does", attack + 68, 7), ("standing by what does not go round", attack + 68, 0), ("a state without a name", attack, 0),
+                                  ("a key there is not", last_pressed, 4), ("two keys at once", last_pressed, 3)):
+            with self.subTest(wrong):
+                self.told(sealed(good[HEAD:at] + struct.pack("<I", number) + good[at + 4:]))
 
     def test_numbers_of_things_that_cannot_be(self):
         good = whole()

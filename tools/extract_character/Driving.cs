@@ -254,6 +254,7 @@ static partial class ExtractCharacter
                 int exit = t.m_UseFrameCount ? t.m_FrameCount : (int)MathF.Round(t.m_ExitTime * leaves.Frames);
                 int latest = Math.Min(asks.Last, leaves.Poses - 1 + (leaves.Clip.GoesRound ? 1 : 0));  // of one that goes round, also as it begins again
                 if (exit < first || exit > latest) return;
+                if (exit == leaves.Poses) asks.Played = Math.Max(asks.Played, 1);  // as the round ends, and not as they come in at its beginning
                 first = last = exit % leaves.Poses;
             }
             if (first > last || asks.When == 0) return;
