@@ -156,6 +156,7 @@ static partial class ExtractCharacter
         public List<Transform> Joints;
         public List<Stuff> Stuffs;  // null for what is never seen as it is
         public bool IsCat;          // the one in their own model
+        public bool AtTimes;        // hidden, but for some frames of clips of a fight (Zones.cs)
         public bool ShadesFace;     // and such a thing has the form of the hair's shadow on the face
 
         // Each is on the mesh's section of the same number. If there are more of them, the rest lie on the last section as well; if
@@ -568,6 +569,7 @@ static partial class ExtractCharacter
         var cat = CatOf(wanted, figure, clips, bundles, index);
         var zones = ZonesOf(wanted, figure, bundles);
         SayWhatIsDrawn(figure, clips, zones);
+        AddShots(figure, clips, ShotsOf(wanted, figure, bundles, index));
         var body = BodyOf(figure, clips, wanted, called, "Default", bundles);
         var outfits = OutfitsOf(figure, clips, zones, wanted, called, Checksum(body), bundles, index);  // all is read before any file is changed
         Replace(path, body);

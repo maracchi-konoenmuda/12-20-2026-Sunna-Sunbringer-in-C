@@ -491,6 +491,12 @@ static partial class ExtractCharacter
         }
     }
 
+    // Of those that the tables name, what would be wrong as it is drawn here.
+    static readonly Dictionary<string, string> effectsLeftOut = new()
+    {
+        ["Eff_Summer_Attack_ExQTE_Start_02_BG"] = "What it has lies behind the background of the ultimate in the game. That is a still picture here, and would be darkened by it.",
+    };
+
     // What the game's settings for a fight bring about by themselves, and is not done here.
     static readonly (string Setting, string What, string Why)[] settingsLeftOut =
     {
@@ -510,7 +516,9 @@ static partial class ExtractCharacter
             var states = movesInFight.Concat(its).Select(s => s.State).ToHashSet();
             void BeginAll(string who, List<Start> starts, Func<string, IEnumerable<string>> played)
             {
-                foreach (var start in starts.OrderBy(s => s.State, StringComparer.Ordinal).ThenBy(s => s.Seconds)) writer.Begin(who, start, played);
+                foreach (var start in starts.OrderBy(s => s.State, StringComparer.Ordinal).ThenBy(s => s.Seconds))
+                    if (effectsLeftOut.TryGetValue(start.Effect, out var why)) writer.LeaveOut(start.Effect, why);
+                    else writer.Begin(who, start, played);
             }
             BeginAll(called, StartsOf(new(wanted, figure, states, new()), places, bundles, writer.LeaveOut), state => clips.Where(name => name.EndsWith($"_Ani_{state}")));
             if (cat != null)
