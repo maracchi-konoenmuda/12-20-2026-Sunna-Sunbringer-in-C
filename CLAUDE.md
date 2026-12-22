@@ -11,10 +11,12 @@ Never a generated name (`nice-mahavira-2b65f8`), and never a bare number, letter
 
 How the characters look, move, sound and behave comes from the game's own data. Do not invent personality, motion or dialogue for them.
 How the game goes from clip to clip is in a controller: `tools\extract_character.cmd Summer --controller` prints it (README.md, "Game data").
+If the game's data contradicts a ticket or the spec, tell the owner before building it.
 
-## A pull request leaves draft reviewed to its last commit
+## A pull request leaves draft after one review
 
-Have the commits that came after a review reviewed too. Tell the owner of each limit changed and each difference from the game in it.
+Repair what breaks something or can be seen, and have those repairs checked once. List the rest for the owner, and ask before another round.
+Tell the owner of each limit changed and each difference from the game in it.
 
 ## The Robin projects are read only
 

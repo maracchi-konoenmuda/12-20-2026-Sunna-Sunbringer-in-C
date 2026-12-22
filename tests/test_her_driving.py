@@ -21,6 +21,20 @@ def between(a, b):
     return abs((b - a + 180) % 360 - 180)
 
 
+def bend(report, side):
+    """How far a knee is bent, in degrees."""
+    hip, knee, ankle = ([float(x) for x in report[f"bone Bip001 {side} {joint}"].split()] for joint in ("Thigh", "Calf", "Foot"))
+    thigh, calf = [b - a for a, b in zip(hip, knee)], [b - a for a, b in zip(knee, ankle)]
+    return math.degrees(math.acos(min(sum(a * b for a, b in zip(thigh, calf)) / math.hypot(*thigh) / math.hypot(*calf), 1)))
+
+
+def bend_of_the_clip(data, clip, leg, seconds):
+    """All clips bend a knee about its own z alone."""
+    pose = min(int(seconds * clip["rate"]), clip["frames"] - 2)
+    a, b = (abs(math.degrees(2 * math.atan2(*data.key(clip, 1, leg[1], at, 4)[2:]))) for at in (pose, pose + 1))
+    return a + (b - a) * (seconds * clip["rate"] - pose)
+
+
 @unittest.skipUnless(FILES, "there is no game data here")
 class HerDriving(unittest.TestCase):
     @classmethod
@@ -184,17 +198,6 @@ class HerDriving(unittest.TestCase):
     def test_coming_to_stand_they_bend_their_knees_as_in_the_clip_alone(self):
         """Let go at any moment of a stride, as they have only just set off, or as they turn round to the side: from where both feet stay down to the end of the clip, and as they
         stand. The owner saw a knee twitch, which bent by up to 15 degrees more than in the clip for a quarter of a second: a foot was lifted that was only a few millimetres off."""
-        def bend(report, side):
-            hip, knee, ankle = ([float(x) for x in report[f"bone Bip001 {side} {joint}"].split()] for joint in ("Thigh", "Calf", "Foot"))
-            thigh, calf = [b - a for a, b in zip(hip, knee)], [b - a for a, b in zip(knee, ankle)]
-            return math.degrees(math.acos(min(sum(a * b for a, b in zip(thigh, calf)) / math.hypot(*thigh) / math.hypot(*calf), 1)))
-
-        def of_the_clip(data, clip, leg, seconds):
-            """All clips bend a knee about its own z alone."""
-            pose = min(int(seconds * clip["rate"]), clip["frames"] - 2)
-            a, b = (abs(math.degrees(2 * math.atan2(*data.key(clip, 1, leg[1], at, 4)[2:]))) for at in (pose, pose + 1))
-            return a + (b - a) * (seconds * clip["rate"] - pose)
-
         moments = [1.5 + i * 1.1 / 16 for i in range(16)] + [0.05, 0.1, 0.15, 0.25, 0.5]
         ways = [(f"{pace}hold S\nwait {held:.4f}\nlet go S\n", 2) for pace in ("hold Ctrl\n", "", "hold Shift\n") for held in moments]
         ways += [(f"hold Ctrl\nhold {key}\nwait 0.25\nlet go {key}\n", 3) for key in "AD"]
@@ -209,12 +212,37 @@ class HerDriving(unittest.TestCase):
                 looks = [look for look in looks if look[0] in rests and look[1] * clips[look[0]]["rate"] > rests[look[0]] + 2]
                 self.assertGreater(len(looks), 60)
                 for side, leg in zip("LR", data.legs):
-                    seen = [(name, seconds, bend(report, side), of_the_clip(data, clips[name], leg, seconds)) for name, seconds, report in looks]
+                    seen = [(name, seconds, bend(report, side), bend_of_the_clip(data, clips[name], leg, seconds)) for name, seconds, report in looks]
                     for name, seconds, driven, alone in seen:
                         self.assertLess(abs(driven - alone), most, f"{script!r}, {name} at {seconds:.2f} s, {side}")
                     for (first, _, a, x), (_, _, b, y), (name, seconds, c, z) in zip(seen, seen[1:], seen[2:]):
                         if name == first:
                             self.assertLess(abs(a - 2 * b + c), abs(x - 2 * y + z) + 0.3, f"{script!r}, {name} at {seconds:.2f} s, {side}")
+
+    def test_setting_off_and_on_their_way_they_bend_their_knees_as_in_the_clip_alone(self):
+        """Straight ahead, from standing and from a walk into a run, once the clip before is mixed out. A foot that was about to land was lifted
+        once more, which put a knee off by 12 degrees with a jerk of 11 to 14. Now one is off by 6.6 as its foot leaves the ground, and smoothly."""
+        MIXED = 16  # 60ths of a second: no mixing of two clips takes longer
+        ways = [f"{pace}hold S\n" for pace in ("", "hold Ctrl\n", "hold Shift\n")]
+        ways += [f"hold Ctrl\nhold S\nwait {1.5 + i / 10:.2f}\nlet go Ctrl\n" for i in range(11)]
+        for data, assets in zip(self.those, self.assets):
+            clips = {clip["name"]: clip for clip in data.clips}
+            on_their_way = {data.clips[which]["name"]: kind for which, kind, *_ in data.driven if kind in (1, 2)}  # set off, go
+            seen = set()
+            for script, film in zip(ways, measured.look_all(assets, ["press H\n" + script for script in ways], 150)):
+                looks, began = [(report["clip"], float(report["moment"].split()[0]), report) for report in film], 0
+                for i in range(1, len(looks) - 1):
+                    name, seconds, _ = looks[i]
+                    if name != looks[i - 1][0]:
+                        began = i
+                    if name not in on_their_way or i - began < MIXED or not looks[i - 1][1] < seconds < looks[i + 1][1] or looks[i + 1][0] != name:
+                        continue
+                    seen.add(on_their_way[name])
+                    for side, leg in zip("LR", data.legs):
+                        a, b, c = (bend(report, side) - bend_of_the_clip(data, clips[name], leg, at) for _, at, report in looks[i - 1:i + 2])
+                        self.assertLess(abs(b), 7, f"{script!r}, {name} at {seconds:.2f} s, {side}")
+                        self.assertLess(abs(a - 2 * b + c), 4, f"a jerk: {script!r}, {name} at {seconds:.2f} s, {side}")
+            self.assertEqual(seen, {1, 2}, "they did not set off, or never came to go on")
 
     def test_let_go_they_come_to_stand_and_stay(self):
         for watched in self.each("hold D\nhold Shift\nwait 2\nlet go D\nwait 6\nwatch 0.1 watched.txt\nwait 30\nwatch 8 watched.txt\n"):
