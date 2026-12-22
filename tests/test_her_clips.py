@@ -6,9 +6,11 @@ import re
 import subprocess
 import unittest
 
-from hidden_run import ROOT, VIEWER, HiddenRun
+from hidden_run import VIEWER, HiddenRun
+from those_here import ASSETS, FILES, of_the_body
 
-FILES = sorted((ROOT / "assets" / "characters").glob("*.character"))
+# Clips of the game's own in which somebody is not whole all the time: Lindverne waits under the ground at the beginning and the end of this one, with her head metres away from her.
+NOT_WHOLE = "Lindverne_Ani_SL_Attack_Execute_03", "Lindverne_Ani_SL_Attack_Execute_03_End"
 
 
 @unittest.skipUnless(FILES, "there is no game data here")
@@ -16,7 +18,7 @@ class HerClips(HiddenRun):
     def after(self, script, character):
         """Her report after a script; it may write others."""
         (self.folder / "script.txt").write_text(f"resize 480 360\n{script}report now.txt\n", encoding="utf-8")
-        done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--character", character], cwd=self.folder,
+        done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", ASSETS, "--character", character], cwd=self.folder,
                               capture_output=True, text=True, encoding="utf-8", timeout=120)
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         return self.report("now.txt")
@@ -61,7 +63,7 @@ class HerClips(HiddenRun):
                 script += "press Down\n" * (number - at) + f"press Enter\nreport picked {number}.txt\nwait 0.6\nreport later {number}.txt\n"
                 at = number
             self.after(script, file.stem)
-            before = None
+            before, comes_from = None, ""
             for number, plain, name, why in rows:
                 with self.subTest(clip=name, plain=plain):
                     picked, later = self.report(f"picked {number}.txt"), self.report(f"later {number}.txt")
@@ -72,6 +74,9 @@ class HerClips(HiddenRun):
                         self.assertIn(name, (picked["clip"], picked["expression"]))
                     before = later
                     for report in (picked, later):
+                        comes_from, was = report["clip"], comes_from
+                        if any(clip.endswith(NOT_WHOLE) for clip in (comes_from, was)):
+                            continue
                         low, high = report["fills"].split(" to ")
                         self.assertLess(math.dist([float(x) for x in low.split()], [float(x) for x in high.split()]), 4)
 
@@ -80,7 +85,8 @@ class HerClips(HiddenRun):
         game's settings her neck takes 0.3 of it and her head as much of the rest, both less the further it is."""
         def facing(report):
             """How many degrees her head faces past the camera, seen from above: from the bone of her head to between her eyes."""
-            head, left, right, camera = ([float(x) for x in report[what].split()] for what in ("bone Bip001 Head", "bone Skn_L_Eye", "bone Skn_R_Eye", "camera"))
+            eye = "bone Skn_Wis_{}_Eye" if "bone Skn_Wis_L_Eye" in report else "bone Skn_{}_Eye"
+            head, (left, right, camera) = of_the_body(report, "Head"), ([float(x) for x in report[what].split()] for what in (eye.format("L"), eye.format("R"), "camera"))
             to_face, to_camera = (math.atan2(at[0] - head[0], at[2] - head[2]) for at in ([(a + b) / 2 for a, b in zip(left, right)], camera))
             return abs(math.degrees(math.remainder(to_face - to_camera, math.tau)))
         for file in FILES:

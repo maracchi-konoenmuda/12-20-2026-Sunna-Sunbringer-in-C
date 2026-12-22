@@ -9,8 +9,9 @@ import subprocess
 import unittest
 
 import made_up
-from hidden_run import ROOT, VIEWER, HiddenRun
+from hidden_run import VIEWER, HiddenRun
 from test_driving import walker
+from those_here import ASSETS, FILES
 from made_up import (BLINK, DANCE, EXPRESSION, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SCALE, SHAPE, STAND, TURN, WAY, body, bone, box, character, clip,
                      clip_not_to_be_played, cloth, gaze, joint, material, part, plain, point, sealed, shape, spring, stuff,
                      sway, texture, track, vertex)
@@ -297,13 +298,12 @@ class ThoseThatAreHere(HiddenRun):
     """The real ones, which only those have who took them out of their own game."""
 
     def test_they_are_whole_and_seen(self):
-        files = sorted((ROOT / "assets" / "characters").glob("*.character"))
-        if not files:
+        if not FILES:
             self.skipTest("there is no game data here")
-        for file in files:
+        for file in FILES:
             with self.subTest(file.stem):
                 (self.folder / "script.txt").write_text("resize 320 240\npress H\npicture seen.png\nreport seen.txt\n")
-                done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--character", file.stem], cwd=self.folder,
+                done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", ASSETS, "--character", file.stem], cwd=self.folder,
                                       capture_output=True, text=True, encoding="utf-8", timeout=60)
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
                 self.assertEqual(self.report("seen.txt")["character"], file.stem)
@@ -314,7 +314,7 @@ class ThoseThatAreHere(HiddenRun):
         """From just before the end to just after the beginning nothing goes as far as a millimetre, where from frame to frame it is
         centimetres, and no shape changes by a hundredth."""
         lengths = {}
-        for file in sorted((ROOT / "assets" / "characters").glob("*.character")):
+        for file in FILES:
             for key in "12":
                 self.see(file.stem, f"press {key}\nreport begin.txt\n")
                 if not any(name.startswith("button Dance - Dance") and f", key {key}," in about for name, about in self.report("begin.txt").items()):
@@ -331,17 +331,16 @@ class ThoseThatAreHere(HiddenRun):
                     self.assertLess(math.dist(here, there), 0.001, f"{file.stem} {key} {bone}")
                 for shape in (name for name in before if name.startswith("shape ")):
                     self.assertAlmostEqual(float(before[shape]), float(after[shape]), delta=0.01, msg=f"{file.stem} {key} {shape}")
-        if (ROOT / "assets" / "characters" / "Sunna.character").exists():
+        if any(file.stem == "Sunna" for file in FILES):
             self.assertEqual(lengths.get("Sunna"), [12.3, 13.5], "the game has two dances for her, of these lengths")
         if not lengths:
             self.skipTest("there is no game data with dances here")
 
     def test_what_hangs_on_them_neither_stretches_nor_trembles(self):
         """As long as ever, and at rest again soon after they stop dancing. Of Sunna's the animators moved nearly all by hand."""
-        files = sorted((ROOT / "assets" / "characters").glob("*.character"))
-        if not files:
+        if not FILES:
             self.skipTest("there is no game data here")
-        for file in files:
+        for file in FILES:
             times = [0.02 * i for i in range(50)] + [2 + i / 60 for i in range(60)]
             waits = "".join(f"wait {b - a:.6f}\nreport {i}.txt\n" for i, (a, b) in enumerate(zip([0, *times], times)))
             self.see(file.stem, f"resize 64 64\npress 1\nwait 11\nreport dance.txt\npress 0\n{waits}")
@@ -359,7 +358,7 @@ class ThoseThatAreHere(HiddenRun):
 
     def see(self, character, script):
         (self.folder / "script.txt").write_text(script)
-        subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--character", character], cwd=self.folder, check=True, timeout=60)
+        subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", ASSETS, "--character", character], cwd=self.folder, check=True, timeout=60)
 
 
 if __name__ == "__main__":

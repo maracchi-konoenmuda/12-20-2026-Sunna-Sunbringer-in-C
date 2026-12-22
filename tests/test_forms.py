@@ -286,8 +286,9 @@ class ByAClip(Forms):
         return float(report[called].split()[0])
 
     def test_both_are_at_the_same_moment_of_it_until_the_one_is_gone(self):
-        for script, whose, other, name in (("", "Night", "Somebody", "to and fro"), ("press F5\nwait 2\n", "Somebody", "Night", "fro and to")):
-            with self.subTest(comes=whose):
+        for script, whose, other, name in (("", "Night", "Somebody", "to and fro"), ("press F5\nwait 2\n", "Somebody", "Night", "fro and to"),
+                                           ("press 1\nwait 0.33\n", "Night", "Somebody", "to and fro")):  # from standing they need not pass into it, from a dance they do
+            with self.subTest(comes=whose, script=script):
                 film = [report for report in self.film(script + "press F5\n", 80) if report["clip"] == name]
                 self.assertGreater(len(film), 45)
                 self.assertEqual({report["character"] for report in film}, {whose})
