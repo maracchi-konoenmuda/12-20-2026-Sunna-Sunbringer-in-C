@@ -122,6 +122,7 @@ Texture2D<float4> shines_where : register(t16);
 SamplerState smooth : register(s0);
 SamplerState bounded : register(s1);
 
+static const float kSinksIn = 0.05;     // metres that something may be below the floor and still be seen: soles do, and here nothing gives way
 static const float kNearest = 0.02, kFarthest = 100;    // metres before the camera; nothing else is seen. outside.c keeps it further off
 
 struct Corner
@@ -149,6 +150,7 @@ struct Seen
     sample float3 across : ACROSS;      // the way v grows
     sample float wraps : WRAPS;         // how much the light is taken round here
     nointerpolation uint4 marks : MARKS;
+    float above_floor : SV_ClipDistance;
 };
 
 struct Posed
@@ -186,6 +188,9 @@ float metres_before(float depth)
     return kNearest / max(1 - depth * (kFarthest - kNearest) / kFarthest, kNearest / kFarthest);
 }
 
+// Below 0 for what the floor hides. It is no thing of its own in the depth of the figures; and from below it hides nothing.
+float above_floor(float3 place) { return bare || eye.y < 0 ? 1 : place.y + kSinksIn; }
+
 Seen figure_vs(Corner corner)
 {
     Posed posed = pose(corner);
@@ -199,6 +204,7 @@ Seen figure_vs(Corner corner)
     result.across = posed.across;
     result.marks = uint4(corner.marks * 255 + 0.5);
     result.wraps = result.marks.b & 32 ? 0 : corner.marks.a;
+    result.above_floor = above_floor(posed.position);
     return result;
 }
 
@@ -222,9 +228,10 @@ float4 painted_ps(Seen input, bool from_the_front : SV_IsFrontFace) : SV_Target
 }
 
 // As seen from the light, or from below: how far away she is there, for her shadows.
-float4 shadow_vs(Corner corner) : SV_Position
+float4 shadow_vs(Corner corner, out float above : SV_ClipDistance) : SV_Position
 {
     float4 place = float4(pose(corner).position, 1);
+    above = above_floor(place.xyz);
     return float4(dot(to_picture[0], place), dot(to_picture[1], place), dot(to_picture[2], place), 1);
 }
 
@@ -463,6 +470,7 @@ struct Line
     sample float2 uv : UV;
     sample float3 normal : NORMAL;
     nointerpolation uint4 marks : MARKS;
+    float above_floor : SV_ClipDistance;
 };
 
 Line line_vs(Corner corner)
@@ -485,6 +493,7 @@ Line line_vs(Corner corner)
     result.uv = corner.uv * piece.xy + piece.zw;
     result.normal = normal;
     result.marks = uint4(corner.marks * 255 + 0.5);
+    result.above_floor = above_floor(posed.position);
     return result;
 }
 
