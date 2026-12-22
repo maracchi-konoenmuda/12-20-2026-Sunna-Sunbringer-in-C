@@ -419,6 +419,19 @@ class WhatCannotBeUsed(WithBoth):
         self.assertNotIn("card", report)
         self.assertFalse([name for name in report if name.startswith("button") and name.endswith(" Cat")])
 
+    def test_one_whose_clips_follow_one_another_without_end_is_refused(self):
+        """Into a clip where it is left for the next already, or no earlier than that: time would never go on. It is so too if it is as far into it as into the one before."""
+        self.alone(cat(the_cat(), CALLS, [way(LEAP, AT, LEAP, at=0.5, into=0.8)]), "how its clips follow one another makes no sense, in number 0")
+        self.alone(cat(the_cat(), CALLS, [way(LEAP, AT, POUNCE, at=0.5, into=1), way(POUNCE, AT, LEAP, at=0.5, into=0.8)]), "how its clips follow one another makes no sense, in number 0")
+        self.alone(cat(the_cat(), CALLS, [way(LEAP, AT, POUNCE, at=0.5, in_step=1), way(POUNCE, AT, LEAP, at=0.5, in_step=1)]), "how its clips follow one another makes no sense, in number 0")
+        self.assertEqual(self.after("press E\nwait 0.6\n", cat=cat(the_cat(), CALLS, [way(LEAP, AT, LEAP, at=0.5, into=0.4)]))["cat"], "there")
+
+    def test_the_names_in_it_are_words_that_can_be_shown(self):
+        for wrong in ("", "two\nlines"):
+            states = [("Idle", 0), (wrong, 1), ("Pounce", 2), ("ComingIn", 3)]
+            self.alone(cat(the_cat(), CALLS, LEAVES, states=states), "what it does makes no sense, in number 1")
+            self.alone(cat(the_cat(), CALLS, LEAVES, moves=["Jog", wrong]), "when they move makes no sense, in number 1")
+
     def test_what_is_wrong_with_both_the_cat_and_the_stage_is_told(self):
         report = self.after(cat=b"nonsense", stage=b"nonsense", size="900 700")
         self.assertIn("not a cat's data file", report["card"])
