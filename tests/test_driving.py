@@ -10,9 +10,9 @@ from hidden_run import HiddenRun
 from made_up import (DANCE, EXPRESSION, OTHER, POSITION, ROTATION, SHAPE, STAND, TURN, WAY, bone, box, character, clip, joint, part, shape,
                      track)
 
-TO_STAND, TO_WALK, TO_RUN, TO_SPRINT, TO_TURN_BACK = 1, 2, 4, 8, 16
+TO_STAND, TO_WALK, TO_RUN, TO_SPRINT, TO_TURN_BACK, TO_TURN = 1, 2, 4, 8, 16, 32 | 64
 ALL = 127  # and turning round, either way
-STANDS, SETS_OFF, GOES, STOPS, TURNS_BACK = range(5)
+STANDS, SETS_OFF, GOES, STOPS, TURNS_BACK, TURNS_ROUND = range(6)
 DOWN = 3  # both feet
 
 
@@ -359,6 +359,32 @@ class HandOvers(Driving):
                 report = self.head("hold S\nwait 0.33\nhold Shift\nwait 0.05\n", crossings)[1]
                 self.assertEqual(report["clip"], "sprint")
                 self.assertAlmostEqual(float(report["moment"].split()[0]), moment, delta=0.02)
+
+
+class TurningRound(Driving):
+    """The mixer walks, and a clip of 2 s turns her right round where she stands. Asked to walk back the way she came, she sets off once the clip has
+    turned her, or from the pose on that her crossing names, whichever way she then still has to turn."""
+
+    def seconds_until_she_walks(self, first, script="hold Ctrl\nhold W\n"):
+        still = [track(POSITION, 0, (0, 0, 0))]
+        ways = [0, 0.1, 0.2, 0.3, 0.4, 0.5]
+        clips = [clip("stand", STAND, still, 21), going("walk", ways, goes_round=1), going("turn", [0] * 21, turns=[9 * i for i in range(21)])]
+        driven = [made_up.driven(0, STANDS, 0, [DOWN] * 20), made_up.driven(1, GOES, 0, [0] * 5), made_up.driven(2, TURNS_ROUND, 0, [DOWN] * 21)]
+        crossings = [made_up.crossing(0, 0, TO_TURN, 2, last=19), made_up.crossing(0, 0, TO_WALK, 1, last=19), made_up.crossing(1, 0, TO_STAND, 0, last=4),
+                     made_up.crossing(2, first, TO_WALK, 1, last=20)]
+        driving = made_up.driving([[2, 3, 4, 5], [6, 7, 8, 9]], driven, crossings)
+        self.do("resize 64 64\n" + script + "".join(f"wait 0.05\nreport {i}.txt\n" for i in range(60)), character=walker(clips=clips, driving=driving))
+        names = [self.report(f"{i}.txt")["clip"] for i in range(60)]
+        return 0.05 * (names.index("walk") + 1)
+
+    def test_she_walks_on_from_the_pose_her_crossing_names(self):
+        self.assertAlmostEqual(self.seconds_until_she_walks(8), 0.85, delta=0.1)
+
+    def test_she_walks_on_once_she_is_turned_if_it_names_none(self):
+        self.assertAlmostEqual(self.seconds_until_she_walks(0), 2, delta=0.1)
+
+    def test_a_key_pressed_after_that_pose_is_answered_at_once(self):
+        self.assertLess(self.seconds_until_she_walks(8, "hold Ctrl\nhold W\nwait 0.1\nlet go W\nwait 1.2\nhold D\n"), 0.11)
 
 
 class DamagedDriving(Driving):

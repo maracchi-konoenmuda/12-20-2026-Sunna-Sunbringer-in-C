@@ -34,6 +34,7 @@ static partial class ExtractCharacter
     static readonly Dictionary<string, Found> found = new()
     {
         ["Summer"] = new(new[] { 26f, 18, 17.36f, 16 }, new[] { 11.5f, 8.8f, 11.4f, 10 }, .0546f, .115f, .128f, .15f, .0884f),
+        ["Sunbringer"] = new(new[] { 26f, 18, 17.41f, 16 }, new[] { 16.52f, 11, 11.28f, 10 }, .05982f, .06561f, .1462f, .1674f, .03746f),
     };
 
     // What goes by their body and their clips beyond that, and was set for them by hand.
@@ -51,6 +52,9 @@ static partial class ExtractCharacter
     static readonly Dictionary<string, Built> built = new()
     {
         ["Summer"] = new(.22f, .8f, .09f, .004f, .04f, .06f, .05f, .015f, .1f, .3f, 135, 60),
+        // Her legs are a quarter longer, so her steps and her hips go so much further. The ball of her foot lies lower, so it is as far off the
+        // ground as it begins to step. Her clips shift a foot that stands by up to 4 cm, so one that is 3 off at rest is not lifted for it.
+        ["Sunbringer"] = new(.275f, .8f, .09f, .004f, .05f, .075f, .0625f, .03f, .1f, .3f, 135, 60),
     };
 
     // The states of their controller in town that they are driven by, the one they stand in first: what they do in each and how fast.
@@ -62,14 +66,15 @@ static partial class ExtractCharacter
         ("Run_Start_F", SetsOff, Runs), ("Run_Loop", Goes, Runs),
         ("Run_End_L", Stops, Runs), ("Run_End_R", Stops, Runs), ("Run_Start_End_L", Stops, Runs), ("Run_Start_End_R", Stops, Runs),
         ("RunToWalk", Goes, Walks), ("Run_TurnBack", TurnsBack, Runs), ("Sprint", Goes, Sprints),
-        ("TurnAround_180_L", TurnsRound, Walks), ("TurnAround_180_R", TurnsRound, Walks),
+        ("TurnAround_90_L", TurnsRound, Walks), ("TurnAround_90_R", TurnsRound, Walks),
     };
-    // States that play the same clip as one of those, and are left alike: how far round they turn them the game does in its code, as the
-    // viewer does.
+    // States that play the same clip as one of those, and are taken as that one: how far round they turn them the game does in its code, as
+    // the viewer does. For some, such as Sunbringer, the one for turning right round is not left before the clip is over, long after it has
+    // turned them. They would stand there with a key held down: so they leave it as the one for a quarter (docs/driving.md).
     static readonly Dictionary<string, string> alike = new()
     {
-        ["TurnAround_45_L"] = "TurnAround_180_L", ["TurnAround_90_L"] = "TurnAround_180_L",
-        ["TurnAround_45_R"] = "TurnAround_180_R", ["TurnAround_90_R"] = "TurnAround_180_R",
+        ["TurnAround_45_L"] = "TurnAround_90_L", ["TurnAround_180_L"] = "TurnAround_90_L",
+        ["TurnAround_45_R"] = "TurnAround_90_R", ["TurnAround_180_R"] = "TurnAround_90_R",
     };
     const int Moving = ToWalk | ToRun | ToSprint | ToTurnBack, All = Moving | ToStand | ToTurnLeft | ToTurnRight;
 
@@ -243,6 +248,10 @@ static partial class ExtractCharacter
                 if (exit > leaves.Poses - 1 + (leaves.Clip.GoesRound ? 1 : 0) || exit < first || exit > Math.Max(last, first)) return;
                 first = last = exit % leaves.Poses;
             }
+            bool exits = t.m_HasExitTime;
+            // Turned round, they go on from that frame on, and not only as it is passed: a key pressed later is answered at once too.
+            if (exits && goesOn && leaves.Kind == TurnsRound)
+                (exits, last) = (false, leaves.Poses - 1);
             if (first > last) return;
             var to = new Dictionary<int, int>();  // the driven clip for each wish
             for (int wish = 1; wish <= All; wish <<= 1)
@@ -261,7 +270,7 @@ static partial class ExtractCharacter
                 float by = t.m_AutoTransitionOffset ? t.m_AutoTransitionOffsetRatio * lengthTo / lengthFrom : 0;
                 float blend = t.m_HasFixedDuration ? t.m_TransitionDuration : t.m_TransitionDuration * lengthFrom;
                 int when = to.Where(x => x.Value == there).Sum(x => x.Key);
-                var crossing = new Crossing(from, first, last, asks.Played, when, there, t.m_HasExitTime, start, by, blend);
+                var crossing = new Crossing(from, first, last, asks.Played, when, there, exits, start, by, blend);
                 if (!crossings.Any(c => c with { Start = 0, By = 0, Blend = 0 } == crossing with { Start = 0, By = 0, Blend = 0 }))
                     crossings.Add(crossing);
             }

@@ -15,6 +15,17 @@ import measure_driving as measured  # noqa: E402
 FILES = sorted((ROOT / "assets" / "characters").glob("*.character"))
 ROWS = range(3000, 3012)  # the search has not seen these
 
+# Degrees that a knee may be off from the clip alone: as they come to stand, as they do so from turning round to the side, and by how much more it
+# may change its pace from one 60th of a second to the next; and the same two on their way. Sunbringer's clip of running draws her right foot forward by 2 to
+# 3 cm while it stands. The viewer holds it still, so her knee is off by 7.2 for a moment as it leaves the ground, and changes its pace by 5.3.
+# As she stops from a run it is off by 2.1, and changes its pace by 0.32 more than in the clip.
+KNEES = {"Summer": (2, 3, 0.3, 7, 4), "Sunbringer": (2.5, 3, 0.35, 8, 6)}
+
+
+def whose(data, of_each):
+    """What is theirs in a table of what is known of each, by the name in their clips."""
+    return next((theirs for name, theirs in of_each.items() if name in data.clips[data.driven[0][0]]["name"]), None)
+
 
 def between(a, b):
     """How far round it is from one way to another, in degrees."""
@@ -56,24 +67,36 @@ class HerDriving(unittest.TestCase):
         return [name for name, before in zip(names, [None, *names]) if name != before]
 
     def test_they_leave_one_clip_for_another_as_their_controller_in_town_has_it(self):
-        """Some of what Sunna's controller in town says, as it was read from the game: by which frame of the run she stops on which foot, and
-        that she goes into the stopping clip at its beginning, mixing the two for a fifth of a second; how far into the end of a walk she goes,
-        by how far into her stride she is; that a run begins where her clip that sets off leaves it; and that she stands once a stop is over."""
+        """Some of what their controllers in town say, as it was read from the game: by which frame of the run they stop on which foot, and that
+        they go into the stopping clip at its beginning, mixing the two for a fifth or a tenth of a second; how far into the end of a walk they go,
+        by how far into their stride they are; that a run begins where the clip that sets off leaves it; and that they stand once a stop is over.
+        Sunbringer stops from a run only as certain frames are passed, and walks on from turning round to the side once frame 39 has come."""
         def found(data, leaves, wish, at):
-            names = [data.clips[clip]["name"].split("_MainCity_")[-1] for clip, *_ in data.driven]
+            names = [data.clips[clip]["name"].split("_MainCity_")[-1].split("_MC_")[-1] for clip, *_ in data.driven]
             for number in range(len(data.crossings) // measured.CROSSING):
                 c = struct.unpack_from("<7I3f", data.crossings, measured.CROSSING * number)
                 if names[c[0]] == leaves and c[4] & wish and c[1] <= at <= c[2]:
                     return names[c[5]], c[6], round(c[7], 3), round(c[8], 3), round(c[9], 3)
-        STAND, WALK = 1, 2
-        for data in self.those:
-            if "Summer" not in data.clips[data.driven[0][0]]["name"]:
-                continue
-            for (leaves, wish, at), there in {
+        STAND, WALK, RUN = 1, 2, 4
+        theirs = {
+            "Summer": {
                 ("Run_Loop", STAND, 21): ("Run_End_L", 0, 0, 0, 0.2), ("Run_Loop", STAND, 22): ("Run_End_R", 0, 0, 0, 0.2),
                 ("Walk_Loop", STAND, 50): ("Walk_End_L", 0, -0.244, 0.667, 0.2), ("Run_Start", WALK, 104): ("Run_Loop", 1, 0.6, 0, 0.1),
                 ("Run_End_L", STAND, 188): ("Idle_Loop", 1, 0, 0, 0.1), ("Run_Loop", WALK, 37): ("RunToWalk", 1, 0, 0, 0.1),
-            }.items():
+                ("TurnAround_L", WALK, 0): ("Walk_Start", 0, 0, 0, 0.2),
+            },
+            "Sunbringer": {
+                ("Run_Loop", STAND, 1): ("Run_End_L", 0, 0, 0, 0.1), ("Run_Loop", STAND, 18): ("Run_End_R", 1, 0, 0, 0.1),
+                ("Run_Loop", STAND, 19): None, ("Run_Loop", STAND, 40): ("Run_End_L", 1, 0, 0, 0.1),
+                ("Run_Start", STAND, 34): ("Run_End_R", 0, 0, 0, 0.1), ("Run_Start", STAND, 35): ("Run_End_L", 0, 0, 0, 0.1),
+                ("Walk_Loop", STAND, 26): ("Walk_End_02_R", 0, 0, 1, 0.1), ("Run_Start", RUN, 92): ("Run_Loop", 1, 0.633, 0, 0.1),
+                ("Run_End_L", STAND, 190): ("Idle_Loop", 1, 0, 0, 0.1), ("Run_Loop", WALK, 24): ("RunToWalk", 1, 0, 0, 0.1),
+                ("TurnAround_L", WALK, 38): None, ("TurnAround_L", WALK, 39): ("Walk_Start", 0, 0, 0, 0.2),
+                ("TurnAround_R", WALK, 38): None, ("TurnAround_R", RUN, 39): ("Run_Start", 0, 0, 0, 0.2),
+            },
+        }
+        for data in self.those:
+            for (leaves, wish, at), there in (whose(data, theirs) or {}).items():
                 with self.subTest(leaves=leaves, at=at):
                     self.assertEqual(found(data, leaves, wish, at), there)
 
@@ -124,9 +147,9 @@ class HerDriving(unittest.TestCase):
         expected = [
             ("hold S\nwatch 2.5 watched.txt\n", ["Run_Start", "Run_Loop"]),
             ("hold Ctrl\nhold S\nwatch 2.5 watched.txt\n", ["Walk_Start", "Walk_Loop"]),
-            ("hold Ctrl\nhold D\nwatch 3 watched.txt\n", ["TurnAround_L", "Walk_Start", "Walk_Loop"]),
-            ("hold Ctrl\nhold A\nwatch 3 watched.txt\n", ["TurnAround_R", "Walk_Start", "Walk_Loop"]),
-            ("hold S\nwait 2.5\nlet go S\nhold W\nwatch 2 watched.txt\n", ["Run_TurnBack", "Run_Loop"]),  # at once, from any pose
+            ("hold Ctrl\nhold D\nwatch 4 watched.txt\n", ["TurnAround_L", "Walk_Start", "Walk_Loop"]),
+            ("hold Ctrl\nhold A\nwatch 4 watched.txt\n", ["TurnAround_R", "Walk_Start", "Walk_Loop"]),
+            ("hold S\nwait 2.5\nlet go S\nhold W\nwatch 3 watched.txt\n", ["Run_TurnBack", "Run_Loop"]),  # at once, from any pose
             ("hold S\nwait 2.5\nwatch 0.02 watched.txt\nhold Ctrl\nwatch 3 watched.txt\n", ["Run_Loop", "RunToWalk", "Walk_Loop"]),
         ]
         for script, names in expected:
@@ -135,14 +158,32 @@ class HerDriving(unittest.TestCase):
         for pace, end in (("", "Run_End_"), ("hold Ctrl\n", "Walk_End_")):
             for watched in self.each(f"{pace}hold S\nwait 2.5\nlet go S\nwatch 6 watched.txt\n"):
                 self.assertRegex(" ".join(self.clips(watched)), rf"^\S+ {end}\S+ Idle_Loop$")
+    def test_turned_round_they_walk_on_as_soon_as_their_controller_lets_them(self):
+        """Sunbringer's names frame 39 of the clip for a turn to the side. Sunna's names none, and she goes on once the clip has turned her, which it has at
+        48. It is the same for right round, and for a key that is pressed only when that frame is long over."""
+        for data, assets in zip(self.those, self.assets):
+            leaves = whose(data, {"Summer": 48, "Sunbringer": 39})
+            for key in "DAW":
+                watched, _ = measured.run(assets, f"press H\nhold Ctrl\nhold {key}\nwatch 1.5 watched.txt\n")
+                frames = [seconds * 60 for name, seconds in zip(watched.names, watched.seconds) if "TurnAround" in name]
+                self.assertIn("Walk_Start", watched.names[-1], key)
+                self.assertAlmostEqual(max(frames), leaves, delta=2, msg=key)
+            for wait in (0.6, 1.5):
+                watched, _ = measured.run(assets, f"press H\nhold Ctrl\nhold D\nwait 0.2\nlet go D\nwait {wait}\nwatch 0.05 watched.txt\nhold D\nwatch 0.1 watched.txt\n")
+                self.assertIn("TurnAround", watched.names[0], wait)
+                self.assertIn("Walk_Start", watched.names[-1], wait)
 
     def test_a_mixing_cut_short_is_forgotten_as_another_clip_is_picked(self):
-        """With all of her clips, as those that only drive her have none to pick."""
-        keys = "press H\nhold W\nwait 1\nhold Shift\nwait 0.05\nlet go Shift\nlet go W\n"
-        watched, _ = measured.run(ROOT / "assets", f"{keys}watch 0.08 watched.txt\npress 1\nwatch 0.5 watched.txt\n")
-        picked = next(i for i, name in enumerate(watched.names) if "Dancing" in name)
-        self.assertTrue(watched.cut_short[picked - 1], "no mixing was cut short")
-        self.assertFalse(any(watched.cut_short[picked:]))
+        """With all of their clips, as those that only drive them have none to pick: a mood, which each of them has."""
+        for file, data in zip(FILES, map(measured.Data, FILES)):
+            by = {data.clips[which]["name"] for which, *_ in data.driven}
+            if not by:
+                continue
+            keys = "press H\nhold W\nwait 0.02\nlet go W\n"  # they stop as they have only just begun to set off
+            watched, _ = measured.run(ROOT / "assets", f"{keys}watch 0.12 watched.txt\npress 3\nwatch 0.5 watched.txt\n", file.stem)
+            picked = next(i for i, name in enumerate(watched.names) if name not in by)
+            self.assertTrue(watched.cut_short[picked - 1], f"{file.stem}: no mixing was cut short")
+            self.assertFalse(any(watched.cut_short[picked:]), file.stem)
 
     def test_asked_another_way_as_they_turn_round_they_are_not_flung_about(self):
         """However late in the clip that turns them it is asked, they turn no faster than that clip and the most that is theirs together."""
@@ -183,8 +224,9 @@ class HerDriving(unittest.TestCase):
                             rises, was = was is not None and ball[1] > was + 0.0005, ball[1]
                             if name not in own:
                                 continue
-                            ys = own[name][side]
-                            clip_has = ys[min(round(seconds * clips[name]["rate"]), len(ys) - 1)][1]
+                            ys, pose = own[name][side], seconds * clips[name]["rate"]
+                            at = min(int(pose), len(ys) - 2)
+                            clip_has = ys[at][1] + (ys[at + 1][1] - ys[at][1]) * min(pose - at, 1)
                             above = ball[1] - clip_has
                             if not up and above > 0.01 and rises and not down and clip_has < measured.ON_THE_GROUND:  # lifted, where the clip has it down
                                 lifts, up = lifts + 1, True
@@ -199,14 +241,15 @@ class HerDriving(unittest.TestCase):
         """Let go at any moment of a stride, as they have only just set off, or as they turn round to the side: from where both feet stay down to the end of the clip, and as they
         stand. The owner saw a knee twitch, which bent by up to 15 degrees more than in the clip for a quarter of a second: a foot was lifted that was only a few millimetres off."""
         moments = [1.5 + i * 1.1 / 16 for i in range(16)] + [0.05, 0.1, 0.15, 0.25, 0.5]
-        ways = [(f"{pace}hold S\nwait {held:.4f}\nlet go S\n", 2) for pace in ("hold Ctrl\n", "", "hold Shift\n") for held in moments]
-        ways += [(f"hold Ctrl\nhold {key}\nwait 0.25\nlet go {key}\n", 3) for key in "AD"]
+        ways = [(f"{pace}hold S\nwait {held:.4f}\nlet go S\n", 0) for pace in ("hold Ctrl\n", "", "hold Shift\n") for held in moments]
+        ways += [(f"hold Ctrl\nhold {key}\nwait 0.25\nlet go {key}\n", 1) for key in "AD"]
         for data, assets in zip(self.those, self.assets):
             clips, rests = {clip["name"]: clip for clip in data.clips}, {}
             for which, kind, _, _, marks in data.driven:
                 if kind in (0, 3, 5):  # stands, stops, turns round
                     rests[data.clips[which]["name"]] = len(marks) - next((i for i, down in enumerate(reversed(marks)) if down != 3), len(marks))
-            for (script, most), film in zip(ways, measured.look_all(assets, ["press H\n" + script for script, _ in ways], 240)):
+            whole = max(240, round(60 * max(clips[name]["length"] for name in rests)) + 40)  # until they stand, whichever clip brings them there
+            for (script, which), film in zip(ways, measured.look_all(assets, ["press H\n" + script for script, _ in ways], whole)):
                 looks = [(report["clip"], float(report["moment"].split()[0]), report) for report in film if report["driven"] == "yes"]
                 self.assertEqual(looks[-1][0], data.clips[data.driven[0][0]]["name"], "they have not come to stand")
                 looks = [look for look in looks if look[0] in rests and look[1] * clips[look[0]]["rate"] > rests[look[0]] + 2]
@@ -214,13 +257,13 @@ class HerDriving(unittest.TestCase):
                 for side, leg in zip("LR", data.legs):
                     seen = [(name, seconds, bend(report, side), bend_of_the_clip(data, clips[name], leg, seconds)) for name, seconds, report in looks]
                     for name, seconds, driven, alone in seen:
-                        self.assertLess(abs(driven - alone), most, f"{script!r}, {name} at {seconds:.2f} s, {side}")
+                        self.assertLess(abs(driven - alone), whose(data, KNEES)[which], f"{script!r}, {name} at {seconds:.2f} s, {side}")
                     for (first, _, a, x), (_, _, b, y), (name, seconds, c, z) in zip(seen, seen[1:], seen[2:]):
                         if name == first:
-                            self.assertLess(abs(a - 2 * b + c), abs(x - 2 * y + z) + 0.3, f"{script!r}, {name} at {seconds:.2f} s, {side}")
+                            self.assertLess(abs(a - 2 * b + c), abs(x - 2 * y + z) + whose(data, KNEES)[2], f"{script!r}, {name} at {seconds:.2f} s, {side}")
 
     def test_setting_off_and_on_their_way_they_bend_their_knees_as_in_the_clip_alone(self):
-        """Straight ahead, from standing and from a walk into a run, once the clip before is mixed out. A foot that was about to land was lifted
+        """Straight ahead, from standing and from a walk into a run, once the clip before is mixed out. A foot of Sunna's that was about to land was lifted
         once more, which put a knee off by 12 degrees with a jerk of 11 to 14. Now one is off by 6.6 as its foot leaves the ground, and smoothly."""
         MIXED = 16  # 60ths of a second: no mixing of two clips takes longer
         ways = [f"{pace}hold S\n" for pace in ("", "hold Ctrl\n", "hold Shift\n")]
@@ -240,9 +283,41 @@ class HerDriving(unittest.TestCase):
                     seen.add(on_their_way[name])
                     for side, leg in zip("LR", data.legs):
                         a, b, c = (bend(report, side) - bend_of_the_clip(data, clips[name], leg, at) for _, at, report in looks[i - 1:i + 2])
-                        self.assertLess(abs(b), 7, f"{script!r}, {name} at {seconds:.2f} s, {side}")
-                        self.assertLess(abs(a - 2 * b + c), 4, f"a jerk: {script!r}, {name} at {seconds:.2f} s, {side}")
+                        self.assertLess(abs(b), whose(data, KNEES)[3], f"{script!r}, {name} at {seconds:.2f} s, {side}")
+                        self.assertLess(abs(a - 2 * b + c), whose(data, KNEES)[4], f"a jerk: {script!r}, {name} at {seconds:.2f} s, {side}")
             self.assertEqual(seen, {1, 2}, "they did not set off, or never came to go on")
+
+    def test_what_hangs_on_them_is_flung_no_further_than_in_their_clips(self):
+        """Cape, hair, ribbons, wings: however they are driven, none of its bones gets further from the hips than in some clip they are driven by, nor
+        further down. The animators keyed all of Sunbringer's in each of these clips, so nothing of it swings by itself on top of that."""
+        script, step = "press H\n", "report\nwait 0.05\n"
+        for keys, seconds in (("hold D", 1.5), ("let go D/hold A", 1), ("hold Shift", 1.5), ("hold W", .5), ("let go A", .3), ("let go W/hold S", .4), ("let go S/let go Shift", 1),
+                              ("hold Ctrl/hold W", 1.5), ("let go W/hold A", 1), ("let go Ctrl", .4), ("let go A/hold D", 1.2), ("let go D", 1.5)):
+            script += keys.replace("/", "\n") + "\n" + step * round(seconds * 20)
+        for file, data in zip(FILES, map(measured.Data, FILES)):
+            if not data.driven:
+                continue
+            seen = measured.reports(ROOT / "assets", script, file.stem)
+            hangs = {name for report in seen for which in ("keyed", "swings") for name in report.get(which, "").split(", ") if name}
+            number = {name: i for i, (name, *_) in enumerate(data.bones)}
+            hips = data.bones[data.legs[0][0]][1]
+            furthest, lowest = dict.fromkeys(hangs, 0), dict.fromkeys(hangs, math.inf)
+            for clip in {which for which, *_ in data.driven}:
+                for pose in range(0, data.clips[clip]["frames"], 2):
+                    places = measured.places(data, data.clips[clip], pose, [hips, *(number[name] for name in hangs)])
+                    for name in hangs:
+                        furthest[name] = max(furthest[name], math.dist(places[hips], places[number[name]]))
+                        lowest[name] = min(lowest[name], places[number[name]][1])
+            if whose(data, {"Sunbringer": True}):
+                self.assertEqual({report.get("swings", "") for report in seen}, {""})
+            hangs = {name for name in hangs if furthest[name] < 2}  # what is put away far under the ground is not seen
+            self.assertGreater(len(hangs), 50, file.stem)
+            for i, report in enumerate(seen):
+                middle = [float(x) for x in report[f"bone {data.bones[hips][0]}"].split()]
+                for name in hangs:
+                    place = [float(x) for x in report[f"bone {name}"].split()]
+                    self.assertLess(math.dist(middle, place), furthest[name] + 0.03, f"{file.stem}, {name}, {report['clip']} after {i / 20:.2f} s")
+                    self.assertGreater(place[1], lowest[name] - 0.03, f"{file.stem}, {name}, {report['clip']} after {i / 20:.2f} s")
 
     def test_let_go_they_come_to_stand_and_stay(self):
         for watched in self.each("hold D\nhold Shift\nwait 2\nlet go D\nwait 6\nwatch 0.1 watched.txt\nwait 30\nwatch 8 watched.txt\n"):

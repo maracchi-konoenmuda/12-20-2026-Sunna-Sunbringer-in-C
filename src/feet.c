@@ -9,7 +9,7 @@ static const float kGlidesRound = 3.5f;   // times what one at rest may be turne
 static const float kInPlace = 0.001f, kInPlaceRound = 0.01f;  // metres and radians: one at rest that is no further off is where it belongs
 static const float kSettled = 0.6f;         // of a step, from which on it is settled where it ends
 static const float kSinks = 0.05f;          // seconds in which the hips get most of the way to giving way
-static const float kStraight = 0.999f;      // of a leg's length: it reaches no further, as straight as in any clip
+static const float kStraight = 0.999f;      // of a leg's length: it reaches no further, unless the clip itself has it straighter
 
 // The joints of a leg on the stage, and how its bones are turned there.
 typedef struct Leg {
@@ -38,13 +38,18 @@ static float lies(Quaternion foot)
     return atan2f(across.x, across.z);
 }
 
+// How far a leg reaches.
+static float reach_of(const Leg *leg)
+{
+    float whole = length_of(from_to(leg->thigh.position, leg->calf.position)) + length_of(from_to(leg->calf.position, leg->foot.position));
+    return fmaxf(kStraight * whole, length_of(from_to(leg->thigh.position, leg->foot.position)));
+}
+
 // How far the hips have to come down for the leg to reach there with its ankle; not above 0 if it does.
 static float falls_short(const Leg *leg, Vector ankle)
 {
     Vector down = from_to(ankle, leg->thigh.position);
-    float length = kStraight * (length_of(from_to(leg->thigh.position, leg->calf.position)) +
-                                length_of(from_to(leg->calf.position, leg->foot.position)));
-    float aside = hypotf(down.x, down.z);
+    float length = reach_of(leg), aside = hypotf(down.x, down.z);
     return aside < length ? down.y - sqrtf(length * length - aside * aside) : 0;
 }
 
@@ -54,7 +59,7 @@ static void put_leg(const Character *character, int side, const Leg *leg, Vector
     const uint32_t *bones = character->driving->legs[side];
     Vector hip = leg->thigh.position, knee = leg->calf.position, down = from_to(knee, leg->foot.position);
     float thigh = length_of(from_to(hip, knee)), calf = length_of(down);
-    float far = between(0.3f * (thigh + calf), length_of(from_to(hip, ankle)), kStraight * (thigh + calf));
+    float far = between(0.3f * (thigh + calf), length_of(from_to(hip, ankle)), reach_of(leg));
     float bent = kHalfRound - acosf(between(-1, (thigh * thigh + calf * calf - far * far) / (2 * thigh * calf), 1));
     // All clips bend a knee about its own z alone, 0 being straight. Going by that and not by how the leg lies, a knee that two clips
     // together have all but straight does not snap the other way.
@@ -94,6 +99,10 @@ Vector feet_ball(const Character *character, const Pose *pose, int side)
 {
     return pose_bone(character, pose, character->driving->legs[side][BALL]).position;
 }
+
+float feet_lies(const Character *character, const Pose *pose, int side) { return lies(leg_of(character, pose, side).foot.rotation); }
+
+float feet_may_lie_off(const DrivingHead *numbers) { return kGlidesRound * numbers->turned_at_rest; }
 
 bool foot_is_lifted(const Foot *foot) { return foot->stepping >= 0 && foot->high > 0; }
 
@@ -179,7 +188,7 @@ void feet_pass(const Character *character, const Pose *pose, const Tread treads[
         bool too_far = astray > (!foot->down ? numbers->astray : other_steps ? numbers->left_far : numbers->left_behind);
         if (at_rest && foot->down && !foot_is_lifted(other)) {
             float round = fabsf(way_round(foot->turned - own));
-            glides = astray <= numbers->astray_at_rest && round <= kGlidesRound * numbers->turned_at_rest;
+            glides = astray <= numbers->astray_at_rest && round <= feet_may_lie_off(numbers);
             too_far = glides ? astray > kInPlace || round > kInPlaceRound : !other_steps;
         }
         if (foot->stepping >= 0) {
