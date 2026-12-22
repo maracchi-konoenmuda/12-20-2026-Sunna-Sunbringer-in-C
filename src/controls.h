@@ -24,6 +24,7 @@ typedef enum Deed {
     DO_GO,    // the way of the control's key, for as long as it is held
     DO_ACT,   // what the control's key asks for once it is pressed: an attack, or to evade
     DO_END_FIGHT,  // they are as every day again
+    DO_CAT,   // hides the cat, or shows it again
     DO_LOOK_ROUND,  // with the mouse, which is taken for it, or given back
 } Deed;
 

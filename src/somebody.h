@@ -39,7 +39,9 @@ typedef struct Somebody {
     const Playing *seen;  // what they do in it, or did then
     Backdrop backdrop;    // without a file if there is none
     Reason no_backdrop;   // why, if there is one that cannot be used
-    Cat cat;              // that they call
+    Cat cat;              // that they call,
+    CatNow cat_seen;      // and how it is in what is seen, or was then,
+    Pose cat_then;        // with where it was then: only places and shapes count; without places if there is none
 } Somebody;
 
 // With the game data of that folder, and of it that character, as game_data_find has it. False if nobody comes of it; game_data then says why. They
@@ -59,6 +61,9 @@ void somebody_wear(Somebody *them, Outfit *outfit);
 // What is seen of them besides what always is (SeenToo), in what is seen. The cat in their own model comes and goes with the other: without its
 // file, and while the owner does not want to see it, there is neither.
 uint32_t somebody_seen_too(const Somebody *them);
+
+// What there is of the cat in what is seen: its pose if it is there, and is not hidden or for a moment not to be seen; null if nothing is.
+const Pose *somebody_cat(const Somebody *them);
 
 // Has them be seen as they are, or as they were at the moment that is looked back at, in the outfit they wore then.
 void somebody_show(Somebody *them);

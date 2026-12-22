@@ -27,6 +27,9 @@ void pose_place(const Character *character, Pose *pose);
 // Puts away, in placed, what is seen in a fight alone, as the clips of one do: outside of it a clip has it at any size.
 void pose_put_away(const Character *character, Pose *pose);
 
+// Has the cat in their own model be as it is there, in placed.
+void pose_take_cat(const Character *character, const Pose *there, Pose *pose);
+
 // Moves them as a whole, in placed.
 void pose_shift(const Character *character, Vector by, Pose *pose);
 

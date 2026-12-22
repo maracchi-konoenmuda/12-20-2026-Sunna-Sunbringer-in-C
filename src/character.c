@@ -705,7 +705,16 @@ bool part_is_seen(const Part *part, uint32_t too)
     return false;
 }
 
-static const float kNoSize = 0.01f;  // a clip has what is put away at nothing, or at a ten-thousandth of its size
+bool character_has_cat(const Character *character)
+{
+    for (uint32_t i = 0; i < character->part_count; i++)
+        if (part_is_seen(&character->parts[i], SEEN_CAT) && !part_is_seen(&character->parts[i], 0))
+            return true;
+    return false;
+}
+
+static const float kNoSize = 0.01f;    // a clip has what is put away at nothing, or at a ten-thousandth of its size
+static const float kBeneath = -0.2f;   // metres: or it has the cat in their own model beneath the ground, where the plain stage hides it and the other does not
 
 bool part_is_there(const Part *part, const Matrix *places, uint32_t too)
 {
@@ -714,6 +723,8 @@ bool part_is_there(const Part *part, const Matrix *places, uint32_t too)
     for (uint32_t i = 0; i < part->head->joints; i++)
         for (int axis = 0; axis < 3; axis++) {
             const Matrix *bone = &places[part->joints[i].bone];
+            if (part->head->shown == PART_CAT && bone->row[1][3] < kBeneath)
+                break;
             if (fabsf(bone->row[0][axis]) + fabsf(bone->row[1][axis]) + fabsf(bone->row[2][axis]) > kNoSize)
                 return true;
         }
@@ -758,21 +769,36 @@ static bool has_no_size(const Track *track)  // at some moment
     return false;
 }
 
-// The bones by which the clips of a fight put away what is seen in one alone: such a clip gives them no size, and nothing else hangs on them.
-static bool find_what_is_put_away(Character *character, Reason *why)
+// The bones on which something hangs that is shown otherwise than that, and what those hang on.
+static void find_others(const Character *character, PartShown shown, bool *others)
 {
-    bool *others = calloc((size_t)character->bone_count + 1, sizeof *others);
-    character->put_away = calloc((size_t)character->bone_count + 1, sizeof *character->put_away);
-    if (!others || !character->put_away) {
-        free(others);
-        return refuse(why, "there is no memory for it.");
-    }
     for (uint32_t i = 0; i < character->part_count; i++)
-        for (uint32_t k = 0; character->parts[i].head->shown != PART_IN_FIGHT && k < character->parts[i].head->joints; k++)
+        for (uint32_t k = 0; character->parts[i].head->shown != shown && k < character->parts[i].head->joints; k++)
             others[character->parts[i].joints[k].bone] = true;
-    for (uint32_t i = character->bone_count; i-- > 0;)  // and what those hang on
+    for (uint32_t i = character->bone_count; i-- > 0;)
         if (others[i] && character->bones[i].parent >= 0)
             others[character->bones[i].parent] = true;
+}
+
+// The bones by which the clips of a fight put away what is seen in one alone: such a clip gives them no size, and nothing else hangs on them. And those
+// of the cat in their own model: all from which nothing else hangs, and from which it does.
+static bool find_what_comes_and_goes(Character *character, Reason *why)
+{
+    bool *others = calloc((size_t)character->bone_count + 1, sizeof *others), *not_cat = calloc((size_t)character->bone_count + 1, sizeof *not_cat);
+    character->put_away = calloc((size_t)character->bone_count + 1, sizeof *character->put_away);
+    character->of_cat = calloc((size_t)character->bone_count + 1, sizeof *character->of_cat);
+    if (!others || !not_cat || !character->put_away || !character->of_cat) {
+        free(others);
+        free(not_cat);
+        return refuse(why, "there is no memory for it.");
+    }
+    find_others(character, PART_IN_FIGHT, others);
+    find_others(character, PART_CAT, not_cat);
+    for (uint32_t i = 0; i < character->part_count; i++)
+        for (uint32_t k = 0; character->parts[i].head->shown == PART_CAT && k < character->parts[i].head->joints; k++)
+            for (int32_t bone = (int32_t)character->parts[i].joints[k].bone; bone >= 0 && !not_cat[bone]; bone = character->bones[bone].parent)
+                character->of_cat[bone] = true;
+    free(not_cat);
     for (uint32_t i = 0; i < character->clip_count; i++) {
         const Clip *clip = &character->clips[i];
         for (uint32_t k = 0; clip->head->fights && k < clip->track_count; k++) {
@@ -861,7 +887,7 @@ static bool read_character(Character *character, const Character *defaults, Read
         !check_bones(character, reader->why) || !read_textures(character, defaults, reader) ||
         !(character->materials = take(reader, character->material_count, sizeof *character->materials, "the materials")) ||
         !check_materials(character, reader->why) || !read_parts(character, reader) ||
-        !read_shapes(character, reader) || !read_clips(character, defaults, reader) || !find_what_is_put_away(character, reader->why) || !read_cloths(character, reader) ||
+        !read_shapes(character, reader) || !read_clips(character, defaults, reader) || !find_what_comes_and_goes(character, reader->why) || !read_cloths(character, reader) ||
         !read_gaze(character, reader) || !read_driving(character, reader) ||
         (defaults && !check_driven_alike(character, defaults, reader->why)))
         return false;
@@ -966,6 +992,7 @@ void character_free(Character *character)
     free(character->cloths);
     free(character->driven);
     free(character->put_away);
+    free(character->of_cat);
     free(character->shapes);
     free(character->textures);
     free(character->parts);

@@ -7,9 +7,11 @@ static const int64_t kApart = 50000;  // microseconds: between two further apart
 
 static size_t place_floats(const Character *character) { return (size_t)character->bone_count * (sizeof(Matrix) / sizeof(float)); }
 
-size_t recording_size(const Character *character)
+static size_t floats(const Character *character) { return place_floats(character) + character->shape_count; }
+
+size_t recording_size(const Character *character, const Character *cat)
 {
-    return sizeof(Recorded) + (place_floats(character) + character->shape_count) * sizeof(float);
+    return sizeof(Recorded) + (floats(character) + (cat ? floats(cat) : 0)) * sizeof(float);
 }
 
 bool recording_create(size_t largest, Recording *recording)
@@ -34,7 +36,7 @@ int64_t recording_last(const Recording *recording) { return recording_moment(rec
 static void drop_first(Recording *recording)
 {
     Recorded **first = slot(recording, 0);
-    recording->taken -= recording_size((*first)->playing.character);
+    recording->taken -= (*first)->size;
     free(*first);
     *first = nullptr;
     recording->first = (recording->first + 1) % recording->room;
@@ -64,7 +66,7 @@ static Recorded *make_room(Recording *recording, size_t size)
     return now;
 }
 
-void recording_add(Recording *recording, const Playing *playing, const Pose *pose)
+void recording_add(Recording *recording, const Playing *playing, const Pose *pose, const Cat *cat)
 {
     const Character *character = playing->character;
     int64_t at = playing->time;
@@ -73,11 +75,13 @@ void recording_add(Recording *recording, const Playing *playing, const Pose *pos
         if (recording_outfit(recording, at) == character)
             return;
     }
-    size_t size = recording_size(character);
+    const Character *its = cat->now.there ? &cat->file.character : nullptr;
+    size_t size = recording_size(character, its);
     Recorded *now = make_room(recording, size);
     if (!now)
         return;
     now->at = at;
+    now->size = size;
     now->playing = *playing;
     now->pose = *pose;
     now->pose.places = (Matrix *)now->numbers;
@@ -85,6 +89,12 @@ void recording_add(Recording *recording, const Playing *playing, const Pose *pos
     now->pose.placed = nullptr;
     memcpy(now->pose.places, pose->places, character->bone_count * sizeof *pose->places);
     memcpy(now->pose.shapes, pose->shapes, character->shape_count * sizeof *pose->shapes);
+    now->cat = cat->now;
+    now->cats = its ? now->numbers + floats(character) : nullptr;
+    if (its) {
+        memcpy(now->cats, cat->pose.places, place_floats(its) * sizeof(float));
+        memcpy(now->cats + place_floats(its), cat->pose.shapes, its->shape_count * sizeof(float));
+    }
     *slot(recording, recording->count++) = now;
     recording->taken += size;
     while (recording_first(recording) < at - RECORDING_KEEPS)
@@ -125,15 +135,40 @@ static void lay_between(const float *from, const float *to, float share, size_t 
         between[i] = from[i] + (to[i] - from[i]) * share;
 }
 
-const Playing *recording_take(Recording *recording, int64_t time, Pose *pose)
+// The moment at or before that time; and after it the next in the same outfit, if any, and how much of the way there it is: 0 if nobody knows.
+static float find(const Recording *recording, int64_t time, const Recorded **then, const Recorded **after)
 {
     size_t number = recording_before(recording, time);
-    const Recorded *then = recording_moment(recording, number), *after = then;
+    *then = *after = recording_moment(recording, number);
+    if (number + 1 < recording->count && recording_moment(recording, number + 1)->playing.character == (*then)->playing.character)
+        *after = recording_moment(recording, number + 1);
+    int64_t since = time - (*then)->at, apart = (*after)->at - (*then)->at;
+    return *after != *then && since > 0 && apart <= kApart ? (float)since / (float)apart : 0;
+}
+
+CatNow recording_take_cat(const Recording *recording, int64_t time, const Character *cat, Pose *pose)
+{
+    const Recorded *then, *after;
+    float share = find(recording, time, &then, &after);
+    CatNow now = then->cat;
+    if (!now.there)
+        return now;
+    if (!after->cat.there || after->cat.came != now.came)
+        after = then;
+    size_t places = place_floats(cat);
+    lay_between(then->cats, after->cats, share, places, &pose->places->row[0][0]);
+    lay_between(then->cats + places, after->cats + places, share, cat->shape_count, pose->shapes);
+    const Spot *from = &then->cat.spot, *to = &after->cat.spot;
+    now.spot = (Spot){from->x + (to->x - from->x) * share, from->z + (to->z - from->z) * share, from->turned};
+    now.faded += (after->cat.faded - now.faded) * share;
+    return now;
+}
+
+const Playing *recording_take(Recording *recording, int64_t time, Pose *pose)
+{
+    const Recorded *then, *after;
+    float share = find(recording, time, &then, &after);
     const Character *character = then->playing.character;
-    if (number + 1 < recording->count && recording_moment(recording, number + 1)->playing.character == character)
-        after = recording_moment(recording, number + 1);
-    int64_t since = time - then->at, apart = after->at - then->at;
-    float share = after != then && since > 0 && apart <= kApart ? (float)since / (float)apart : 0;
 
     Pose own = *pose;
     *pose = then->pose;

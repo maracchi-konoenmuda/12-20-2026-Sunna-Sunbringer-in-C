@@ -453,6 +453,7 @@ typedef struct Character {
     Driven *driven;
     const Crossing *crossings;
     bool *put_away;  // of each bone, whether a clip of a fight puts away by it what is seen in one alone
+    bool *of_cat;    // and whether only the cat in their own model hangs on it
 } Character;
 
 // What a file is to say of itself in its FileHead, and in words: "a character's".
@@ -487,6 +488,7 @@ typedef enum SeenToo {
 // Whether that section of a part is ever seen, and whether anything of the part is, with these seen too.
 bool section_is_seen(const Part *part, const Section *section, uint32_t too);
 bool part_is_seen(const Part *part, uint32_t too);
+bool character_has_cat(const Character *character);  // in their own model
 
 // Whether it is seen with its bones there: one that is not always seen is not while none of them has any size.
 bool part_is_there(const Part *part, const Matrix *places, uint32_t too);

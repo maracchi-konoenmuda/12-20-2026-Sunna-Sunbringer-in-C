@@ -24,7 +24,7 @@ void replay_free(Replay *replay);
 
 // So much time has passed for the owner. Gives how much of it passes for the character: none while they are looked back at.
 int64_t replay_pass(Replay *replay, int64_t microseconds);
-void replay_record(Replay *replay, const Playing *playing, const Pose *pose);  // how they are now that it has passed
+void replay_record(Replay *replay, const Playing *playing, const Pose *pose, const Cat *cat);  // how they are now that it has passed
 
 void replay_pause(Replay *replay);
 // Pauses whatever goes on. Paused, it plays on, or if there is nothing after it, they are live again.

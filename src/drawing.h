@@ -19,6 +19,8 @@ typedef struct Figure {
     bool hidden;                 // not seen, and neither is their shadow
     uint32_t too;                // what of them is seen besides what always is (SeenToo)
     float faded;                 // so much of them is left out, and of their shadow: from 0 to 1
+    bool is_cat;                 // all of them; else what is the cat's are the parts that are marked so (PART_CAT)
+    float cat_left_out;          // so much of the cat is left out besides, but not of its shadow, as it is close to the camera
 } Figure;
 
 // Something flat laid over the picture at its own size.

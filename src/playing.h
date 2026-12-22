@@ -88,7 +88,7 @@ typedef struct Doing {
 Doing playing_doing(const Playing *playing);
 
 static inline bool playing_fights(const Playing *playing) { return playing->clip && playing->clip->head->fights; }
-static inline bool playing_shows_cat(const Playing *playing) { return playing->clip && playing->clip->head->shows_cat; }  // the one in their own model
+bool playing_shows_cat(const Playing *playing);  // the one in their own model, in the clip they are seen in
 
 // Plays a clip from its beginning; null changes nothing. One that is for the face alone is laid over what they do, or taken off if it
 // is the one they wear. A gesture is held, and goes on until it is let go.

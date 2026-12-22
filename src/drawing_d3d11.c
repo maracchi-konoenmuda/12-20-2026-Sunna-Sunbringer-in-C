@@ -1073,7 +1073,14 @@ static bool belongs_to(const Material *material, Pass pass)
     }
 }
 
-static void give_material(Drawing *drawing, const OnCard *on_card, const Material *material, uint32_t first_joint, bool shows_through)
+// How much of a part is not drawn in that pass, from 0 to 1.
+static float left_out(const Figure *figure, const Part *part, Pass pass)
+{
+    bool close = pass != PASS_SHADOW && (figure->is_cat || part->head->shown == PART_CAT);
+    return 1 - (1 - figure->faded) * (1 - (close ? figure->cat_left_out : 0));
+}
+
+static void give_material(Drawing *drawing, const OnCard *on_card, const Material *material, uint32_t first_joint, bool shows_through, float faded)
 {
     MaterialConstants values = {
         .first_joint = first_joint,
@@ -1087,7 +1094,7 @@ static void give_material(Drawing *drawing, const OnCard *on_card, const Materia
         .line_width = material->line_width,
         .line_back = material->line_back,
         .shows_through = shows_through,
-        .faded = on_card->figure->faded,
+        .faded = faded,
     };
     memcpy(values.colour, material->colour, sizeof values.colour);
     memcpy(values.piece, material->piece, sizeof values.piece);
@@ -1136,18 +1143,19 @@ static ID3D11PixelShader *shader_of(const Drawing *drawing, const Material *mate
     }
 }
 
-static void draw_section(Drawing *drawing, const OnCard *on_card, Pass pass, const Section *section, uint32_t first_vertex,
+static void draw_section(Drawing *drawing, const OnCard *on_card, Pass pass, const Part *part, const Section *section, uint32_t first_vertex,
     uint32_t first_index, uint32_t first_joint)
 {
     ID3D11DeviceContext *context = drawing->context;
     const Material *material = &on_card->character->materials[section->material];
     bool lines = pass == PASS_LINES;
-    give_material(drawing, on_card, material, first_joint, pass == PASS_FADING_THROUGH);
+    float faded = left_out(on_card->figure, part, pass);
+    give_material(drawing, on_card, material, first_joint, pass == PASS_FADING_THROUGH, faded);
     ID3D11DeviceContext_RSSetState(
         context, pass == PASS_SHADOW ? drawing->for_shadows : lines ? drawing->from_behind : material->both_sides ? drawing->from_both_sides : nullptr);
     bool depth_alone = pass == PASS_SHADOW || pass == PASS_DEPTH || pass == PASS_FADING_DEPTH;
-    ID3D11PixelShader *left_out = on_card->figure->faded > 0 ? drawing->depth_ps : nullptr;
-    ID3D11DeviceContext_PSSetShader(context, depth_alone ? left_out : shader_of(drawing, material, lines), nullptr, 0);
+    ID3D11PixelShader *of_depth = faded > 0 ? drawing->depth_ps : nullptr;
+    ID3D11DeviceContext_PSSetShader(context, depth_alone ? of_depth : shader_of(drawing, material, lines), nullptr, 0);
     if (pass == PASS_FACE)
         ID3D11DeviceContext_OMSetDepthStencilState(context, drawing->marking, material->shows_through ? on_card->mark : 0);
     ID3D11DeviceContext_DrawIndexed(context, section->count, first_index + section->first, (INT)first_vertex);
@@ -1190,7 +1198,7 @@ static void draw_sections(Drawing *drawing, const OnCard *on_card, Pass pass)
         for (uint32_t k = 0; k < part->head->sections; k++) {
             const Section *section = &part->sections[k];
             if (there && section_is_seen(part, section, too) && belongs_to(&character->materials[section->material], pass))
-                draw_section(drawing, on_card, pass, section, first_vertex, first_index, first_joint);
+                draw_section(drawing, on_card, pass, part, section, first_vertex, first_index, first_joint);
         }
         first_vertex += part->head->vertices;
         first_index += part->head->indices;

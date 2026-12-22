@@ -5,7 +5,7 @@
 //     CatCall...
 //     CatLeave...
 //     all of a character's file, which is the cat's
-// Whether there is to be one, the character's own file says: they have one in their own model too (PART_CAT in character.h).
+// Whether there is to be one, the character's own file says: they have one in their own model too (character_has_cat).
 #pragma once
 
 #include "character.h"
@@ -44,6 +44,7 @@ typedef struct CatLeave {
 typedef struct CatFile {
     void *file;      // null if there is none
     char path[260];  // where it is, or should be; empty if it can be nowhere
+    bool missing;    // there is none
     const CatHead *head;
     const CatCall *calls;
     const CatLeave *leaves;

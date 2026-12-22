@@ -121,6 +121,13 @@ void pose_put_away(const Character *character, Pose *pose)
             pose->placed[i].scale = (Vector){};
 }
 
+void pose_take_cat(const Character *character, const Pose *there, Pose *pose)
+{
+    for (uint32_t i = 0; i < character->bone_count; i++)
+        if (character->of_cat[i])
+            pose->placed[i] = there->placed[i];
+}
+
 void pose_shift(const Character *character, Vector by, Pose *pose)
 {
     for (uint32_t i = 0; i < character->bone_count; i++)

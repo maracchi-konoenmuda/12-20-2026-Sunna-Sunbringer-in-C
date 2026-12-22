@@ -26,6 +26,12 @@ Moment playing_moment(const Playing *playing)
     return playing->is_driven ? playing->driven : clip_moment(playing->clip, playing->time - playing->began);
 }
 
+bool playing_shows_cat(const Playing *playing)
+{
+    const Clip *clip = playing_moment(playing).clip;
+    return clip && clip->head->shows_cat;
+}
+
 Doing playing_doing(const Playing *playing)
 {
     Moment now = playing_moment(playing);
@@ -198,6 +204,10 @@ static void begin_in(Playing *playing, const Clip *clip, int64_t into, float fac
     Moment there = clip_moment(clip, into), later = clip_moment(clip, into + kNear);
     pose_take(character, &there, &playing->next);
     pose_take(character, &later, &playing->after);
+    if (clip->head->shows_cat && !playing_shows_cat(playing)) {  // it is there from now on, and does not come from where it lay unseen
+        pose_take_cat(character, &playing->next, &playing->now);
+        pose_take_cat(character, &playing->next, &playing->near);
+    }
     Going from = {&playing->now, &playing->near, apart}, to = {&playing->next, &playing->after, (float)(later.seconds - there.seconds)};
     if (seconds == kAsItNeeds)
         passage_lay(character, from, to, &playing->passage);

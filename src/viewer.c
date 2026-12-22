@@ -57,6 +57,8 @@ static void add_controls(Viewer *viewer)
         }
     if (fights)
         controls_add(controls, "Fight", "End fight", '9', DO_END_FIGHT, nullptr);
+    if (cat_can_come(&viewer->them.cat))
+        controls_add(controls, "Fight", "Cat", 'C', DO_CAT, nullptr);
     controls_add(controls, "Camera", "Whole body", KEY_F1, DO_SEE_WHOLE, nullptr);
     controls_add(controls, "Camera", "Upper body", KEY_F2, DO_SEE_UPPER, nullptr);
     controls_add(controls, "Camera", "Face", KEY_F3, DO_SEE_FACE, nullptr);
@@ -127,6 +129,8 @@ static bool is_on(const Viewer *viewer, const Control *control)
         uint32_t press = act_key_asks(control->key);
         return doing.answers == press || doing.waits == press;
     }
+    case DO_CAT:
+        return !viewer->them.cat.hidden;
     case DO_LOOK_ROUND:
         return viewer->takes_mouse;
     }
@@ -297,6 +301,8 @@ static void take_up_choices(Viewer *viewer)
     viewer->hidden = !strcmp(choices_get(&viewer->choices, "buttons"), "hidden");
     clip_list_open(&viewer->list, !strcmp(choices_get(&viewer->choices, "list"), "open"));
     viewer->list.typing = false;
+    name_choice(viewer, "cat", name);
+    viewer->them.cat.hidden = !strcmp(choices_get(&viewer->choices, name), "hidden");
     name_choice(viewer, "last clip", name);
     clip_list_show(&viewer->list, clip_named(&viewer->them.worn->character, choices_get(&viewer->choices, name)));
     name_choice(viewer, "expression", name);
@@ -400,14 +406,14 @@ static void step(Viewer *viewer, bool on)
     drive(viewer);  // keys and camera may have changed while they were paused
     go_on(viewer, further);
     playing_take(&viewer->them.worn->playing, &viewer->them.worn->pose);
-    replay_record(&viewer->them.replay, &viewer->them.worn->playing, &viewer->them.worn->pose);
+    replay_record(&viewer->them.replay, &viewer->them.worn->playing, &viewer->them.worn->pose, &viewer->them.cat);
 }
 
 static void press_bar(Viewer *viewer, BarPart part)
 {
     // What is paused is how they are now, also if they have changed since the last picture.
     if (!viewer->them.replay.looking && part != BAR_SPEED && part != BAR_LIVE)
-        replay_record(&viewer->them.replay, &viewer->them.worn->playing, &viewer->them.worn->pose);
+        replay_record(&viewer->them.replay, &viewer->them.worn->playing, &viewer->them.worn->pose, &viewer->them.cat);
     switch (part) {
     case BAR_BACKWARDS:
         replay_play_backwards(&viewer->them.replay);
@@ -568,6 +574,14 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         go_live(viewer);
         playing_end_fight(&viewer->them.worn->playing);
         break;
+    case DO_CAT: {
+        char name[CHOICE_SIZE];
+        Cat *cat = &viewer->them.cat;
+        cat->hidden = !cat->hidden;
+        name_choice(viewer, "cat", name);
+        choices_set(&viewer->choices, name, cat->hidden ? "hidden" : "shown");
+        break;
+    }
     case DO_LOOK_ROUND:
         viewer->takes_mouse = !viewer->takes_mouse;
         break;
@@ -750,17 +764,20 @@ void viewer_create(Viewer *viewer, const char *assets, const char *character, co
     Reason told = {};
     add_controls(viewer);
     take_up_outfit(viewer, &told);
-    const char *title = *told.text ? "An outfit cannot be worn" : "The second stage cannot be shown";
+    const char *title = *told.text ? "An outfit cannot be worn" : *them->no_backdrop.text ? "The second stage cannot be shown" : "The cat cannot be shown";
     if (*them->no_backdrop.text)
         tell_more(&told, "The file of the second stage cannot be used, so there is only the plain one:\n%s\nWhat is wrong: %.1000s\n"
             "How to make it anew: README.md, under \"Game data\".", them->backdrop.path, them->no_backdrop.text);
+    if (*them->cat.why_not.text)
+        tell_more(&told, "The file of the cat cannot be used, so it does not come:\n%s\nWhat is wrong: %.1000s\n"
+            "How to make it anew: README.md, under \"Game data\".", them->cat.file.path, them->cat.why_not.text);
     if (*told.text) {
         viewer->card.text = told;
         tell(viewer, title, kToldAtFirst);
     }
     take_up_choices(viewer);
     follow_clip(viewer);
-    replay_record(&them->replay, &them->worn->playing, &them->worn->pose);
+    replay_record(&them->replay, &them->worn->playing, &them->worn->pose, &them->cat);
 }
 
 void viewer_free(Viewer *viewer)
@@ -803,7 +820,7 @@ void viewer_wait(Viewer *viewer, int64_t microseconds)
         microseconds -= now;
     } while (microseconds > 0);
     if (somebody_is_there(&viewer->them) && !viewer->them.replay.looking)  // one moment for each picture, as it is seen
-        replay_record(&viewer->them.replay, &viewer->them.worn->playing, &viewer->them.worn->pose);
+        replay_record(&viewer->them.replay, &viewer->them.worn->playing, &viewer->them.worn->pose, &viewer->them.cat);
 }
 
 void viewer_tell_of_picture(Viewer *viewer, bool saved, const char *about)
@@ -901,10 +918,14 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
         if (outfit_can_be_worn(outfit) && count < MOST_FIGURES)
             figures[count++] = (Figure){.character = &outfit->character, .places = outfit->pose.places, .shapes = outfit->pose.shapes,
                 .hidden = outfit != them->shown, .too = somebody_seen_too(them)};
+        if (outfit == them->shown && count && somebody_seen_too(them) & SEEN_CAT)
+            figures[count - 1].cat_left_out = cat_left_out(&outfit->character, &outfit->pose, true, viewer->sight.position);
     }
-    if (cat_can_come(&them->cat) && count < MOST_FIGURES)
-        figures[count++] = (Figure){.character = &them->cat.file.character, .places = them->cat.pose.places, .shapes = them->cat.pose.shapes,
-            .hidden = !cat_seen(&them->cat.now), .faded = them->cat.now.faded};
+    if (cat_can_come(&them->cat) && count < MOST_FIGURES) {
+        const Pose *seen = somebody_cat(them), *pose = seen ? seen : &them->cat.pose;
+        figures[count++] = (Figure){.character = &them->cat.file.character, .places = pose->places, .shapes = pose->shapes, .hidden = !seen,
+            .faded = them->cat_seen.faded, .is_cat = true, .cat_left_out = seen ? cat_left_out(&them->cat.file.character, seen, false, viewer->sight.position) : 0};
+    }
     return count;
 }
 

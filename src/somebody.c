@@ -48,7 +48,13 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
         somebody_refuse(them, why.text);
         return false;
     }
-    size_t largest = recording_size(&defaults->character);
+    cat_create(them->game_data.file, &defaults->character, &them->cat);
+    if (cat_can_come(&them->cat) && !pose_create(&them->cat.file.character, &them->cat_then)) {
+        somebody_refuse(them, "there is no memory for it.");
+        return false;
+    }
+    const Character *cat = cat_can_come(&them->cat) ? &them->cat.file.character : nullptr;
+    size_t largest = recording_size(&defaults->character, cat);
     int files = game_data_outfits(&them->game_data, them->outfit_files, &them->left_out);
     for (int i = 0; i < files; i++) {
         Outfit *outfit = &them->outfits[them->outfit_count++];
@@ -57,20 +63,20 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
             continue;
         }
         playing_join(&defaults->playing, &outfit->playing);
-        if (recording_size(&outfit->character) > largest)
-            largest = recording_size(&outfit->character);
+        if (recording_size(&outfit->character, cat) > largest)
+            largest = recording_size(&outfit->character, cat);
     }
     if (!replay_create(largest, &them->replay)) {
         somebody_refuse(them, "there is no memory for it.");
         return false;
     }
     backdrop_load(them->game_data.file, &them->backdrop, &them->no_backdrop);
-    cat_create(them->game_data.file, &them->cat);
     return true;
 }
 
 void somebody_free(Somebody *them)
 {
+    pose_free(&them->cat_then);
     cat_free(&them->cat);
     backdrop_free(&them->backdrop);
     replay_free(&them->replay);
@@ -121,7 +127,14 @@ static Outfit *outfit_of(Somebody *them, const Character *character)
 
 uint32_t somebody_seen_too(const Somebody *them)
 {
-    return (playing_fights(them->seen) ? SEEN_IN_FIGHT : 0) | (playing_shows_cat(them->seen) && cat_can_come(&them->cat) ? SEEN_CAT : 0);
+    return (playing_fights(them->seen) ? SEEN_IN_FIGHT : 0) | (playing_shows_cat(them->seen) && cat_can_come(&them->cat) && !them->cat.hidden ? SEEN_CAT : 0);
+}
+
+const Pose *somebody_cat(const Somebody *them)
+{
+    if (them->cat.hidden || !cat_seen(&them->cat_seen))
+        return nullptr;
+    return them->replay.looking ? &them->cat_then : &them->cat.pose;
 }
 
 void somebody_show(Somebody *them)
@@ -130,10 +143,13 @@ void somebody_show(Somebody *them)
     if (replay->looking) {
         them->shown = outfit_of(them, recording_outfit(&replay->recording, replay->at));
         them->seen = recording_take(&replay->recording, replay->at, &them->shown->pose);
+        them->cat_seen = recording_take_cat(&replay->recording, replay->at, &them->cat.file.character, &them->cat_then);
     } else {
         them->shown = them->worn;
         them->seen = &them->worn->playing;
         playing_take(&them->worn->playing, &them->worn->pose);
+        cat_wait(&them->cat, &them->worn->playing);  // what is asked of them may have it go, though no time has passed
+        them->cat_seen = them->cat.now;
     }
     outside_moved(&them->shown->outside);
 }

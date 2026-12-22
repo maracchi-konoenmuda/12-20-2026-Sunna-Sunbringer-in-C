@@ -25,20 +25,21 @@ HIGH = {TWO: [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]}  # she leaps, so many metres
 BLADE = {ONE: [0, 0, 1, 1, 1, 0, 0, 0, 0, 0], TWO: [2, 2, 2, 0, 0, 0, 0, 0, 0, 0]}
 
 
-def fighter(**more):
+def fighter(bones=(), parts=(), clips=(), moves=(), **more):
+    """With more bones, parts and clips, if any; those that are not her own do not move but by these tracks, in every clip of hers."""
     def doing(name, number, use=OTHER, goes_round=0, fights=1):
         ways = AHEAD[number]
         sizes = BLADE.get(number, [0])
         return clip(name, use, [track(POSITION, 0, *[(0, up, way) for up, way in zip(HIGH.get(number, [0] * 10), ways)]), track(WAY, 0, *[(0, 0, way) for way in ways]),
-                                track(SCALE, 10, *[(size,) * 3 for size in sizes])], len(ways), goes_round=goes_round, fights=fights)
+                                track(SCALE, 10, *[(size,) * 3 for size in sizes]), *moves], len(ways), goes_round=goes_round, fights=fights)
 
     def round_and_round(name, speed, frames, use=OTHER, fights=0):
         ways = [(0, 0, speed * frame / 10) for frame in range(frames)]
-        return clip(name, use, [track(POSITION, 0, *ways), track(WAY, 0, *ways), track(SCALE, 10, (1 - fights,) * 3)], frames, fights=fights)
+        return clip(name, use, [track(POSITION, 0, *ways), track(WAY, 0, *ways), track(SCALE, 10, (1 - fights,) * 3), *moves], frames, fights=fights)
 
     clips = [round_and_round("stand", 0, 21, STAND), round_and_round("run", 4, 6), round_and_round("ready", 0, 21, fights=1), doing("strike one", ONE),
              doing("strike two", TWO), doing("strike, end", END), doing("evade ahead", FORWARDS), doing("evade back", BACK),
-             round_and_round("jog", 2, 6, fights=1), doing("shoot", SHOOT), doing("throw", THROW), doing("spin", SPIN), doing("strike back", STRIKE_BACK), clip("dance", DANCE, [track(POSITION, 1, (0, 0.8, 0), (0, 1, 0), (0, 0.8, 0))], 3)]
+             round_and_round("jog", 2, 6, fights=1), doing("shoot", SHOOT), doing("throw", THROW), doing("spin", SPIN), doing("strike back", STRIKE_BACK), clip("dance", DANCE, [track(POSITION, 1, (0, 0.8, 0), (0, 1, 0), (0, 0.8, 0)), *moves], 3), *clips]
     kinds = {IDLE: (STANDS, 0, 20), RUN: (GOES, 1, 5), READY: (STANDS, 0, 20), ONE: (ACTS, 0, 10), TWO: (ACTS, 0, 10), END: (STOPS, 0, 5),
              FORWARDS: (ACTS, 0, 10), BACK: (ACTS, 0, 10), JOG: (GOES, 1, 5), **{number: (ACTS, 0, 10) for number in OTHERS.values()}}
     names = ["Idle", "Run", "Ready", "Attack_01", "Attack_02", "Attack_End", "Evade_Front", "Evade_Back", "Jog", "Special", "ExSpecial", "ExSpecial_02", "Counter"]
@@ -69,8 +70,8 @@ def fighter(**more):
         legs += [bone(f"thigh {side}", 1, (side, 0, 0)), bone(f"calf {side}", at, (0, -0.4, 0)), bone(f"foot {side}", at + 1, (0, -0.39, 0)),
                  bone(f"ball {side}", at + 2, (0, -0.1, 0.1))]
     body, blade = made_up.box((-0.15, -0.8, -0.1), (0.15, 0.8, 0.1)), made_up.box((0, -0.05, -0.05), (0.5, 0.05, 0.05))
-    return character(**{"bones": [*legs, bone("hilt", 1, (0.3, 0, 0)), bone("blade", 10)], "textures": [made_up.plain(90, 60, 200, 255)], "clips": clips,
-                        "parts": [part("body", *body, joints=[joint(1)]), part("blade", *blade, joints=[joint(11)], shown=2)],
+    return character(**{"bones": [*legs, bone("hilt", 1, (0.3, 0, 0)), bone("blade", 10), *bones], "textures": [made_up.plain(90, 60, 200, 255)], "clips": clips,
+                        "parts": [part("body", *body, joints=[joint(1)]), part("blade", *blade, joints=[joint(11)], shown=2), *parts],
                         "driving": made_up.driving([[2, 3, 4, 5], [6, 7, 8, 9]], driven, crossings), **more})
 
 

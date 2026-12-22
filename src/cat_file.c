@@ -80,10 +80,10 @@ bool cat_file_load(const char *character_file, CatFile *cat, Reason *why)
 {
     *cat = (CatFile){};
     char path[sizeof cat->path] = "";
-    if (!find(character_file, path, sizeof path))
+    if ((cat->missing = !find(character_file, path, sizeof path)))
         return refuse(why, "it can be nowhere beside that file.");
     memcpy(cat->path, path, sizeof path);
-    if (!is_there(path))
+    if ((cat->missing = !is_there(path)))
         return refuse(why, "it is not there.");
     size_t size = 0;
     if (!(cat->file = read_data_file(path, &(DataKind){"CAT FILE", CAT_VERSION, "a cat's"}, &size, why)))
