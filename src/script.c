@@ -12,7 +12,7 @@ enum { SMALLEST_SIDE = 64, LARGEST_SIDE = 8192 };  // that a script can ask for,
 enum { LONGEST_DRAG = 10000, MOST_NOTCHES = 200 };
 
 typedef struct Step {
-    enum { WAIT, PRESS, HOLD, LET_GO, TYPE, SEND, POINT, CLICK, TOUCH, DRAG, SCROLL, LOOK, LOOK_AWAY, RESIZE, FIGURE, HIDE, SAVE_PICTURE, SAVE_REPORT, WATCH } kind;
+    enum { WAIT, PLAY, PRESS, HOLD, LET_GO, TYPE, SEND, POINT, CLICK, TOUCH, DRAG, SCROLL, LOOK, LOOK_AWAY, RESIZE, FIGURE, HIDE, SAVE_PICTURE, SAVE_REPORT, WATCH } kind;
     int64_t microseconds;
     Key key;
     unsigned code;  // of a key, as Windows has it
@@ -39,9 +39,9 @@ static bool read_step(const char *line, Step *step)
     if (sscanf(line, "%15s %n", verb, &used) != 1)
         return false;
     const char *rest = line + used;
-    if (!strcmp(verb, "wait")) {
+    if (!strcmp(verb, "wait") || !strcmp(verb, "play")) {
         double seconds;
-        step->kind = WAIT;
+        step->kind = verb[0] == 'w' ? WAIT : PLAY;
         if (sscanf(rest, "%lf%n", &seconds, &end) != 1 || rest[end] || !(seconds >= 0 && seconds <= 86400))
             return false;
         step->microseconds = llround(seconds * 1e6);
@@ -380,6 +380,8 @@ static bool do_step(Run *run, const Step *step)
     case WAIT:
         viewer_wait(run->viewer, step->microseconds);
         return true;
+    case PLAY:
+        return run->window ? window_play(run->window, step->microseconds) : refuse(run->why, "Only the real window goes by the clock: --window");
     case PRESS:
         return hold(run, step->key) && let_go(run);
     case HOLD:

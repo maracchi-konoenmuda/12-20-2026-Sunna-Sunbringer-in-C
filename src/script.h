@@ -4,6 +4,8 @@
 //     resize 1280 720        the window's size, which is 1280 x 720 to begin with; not while it is full screen
 //     resize 1920 1080 1.5   the same, on a screen on which Windows makes letters so much larger; not in the window
 //     wait 2.5               seconds
+//     play 2.5               the same, but by the clock, with as many pictures as there can be; the report says how many came late. Only in the
+//                            real window, and never the same twice
 //     press F11              a key, by its name in viewer.c: a letter, a digit, F11, Escape, Enter ...
 //     hold 3                 the same, but it stays down
 //     let go                 of that key, or of the mouse's button

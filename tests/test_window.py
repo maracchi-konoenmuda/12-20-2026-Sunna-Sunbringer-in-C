@@ -89,7 +89,7 @@ class RealWindow(HiddenRun):
         self.assertRegex(self.report("after.txt")["window title"], rf"{count} of {of} pictures came late")
 
     def test_by_the_clock_as_much_time_passes_for_them_as_for_the_owner(self):
-        self.do_in_window("resize 320 240\nwait 5\nplay 0.5\nreport after.txt\n")
+        self.do_in_window("resize 640 480\nwait 5\nplay 0.5\nreport after.txt\n")
         self.assertAlmostEqual(float(self.report("after.txt")["time"].split()[0]), 5.5, delta=0.1)
 
     def test_its_picture_is_that_of_a_run_without_it(self):

@@ -8,6 +8,16 @@
 #include <stdlib.h>
 #include <windowsx.h>
 
+// How the pictures follow one another. One is late if the screen could have shown another before it: the owner then sees that something sticks.
+typedef struct Timing {
+    int64_t wanted;   // microseconds from one to the next, on the screen it is on
+    int64_t shown;    // when the last one was, by the counter's ticks; 0 if nothing can be late after it
+    int64_t longest;  // microseconds, of the late ones
+    unsigned count, late;
+    unsigned told;    // of the late ones, in the title
+    int64_t told_at;  // ticks
+} Timing;
+
 struct Window {
     HWND handle;
     Viewer *viewer;
@@ -20,6 +30,7 @@ struct Window {
     Reason *why;  // if it failed
     LARGE_INTEGER frequency, opened;
     int64_t told;  // microseconds since it was opened that the viewer has been told of
+    Timing timing;
     POINT mouse;    // where it was last, while a button is held
     bool dragging;  // with a button that went down where nothing else was to be pressed
     bool has_mouse;  // hidden, and kept in its middle
@@ -28,9 +39,22 @@ struct Window {
 };
 
 static const DWORD kStyle = WS_OVERLAPPEDWINDOW;
+static const wchar_t kTitle[] = L"Sunna in C  \u00b7  F11: full screen";
+
+// It has another size or place: how often that screen is drawn. What it took to get there is not late.
+static void find_timing(Window *window)
+{
+    MONITORINFOEXW monitor = {.cbSize = sizeof monitor};
+    DEVMODEW mode = {.dmSize = sizeof mode};
+    bool known = !window->by_script && GetMonitorInfoW(MonitorFromWindow(window->handle, MONITOR_DEFAULTTONEAREST), (MONITORINFO *)&monitor) &&
+                 EnumDisplaySettingsW(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1;  // 0 and 1 are "the usual"
+    window->timing.wanted = 1000000 / (known ? (int64_t)mode.dmDisplayFrequency : 60);
+    window->timing.shown = 0;
+}
 
 static void fit_viewer(Window *window, int width, int height)
 {
+    find_timing(window);
     viewer_resize(window->viewer, max(width, 1), max(height, 1), (float)GetDpiForWindow(window->handle) / 96);
 }
 
@@ -46,9 +70,36 @@ static void pass_time(Window *window)
     window->told = passed;
 }
 
-static void draw(Window *window)
+static void tell_of_late(Window *window, int64_t now)
 {
-    if (!window->by_script)
+    Timing *timing = &window->timing;
+    wchar_t title[128];
+    swprintf(title, sizeof title / sizeof *title, L"%ls  \u00b7  %u of %u pictures came late", kTitle, timing->late, timing->count);
+    SetWindowTextW(window->handle, title);
+    timing->told = timing->late;
+    timing->told_at = now;
+}
+
+// A picture has just been shown.
+static void count_picture(Window *window)
+{
+    Timing *timing = &window->timing;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    timing->count++;
+    int64_t took = timing->shown ? (now.QuadPart - timing->shown) * 1000000 / window->frequency.QuadPart : 0;
+    if (took > timing->wanted * 3 / 2) {
+        timing->late++;
+        timing->longest = max(timing->longest, took);
+    }
+    timing->shown = window->seen || window->by_script ? now.QuadPart : 0;  // while it is covered nothing waits for the screen
+    if (timing->late != timing->told && now.QuadPart - timing->told_at > window->frequency.QuadPart)  // once a second: that takes time itself
+        tell_of_late(window, now.QuadPart);
+}
+
+static void draw(Window *window, bool by_clock)
+{
+    if (by_clock)
         pass_time(window);
 
     saved_picture_if_asked(window->viewer, window->drawing);
@@ -58,6 +109,8 @@ static void draw(Window *window)
         window->failed = true;
         PostQuitMessage(1);
     }
+    if (by_clock)
+        count_picture(window);
     const Reason *why = nullptr;
     int refused = drawing_refused(window->drawing, &why);
     viewer_tell_of_refused(window->viewer, refused, why);
@@ -209,7 +262,7 @@ static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l
             fit_viewer(window, GET_X_LPARAM(l), GET_Y_LPARAM(l));
             if (window->has_mouse)
                 keep_mouse(window);
-            draw(window);  // at once: while the owner drags the edge, the loop in window_run does not run
+            draw(window, !window->by_script);  // at once: while the owner drags the edge, the loop in window_run does not run
         }
         return 0;
     case WM_KEYDOWN:
@@ -289,6 +342,9 @@ static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l
         fit_viewer(window, inside.right, inside.bottom);
         return 0;
     }
+    case WM_EXITSIZEMOVE:
+        find_timing(window);
+        return 0;
     case WM_ERASEBKGND:
         return 1;
     case WM_DESTROY:
@@ -317,7 +373,7 @@ static HWND create_window(void)
     int dpi = (int)GetDpiForSystem();
     int width = min(MulDiv(1280, dpi, 96), area.right - area.left);
     int height = min(MulDiv(800, dpi, 96), area.bottom - area.top);
-    return CreateWindowExW(0, kind.lpszClassName, L"Sunna in C  \u00b7  F11: full screen", kStyle,
+    return CreateWindowExW(0, kind.lpszClassName, kTitle, kStyle,
         area.left + (area.right - area.left - width) / 2, area.top + (area.bottom - area.top - height) / 2, width, height,
         nullptr, nullptr, program, nullptr);
 }
@@ -397,7 +453,7 @@ bool window_run(Viewer *viewer, bool on_processor, Reason *why)
         if (IsIconic(window->handle)) {
             WaitMessage();
         } else {
-            draw(window);
+            draw(window, true);
             if (!window->seen)  // nothing makes it wait for the screen then
                 MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
         }
@@ -418,6 +474,23 @@ bool window_resize(Window *window, int width, int height)
         return refuse(window->why, "The window does not take a size of %d x %d: it is %ld x %ld.", width, height,
             inside.right, inside.bottom);
     return do_messages(window);
+}
+
+bool window_play(Window *window, int64_t microseconds)
+{
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    window->opened = now;  // the script said how time passed until now
+    window->told = window->timing.shown = 0;
+    while (window->told < microseconds) {
+        draw(window, true);
+        if (!do_messages(window))
+            return false;
+    }
+    QueryPerformanceCounter(&now);
+    if (window->timing.late)
+        tell_of_late(window, now.QuadPart);
+    return true;
 }
 
 bool window_send(Window *window, unsigned code)
@@ -489,4 +562,10 @@ void window_report(const Window *window, FILE *out)
     fprintf(out, "window fills its screen: %s\n", EqualRect(&inside, &screen) ? "yes" : "no");
     fprintf(out, "the window has the mouse: %s\n", window->has_mouse ? "yes" : "no");
     fprintf(out, "window shown: %s\n", IsWindowVisible(window->handle) ? "yes" : "no");
+    wchar_t title[128] = L"";
+    char told[sizeof title * 2] = "";
+    GetWindowTextW(window->handle, title, sizeof title / sizeof *title);
+    WideCharToMultiByte(CP_UTF8, 0, title, -1, told, sizeof told, nullptr, nullptr);
+    fprintf(out, "window title: %s\n", told);
+    fprintf(out, "pictures late: %u of %u, longest %.1f ms\n", window->timing.late, window->timing.count, (double)window->timing.longest / 1000);
 }
