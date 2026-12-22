@@ -304,6 +304,9 @@ class HerOutfits(HiddenRun):
         self.goes_by_its_own_clips(["press F\nwait 0.25\n", "press F\nwait 0.6\n", "press F\nwait 0.6\n", "press F\nwait 0.8\n", "wait 2.5\n", "wait 4\n",
                                     "press X\nwait 0.5\n", "press F\nwait 0.4\n"])
 
+    def test_so_she_does_in_her_special_attacks_and_her_counter_and_as_they_end(self):
+        self.goes_by_its_own_clips(["press E\nwait 0.7\n", "wait 1.2\n", "press Z\nwait 0.9\n", "wait 1.5\n", "press K\nwait 1\n", "wait 2\n", "press 8\nwait 0.6\n", "wait 2.5\n"])
+
     def goes_by_its_own_clips(self, ways):
         """At the end of each of these what only that outfit has is where the same clip has it at that moment when it is picked from the list. Seen from her hips and her head, as she is
         elsewhere then. An outfit without clips of its own has none of that keyed."""
