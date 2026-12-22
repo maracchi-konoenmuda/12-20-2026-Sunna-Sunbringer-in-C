@@ -291,8 +291,7 @@ class HerOutfits(HiddenRun):
                 for name, was in zip(film, without):
                     now = self.places(self.report(name))
                     for bone in was.keys() & now.keys():
-                        if "Elf" not in bone:
-                            self.assertLess(math.dist(was[bone], now[bone]), 0.002, f"changed at {at}, {name}: {bone}")
+                        self.assertLess(math.dist(was[bone], now[bone]), 0.002, f"changed at {at}, {name}: {bone}")
 
     def test_driven_she_goes_by_the_clips_that_the_outfit_has_of_its_own(self):
         """As she sets off, runs, sprints, slows down, walks, turns back, stops and stands again."""
@@ -335,11 +334,10 @@ class HerOutfits(HiddenRun):
                         self.assertAlmostEqual(now, a + share * (b - a), delta=0.0005, msg=f"{outfit}, {clip}: {bone}")
 
     def assert_alike(self, changed, all_along):
-        """That all of her is as it is in the other report: her face, and seen from where she stands each bone and the loose ends of what swings. The spirit is left out: it is hidden, and
-        goes too fast to compare."""
+        """That all of her is as it is in the other report: her face, and seen from where she stands each bone and the loose ends of what swings."""
         def places(report):
             x, z = map(float, report["place"].split())
-            return {what: (at[0] - x, at[1], at[2] - z) for start in ("bone ", "end of ") for what, at in self.places(report, start).items() if "Elf" not in what}
+            return {what: (at[0] - x, at[1], at[2] - z) for start in ("bone ", "end of ") for what, at in self.places(report, start).items()}
         for what in ("outfit", "clip", "moment", "passing into it", "driven", "facing", "expression"):
             self.assertEqual(changed.get(what), all_along.get(what))
         face = self.places(all_along, "shape ")
@@ -383,7 +381,7 @@ class HerOutfits(HiddenRun):
         for (outfit, way, when), was in films["the default one worn all along"].items():
             if when == "at once" and not any(name in way for name in of_its_own):
                 before, after = self.places(was), self.places(films["put on"][outfit, way, when])
-                both = [bone for bone in before if bone in after and "Elf" not in bone]
+                both = [bone for bone in before if bone in after]
                 with self.subTest(outfit=outfit, way=way):
                     self.assertGreater(len(both), 200)
                     for bone in both:
