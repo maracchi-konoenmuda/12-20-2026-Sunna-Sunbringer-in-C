@@ -19,8 +19,8 @@ typedef struct Acts {
     const Character *character;
     Doing doing;           // without a clip: they are not there
     Spot spot;
-    const Matrix *places;  // of their bones, on the stage; null if none of their effects hangs on one
-    uint32_t came;         // another number: they are at another place at once. What has begun stays behind
+    const Matrix *places;  // of their bones, on the stage; null while no effect asks for them
+    uint32_t came;         // another number: they are at another place at once. What has begun stays behind. 0 for who never does that
 } Acts;
 
 typedef struct Begun {
@@ -51,23 +51,30 @@ typedef struct Shown {  // one that is seen, or was a moment ago
     bool seen;
 } Shown;
 
+typedef struct Hanger {  // a bone on which any of them hangs
+    const char *name;
+    uint32_t number;    // among those of whose; NO_BONE if they have none of that name in this outfit
+} Hanger;
+
 typedef struct Effects {
     EffectsFile file;  // without a file if there are none
     bool lent;         // it is that of others
     Name figure;       // whose clips they go with: the file can have those of others who are on the stage with them
     Reason why_not;    // if there are some that cannot be used
     bool off;          // the owner wants to see none
-    uint32_t *bones;   // those on which any of them hangs: which of their character's,
+    Hanger *bones;
     uint32_t bone_count;
+    const Character *whose;  // they are in the outfit that these numbers are of,
+    Pose pose;               // and this is how they were when they were last asked where their bones are
     uint32_t *hangs;   // and which of these each beginning has; NO_BONE for none
     Past past;
     Shown shown[MOST_AT_ONCE];
 } Effects;
 
-// Of the character of that file, who is called so. That there are none is no fault; if they cannot be used that is told in why_not.
-void effects_create(const char *character_file, const char *figure, Effects *effects);
+// Of that character, whose file it is; they can hang on the bones. That there are none is no fault; if they cannot be used that is told in why_not.
+void effects_create(const char *character_file, const Character *character, Effects *effects);
 
-// Of another figure that has them in the same file, which has to stay for as long: these can hang on its bones.
+// Of another figure that has them in the same file, which has to stay for as long.
 void effects_create_beside(const Effects *first, const Character *character, Effects *effects);
 void effects_free(Effects *effects);
 bool effects_can_be_seen(const Effects *effects);  // there are some, and they can be used
@@ -80,7 +87,7 @@ void effects_wait(Effects *effects, Playing *playing, int64_t microseconds);
 int64_t effects_due_in(const Effects *effects, int64_t most);
 void effects_note(Effects *effects, const Acts *acts);
 
-Acts effects_acts(const Playing *playing);  // what somebody does who has no effect that hangs on a bone
+Acts effects_acts(const Playing *playing, const Pose *pose);  // what somebody does who is so then; null if it does not matter where their bones are
 
 // Adds what is to be seen of them, looked at from there, as they were while they did this.
 void effects_show(Effects *effects, const Acts *acts, const Eye *eye, EffectsSeen *seen);

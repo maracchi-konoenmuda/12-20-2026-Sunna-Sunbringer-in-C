@@ -71,7 +71,7 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
         return false;
     }
     backdrop_load(them->game_data.file, &them->backdrop, &them->no_backdrop);
-    effects_create(them->game_data.file, defaults->character.name, &them->effects);
+    effects_create(them->game_data.file, &defaults->character, &them->effects);
     if (cat)
         effects_create_beside(&them->effects, cat, &them->cat_effects);
     return true;
@@ -182,7 +182,7 @@ void somebody_wait(Somebody *them, int64_t microseconds)
 const EffectsSeen *somebody_show_effects(Somebody *them, const Eye *eye)
 {
     const Replay *replay = &them->replay;
-    Acts acts = effects_acts(them->seen);
+    Acts acts = effects_acts(them->seen, &them->shown->pose);
     acts.time = replay->looking ? replay->at : acts.time;
     seen_forget(&them->effects_seen);
     effects_show(&them->effects, &acts, eye, &them->effects_seen);
