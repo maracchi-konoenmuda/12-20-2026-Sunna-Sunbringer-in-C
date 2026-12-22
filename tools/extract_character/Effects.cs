@@ -11,7 +11,7 @@ using AnimeStudio;
 
 static partial class ExtractCharacter
 {
-    const uint EffectsVersion = 2;
+    const uint EffectsVersion = 4;
     const int PlayerClass = 111;
     const string OlderSystem = "887CD9A3", OlderDrawn = "59ABFCDA", NewerDrawn = "AC829B6F";  // the layouts of each, by the game's hash
 
@@ -157,8 +157,12 @@ static partial class ExtractCharacter
             if (s.On("Ribbon"))
                 Only(s.Whole("ribbon_of") == 0 && s.Number("ribbon_share") == 1 && s.Whole("ribbon_painted") == 0 && s.On("ribbon_dies") && !s.On("ribbon_on_stage") && !s.On("ribbon_by_size") &&
                     !s.On("ribbon_coloured") && !s.On("ribbon_fixed"), "has a ribbon of another kind");
-            Only(d.Numbers("flipped").All(x => x == 0), "is flipped");
             int mode = d.Whole("drawn");
+            if (d.Numbers("flipped").Any(x => x != 0))
+            {
+                Only(mode == 0, "is flipped");
+                LeaveOut(effect, $"Some particles of its part \"{name.Trim()}\" are mirrored by lot in the game. Here none is.");
+            }
             Only(mode is >= 0 and <= 6, $"is drawn in a way of number {mode}");
             Only(d.Whole("sorted") is 0 or 1, "is drawn in another order");
 
@@ -174,7 +178,8 @@ static partial class ExtractCharacter
             var meshes = new List<int>();
             if (mode == 4)
                 foreach (var (from, number) in Enumerable.Range(0, 4).Select(i => d.Reference($"mesh_{i}")).Where(r => r.Number != 0))
-                    meshes.Add(bundles.Follow(file, from, number) is Mesh mesh ? materials.MeshOf(mesh) : throw new NotTaken("has a mesh that is not in the game's files."));
+                    meshes.Add(bundles.Follow(file, from, number) is Mesh mesh ? materials.MeshOf(mesh) : number == BuiltInSquare && from > 0 && file.m_Externals[from - 1].fileName.StartsWith("unity default")
+                        ? materials.MeshOfSquare : throw new NotTaken("has a mesh that is not in the game's files."));
             var streams = d.On("own_streams") ? d.List("Streams").Select(x => x.Whole("it")).ToList() : new List<int> { 0, 1, 3, 4 };
             Only(streams.Count <= 16, "gives its program more than there is place for");
 
@@ -440,7 +445,7 @@ static partial class ExtractCharacter
 
         // Those that are read above, or only have the effect played; and the shadows on smoke, of which its materials tell.
         static readonly HashSet<string> scriptsKnown = new() { "NapEffectSimulatorMgr", "NapEffectSimulatorComponent", "MonoEffect", "MonoEffectPluginFollow",
-            "MonoEffectPluginFade", "MonoEffectPluginDestroy", "VfxVolumetricShadow" };
+            "MonoEffectPluginFade", "MonoEffectPluginDestroy", "MonoEffectPluginFollowCamera", "VfxVolumetricShadow" };
         static readonly HashSet<int> kindsKnown = new() { (int)ClassIDType.Transform, (int)ClassIDType.MonoBehaviour, PlayerClass, ParticleSystemClass, ParticleRendererClass, TrailClass };
 
         // Of each script, and of each other thing on a node, that nothing here knows: once for all effects that have it.
@@ -485,6 +490,7 @@ static partial class ExtractCharacter
                 w.Write(ClipOf(name));
                 w.Write(start.Seconds);
                 w.Write(effect);
+                w.Write(start.OnCamera ? 1 : 0);
                 WriteNumbers(w, flight.FromThere);
                 WriteNumbers(w, flight.Ahead, flight.Slows, flight.Seconds);
                 w.Write(firstStay);
@@ -511,14 +517,13 @@ static partial class ExtractCharacter
     // Of those that the tables name, what would be wrong as it is drawn here.
     static readonly Dictionary<string, string> effectsLeftOut = new()
     {
-        ["Eff_Summer_Attack_ExQTE_Start_02_BG"] = "What it has lies behind the background of the ultimate in the game. That is a still picture here, and would be darkened by it.",
+        ["Eff_Summer_Attack_ExQTE_Start_09_Glow"] = "It lays a picture of the figure over the figure, which the game draws elsewhere. Without that it would be a white square.",
     };
 
     // What the game's settings for a fight bring about by themselves, and is not done here.
     static readonly (string Setting, string What, string Why)[] settingsLeftOut =
     {
         ("SignatureWeapon", "Glow of the weapon", "The weapon made for them glows in a fight, with three small sparkles. Here it is as any other."),
-        ("ThemeSpaceStartEffect", "Rings before the camera", "They spread 1.2 s into the second EX special attack. An effect that goes with the camera is not built."),
         ("CatManager", "Wind about the figure", "In the second EX special attack, while the cat strikes. What it moves is not known."),
     };
 
@@ -537,14 +542,16 @@ static partial class ExtractCharacter
                     if (effectsLeftOut.TryGetValue(start.Effect, out var why)) writer.LeaveOut(start.Effect, why);
                     else writer.Begin(who, start, played);
             }
-            BeginAll(called, StartsOf(new(wanted, figure.Name, states, PointsOf(figure, bundles)), places, bundles, writer.LeaveOut), state => clips.Where(name => name.EndsWith($"_Ani_{state}")));
+            var settings = bundles.Read(places.Settings).SelectMany(f => f.Objects).OfType<TextAsset>().Select(t => t.m_Name).ToHashSet();
+            var starts = StartsOf(new(wanted, figure.Name, states, PointsOf(figure, bundles)), places, bundles, writer.LeaveOut);
+            if (settings.Contains($"{wanted}_ThemeSpaceStartEffect")) starts.AddRange(AsSpaceOpens(wanted, states, places, bundles));
+            BeginAll(called, starts, state => clips.Where(name => name.EndsWith($"_Ani_{state}")));
             if (cat != null)
             {
                 var plays = CalledStates(wanted, cat, bundles);
                 BeginAll(CatName, StartsOf(new(CatName, cat.Figure.Name, plays.Keys.ToHashSet(), PointsOf(cat.Figure, bundles), true), places, bundles, writer.LeaveOut),
                     state => plays.TryGetValue(state, out var clip) ? new[] { clip } : Array.Empty<string>());
             }
-            var settings = bundles.Read(places.Settings).SelectMany(f => f.Objects).OfType<TextAsset>().Select(t => t.m_Name).ToHashSet();
             foreach (var (setting, what, why) in settingsLeftOut)
                 if (settings.Contains($"{wanted}_{setting}")) writer.LeaveOut(what, why);
             var path = Path.ChangeExtension(character, ".effects");

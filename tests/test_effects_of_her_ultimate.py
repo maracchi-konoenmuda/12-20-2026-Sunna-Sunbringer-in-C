@@ -12,9 +12,10 @@ from test_her_fighting import FRAME, HERS
 FILE = HERS.with_suffix(".effects")
 
 PHONE, HEAD, HAMMER, HAMMER_HEAD = "Ctr_Phone_01", "Bip001 Head", "Ctr_Hammer_01", "Skn_Hammer_Head_03"
+CAMERA = "the camera"
 HIPS, CATS_TAIL, CAT = "Bip001", "Skn_Elf_Tail_02", "Skn_Elf_Root"  # the cat in her own model, on which she rides
-# By the script that has her do it, and by its clips: at which frame an effect begins, and on which bone, or none if it is where she stands.
-BEGIN = {"press Q\n": {"SwitchIn_Attack_Ex_Start": [(10, PHONE), (21, PHONE), (48, HEAD), (65, HEAD), (70, HAMMER)],
+# By the script that has her do it, and by its clips: at which frame an effect begins, and on which bone or on the camera, or none if it is where she stands.
+BEGIN = {"press Q\n": {"SwitchIn_Attack_Ex_Start": [(0, CAMERA), (0, None), (10, PHONE), (21, PHONE), (25, CAMERA), (48, HEAD), (65, HEAD), (70, HAMMER), (91, CAMERA), (110, CAMERA)],
                        "SwitchIn_Attack_Ex": [(4, None), (6, None), (23, None), (25, None), (37, None), (38, None), (55, None), (59, None), (87, HAMMER_HEAD), (118, None), (123, None)]},
          "press M\n": {"SwitchIn_Attack": [(1, HIPS), (25, CATS_TAIL), (29, CAT), (74, None), (80, None)]}}
 
@@ -40,7 +41,7 @@ class EffectsOfHerUltimate(Seen):
                         for (_, (_, places)), (frame, bone) in zip(sorted(seen.items()), begin):
                             for place, report in places:
                                 x, z = map(float, report["place"].split())
-                                there = [float(at) for at in report[f"bone {bone}"].split()] if bone else (x, 0, z)
+                                there = [float(at) for at in report["camera" if bone == CAMERA else f"bone {bone}"].split()] if bone else (x, 0, z)
                                 self.assertLess(math.dist(place, there), 0.001, (frame, bone, report["state"]))
 
     def test_they_are_looked_back_at_as_they_were_and_can_be_switched_off(self):
@@ -51,12 +52,25 @@ class EffectsOfHerUltimate(Seen):
             seen = []
             for picture, script in (("live", now), ("back", back), ("off", f"{now}press N\n")):
                 (report,) = self.film(f"{script}resize 320 240\npicture {picture}.png\n", FRAME)
-                seen.append((self.effects_of(report), (self.folder / f"{picture}.png").read_bytes()))
+                # What went with the game's camera has no particles any more after the shot, and its place is that of the owner's, wherever that is by then.
+                seen.append(({number: one for number, one in self.effects_of(report).items() if one["particles"]}, (self.folder / f"{picture}.png").read_bytes()))
             with self.subTest(name, frames=frames):
                 self.assertGreater(len(seen[0][0]), 1)
                 self.assertEqual(seen[1][0], seen[0][0])
                 self.assertEqual(seen[2][0], {})
                 self.assertNotEqual(seen[2][1], seen[0][1])
+
+    def test_what_is_behind_her_moves_and_fills_the_picture(self):
+        """At the left edge in its upper half, where nothing of her is: in windows of three shapes, all of them wide. With the effects off it stands still."""
+        for size in ("640 360", "860 360", "1280 360"):
+            for switch, moves in (("", True), ("press N\n", False)):
+                with self.subTest(size=size, moves=moves):
+                    script = f"press Q\n{switch}wait 0.25\nresize {size}\npicture one.png\nwait 0.1\npicture other.png\n"
+                    self.film(script, FRAME)
+                    columns = [[picture.pixel(1, y) for y in range(picture.height // 2)] for picture in map(self.picture, ("one.png", "other.png"))]
+                    off = max(abs(a - b) for pixels in zip(*columns) for a, b in zip(*pixels))
+                    (self.assertGreater if moves else self.assertLess)(off, 12)
+                    self.assertTrue(all(red > 60 and red >= green and red >= blue for red, green, blue in columns[0]), min(columns[0]))
 
 
 if __name__ == "__main__":

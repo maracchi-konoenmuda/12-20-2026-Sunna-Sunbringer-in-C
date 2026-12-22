@@ -44,7 +44,7 @@ state in it, and writes it into her clip as one more track (`TRACK_CAMERA`): whe
 - **Where**: it counts from where she stood, and the way she faced, as the state began. The clip takes her further meanwhile; `src/shot.c` takes that off again.
 - **When**: for as long as she is driven by such a clip. It goes by what she is doing alone, so it is the same paused, slowed down, stepped, and looked back at later. Out of the list of all clips the same clip is
   seen through the owner's camera, to look at her from all sides.
-- **What is behind her**: the background of her ultimate, as large as that camera sees it, whichever stage is chosen. There is no ground, and so neither its ring nor her shadow on it. Without the file of the
+- **What is behind her**: the background of her ultimate, as large as that camera sees it, whichever stage is chosen. With the effects on it moves (docs/effects.md). There is no ground, and so neither its ring nor her shadow on it. Without the file of the
   background it is dark.
 - **What the owner can do**: the camera cannot be moved in it. All other keys work.
 - **Afterwards** the owner's camera is behind her at once, 15 degrees to one side and somewhat further off than **F4** has it, as the game's is. If she is made to do something else before its end, it is where it was.

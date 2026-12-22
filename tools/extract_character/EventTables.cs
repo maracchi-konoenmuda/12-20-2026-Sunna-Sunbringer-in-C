@@ -195,13 +195,23 @@ static partial class ExtractCharacter
 
     // What flies does so by itself, from a place before whoever sends it out: so fast ahead, slower by so much each second, and for so long.
     sealed record Flight(float[] FromThere, float Ahead, float Slows, float Seconds);
-    sealed record Start(string State, float Seconds, string Effect, Flight Flight, string Bone = "");  // on that bone of theirs, or where they stand
+    sealed record Start(string State, float Seconds, string Effect, Flight Flight, string Bone = "", bool OnCamera = false);  // on that bone of theirs, or where they stand; or on the camera
 
     // Whose events: their states, which the tables name with that before each, and which of their bones the points are that the tables name.
     sealed record Whose(string Before, string Figure, HashSet<string> States, Dictionary<string, string> Points, bool IsCat = false);
 
     static T Named<T>(Bundles bundles, string bundle, string name) where T : AnimeStudio.Object =>
         bundles.Read(bundle).SelectMany(f => f.Objects).OfType<T>().FirstOrDefault(o => o.Name == name) ?? throw Wrong($"{name} is not in the game's bundle {bundle}, where it was");
+
+    // Whether something begins just where the camera is, turned as that is. The game says so by numbers here, and in its settings by words.
+    static bool IsOnCamera(Table place)
+    {
+        if (place?.Under("TargetOption") is not { } target || place.Under("Offset") is not { } offset) return false;
+        bool There(string field, int number, string word) => (field == "CoordsOption" ? place : target) is var of && (of.Text(field) == word || of.Number(field) == number);
+        bool None(string field) => offset.Under(field) is not { } by || by.Fields.Values.Concat(by.Items).All(x => Convert.ToSingle(x) == 0);
+        return There("OffsetReferTarget", 14, "Camera") && There("CoordsOption", 7, "ReferTarget") && !place.On("NeedRaycastGround") && offset.On("IsUseRotationXZ") && offset.On("IsUseRotationY") &&
+            new[] { "PositionOffset", "AngleOffset", "RandomPositionRange", "RandomAngleRange" }.All(None);
+    }
 
     static List<Start> StartsOf(Whose whose, EffectPlaces places, Bundles bundles, Action<string, string> leaveOut)
     {
@@ -215,11 +225,12 @@ static partial class ExtractCharacter
             {
                 var effect = entry.Text("EffectPatternName");
                 if (!states.Contains(its)) { others++; continue; }
-                if (entry.On("maxFrame") || (entry.Text("AttachPointName") is not "" and var point && !points.ContainsKey(point)) || entry.Under("EffectConfigPosRot") != null || new[] { "X", "Y", "Z" }.Any(a => entry.Number("OverrideScale" + a) != 1) ||
+                var (point, place) = (entry.Text("AttachPointName"), entry.Under("EffectConfigPosRot"));
+                if (entry.On("maxFrame") || point != "" && !points.ContainsKey(point) || place != null && (point != "" || !IsOnCamera(place)) || new[] { "X", "Y", "Z" }.Any(a => entry.Number("OverrideScale" + a) != 1) ||
                     entry.Texts("AnimatorZoneTagsV2").Any(t => t != "Default") || entry.Texts("AnimateStateTagsV2").Any(t => t != "Default"))
                     leaveOut(effect, "It begins at a place, size or condition that is not known yet.");
                 else
-                    starts.Add(new(its, entry.Number("frame") / FramesASecond, effect, null, points.GetValueOrDefault(entry.Text("AttachPointName"), "")));
+                    starts.Add(new(its, entry.Number("frame") / FramesASecond, effect, null, points.GetValueOrDefault(point, ""), place != null));
             }
         }
         if (others > 0 && !whose.IsCat) leaveOut("Effects of what she is not driven by yet", $"There are {others} beginnings in clips for which there is no key. They come with it.");
@@ -239,6 +250,18 @@ static partial class ExtractCharacter
         }
         if (ofCamera.Count > 0) leaveOut(whose.IsCat ? "Camera, by the cat" : "Camera", $"It shakes, comes closer or goes back in the game in {ofCamera.Count} of these clips.");
         return starts;
+    }
+
+    // What begins on the camera as a space of theirs opens. That is when some frames of a state are over: one setting says which, and another what begins.
+    static IEnumerable<Start> AsSpaceOpens(string wanted, HashSet<string> states, EffectPlaces places, Bundles bundles)
+    {
+        Table Setting(string name) => ReadSetting(Named<TextAsset>(bundles, places.Settings, $"{wanted}_{name}").m_Script);
+        var manager = Setting("SpaceManager");
+        var opens = manager.Under("Modifiers").Fields.Where(m => (m.Value as Table).List("OnRemoved").Any(a => a.Text("AbilityName").StartsWith("Player_ThemeSpace"))).Select(m => m.Key).ToHashSet();
+        foreach (var frames in manager.List("AbilityMixins").SelectMany(m => m.List("ConfigList")).Where(c => c.Texts("ModifierNameList").Any(opens.Contains) && states.Contains(c.Text("AnimatorStateName"))))
+            foreach (var begun in Setting("ThemeSpaceStartEffect").Under("DefaultModifier").List("OnThemeSpaceStartByCaster").Where(a => a.Text("EffectPattern") != ""))
+                yield return IsOnCamera(begun.Under("FireEffectPosRot")) ? new(frames.Text("AnimatorStateName"), frames.Number("FrameCountHigh") / FramesASecond, begun.Text("EffectPattern"), null, "", true)
+                    : throw Wrong($"{begun.Text("EffectPattern")} begins in a way that is not known here");
     }
 
     // The effects of what a setting sends out.

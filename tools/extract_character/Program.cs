@@ -298,7 +298,8 @@ static partial class ExtractCharacter
         return Number(5) == 1;
     }
 
-    static void WriteTexture(BinaryWriter w, Texture2D t)
+    // One that is not packed and has a side longer than that is written at half its size.
+    static void WriteTexture(BinaryWriter w, Texture2D t, int longest = int.MaxValue)
     {
         bool asSeen = IsAsSeen(t);
         int format = asSeen ? 29 : 28, mips = t.m_MipCount;  // DXGI_FORMAT: RGBA
@@ -322,10 +323,41 @@ static partial class ExtractCharacter
             for (int i = 0; i < bytes.Length; i += 4) (bytes[i], bytes[i + 2]) = (bytes[i + 2], bytes[i]);
             mips = 1;
         }
+        var (width, height) = (t.m_Width, t.m_Height);
+        if (format is 28 or 29 && Math.Max(width, height) > longest)
+        {
+            bytes = Halved(bytes, width, height, asSeen);
+            (width, height, mips) = (width / 2, height / 2, 1);
+        }
         WriteName(w, t.m_Name);
-        foreach (int x in new[] { format, t.m_Width, t.m_Height, mips, bytes.Length }) w.Write(x);
+        foreach (int x in new[] { format, width, height, mips, bytes.Length }) w.Write(x);
         w.Write(bytes);
         w.Write(new byte[-bytes.Length & 3]);
+    }
+
+    // Four pixels become one, as light. What of them is more solid counts for more: so a clear one, whose colour nobody sees, leaves no edge.
+    static byte[] Halved(byte[] bytes, int width, int height, bool asSeen)
+    {
+        var (w, h) = (width / 2, height / 2);
+        var half = new byte[w * h * 4];
+        var light = Enumerable.Range(0, 256).Select(i => asSeen ? Light(i / 255f) : i / 255f).ToArray();
+        System.Threading.Tasks.Parallel.For(0, h, y =>
+        {
+            for (int x = 0; x < w; x++)
+            {
+                int first = (y * 2 * width + x * 2) * 4, below = first + width * 4, to = (y * w + x) * 4;
+                int solid = bytes[first + 3] + bytes[first + 7] + bytes[below + 3] + bytes[below + 7];
+                float Counts(int at) => solid > 0 ? bytes[at + 3] / (float)solid : .25f;
+                var (a, b, c, d) = (Counts(first), Counts(first + 4), Counts(below), Counts(below + 4));
+                for (int k = 0; k < 3; k++)
+                {
+                    float sum = light[bytes[first + k]] * a + light[bytes[first + 4 + k]] * b + light[bytes[below + k]] * c + light[bytes[below + 4 + k]] * d;
+                    half[to + k] = (byte)MathF.Round(MathF.Min(1, asSeen ? Seen(sum) : sum) * 255);
+                }
+                half[to + 3] = (byte)((solid + 2) / 4);
+            }
+        });
+        return half;
     }
 
     static void WriteStuff(BinaryWriter w, Stuff stuff, List<Texture2D> textures)

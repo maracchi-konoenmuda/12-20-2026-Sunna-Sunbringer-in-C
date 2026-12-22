@@ -95,7 +95,7 @@ It works standing still, with two things to know when choosing:
   pool in its hue, is ours.
 - **It is less bright than the plain stage**: a deep pink. Cut off at the sides in narrow windows, the comments are seen only in part, as in the game.
 
-The other effect of that name, `..._Start_02_BG`, is smoke and sparks in a dark red dome that make the scene around her dark. It is not used.
+The other effect of that name, `..._Start_02_BG`, is smoke and sparks in a dark red dome that make the scene around her dark. Key B leaves it out; in the ultimate itself it is there (docs/effects.md).
 
 ## Colours in a material
 

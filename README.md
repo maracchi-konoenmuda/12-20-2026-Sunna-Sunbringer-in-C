@@ -104,7 +104,7 @@ Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her 
 if it is damaged, a card says so for a while, with the reason.
 Another file is `assets\cats\Sunna.cat` (12 MB), the cat that comes when she calls it ([how](docs/the-cat.md), `src\cat_file.h`). If it is missing or damaged, a card says so,
 and she is seen without any.
-The last file is `assets\characters\Sunna.effects` (47 MB), the effects of her attacks and evades and of her cat ([what is in it](docs/effects.md)). If it is missing or damaged, a card says so,
+The last file is `assets\characters\Sunna.effects` (214 MB), the effects of her attacks and evades and of her cat ([what is in it](docs/effects.md)). If it is missing or damaged, a card says so,
 and she is seen without them. The tool names each effect that is left out, with the reason; a script's report does too.
 All clips that bear the character's name are in it; of those that cannot be played, such as those for another outfit, only the name and the
 reason. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
