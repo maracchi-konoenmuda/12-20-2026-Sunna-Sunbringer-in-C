@@ -300,7 +300,7 @@ static void take_up_outfit(Viewer *viewer, Reason *told)
 // What is wrong with their effects. That there are none is a fault only with somebody who fights: the game has some with every blow.
 static void tell_of_effects(const Viewer *viewer, Reason *told)
 {
-    const Effects *effects = &viewer->them.effects;
+    const Effects *effects = *viewer->them.cat_effects.why_not.text ? &viewer->them.cat_effects : &viewer->them.effects;
     const Character *character = &viewer->them.worn->character;
     bool fights = false;
     for (uint32_t i = 0; i < character->clip_count; i++)
@@ -395,14 +395,8 @@ static void go_live(Viewer *viewer)
 static void go_on(Viewer *viewer, int64_t microseconds)
 {
     Playing *playing = &viewer->them.worn->playing;
-    Cat *cat = &viewer->them.cat;
     playing_look(playing, playing->gaze.on, viewer->sight.position);
-    do {
-        int64_t now = cat_due_in(cat, playing, microseconds);
-        effects_wait(&viewer->them.effects, playing, now);
-        cat_wait(cat, playing);
-        microseconds -= now;
-    } while (microseconds > 0);
+    somebody_wait(&viewer->them, microseconds);
 }
 
 // Has them go where the keys say.
@@ -975,8 +969,7 @@ static const EffectsSeen *show_effects(Viewer *viewer)
     Somebody *them = &viewer->them;
     const Sight *sight = &viewer->sight;
     Vector ahead = normalized(from_to(sight->position, sight->target)), right = normalized(cross((Vector){0, 1, 0}, ahead));
-    int64_t now = them->replay.looking ? them->replay.at : them->seen->time;
-    return effects_show(&them->effects, them->seen, now, &(Eye){sight->position, ahead, right, cross(ahead, right)});
+    return somebody_show_effects(them, &(Eye){sight->position, ahead, right, cross(ahead, right)});
 }
 
 Frame viewer_frame(Viewer *viewer)

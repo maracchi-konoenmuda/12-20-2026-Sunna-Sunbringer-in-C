@@ -181,37 +181,43 @@ static partial class ExtractCharacter
 
     // What flies does so by itself, from a place before whoever sends it out: so fast ahead, slower by so much each second, and for so long.
     sealed record Flight(float[] FromThere, float Ahead, float Slows, float Seconds);
-    sealed record Start(string State, float Seconds, string Effect, Flight Flight);
+    sealed record Start(string State, float Seconds, string Effect, Flight Flight, string Bone = "");  // on that bone of theirs, or where they stand
+
+    // Whose events: their states, which the tables name with that before each, and which of their bones the points are that the tables name.
+    sealed record Whose(string Before, string Figure, HashSet<string> States, Dictionary<string, string> Points, bool IsCat = false);
 
     static T Named<T>(Bundles bundles, string bundle, string name) where T : AnimeStudio.Object =>
         bundles.Read(bundle).SelectMany(f => f.Objects).OfType<T>().FirstOrDefault(o => o.Name == name) ?? throw Wrong($"{name} is not in the game's bundle {bundle}, where it was");
 
-    static List<Start> StartsOf(string wanted, string figure, EffectPlaces places, HashSet<string> states, Bundles bundles, Action<string, string> leaveOut)
+    static List<Start> StartsOf(Whose whose, EffectPlaces places, Bundles bundles, Action<string, string> leaveOut)
     {
         var starts = new List<Start>();
+        var (figure, states, points) = (whose.Figure, whose.States, whose.Points);
         int others = 0, changed = 0;
         foreach (var state in Odin.Read(Named<MonoBehaviour>(bundles, places.Effects, $"AnimatorEventPattern_{figure}_Effect")).List("patterns"))
         {
-            var its = state.Text("name")[(wanted.Length + 1)..];
+            var its = state.Text("name")[(whose.Before.Length + 1)..];
             if (states.Contains(its)) changed += state.List("entries").Count(e => e.Text("EffectPatternName") == "" && e.Text("Key") != "");
             foreach (var entry in state.List("entries").Where(e => e.Text("EffectPatternName") != ""))
             {
                 var effect = entry.Text("EffectPatternName");
                 if (!states.Contains(its)) { others++; continue; }
-                if (entry.On("maxFrame") || entry.Text("AttachPointName") != "" || entry.Under("EffectConfigPosRot") != null || new[] { "X", "Y", "Z" }.Any(a => entry.Number("OverrideScale" + a) != 1) ||
+                if (entry.On("maxFrame") || (entry.Text("AttachPointName") is not "" and var point && !points.ContainsKey(point)) || entry.Under("EffectConfigPosRot") != null || new[] { "X", "Y", "Z" }.Any(a => entry.Number("OverrideScale" + a) != 1) ||
                     entry.Texts("AnimatorZoneTagsV2").Any(t => t != "Default") || entry.Texts("AnimateStateTagsV2").Any(t => t != "Default"))
                     leaveOut(effect, "It begins at a place, size or condition that is not known yet.");
                 else
-                    starts.Add(new(its, entry.Number("frame") / FramesASecond, effect, null));
+                    starts.Add(new(its, entry.Number("frame") / FramesASecond, effect, null, points.GetValueOrDefault(entry.Text("AttachPointName"), "")));
             }
         }
-        if (others > 0) leaveOut("Effects of what she is not driven by yet", $"There are {others} beginnings in clips for which there is no key. They come with it.");
-        if (changed > 0) leaveOut("Materials of the figure", $"In {changed} of these clips the game changes them for a time, or marks them for its effects.");
+        if (others > 0 && !whose.IsCat) leaveOut("Effects of what she is not driven by yet", $"There are {others} beginnings in clips for which there is no key. They come with it.");
+        if (others > 0 && whose.IsCat) leaveOut("Effects of what the cat does not do yet", $"There are {others} beginnings in what it is not called for here. They come with it.");
+        if (changed > 0 && !whose.IsCat) leaveOut("Materials of the figure", $"In {changed} of these clips the game changes them for a time, or marks them for its effects.");
+        if (changed > 0 && whose.IsCat) leaveOut("Materials of the cat", $"In {changed} of its clips a part of it fades for a time in the game. How much is not known.");
 
         var ofCamera = new HashSet<string>();
-        foreach (var state in Odin.Read(Named<MonoBehaviour>(bundles, places.Fight, $"AnimatorEventPattern_{figure}_Battle")).List("patterns"))
+        foreach (var state in Odin.Read(Named<MonoBehaviour>(bundles, whose.IsCat ? places.Effects : places.Fight, $"AnimatorEventPattern_{figure}_Battle")).List("patterns"))
         {
-            var its = state.Text("name")[(wanted.Length + 1)..];
+            var its = state.Text("name")[(whose.Before.Length + 1)..];
             if (!states.Contains(its)) continue;
             foreach (var entry in state.List("entries"))
             {
@@ -219,7 +225,7 @@ static partial class ExtractCharacter
                 if (entry.Text("AbilityName") is not ("" or null) and var ability) starts.AddRange(SentOut(ability, places, bundles).Select(s => s with { State = its, Seconds = entry.Number("frame") / FramesASecond }));
             }
         }
-        if (ofCamera.Count > 0) leaveOut("Camera", $"It shakes, comes closer or goes back in the game in {ofCamera.Count} of these clips.");
+        if (ofCamera.Count > 0) leaveOut(whose.IsCat ? "Camera, by the cat" : "Camera", $"It shakes, comes closer or goes back in the game in {ofCamera.Count} of these clips.");
         return starts;
     }
 

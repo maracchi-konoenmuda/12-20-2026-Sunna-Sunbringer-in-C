@@ -27,8 +27,8 @@ BLADE = {ONE: [0, 0, 1, 1, 1, 0, 0, 0, 0, 0], TWO: [2, 2, 2, 0, 0, 0, 0, 0, 0, 0
 
 
 def fighter(bones=(), parts=(), clips=(), moves=(), late=0, leap=None, **more):
-    """With more bones, parts and clips, if any; those that are not her own do not move but by these tracks, in every clip of hers. If that is said, she comes out of
-    the evade back into her second attack so many seconds late; or that takes her so far up and ahead."""
+    """With more bones, parts and clips, if any; those that are not her own do not move but by these tracks, in every clip of hers.
+    And if that is said, she comes out of the evade back into her second attack so many seconds late; or that takes her so far up and ahead."""
     def doing(name, number, use=OTHER, goes_round=0, fights=1):
         high, ways = leap if leap and number == TWO else (HIGH.get(number, [0] * 10), AHEAD[number])
         sizes = BLADE.get(number, [0])

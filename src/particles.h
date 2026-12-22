@@ -23,7 +23,7 @@ typedef struct Particle {
 } Particle;
 
 typedef struct RibbonPlace {
-    Vector at;
+    Vector at;  // as that of its particle, unless the ribbon stays on the stage
     float age;  // of its particle then
 } RibbonPlace;
 

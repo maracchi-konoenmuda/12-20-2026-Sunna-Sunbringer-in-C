@@ -1,6 +1,7 @@
 """The effects of Sunna's attacks and evades, held against the game's tables, as they were read from it: at which frame of which
 clip each begins, and until when it is seen. Only who has her can run these."""
 
+import math
 import re
 import unittest
 
@@ -18,6 +19,12 @@ BEGIN = {"Attack_Normal_01": [(14, 0.8), (15, (62 - 15) / 60 + 1.5)], "Attack_No
 SCRIPTS = {"Attack_Normal_01": "press F\n", "Attack_Normal_02": "press F\nwait 0.6\npress F\n", "Attack_Normal_03": "press F\nwait 0.6\npress F\nwait 0.6\npress F\n",
            "Attack_Normal_04": "press F\nwait 0.6\npress F\nwait 0.6\npress F\nwait 0.8\npress F\n", "Attack_Rush": "press X\nwait 0.3\npress F\n",
            "Evade_Back": "press X\n", "Evade_Front": "hold W\npress X\nlet go W\n", **{clip: f"press {key}\n" for key, clip in fighting.SPECIAL.items()}}
+# Those of her cat: by which script it does what, and in that clip of the cat's at which frame each begins and which bone of the cat's it hangs on, or
+# none if it is where the cat stands.
+TAIL, CHEST, EYES = "Skn_Elf_Tail_02", "Ctr_Elf_Body_03", "Skn_Elf_Eye_B_01"
+CATS = {"Special_01": ("press E\n", [(23, TAIL), (31, None), (75, None)]), "ExSpecial_01": ("press Z\n", [(12, TAIL), (59, None), (107, CHEST)]),
+        "ExSpecial_02": ("press K\n", [(26, TAIL), (84, None), (86, None), (86, EYES), (142, None)]),
+        "SwitchIn": ("resize 480 360\npress L\ntype SwitchIn_Attack\npress Down\npress Down\npress Enter\npress Escape\npress Escape\nwait 0.4\npress F\nwait 0.9\n", [(0, CHEST), (18, CHEST)])}
 
 
 @unittest.skipUnless(HERS.exists() and FILE.exists(), "there is no game data here")
@@ -42,6 +49,23 @@ class HerEffects(Seen):
                     if began + lasts < 7.4:
                         self.assertAlmostEqual(last, began + lasts, delta=0.051, msg=frame)
 
+    def test_each_of_the_cat_begins_at_its_frame_and_goes_with_its_bone(self):
+        for clip, (script, begin) in CATS.items():
+            with self.subTest(clip=clip):
+                film = [report for report in self.film(f"wait 1.003\n{script}", 3, 0.0301) if report["cat"] == "there" and report["cat's clip"].endswith("_" + clip)]
+                its_clip_began = float(film[0]["their time"].split()[0]) - float(film[0]["cat's frame"]) * FRAME
+                seen = {}
+                for report in film:
+                    for number, one in self.effects_of(report, "cat's effect").items():
+                        seen.setdefault(number, (one["began"], []))[1].append((one["place"], report))
+                self.assertEqual(len(seen), len(begin), seen.keys())
+                for (_, (began, places)), (frame, on_bone) in zip(sorted(seen.items()), begin):
+                    self.assertAlmostEqual((began - its_clip_began) * 60, frame, delta=0.4, msg=on_bone)
+                    for place, report in places:
+                        x, z = map(float, report["cat's place"].split())
+                        there = [float(at) for at in report[f"cat's bone {on_bone}"].split()] if on_bone else (x, 0, z)
+                        self.assertLess(math.dist(place, there), 0.002, (frame, on_bone, report["cat's frame"]))
+
     def test_those_of_her_special_attacks_begin_in_her_other_outfits_too(self):
         """Tea Break has clips of its own for these."""
         for outfit in (1, 2):
@@ -60,9 +84,10 @@ class HerEffects(Seen):
             seen = []
             for name, script in (("live", now), ("back", back), ("off", f"{now}press N\n")):
                 (report,) = self.film(f"{script}resize 320 240\npicture {name}.png\n", FRAME)
-                seen.append(({line: says for line, says in report.items() if line.startswith("effect ")}, (self.folder / f"{name}.png").read_bytes()))
+                seen.append(({line: says for line, says in report.items() if re.match("(cat's )?effect ", line)}, (self.folder / f"{name}.png").read_bytes()))
             with self.subTest(clip=clip):
                 self.assertTrue(seen[0][0])
+                self.assertEqual(any(line.startswith("cat's") for line in seen[0][0]), clip in ("Attack_Special_01", "Attack_ExSpecial_01", "Attack_ExSpecial_02"))
                 self.assertEqual(seen[1][0], seen[0][0])
                 self.assertEqual(seen[2][0], {})
                 self.assertNotEqual(seen[2][1], seen[0][1])

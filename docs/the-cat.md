@@ -24,7 +24,8 @@ is a `CatNow` with the places of its bones, and that is recorded with hers (`src
 
 - **Where it is** is a `CatRun`: which clip, since when, and where it stood as that began. The way the clip leads from there is in the clip, and as
   in the game only that part of it counts that comes after the frame at which it goes into the clip: its second EX special attack begins 7 m on in its clip.
-- **What else goes with it**, such as its effects, needs `CatNow.doing` and the places of its bones, as for her.
+- **What else goes with it** needs `CatNow.doing` and the places of its bones, as for her. So do its effects ([how](effects.md)): what it leaves behind its tail, where it
+  lands, as it comes in, and the hearts on its eyes.
 
 ## How it goes along with her
 

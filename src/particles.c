@@ -247,7 +247,10 @@ static void bear_all(const Played *played, const Source *source, Flow *flow, con
     float from = fmaxf(before, 0), to = fminf(after, ends), length = source->seconds;
     float part = length > 0 ? fmodf(from, length) / length : 0;
 
+    float metres = after > before ? length_of(from_to(flow->was, node->place)) * fmaxf(0, to - from) / (after - before) : 0;
     flow->owed += number(played, source, BORN_A_SECOND, part, drawn_by_lot(flow->seed, LOT_COUNT)) * fmaxf(0, to - from);
+    flow->owed += number(played, source, BORN_A_METRE, part, drawn_by_lot(flow->seed, LOT_COUNT)) * metres;
+    flow->owed = fminf(flow->owed, (float)source->most + 1);  // there is no room for more
     int steadily = (int)flow->owed;
     flow->owed -= (float)steadily;
     for (int i = 0; i < steadily; i++) {
@@ -351,10 +354,10 @@ static void fly(const Played *played, const Source *source, const NodePlace *nod
     one->turned = sum(one->turned, scaled(numbers(played, source, LIFE_TURN, at, drawn_by_lot(seed, LOT_TURN)), seconds));
 }
 
-static void leave_ribbon(const Played *played, const Source *source, Particle *one, RibbonPlace *places)
+static void leave_ribbon(const Played *played, const Source *source, const NodePlace *node, Particle *one, RibbonPlace *places)
 {
-    float at = between(0, one->age / one->lasts, 1);
-    float keeps = number(played, source, LIFE_RIBBON, at, drawn_by_lot(one->seed, LOT_RIBBON)) * one->lasts;
+    float part = between(0, one->age / one->lasts, 1);
+    float keeps = number(played, source, LIFE_RIBBON, part, drawn_by_lot(one->seed, LOT_RIBBON)) * one->lasts;
     uint32_t gone = 0;
     while (gone < one->ribbon_places && one->age - places[gone].age > keeps)
         gone++;
@@ -362,8 +365,9 @@ static void leave_ribbon(const Played *played, const Source *source, Particle *o
         gone = 1;
     one->ribbon_places -= gone;
     memmove(places, places + gone, one->ribbon_places * sizeof *places);
-    if (!one->ribbon_places || length_of(from_to(places[one->ribbon_places - 1].at, one->at)) >= source->ribbon_least)
-        places[one->ribbon_places++] = (RibbonPlace){one->at, one->age};
+    Vector at = source->ribbon_on_stage && !source->on_stage ? out_of_node(node, one->at) : one->at;
+    if (!one->ribbon_places || length_of(from_to(places[one->ribbon_places - 1].at, at)) >= source->ribbon_least)
+        places[one->ribbon_places++] = (RibbonPlace){at, one->age};
 }
 
 // Its node is where it is at the end of this step.
@@ -387,7 +391,7 @@ static void flow_on(const Played *played, const Source *source, Flow *flow, floa
     flow->seconds += seconds;
     bear_all(played, source, flow, &node, before, flow->seconds - flow->delay);
     for (uint32_t i = 0; source->has_ribbon && i < flow->count; i++)
-        leave_ribbon(played, source, &flow->particles[i], flow->ribbons + (size_t)i * MOST_RIBBON_PLACES);
+        leave_ribbon(played, source, &node, &flow->particles[i], flow->ribbons + (size_t)i * MOST_RIBBON_PLACES);
     flow->was = node.place;
 }
 

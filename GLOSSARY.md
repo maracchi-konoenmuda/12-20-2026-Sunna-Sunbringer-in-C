@@ -176,6 +176,10 @@ _Avoid_: VFX, FX, particle effect
 What bears the particles of an effect, and says how they move and look. An effect has one or more.
 _Avoid_: Emitter, particle system
 
+**Trail**:
+A band that an effect leaves on the stage where a bone or a part of the effect has just been, as behind the cat's tail.
+_Avoid_: Streak, tail
+
 **Bend**:
 Where an effect moves the picture behind it aside, as hot air does.
 _Avoid_: Distortion, refraction
