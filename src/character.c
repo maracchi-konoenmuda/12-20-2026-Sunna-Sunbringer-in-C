@@ -9,16 +9,17 @@
 // The file holds these as they are, so none may have gaps, and all begin at a multiple of 4.
 static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 844);
 static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 112);
-static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 476 && sizeof(TrackHead) == 12);
-static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 88 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36);
+static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 480 && sizeof(TrackHead) == 12);
+static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 96 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36 && sizeof(ClothSpring) == 16 &&
+              sizeof(ClothSway) == 32);
 static_assert(sizeof(DrivingHead) == 152 && sizeof(DrivenHead) == 16 && sizeof(Crossing) == 40);
 
-enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256 };
 enum { LARGEST_TEXTURE = 16384 };
 static const float kFarthest = 1000;  // metres; also the most that anything is scaled by
 static const uint32_t kMostPlayed = 100000;  // poses of a clip played before they may leave it
 static const float kLongestBlend = 10;       // seconds over which one clip is mixed into another
 static const float kFastest = 1000;     // frames a second
+static const float kFarthestRound = 10000;  // of a texture that goes on and on: the game has some vertices 1111 of it off
 static const float kShortest = 0.001f;  // seconds
 
 // What of the file has been read, and what it says is wrong.
@@ -115,9 +116,13 @@ uint64_t size_of_texture(const TextureHead *head)
     return size;
 }
 
-static bool read_textures(Character *character, Reader *reader)
+static bool read_textures(Character *character, const Character *defaults, Reader *reader)
 {
     for (uint32_t i = 0; i < character->texture_count; i++) {
+        if (defaults && character->texture_in_default[i] >= 0) {
+            character->textures[i] = defaults->textures[character->texture_in_default[i]];
+            continue;
+        }
         const TextureHead *head = take(reader, 1, sizeof *head, "a texture");
         if (!head)
             return false;
@@ -207,8 +212,8 @@ static bool check_vertices(const Part *part, Reason *why)
     for (uint32_t i = 0; i < part->head->vertices; i++) {
         const Vertex *vertex = &part->vertices[i];
         float all = 0;
-        bool good = within(&vertex->position.x, 3, kFarthest) && within(vertex->uv, 2, kFarthest) &&
-                    within(vertex->back_uv, 2, kFarthest) && within(vertex->line_normal, 2, kFarthest) &&
+        bool good = within(&vertex->position.x, 3, kFarthest) && within(vertex->uv, 2, kFarthestRound) &&
+                    within(vertex->back_uv, 2, kFarthestRound) && within(vertex->line_normal, 2, kFarthest) &&
                     is_one_long(&vertex->normal.x) && is_one_long(vertex->tangent) && fabsf(vertex->tangent[3]) == 1;
         for (int k = 0; k < 4; k++) {
             good = good && vertex->joints[k] < part->head->joints && vertex->weights[k] >= 0;
@@ -334,7 +339,82 @@ static bool good_clip(const ClipHead *head)
 {
     return *head->name.text && good_words(head->name.text, WORDS_SIZE) && good_name(&head->plain) && good_name(&head->group) &&
            good_words(head->button.text, NAME_SIZE) && good_words(head->why_not.text, WORDS_SIZE) && head->use >= CLIP_STAND &&
-           head->use <= CLIP_OTHER && head->goes_round <= 1 && (head->use != CLIP_STAND || (head->goes_round && head->then < 0));
+           head->use <= CLIP_OTHER && head->goes_round <= 1 && head->leaves_outfit <= 1 && (head->use != CLIP_STAND || (head->goes_round && head->then < 0));
+}
+
+// Which of the outfit's things each of the default outfit's is; -1 for none.
+static int32_t *find_worn(const int32_t *in_default, uint32_t count, uint32_t default_count)
+{
+    int32_t *worn = malloc(((size_t)default_count + 1) * sizeof *worn);
+    for (uint32_t i = 0; worn && i < default_count; i++)
+        worn[i] = -1;
+    for (uint32_t i = 0; worn && i < count; i++)
+        if (in_default[i] >= 0)
+            worn[in_default[i]] = (int32_t)i;
+    return worn;
+}
+
+static bool has_track(const Clip *clip, uint32_t count, uint32_t moves, uint32_t target)
+{
+    for (uint32_t i = 0; i < count; i++)
+        if (clip->tracks[i].head->moves == moves && clip->tracks[i].head->target == target)
+            return true;
+    return false;
+}
+
+// Gives the clip of an outfit what the default outfit's has besides, of all that both have. Its tracks come after its own.
+static void borrow_tracks(Clip *clip, const Clip *from, const int32_t *bones, const int32_t *shapes, uint32_t *count, TrackHead **heads)
+{
+    uint32_t own = *count;
+    for (uint32_t i = 0; i < from->track_count; i++) {
+        const Track *track = &from->tracks[i];
+        TrackHead head = *track->head;
+        int32_t target = head.moves == TRACK_SHAPE ? shapes[head.target] : head.moves < TRACK_SHAPE ? bones[head.target] : (int32_t)head.target;
+        if (target < 0 || has_track(clip, own, head.moves, (uint32_t)target))
+            continue;
+        head.target = (uint32_t)target;
+        **heads = head;
+        clip->tracks[(*count)++] = (Track){(*heads)++, track->keys};
+    }
+}
+
+static bool goes_with(const ClipHead *clip, const ClipHead *other)
+{
+    return clip->frames == other->frames && clip->rate == other->rate && clip->length == other->length && clip->goes_round == other->goes_round &&
+           clip->use == other->use && !strcmp(clip->name.text, other->name.text) && !*clip->why_not.text == !*other->why_not.text;
+}
+
+// Makes the clips of an outfit whole.
+static bool borrow_clips(Character *character, const Character *defaults, Reason *why)
+{
+    size_t most = 0;
+    for (uint32_t i = 0; i < character->clip_count; i++) {
+        int32_t which = character->clip_in_default[i];
+        if (which < 0)
+            continue;
+        if (!goes_with(character->clips[i].head, defaults->clips[which].head))
+            return refuse(why, "clip %s is not that of the default outfit.", character->clips[i].head->name.text);
+        most += defaults->clips[which].track_count;
+    }
+    int32_t *bones = find_worn(character->bone_in_default, character->bone_count, defaults->bone_count);
+    int32_t *shapes = find_worn(character->shape_in_default, character->shape_count, defaults->shape_count);
+    TrackHead *heads = character->borrowed = malloc((most + 1) * sizeof *heads);
+    bool good = bones && shapes && heads;
+    for (uint32_t i = 0; good && i < character->clip_count; i++) {
+        Clip *clip = &character->clips[i];
+        const Clip *from = character->clip_in_default[i] < 0 ? nullptr : &defaults->clips[character->clip_in_default[i]];
+        if (!from || !from->track_count)
+            continue;
+        Track *tracks = realloc(clip->tracks, ((size_t)clip->track_count + from->track_count) * sizeof *tracks);
+        good = tracks;
+        if (good) {
+            clip->tracks = tracks;
+            borrow_tracks(clip, from, bones, shapes, &clip->track_count, &heads);
+        }
+    }
+    free(bones);
+    free(shapes);
+    return good || refuse(why, "there is no memory for it.");
 }
 
 // What comes after a clip can be played, and comes to an end: after it there is at most one more.
@@ -352,7 +432,7 @@ static bool check_then(const Character *character, Reason *why)
     return true;
 }
 
-static bool read_clips(Character *character, Reader *reader)
+static bool read_clips(Character *character, const Character *defaults, Reader *reader)
 {
     for (uint32_t i = 0; i < character->clip_count; i++) {
         Clip *clip = &character->clips[i];
@@ -377,7 +457,10 @@ static bool read_clips(Character *character, Reader *reader)
         for (uint32_t k = 0; k < head->tracks; k++)
             if (!read_track(character, head, &clip->tracks[k], reader))
                 return false;
+        clip->track_count = head->tracks;
     }
+    if (defaults && !borrow_clips(character, defaults, reader->why))
+        return false;
     return check_then(character, reader->why);
 }
 
@@ -414,6 +497,13 @@ static bool good_point(const Character *character, const Cloth *cloth, uint32_t 
     return point->is_end ? point->bone == before->bone : hangs_below(character, point->bone, before->bone);
 }
 
+// A bone sways that something hangs from, and not the end of one.
+static bool good_sway(const Cloth *cloth, const ClothSway *sway)
+{
+    return sway->point < cloth->head->points && !cloth->points[sway->point].is_end && sway->seconds >= kShortest && sway->seconds <= kFarthest &&
+           within(sway->up, 6, 4);
+}
+
 static bool read_cloths(Character *character, Reader *reader)
 {
     const Felt *felt = character->felt = take(reader, 1, sizeof *felt, "what is felt of her movement");
@@ -429,7 +519,9 @@ static bool read_cloths(Character *character, Reader *reader)
         if (!good_name(&head->name) || !within(&head->weight, 4, kFarthest))
             return refuse(reader->why, "cloth %u makes no sense.", i);
         if (!(cloth->points = take(reader, head->points, sizeof *cloth->points, "what swings")) ||
-            !(cloth->bodies = take(reader, head->bodies, sizeof *cloth->bodies, "what swings")))
+            !(cloth->bodies = take(reader, head->bodies, sizeof *cloth->bodies, "what swings")) ||
+            !(cloth->springs = take(reader, head->springs, sizeof *cloth->springs, "what swings")) ||
+            !(cloth->sways = take(reader, head->sways, sizeof *cloth->sways, "what swings")))
             return false;
         for (uint32_t k = 0; k < head->points; k++)
             if (!good_point(character, cloth, k))
@@ -438,6 +530,13 @@ static bool read_cloths(Character *character, Reader *reader)
             if (cloth->bodies[k].bone >= character->bone_count || !within(&cloth->bodies[k].a.x, 8, kFarthest) ||
                 cloth->bodies[k].radius_a < 0 || cloth->bodies[k].radius_b < 0)
                 return refuse(reader->why, "cloth %s keeps out of what is not there.", head->name.text);
+        for (uint32_t k = 0; k < head->springs; k++)
+            if (cloth->springs[k].a >= head->points || cloth->springs[k].b >= head->points || cloth->springs[k].a == cloth->springs[k].b ||
+                !shares(&cloth->springs[k].stretched, 2))
+                return refuse(reader->why, "cloth %s ties together what is not there.", head->name.text);
+        for (uint32_t k = 0; k < head->sways; k++)
+            if (!good_sway(cloth, &cloth->sways[k]))
+                return refuse(reader->why, "sway %u of cloth %s makes no sense.", k, head->name.text);
     }
     return true;
 }
@@ -632,19 +731,60 @@ static bool anything_to_see(const Character *character)
     return false;
 }
 
-// All of what stands behind the file's head.
-static bool read_character(Character *character, Reader *reader)
+// Which things of the default outfit an outfit's are: each is only one of them.
+static const int32_t *take_in_default(Reader *reader, uint32_t count, uint32_t default_count)
 {
-    const Name *name = take(reader, 1, sizeof *name, "its name");
-    const uint32_t *counts = name ? take(reader, 7, sizeof *counts, "its first numbers") : nullptr;
+    const int32_t *in_default = take(reader, count, sizeof *in_default, "what it has of the default outfit");
+    bool *there = calloc((size_t)default_count + 1, sizeof *there);
+    bool good = in_default && there;
+    for (uint32_t i = 0; good && i < count; i++) {
+        int32_t which = in_default[i];
+        good = which >= -1 && which < (int32_t)default_count && !(which >= 0 && there[which]);
+        if (good && which >= 0)
+            there[which] = true;
+    }
+    if (in_default && !good)
+        refuse(reader->why, there ? "it has something of the default outfit that is not there." : "there is no memory for it.");
+    free(there);
+    return good ? in_default : nullptr;
+}
+
+static bool read_what_is_in_default(Character *character, const Character *defaults, Reader *reader)
+{
+    return (character->bone_in_default = take_in_default(reader, character->bone_count, defaults->bone_count)) &&
+           (character->texture_in_default = take_in_default(reader, character->texture_count, defaults->texture_count)) &&
+           (character->shape_in_default = take_in_default(reader, character->shape_count, defaults->shape_count)) &&
+           (character->clip_in_default = take_in_default(reader, character->clip_count, defaults->clip_count));
+}
+
+// Somebody goes over from one outfit into another while they are driven: so both have to be driven alike.
+static bool check_driven_alike(const Character *character, const Character *defaults, Reason *why)
+{
+    bool good = character->driving->clips == defaults->driving->clips;
+    for (uint32_t i = 0; good && i < character->driving->clips; i++)
+        good = character->driven[i].head->kind == defaults->driven[i].head->kind && character->driven[i].head->pace == defaults->driven[i].head->pace;
+    return good || refuse(why, "in it they are driven otherwise than in the default outfit.");
+}
+
+// All of what stands behind the file's head.
+static bool read_character(Character *character, const Character *defaults, Reader *reader)
+{
+    const Name *name = take(reader, 2, sizeof *name, "its name");
+    const uint32_t *of = name ? take(reader, 1, sizeof *of, "its first numbers") : nullptr;
+    const uint32_t *counts = of ? take(reader, 7, sizeof *counts, "its first numbers") : nullptr;
     if (!counts)
         return false;
-    if (!good_name(name))
+    if (!good_name(name) || !good_name(&name[1]))
         return refuse(reader->why, "nobody is named in it.");
+    if (!defaults && *of)
+        return refuse(reader->why, "it is that of an outfit, and not of a character.");
+    if (defaults && (*of != defaults->checksum || strcmp(name->text, defaults->name)))
+        return refuse(reader->why, "it was not made together with the file of the default outfit.");
     if (counts[0] > MOST_BONES || counts[1] > MOST_TEXTURES || counts[2] > MOST_MATERIALS || counts[3] > MOST_PARTS ||
         counts[4] > MOST_SHAPES || counts[5] > MOST_CLIPS || counts[6] > MOST_CLOTHS)
         return refuse(reader->why, "it claims to hold more than any character has.");
     character->name = name->text;
+    character->outfit = name[1].text;
     character->bone_count = counts[0];
     character->texture_count = counts[1];
     character->material_count = counts[2];
@@ -660,12 +800,15 @@ static bool read_character(Character *character, Reader *reader)
     if (!character->textures || !character->parts || !character->shapes || !character->clips || !character->cloths)
         return refuse(reader->why, "there is no memory for it.");
 
+    if (defaults && !read_what_is_in_default(character, defaults, reader))
+        return false;
     if (!(character->bones = take(reader, character->bone_count, sizeof *character->bones, "the bones")) ||
-        !check_bones(character, reader->why) || !read_textures(character, reader) ||
+        !check_bones(character, reader->why) || !read_textures(character, defaults, reader) ||
         !(character->materials = take(reader, character->material_count, sizeof *character->materials, "the materials")) ||
         !check_materials(character, reader->why) || !read_parts(character, reader) ||
-        !read_shapes(character, reader) || !read_clips(character, reader) || !read_cloths(character, reader) ||
-        !read_gaze(character, reader) || !read_driving(character, reader))
+        !read_shapes(character, reader) || !read_clips(character, defaults, reader) || !read_cloths(character, reader) ||
+        !read_gaze(character, reader) || !read_driving(character, reader) ||
+        (defaults && !check_driven_alike(character, defaults, reader->why)))
         return false;
     if (reader->left)
         return refuse(reader->why, "there is more in it than belongs there.");
@@ -729,7 +872,7 @@ uint8_t *read_data_file(const char *path, const DataKind *kind, size_t *size, Re
     return file;
 }
 
-bool character_load(const char *path, Character *character, Reason *why)
+bool character_load(const char *path, const Character *defaults, Character *character, Reason *why)
 {
     *character = (Character){};
     size_t size = 0;
@@ -737,8 +880,9 @@ bool character_load(const char *path, Character *character, Reason *why)
     if (!file)
         return false;
     character->file = file;
+    character->checksum = ((const FileHead *)file)->checksum;
     Reader reader = {file + sizeof(FileHead), size - sizeof(FileHead), why};
-    if (read_character(character, &reader))
+    if (read_character(character, defaults, &reader))
         return true;
     character_free(character);
     return false;
@@ -749,6 +893,7 @@ void character_free(Character *character)
     for (uint32_t i = 0; character->clips && i < character->clip_count; i++)
         free(character->clips[i].tracks);
     free(character->clips);
+    free(character->borrowed);
     free(character->cloths);
     free(character->driven);
     free(character->shapes);

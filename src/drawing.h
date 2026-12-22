@@ -11,11 +11,12 @@ typedef struct Sight {
     float height_of_view;  // the angle from the lower to the upper edge, in radians
 } Sight;
 
-// Somebody on the stage.
+// Somebody on the stage, or who may come onto it.
 typedef struct Figure {
-    const Character *character;  // null for nobody; stays as it is for as long as anything is drawn
+    const Character *character;  // stays as it is for as long as anything is drawn
     const Matrix *places;        // where each bone is
     const float *shapes;         // how much of each shape there is
+    bool hidden;                 // not seen, and neither is their shadow
 } Figure;
 
 // Something flat laid over the picture at its own size.
@@ -31,7 +32,8 @@ enum { MOST_OVERLAYS = 5 };
 typedef struct Frame {
     int width, height;
     Sight sight;
-    Figure figure;
+    const Figure *figures;  // all together on the stage, each of another character
+    size_t figure_count;
     const Texture *backdrop;  // behind them instead of the plain stage; null for that. Stays as it is for as long as anything is drawn
     Vector middle;  // of the stage, on its ground: there is its ring
     float marks;    // how strong the marks on the ground are, which stay where they are: from 0 to 1
@@ -47,6 +49,8 @@ typedef struct Drawing Drawing;
 Drawing *drawing_create(void *window, bool on_processor, Reason *why);
 void drawing_free(Drawing *drawing);
 
+// Everybody in the frame, hidden or not, is taken onto the graphics card with their textures the first time, which takes a while; from then
+// on they stay there. So whoever is about to be seen can be there at once, by being in the frames before, hidden.
 bool drawing_draw(Drawing *drawing, const Frame *frame, Reason *why);
 
 // Shows in the window what was drawn last, waiting for the screen. seen is false if the window cannot be seen: nothing waits then.
@@ -56,3 +60,6 @@ bool drawing_show(Drawing *drawing, bool *seen, Reason *why);
 bool drawing_read(Drawing *drawing, Picture *picture, Reason *why);
 
 bool drawing_is_on_processor(const Drawing *drawing);
+
+// Who is on the graphics card, in the order they were taken: as many as there is room for. Gives how many there are.
+size_t drawing_taken(const Drawing *drawing, const Character **characters, size_t room);

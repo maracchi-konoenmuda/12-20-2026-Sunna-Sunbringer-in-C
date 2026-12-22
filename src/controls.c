@@ -17,6 +17,8 @@ void controls_add(Controls *controls, const char *group, const char *label, Key 
     snprintf(control->label.text, NAME_SIZE, "%s", label);
 }
 
+void controls_clear(Controls *controls) { controls->count = 0; }
+
 void controls_free(Controls *controls) { picture_free(&controls->picture); }
 
 static int scaled_to(int length, float scale) { return (int)lroundf((float)length * scale); }

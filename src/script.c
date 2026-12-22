@@ -12,7 +12,7 @@ enum { SMALLEST_SIDE = 64, LARGEST_SIDE = 8192 };  // that a script can ask for,
 enum { LONGEST_DRAG = 10000, MOST_NOTCHES = 200 };
 
 typedef struct Step {
-    enum { WAIT, PRESS, HOLD, LET_GO, TYPE, SEND, POINT, CLICK, TOUCH, DRAG, SCROLL, LOOK, LOOK_AWAY, RESIZE, SAVE_PICTURE, SAVE_REPORT, WATCH } kind;
+    enum { WAIT, PRESS, HOLD, LET_GO, TYPE, SEND, POINT, CLICK, TOUCH, DRAG, SCROLL, LOOK, LOOK_AWAY, RESIZE, FIGURE, HIDE, SAVE_PICTURE, SAVE_REPORT, WATCH } kind;
     int64_t microseconds;
     Key key;
     unsigned code;  // of a key, as Windows has it
@@ -22,6 +22,7 @@ typedef struct Step {
     Button button;
     int right, down;
     float notches;
+    Vector place;  // of a figure
     char name[LONGEST_LINE];
 } Step;
 
@@ -109,6 +110,15 @@ static bool read_step(const char *line, Step *step)
         return !rest[end] && step->width >= SMALLEST_SIDE && step->width <= LARGEST_SIDE && step->height >= SMALLEST_SIDE &&
                step->height <= LARGEST_SIDE;
     }
+    if (!strcmp(verb, "figure")) {
+        step->kind = FIGURE;
+        return sscanf(rest, "%1023s %f %f%n", step->name, &step->place.x, &step->place.z, &end) == 3 && !rest[end];
+    }
+    if (!strcmp(verb, "hide")) {
+        step->kind = HIDE;
+        strcpy(step->name, rest);
+        return *rest;
+    }
     if (!strcmp(verb, "picture") || !strcmp(verb, "report")) {
         step->kind = verb[0] == 'p' ? SAVE_PICTURE : SAVE_REPORT;
         strcpy(step->name, rest);  // part of a line, and as long as one may be
@@ -151,6 +161,16 @@ static bool read_script(const char *path, Script *script, Reason *why)
     return good;
 }
 
+// Somebody whom the script has set down beside whoever is on the stage.
+typedef struct Other {
+    const char *name;  // of the file
+    Character character;
+    Pose pose;
+    bool hidden;
+} Other;
+
+enum { MOST_OTHERS = 32 };
+
 // What a script is being done with.
 typedef struct Run {
     Viewer *viewer;
@@ -160,6 +180,8 @@ typedef struct Run {
     float scale;
     Key held;
     int x, y;  // where the mouse went down
+    Other others[MOST_OTHERS];
+    size_t other_count;
     Reason *why;        // if something cannot be done
 } Run;
 
@@ -258,9 +280,54 @@ static bool send(Run *run, unsigned code)
     return window_send(run->window, code);
 }
 
+static Other *other_named(Run *run, const char *name)
+{
+    for (size_t i = 0; i < run->other_count; i++)
+        if (!strcmp(run->others[i].name, name))
+            return &run->others[i];
+    return nullptr;
+}
+
+static bool set_down(Run *run, const char *name, Vector place)
+{
+    Other *other = other_named(run, name);
+    if (!other) {
+        if (run->other_count == MOST_OTHERS)
+            return refuse(run->why, "A script can have no more than %d others on the stage.", MOST_OTHERS);
+        other = &run->others[run->other_count];
+        if (!character_load(name, nullptr, &other->character, run->why))
+            return false;
+        run->other_count++;
+        other->name = name;
+        if (!pose_create(&other->character, &other->pose))
+            return refuse(run->why, "There is no memory for %s.", name);
+    }
+    other->hidden = false;
+    pose_take(&other->character, &(Moment){}, &other->pose);
+    pose_shift(&other->character, place, &other->pose);
+    pose_place(&other->character, &other->pose);
+    return true;
+}
+
+static bool hide(Run *run, const char *name)
+{
+    Other *other = other_named(run, name);
+    if (!other)
+        return refuse(run->why, "There is nobody to hide who came from %s.", name);
+    other->hidden = true;
+    return true;
+}
+
 static bool save_picture(Run *run, const char *path)
 {
     Frame frame = viewer_frame(run->viewer);
+    Figure figures[MOST_FIGURES + MOST_OTHERS];
+    memcpy(figures, frame.figures, frame.figure_count * sizeof *figures);
+    for (size_t i = 0; i < run->other_count; i++) {
+        const Other *other = &run->others[i];
+        figures[frame.figure_count++] = (Figure){&other->character, other->pose.places, other->pose.shapes, other->hidden};
+    }
+    frame.figures = figures;
     Picture picture = {};
     bool saved = drawing_draw(run->drawing, &frame, run->why) && drawing_read(run->drawing, &picture, run->why) &&
                  picture_save_png(&picture, path, run->why);
@@ -275,6 +342,12 @@ static bool save_report(Run *run, const char *path)
         return refuse(run->why, "The report cannot be written: %s", path);
     viewer_report(run->viewer, file);
     fprintf(file, "drawn by: %s\n", drawing_is_on_processor(run->drawing) ? "the processor" : "the graphics card");
+    const Character *taken[MOST_FIGURES + MOST_OTHERS];
+    size_t count = drawing_taken(run->drawing, taken, sizeof taken / sizeof *taken);
+    fprintf(file, "on the graphics card: ");
+    for (size_t i = 0; i < count; i++)
+        fprintf(file, "%s%s%s%s", i ? ", " : "", taken[i]->name, taken[i]->bone_in_default ? " in " : "", taken[i]->bone_in_default ? taken[i]->outfit : "");
+    fputc('\n', file);
     if (run->window)
         window_report(run->window, file);
     bool written = !ferror(file);
@@ -344,6 +417,10 @@ static bool do_step(Run *run, const Step *step)
         return true;
     case RESIZE:
         return resize(run, step->width, step->height, step->scale);
+    case FIGURE:
+        return set_down(run, step->name, step->place);
+    case HIDE:
+        return hide(run, step->name);
     case SAVE_PICTURE:
         return save_picture(run, step->name);
     case SAVE_REPORT:
@@ -375,6 +452,10 @@ bool script_run(const char *path, Viewer *viewer, bool in_window, bool on_proces
         window_close(run.window);
     else
         drawing_free(run.drawing);
+    for (size_t i = 0; i < run.other_count; i++) {
+        pose_free(&run.others[i].pose);
+        character_free(&run.others[i].character);
+    }
     free(script.steps);
     return good;
 }

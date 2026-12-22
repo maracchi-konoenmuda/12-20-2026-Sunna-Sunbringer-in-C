@@ -3,7 +3,7 @@
 A desktop viewer of Sunna and Sunbringer from Zenless Zone Zero, for Windows, written in C (C23) with Direct3D 11. They do what
 you pick, and nothing by their own choice: how they look, move and sound comes from the game's own data.
 
-It is at its beginning: Sunna stands on a bright stage in her default outfit and does what you pick from all the clips the game has for her,
+It is at its beginning: Sunna stands on a bright stage, in her default outfit, in Cuteness or in Tea Break, and does what you pick from all the clips the game has for her,
 both her dances and her moods among them, without a song yet, and you can look at her from any side. What it is to become is in
 [the spec](docs/spec-sunna-and-sunbringer-viewer.md); the words used for it are in [the glossary](GLOSSARY.md).
 
@@ -34,8 +34,9 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **0** | she stands again where she is, facing the front; a mood ends by its own clip first |
 | **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves. Driven, she keeps her way until you press anew or turn the camera |
 | **F12** | saves a picture of what you see, without the buttons, in the folder `pictures`, and says where it is |
+| **V** | her next outfit; she goes on with what she does, from the same moment. Its button says which one she wears |
 | **B** | the other stage: the plain one, or the background of her ultimate |
-| **L** | the list of all her clips. Type to search it; **Up**, **Down** and **Enter** or a click pick one |
+| **L** | the list of all her clips, with the reason why one cannot be played, and in which outfits a dance is. Type to search it; **Up**, **Down** and **Enter** or a click pick one |
 | **H** | hides the buttons and the list, and shows them again |
 | **Space** | pause, and go on |
 | **Backspace** | play what she did backwards; **Space** then pauses, and plays it forwards |
@@ -48,14 +49,14 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **Drag** with the right button | raise or lower the camera |
 | **Wheel** | come closer, as near as 5 cm and never into her, or go back; over the list it moves that |
 
-Each key has its button at the left edge. The viewer remembers the stage, the expression, the last clip and whether the buttons and the list are to
+Each key has its button at the left edge. The viewer remembers the stage, the outfit, the expression, the last clip and whether the buttons and the list are to
 be seen, in `%LOCALAPPDATA%\Sunna in C\choices.txt`. A clip that goes somewhere, such as a run, is played where she stands; to have her get
 somewhere, drive her.
 
 The same is on the bar along the lower edge, where you can drag the knob to any moment of her last two minutes; meanwhile the camera moves as
 ever. What you see there is what you saw, swing and expression included: standing still always a picture as it was, and in slow motion
-also in between. If you ask her for anything while she is paused or looked back at, such as a clip or an expression, she is live again
-and does it from where she was left. Go on picture by picture, and she does what the keys that drive her ask by then. What is kept takes some 120 MB at 60 pictures a second, and never more than 256 MB: at 144 pictures a second
+also in between, though never between two outfits. If you ask her for anything while she is paused or looked back at, such as a clip or an expression, she is live again
+and does it from where she was left. She is seen in the outfit she wore then, and live again in the one she was left in. Go on picture by picture, and she does what the keys that drive her ask by then. What is kept takes some 120 MB at 60 pictures a second, and never more than 256 MB: at 144 pictures a second
 that is a little less than two minutes.
 
 ## Game data
@@ -87,7 +88,9 @@ tools\extract_character.cmd Summer Sunna
 ```
 
 This writes `assets\characters\Sunna.character` (285 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
-What is in such a file is written down in `src\character.h`.
+Beside it goes a file for each other outfit, such as `Sunna.Cuteness.outfit` (29 MB) and `Sunna.Tea-Break.outfit` (126 MB); it holds only what the outfit does not share with the default one, so the two are
+always made together. If one is missing or damaged, the others can be worn all the same.
+What is in such files is written down in `src\character.h`, and how an outfit is put on in `docs\outfits.md`.
 Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage;
 if it is damaged, a card says so for a while, with the reason.
 All clips that bear the character's name are in it; of those that cannot be played, such as those for another outfit, only the name and the
@@ -141,13 +144,16 @@ moves here with how [Blender](https://www.blender.org/) plays the same clips, at
 python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.anim ...
 ```
 
+`Sunna.Cuteness` instead of `Sunna` does it for that outfit, with its own FBX file. For `Sunna.Tea-Break` give the outfit's own clip after the default outfit's: `CLIP.anim+OVER.anim`.
+
 ## Where things are
 
 | In `src/` | What |
 |---|---|
 | `main.c` | the command line |
 | `viewer.c` | what the owner asked for, and what comes of it; `viewer_report.c` writes it down for a script |
-| `somebody.c` | all that belongs to one character who is on the stage |
+| `somebody.c` | all that belongs to one character who is on the stage, in each of their outfits ([how](docs/outfits.md)) |
+| `alike.c` | which clip of one outfit is which of another |
 | `window.c`, `script.c` | the two that run the viewer: the window, and a script without one |
 | `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and the `.hlsl` files are it for Direct3D 11 |
 | `drawing.hlsl`, `view.hlsl` | the two stages, and what all shaders need |

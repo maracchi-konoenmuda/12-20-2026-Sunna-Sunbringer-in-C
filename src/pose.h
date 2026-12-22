@@ -40,4 +40,5 @@ typedef struct Box {
 // The smallest box that holds all that is seen of a part. False if that is nothing or nowhere, or there
 // is no memory to find out.
 bool pose_box(const Character *character, const Pose *pose, uint32_t part, Box *box);
+bool pose_box_without(const Character *character, const Pose *pose, uint32_t part, const bool *bones, Box *box);  // but for what hangs on any of those
 Box box_round(const Box *a, const Box *b);  // the smallest that holds both

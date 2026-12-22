@@ -30,6 +30,8 @@ static partial class ExtractCharacter
         public float Weight = 1, Sideways, Up, Turning;
         public List<ClothPoint> Points = new();
         public List<(string Bone, float[] Ends)> Bodies = new();
+        public List<(int A, int B, float Stretched, float Squeezed)> Springs = new();
+        public List<(int Point, float Seconds, float[] Up, float[] Sideways, float UpStarts, float SideStarts)> Sways = new();
         public SortedSet<string> NotUsed = new(StringComparer.Ordinal);
     }
 
@@ -70,6 +72,7 @@ static partial class ExtractCharacter
         var cloth = new Cloth { Name = file.m_Name.Replace(".cloth", "") };
         var ends = new Dictionary<string, (string Bone, float[] At)>();
         string section = "";
+        var sways = new List<(string Bone, float Seconds, float[] Angles, float UpStarts, float SideStarts)>();
         for (; i < lines.Length; i++)
         {
             var line = lines[i];
@@ -82,11 +85,11 @@ static partial class ExtractCharacter
             }
             switch (line[0])
             {
-                case "ParticleData" or "Chain" or "Elastic" or "Rigid" or "Angle" or "Planar" when line.Length == 1:
+                case "ParticleData" or "Chain" or "Elastic" or "Rigid" or "Angle" or "Planar" or "HSpring" when line.Length == 1:
                     section = line[0];
                     break;
-                case "HSpring" or "HSmooth" or "VSmooth" or "ShearSpring" or "Tension" or "Bend" or "CurvLimit" or "DyAngle" or "Volume" or "TopoMesh" or "Resample"
-                    or "AntiFlip" or "BackStop" or "LocalRange" or "PlaneCollider" or "ColWithScene" or "ColPrevCloth:" or "AnimBoneSet:" or "State:":
+                case "HSmooth" or "VSmooth" or "ShearSpring" or "Tension" or "Bend" or "CurvLimit" or "DyAngle" or "Volume" or "TopoMesh" or "Resample"
+                    or "AntiFlip" or "BackStop" or "LocalRange" or "PlaneCollider" or "ColWithScene" or "ColPrevCloth:" or "State:":
                     section = "";
                     cloth.NotUsed.Add(line[0].TrimEnd(':'));
                     break;
@@ -95,6 +98,26 @@ static partial class ExtractCharacter
                     break;
                 case "TransferMotion:":
                     (cloth.Sideways, cloth.Up, cloth.Turning) = (Number(line[1]), Number(line[2]), Number(line[3]));
+                    if (Number(line[4]) != 0) cloth.NotUsed.Add("Enlarge");
+                    break;
+                case "DragLift:":
+                    if (Number(line[1]) != 0) cloth.NotUsed.Add("Drag");
+                    if (Number(line[2]) != 0) cloth.NotUsed.Add("Lift");
+                    break;
+                // Strength, seconds, where in it the two ways begin, how unlike the bones are in that and in how they go, and two for when it dies away.
+                // Then for each bone two angles up and two sideways, the furthest first.
+                case "AnimBoneSet:":
+                    var set = Numbers(line, 1, line.Length - 1 > 8 ? 8 : line.Length - 1);
+                    if (set[5] != 0) cloth.NotUsed.Add("WaveNoisy");
+                    if (set.Length > 6) cloth.NotUsed.Add("DecayBeg, DecayEnd");
+                    for (int n = 0; lines[i + 1][0] == "AnimBone:"; n++, i += 3)
+                    {
+                        if (lines[i + 2][0] != "RotDegree:" || lines[i + 3][0] != "End") throw new FormatException();
+                        if (lines[i + 1].Length < 2) continue;
+                        var angles = Numbers(lines[i + 2], 1, 4).Select(degrees => degrees * set[0] * MathF.PI / 180).ToArray();
+                        float later = set[4] * (.618f * n % 1);  // it says only how far apart they are to begin: by the golden ratio no two are near
+                        sways.Add((lines[i + 1][1], set[1], angles, set[2] + later, set[3] + later));
+                    }
                     break;
                 case "CapsuleCollider":
                     while (lines[i + 1].Length >= 9) cloth.Bodies.Add((lines[++i][0], Numbers(lines[i], 1, 8)));
@@ -123,6 +146,7 @@ static partial class ExtractCharacter
                                 Radius = Number(row[5]), Mass = Number(row[6]), Drop = Number(row[8]), Slowing = Share(row[9]), Follows = Number(row[10]),
                             });
                         }
+                        else if (section == "HSpring") cloth.Springs.Add((int.Parse(row[0]), int.Parse(row[1]), Share(row[2]), Share(row[3])));
                         else if (section == "Elastic") cloth.Points[int.Parse(row[1])].ToPose = Share(row[2]);
                         else if (section == "Rigid") cloth.Points[int.Parse(row[2])].Straight = Share(row[3]);
                         else if (section == "Planar") cloth.Points[int.Parse(row[1])].Flat = Share(row[2]);
@@ -130,6 +154,12 @@ static partial class ExtractCharacter
                     }
                     break;
             }
+        }
+        foreach (var sway in sways)
+        {
+            int point = cloth.Points.FindIndex(p => p.Bone == sway.Bone && !p.IsEnd);
+            if (point < 0) throw Wrong($"{file.m_Name}: {sway.Bone} is to sway and does not belong to it");
+            cloth.Sways.Add((point, sway.Seconds, new[] { sway.Angles[1], sway.Angles[0] }, new[] { sway.Angles[3], sway.Angles[2] }, sway.UpStarts, sway.SideStarts));
         }
         if (cloth.Points.Count == 0 || cloth.Points.All(p => p.HangsFrom < 0)) throw Wrong($"{file.m_Name} is not laid out as expected");
         return cloth;
@@ -188,6 +218,8 @@ static partial class ExtractCharacter
             var points = kept.Select(i => cloth.Points[i]).ToList();
             foreach (var point in points.Where(p => p.HangsFrom >= 0)) point.HangsFrom = kept.IndexOf(point.HangsFrom);
             cloth.Points = points;
+            cloth.Springs = cloth.Springs.Select(s => s with { A = kept.IndexOf(s.A), B = kept.IndexOf(s.B) }).Where(s => s.A >= 0 && s.B >= 0).ToList();
+            cloth.Sways = cloth.Sways.Select(s => s with { Point = kept.IndexOf(s.Point) }).Where(s => s.Point >= 0).ToList();
             swinging.UnionWith(points.Select(p => p.Bone));
             cloths.Add(cloth);
         }
@@ -199,6 +231,8 @@ static partial class ExtractCharacter
             WriteName(w, cloth.Name);
             w.Write(cloth.Points.Count);
             w.Write(cloth.Bodies.Count);
+            w.Write(cloth.Springs.Count);
+            w.Write(cloth.Sways.Count);
             WriteNumbers(w, cloth.Weight, cloth.Sideways, cloth.Up, cloth.Turning);
             foreach (var p in cloth.Points)
             {
@@ -214,7 +248,18 @@ static partial class ExtractCharacter
                 w.Write(BoneOf(bone));
                 WriteNumbers(w, ends);
             }
-            Console.WriteLine($"  swings: {cloth.Name}, {cloth.Points.Count(p => !p.IsEnd)} bones" + (cloth.NotUsed.Count == 0 ? "" : $"; not used of it: {string.Join(", ", cloth.NotUsed)}")
+            foreach (var s in cloth.Springs)
+            {
+                w.Write(s.A);
+                w.Write(s.B);
+                WriteNumbers(w, s.Stretched, s.Squeezed);
+            }
+            foreach (var s in cloth.Sways)
+            {
+                w.Write(s.Point);
+                WriteNumbers(w, s.Seconds, s.Up[0], s.Up[1], s.Sideways[0], s.Sideways[1], s.UpStarts, s.SideStarts);
+            }
+            Console.WriteLine($"  swings: {cloth.Name}, {cloth.Points.Count(p => !p.IsEnd)} bones" + (cloth.Springs.Count == 0 ? "" : $", {cloth.Springs.Count} tied together") + (cloth.Sways.Count == 0 ? "" : $", {cloth.Sways.Count} sway by themselves") + (cloth.NotUsed.Count == 0 ? "" : $"; not used of it: {string.Join(", ", cloth.NotUsed)}")
                 + (missing.Count == 0 ? "" : $"; it does not keep out of {string.Join(", ", missing)}, which the figure has not"));
         }
         return cloths.Count;

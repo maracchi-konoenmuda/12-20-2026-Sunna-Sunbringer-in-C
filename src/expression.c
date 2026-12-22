@@ -49,7 +49,7 @@ static Placement mixed_placements(const Placement *a, const Placement *b, float 
 // The moment at which the eyes are shut furthest in the clip by which it blinks.
 static Moment shut_in(const Clip *clip)
 {
-    for (uint32_t i = 0; i < clip->head->tracks; i++) {
+    for (uint32_t i = 0; i < clip->track_count; i++) {
         const Track *track = &clip->tracks[i];
         uint32_t most = 0;
         if (track->head->moves != TRACK_BLINK)
@@ -78,7 +78,7 @@ static void work_out(const Character *character, int64_t time, float blink, Expr
         pose_take(character, &shut, &expression->shut);
     for (uint32_t i = 0; i < things; i++)
         expression->share[i] = mixed(expression->share_before[i], 0, come);
-    for (uint32_t i = 0; clip && i < clip->head->tracks; i++) {
+    for (uint32_t i = 0; clip && i < clip->track_count; i++) {
         const TrackHead *track = clip->tracks[i].head;
         if (track->moves <= TRACK_SHAPE) {
             uint32_t thing = track->moves == TRACK_SHAPE ? bones + track->target : track->target;

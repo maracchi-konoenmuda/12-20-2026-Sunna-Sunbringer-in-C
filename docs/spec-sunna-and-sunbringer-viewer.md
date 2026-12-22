@@ -1,6 +1,7 @@
 # Spec: A desktop viewer of Sunna and Sunbringer, in C
 
-Agreed with the owner on 2026-12-20. Words in `GLOSSARY.md` mean what they mean there.
+Agreed with the owner on 2026-12-20. Changed with them on 2026-12-21: the cat exists only with Sunna's combat, so it is built in step 3 (stories 53 to 55).
+Words in `GLOSSARY.md` mean what they mean there.
 
 ## Problem Statement
 
@@ -90,17 +91,17 @@ It is built in steps, and the first thing the owner sees is Sunna in her default
 48. As the owner, I want to save a picture of what I see, so that I can keep or compare it.
 49. As the owner, I want on-screen buttons beside the keys, so that I need not remember the keys.
 
-### Outfits and the cat
+### Outfits
 
 50. As the owner, I want to switch between the default, Tea Break and Cuteness outfits while she moves, so that I can compare them.
 51. As the owner, I want Tea Break to use its own clips where the game has them, so that its clothes move as intended.
 52. As the owner, I want Cuteness to use whatever clips the game gives it, so that nothing is guessed.
-53. As the owner, I want Sunna's cat beside her in everyday clips, so that she has her companion.
-54. As the owner, I want the cat to idle, walk and run by its own clips along with her, so that it belongs to the scene.
+
+### Attacks, the cat and effects
+
+53. As the owner, I want Sunna's cat to come when she calls it by her special attacks, and after her chain attack and her ultimate, as in the game, so that it is there only when she fights.
+54. As the owner, I want the cat to idle, walk and run by its own clips along with her for as long as she fights, so that it belongs with her.
 55. As the owner, I want to hide the cat, so that I can see Sunna alone.
-
-### Attacks and effects
-
 56. As the owner, I want Sunna's normal attacks to follow one another as I press the key, so that I can play her combination.
 57. As the owner, I want her special attacks, evades and counter, so that her fighting set is complete.
 58. As the owner, I want her ultimate with its own camera-filling effects, so that I can enjoy it whenever I like.
@@ -178,8 +179,8 @@ It is built in steps, and the first thing the owner sees is Sunna in her default
 ### Order of work
 
 1. Sunna in her default outfit, looking right, moving and dancing. The owner approves her look before more is built on it.
-2. Tea Break, Cuteness and the cat.
-3. Sunna's attacks, ultimate and effects.
+2. Tea Break and Cuteness.
+3. Sunna's attacks, ultimate, cat and effects.
 4. Sunbringer in both outfits, then Lindverne and Campus Lead.
 5. Sound effects and voice.
 6. Other graphics interfaces and platforms, with a spec of their own.
@@ -218,8 +219,10 @@ It is built in steps, and the first thing the owner sees is Sunna in her default
 
 ## Further Notes
 
-- **To find out during the work**, each with its own ticket: whether the game has Cuteness use the default outfit's clips, its dances among them; how Sunna's ultimate background looks standing still; where
-  Sunna's voice lines are; whether Sunbringer's forms change into one another by the game's clips.
+- **To find out during the work**, each with its own ticket: how Sunna's ultimate background looks standing still; where Sunna's voice lines are; whether Sunbringer's forms change into one
+  another by the game's clips. Found on 2026-12-21: the game has Cuteness use the default outfit's clips, its dances among them (#18).
+- **To ask the owner before the cat is built**: when a fight is over, as there are no enemies, for then the cat goes (#21); whether the cat is seen in the clips of the game's menus and of the signal
+  search too, where the game shows it (#21); whether it floats about by itself while Sunna stands, as it does in the game (#22).
 - **Sunbringer is the larger part.** Her model file holds three figures and 785 bones, against Sunna's 324, and has several times Sunna's effects.
 - **For when the song is added.** It measures 156 beats a minute; 32 beats last 12.308 s and the first dance 12.300 s. The second lasts 13.5 s and does not fit the beat. The game's own copy appears to have no singing.
 - The characters, models, textures, clips, sounds and music belong to HoYoverse.

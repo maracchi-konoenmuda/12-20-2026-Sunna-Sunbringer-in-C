@@ -18,7 +18,8 @@ typedef struct Replay {
     int64_t owed;    // what has passed for the owner and is too little to have passed for the character yet
 } Replay;
 
-bool replay_create(const Character *character, Replay *replay);  // live, at full speed; false if there is no memory for it
+// Live, at full speed. A moment that is recorded is no larger than that (recording_size). False if there is no memory for it.
+bool replay_create(size_t largest, Replay *replay);
 void replay_free(Replay *replay);
 
 // So much time has passed for the owner. Gives how much of it passes for the character: none while they are looked back at.

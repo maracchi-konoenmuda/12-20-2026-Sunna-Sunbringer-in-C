@@ -81,14 +81,18 @@ class HiddenRun(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
 
-    def run_viewer(self, script, *options, game_data=True, character=None, stage=None, buttons=False):
+    def run_viewer(self, script, *options, game_data=True, character=None, stage=None, outfits=None, buttons=False):
         """What the viewer said, after doing the script. Its game data is a made-up folder, with or without a character in it: that of
-        these bytes, or one too small to be seen; with these bytes as the background of their ultimate, if any. The buttons are out of the
+        these bytes, or one too small to be seen; with these bytes as the background of their ultimate, if any, and as their other outfits, by their names. The buttons are out of the
         picture, unless they are asked for; nothing of what the owner of this machine has chosen is read or changed."""
         assets = self.folder / ("with data" if game_data else "without data")
         (assets / "characters").mkdir(parents=True, exist_ok=True)
         if game_data:
             (assets / "characters" / "somebody.character").write_bytes(made_up.speck() if character is None else character)
+        for old in (assets / "characters").glob("*.outfit"):
+            old.unlink()
+        for name, outfit in (outfits or {}).items():
+            (assets / "characters" / f"somebody.{name}.outfit").write_bytes(outfit)
         (assets / "stages" / "somebody.stage").unlink(missing_ok=True)
         if stage is not None:
             (assets / "stages").mkdir(exist_ok=True)

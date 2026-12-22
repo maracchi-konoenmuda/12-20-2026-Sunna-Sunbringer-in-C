@@ -4,6 +4,9 @@
 static const float kStepsUp = 0.2f;         // how high a step goes, for each metre it goes
 static const float kLowAtRest = 0.25f;    // of the lowest step otherwise: so low is one at rest, when little is to be put right
 static const float kLongerAtRest = 1.6f;  // and it takes so many times as long
+static const float kGlidesFor = 0.5f;     // seconds that one at rest takes to glide to its place, which is near enough not to be lifted for it
+static const float kGlidesRound = 3.5f;   // times what one at rest may be turned by: up to there it turns on its ball instead
+static const float kInPlace = 0.001f, kInPlaceRound = 0.01f;  // metres and radians: one at rest that is no further off is where it belongs
 static const float kSettled = 0.6f;         // of a step, from which on it is settled where it ends
 static const float kSinks = 0.05f;          // seconds in which the hips get most of the way to giving way
 static const float kStraight = 0.999f;      // of a leg's length: it reaches no further, as straight as in any clip
@@ -92,17 +95,20 @@ Vector feet_ball(const Character *character, const Pose *pose, int side)
     return pose_bone(character, pose, character->driving->legs[side][BALL]).position;
 }
 
-static void begin_step(const DrivingHead *numbers, float astray, bool at_rest, Foot *foot)
+bool foot_is_lifted(const Foot *foot) { return foot->stepping >= 0 && foot->high > 0; }
+
+static void begin_step(const DrivingHead *numbers, float astray, bool at_rest, bool glides, Foot *foot)
 {
     foot->stepping = 0;
     foot->from_x = foot->x;
     foot->from_z = foot->z;
     foot->from_turned = foot->turned;
-    foot->from_going_x = foot->going_x;
-    foot->from_going_z = foot->going_z;
-    foot->high = at_rest ? fminf(kLowAtRest * numbers->lowest_step + kStepsUp * astray, numbers->highest_step)
-                         : between(numbers->lowest_step, kStepsUp * astray, numbers->highest_step);
-    foot->takes = at_rest ? kLongerAtRest * numbers->step_takes : numbers->step_takes;
+    foot->from_going_x = glides ? 0 : foot->going_x;  // one that glides has come down, and sets out from there
+    foot->from_going_z = glides ? 0 : foot->going_z;
+    foot->high = glides    ? 0
+                 : at_rest ? fminf(kLowAtRest * numbers->lowest_step + kStepsUp * astray, numbers->highest_step)
+                           : between(numbers->lowest_step, kStepsUp * astray, numbers->highest_step);
+    foot->takes = glides ? kGlidesFor : at_rest ? kLongerAtRest * numbers->step_takes : numbers->step_takes;
     foot->down = false;
 }
 
@@ -153,6 +159,10 @@ void feet_pass(const Character *character, const Pose *pose, const Tread treads[
         Foot *foot = &feet->foot[side];
         const Tread *tread = &treads[side];
         float own = lies(leg.foot.rotation), was_x = foot->x, was_z = foot->z;
+        if (foot->stepping >= 0 && !foot_is_lifted(foot) && !at_rest) {  // they are off again: it glides no further
+            foot->stepping = -1;
+            foot->down = tread->stands;
+        }
         foot->lifted = gives_way(fmaxf(numbers->lowest_ball - ball.y, numbers->lowest_ankle - leg.foot.position.y), numbers->comes_down_in);
         if (foot->stepping < 0 && !foot->down) {  // else it stays where it was seen to come down
             foot->x = ball.x + foot->off_x;
@@ -160,17 +170,22 @@ void feet_pass(const Character *character, const Pose *pose, const Tread treads[
         }
         if (foot->stepping < 0 && (!foot->down || tread->turns))
             foot->turned = own + foot->off_turned;
-        float astray = hypotf(tread->ball.x - foot->x, tread->ball.z - foot->z);
+        // One that is up still has a way to go with the clip until it lands: it is off by as much as it is now.
+        float astray = foot->down ? hypotf(tread->ball.x - foot->x, tread->ball.z - foot->z) : hypotf(foot->off_x, foot->off_z);
         // One that is down and is to come down again in a moment, as another clip has it, is not lifted for that.
         bool stands = tread->stands || (foot->down && tread->lands && ball.y < numbers->on_the_ground);
-        bool other_steps = feet->foot[1 - side].stepping >= 0;
+        const Foot *other = &feet->foot[1 - side];
+        bool other_steps = other->stepping >= 0, glides = false;
         bool too_far = astray > (!foot->down ? numbers->astray : other_steps ? numbers->left_far : numbers->left_behind);
-        if (at_rest && foot->down && !other_steps)
-            too_far = astray > numbers->astray_at_rest || fabsf(way_round(foot->turned - own)) > numbers->turned_at_rest;
+        if (at_rest && foot->down && !foot_is_lifted(other)) {
+            float round = fabsf(way_round(foot->turned - own));
+            glides = astray <= numbers->astray_at_rest && round <= kGlidesRound * numbers->turned_at_rest;
+            too_far = glides ? astray > kInPlace || round > kInPlaceRound : !other_steps;
+        }
         if (foot->stepping >= 0) {
             // It goes on to its end, even if the clip has the foot up meanwhile.
         } else if ((foot->down ? stands : tread->lands && ball.y < numbers->near_the_ground) && too_far) {
-            begin_step(numbers, astray, at_rest, foot);
+            begin_step(numbers, astray, at_rest, glides, foot);
         } else if (!stands || (!foot->down && ball.y >= numbers->on_the_ground)) {
             foot->down = false;  // or not yet down, as it was higher in the clip before
         } else {

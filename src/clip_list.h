@@ -2,8 +2,9 @@
 // A clip is found by any part of its names or of its group's, all the words typed together.
 #pragma once
 
-#include "character.h"
+#include "game_data.h"
 #include "paper.h"
+#include "swing.h"
 
 enum { LONGEST_SEARCH = 60 };  // letters
 
@@ -15,6 +16,8 @@ typedef struct ListRow {
 
 typedef struct ClipList {
     const Character *character;
+    const Swing *outfits[1 + MOST_OUTFITS];  // what swings in each outfit that the character can wear, for what is to be said of a clip
+    int outfit_count;
     bool open;
     bool typing;  // what is typed goes into the search
     char search[LONGEST_SEARCH + 1];
@@ -33,6 +36,11 @@ typedef struct ClipList {
 
 bool clip_list_create(const Character *character, ClipList *list);  // false if there is no memory for it
 void clip_list_free(ClipList *list);
+void clip_list_knows_outfit(ClipList *list, const Swing *outfit);  // one that can be worn, too, by what swings in it
+
+// What is to be known of a clip besides its names: why it cannot be played, or in which outfits a dance is, or that no clip moves what only this outfit has, and what
+// becomes of that instead. Often nothing.
+void clip_list_about(const ClipList *list, const Clip *clip, Reason *about);
 
 void clip_list_lay_out(ClipList *list, int width, int height, float scale);
 void clip_list_open(ClipList *list, bool open);
@@ -51,3 +59,7 @@ const Clip *clip_list_enter(ClipList *list);
 
 Area clip_list_row_area(const ClipList *list, int row);  // in the window; empty while it is out of sight
 void clip_list_paint(ClipList *list);                    // anew, if anything looks different from before
+
+// The same list for another outfit of the same character, open, searched and chosen in as it was. False if there is no memory for it; then nothing is
+// changed.
+bool clip_list_dress(ClipList *list, const Character *character);

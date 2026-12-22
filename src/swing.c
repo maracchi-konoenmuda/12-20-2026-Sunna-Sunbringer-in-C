@@ -80,13 +80,48 @@ static const bool *loose_in(const Swing *swing, const Clip *clip)
 static void mark_keyed(const Character *character, const Clip *clip, bool *keyed)
 {
     memset(keyed, 0, character->bone_count);
-    for (uint32_t i = 0; clip && i < clip->head->tracks; i++) {
+    for (uint32_t i = 0; clip && i < clip->track_count; i++) {
         const TrackHead *track = clip->tracks[i].head;
         if (track->moves >= TRACK_SHAPE || track->keys == 1)  // the others move no bone
             continue;
         for (int32_t bone = (int32_t)track->target; bone >= 0 && !keyed[bone]; bone = character->bones[bone].parent)
             keyed[bone] = true;
     }
+}
+
+// Marks each bone that some clip moves, and only the one itself.
+static void mark_moved(const Clip *clip, bool *moved)
+{
+    for (uint32_t i = 0; i < clip->track_count; i++)
+        if (clip->tracks[i].head->moves < TRACK_SHAPE && clip->tracks[i].head->keys > 1)
+            moved[clip->tracks[i].head->target] = true;
+}
+
+// Finds what becomes in that clip of the bones that only this outfit has. Those that move anywhere are marked; the other marks are to work with.
+static OwnMoves find_own(const Swing *swing, const Clip *clip, const bool *moved_anywhere, bool *moves)
+{
+    const Character *character = &swing->character;
+    const bool *loose = loose_in(swing, clip);
+    OwnMoves own = {};
+    if (!character->bone_in_default)
+        return own;
+    memset(moves, 0, character->bone_count);
+    mark_moved(clip, moves);
+    for (uint32_t i = 0; i < character->cloth_count; i++)
+        for (uint32_t k = 0; k < character->cloths[i].head->points; k++, loose++)
+            if (*loose) {
+                uint32_t bone = character->cloths[i].points[k].bone;
+                moves[bone] = true;
+                own.swings = own.swings || character->bone_in_default[bone] < 0;
+            }
+    for (uint32_t i = 0; i < character->bone_count; i++) {
+        int32_t parent = character->bones[i].parent;
+        if (character->bone_in_default[i] >= 0)
+            continue;
+        moves[i] = moves[i] || (parent >= 0 && character->bone_in_default[parent] < 0 && moves[parent]);
+        own.stays = own.stays || (moved_anywhere[i] && !moves[i]);
+    }
+    return own;
 }
 
 bool swing_create(const Character *character, Swing *swing)
@@ -96,11 +131,14 @@ bool swing_create(const Character *character, Swing *swing)
         swing->points += character->cloths[i].head->points;
     size_t count = swing->points;
     swing->loose = calloc(((size_t)character->clip_count + 1) * count + 1, sizeof *swing->loose);
+    swing->own = calloc((size_t)character->clip_count + 1, sizeof *swing->own);
     swing->along = calloc(count + 1, sizeof *swing->along);
     swing->lines = calloc(count + 1, sizeof *swing->lines);
     bool *keyed = calloc((size_t)character->bone_count + 1, sizeof *keyed);
-    if (!swing->loose || !swing->along || !swing->lines || !keyed) {
+    bool *moved = calloc((size_t)character->bone_count + 1, sizeof *moved);
+    if (!swing->loose || !swing->own || !swing->along || !swing->lines || !keyed || !moved) {
         free(keyed);
+        free(moved);
         swing_free(swing);
         return false;
     }
@@ -126,13 +164,19 @@ bool swing_create(const Character *character, Swing *swing)
                 loose[first] = swing->along[first] >= 0 && !keyed[cloth->points[k].bone];
         }
     }
+    for (uint32_t c = 0; c < character->clip_count; c++)
+        mark_moved(&character->clips[c], moved);
+    for (uint32_t c = 0; c < character->clip_count; c++)
+        swing->own[c] = find_own(swing, &character->clips[c], moved, keyed);
     free(keyed);
+    free(moved);
     return true;
 }
 
 void swing_free(Swing *swing)
 {
     free(swing->loose);
+    free(swing->own);
     free(swing->along);
     free(swing->lines);
     *swing = (Swing){};
@@ -147,6 +191,61 @@ bool swing_has_any(const Swing *swing, const Clip *clip)
         if (loose[i])
             return true;
     return false;
+}
+
+void swing_mark(const Swing *swing, const Clip *clip, bool *bones)
+{
+    const Character *character = &swing->character;
+    const bool *loose = loose_in(swing, clip);
+    memset(bones, 0, character->bone_count);
+    for (uint32_t i = 0; i < character->cloth_count; i++)
+        for (uint32_t k = 0; k < character->cloths[i].head->points; k++, loose++)
+            bones[character->cloths[i].points[k].bone] |= *loose;
+    for (uint32_t i = 0; i < character->bone_count; i++)
+        bones[i] = bones[i] || (character->bones[i].parent >= 0 && bones[character->bones[i].parent]);
+}
+
+OwnMoves swing_own_in(const Swing *swing, const Clip *clip) { return swing->own[clip - swing->character.clips]; }
+
+// ---- What sways by itself ----
+
+// To and fro like a pendulum, by the number of the step alone: so nothing that begins or ends in between throws it off its beat.
+static float angle_of_sway(const float between[2], float starts, float seconds, int64_t step)
+{
+    double rounds = (double)step * SWING_STEP / 1e6 / (double)seconds + (double)starts;
+    float share = 0.5f + 0.5f * sinf((float)(rounds - floor(rounds)) * 6.2831853f);
+    return between[0] + share * (between[1] - between[0]);
+}
+
+// Turns what sways by itself and is loose in that clip, as it is at that step: what hangs there then swings after it, as after a clip.
+static void sway(const Swing *swing, const Clip *clip, int64_t step, Pose *pose)
+{
+    const Character *character = &swing->character;
+    const bool *loose = loose_in(swing, clip);
+    const int32_t *along = swing->along;
+    bool any = false;
+    for (uint32_t i = 0; i < character->cloth_count; i++) {
+        const Cloth *cloth = &character->cloths[i];
+        for (uint32_t k = 0; k < cloth->head->sways; k++) {
+            const ClothSway *own = &cloth->sways[k];
+            const ClothPoint *point = &cloth->points[own->point];
+            if (!loose[own->point])
+                continue;
+            const ClothPoint *next = &cloth->points[along[own->point]];
+            Vector line = next->is_end ? next->end : character->bones[next->bone].built.position;
+            Quaternion up = turn_about(scaled(direction_of(cross(line, point->facing), (Vector){}),
+                angle_of_sway(own->up, own->up_starts, own->seconds, step)));
+            Quaternion sideways = turn_about(scaled(direction_of(point->facing, (Vector){}),
+                angle_of_sway(own->sideways, own->side_starts, own->seconds, step)));
+            Quaternion *turn = &pose->placed[point->bone].rotation;
+            *turn = whole(both(*turn, both(sideways, up)));
+            any = true;
+        }
+        loose += cloth->head->points;
+        along += cloth->head->points;
+    }
+    if (any)
+        pose_place(character, pose);
 }
 
 // ---- From one clip to another ----
@@ -185,9 +284,10 @@ void swing_let_go(const Swing *swing, const Clip *clip, const Pose *seen, SwingS
     }
 }
 
-void swing_take_up(const Swing *swing, const Pose *pose, SwingState *state)
+void swing_take_up(const Swing *swing, const Clip *clip, Pose *pose, SwingState *state)
 {
     const Character *character = &swing->character;
+    sway(swing, clip, state->step, pose);
     SwingPoint *now = state->points;
     for (uint32_t i = 0; i < character->cloth_count; i++) {
         const Cloth *cloth = &character->cloths[i];
@@ -324,6 +424,18 @@ static void hold(const Cloth *cloth, uint32_t number, const Pose *pose, SwingPoi
     b->at = sum(b->at, scaled(apart, light_b * missing));
 }
 
+// Two points stay as far apart as the clip has them, whichever way that is.
+static void tie(const ClothSpring *spring, SwingPoint *points, const SwingLine *lines)
+{
+    SwingPoint *a = &points[spring->a], *b = &points[spring->b];
+    if (!lines[spring->a].free && !lines[spring->b].free)
+        return;
+    Vector posed = from_to(a->posed, b->posed), apart = from_to(a->at, b->at);
+    float far = length_of(posed);
+    pull(a, b, lines[spring->a].lightness, lines[spring->b].lightness, scaled(direction_of(apart, direction_of(posed, (Vector){1, 0, 0})), far),
+        length_of(apart) > far ? spring->stretched : spring->squeezed);
+}
+
 static void keep_out(const ClothBody *body, const Pose *pose, float radius, Vector *at)
 {
     Vector a = moved(&pose->places[body->bone], body->a), axis = from_to(a, moved(&pose->places[body->bone], body->b));
@@ -367,7 +479,9 @@ static void swing_cloth(const Swing *swing, const Cloth *cloth, const bool *loos
     for (uint32_t i = 0; i < count; i++)
         if (cloth->points[i].hangs_from < 0)
             set_out(swing, cloth, i, pose, points, lines);
-    for (int round = 0; round < ROUNDS; round++)
+    for (int round = 0; round < ROUNDS; round++) {
+        for (uint32_t i = 0; i < cloth->head->springs; i++)
+            tie(&cloth->springs[i], points, lines);
         for (uint32_t i = 0; i < count; i++) {
             if (!lines[i].free)
                 continue;
@@ -375,6 +489,7 @@ static void swing_cloth(const Swing *swing, const Cloth *cloth, const bool *loos
             for (uint32_t k = 0; k < cloth->head->bodies; k++)
                 keep_out(&cloth->bodies[k], pose, cloth->points[i].radius, &points[i].at);
         }
+    }
     for (uint32_t i = 0; i < count; i++) {
         if (!lines[i].free)
             continue;
@@ -396,6 +511,7 @@ void swing_step(const Swing *swing, const Clip *clip, Pose *pose, SwingState *st
 {
     const Character *character = &swing->character;
     const bool *loose = loose_in(swing, clip);
+    sway(swing, clip, state->step + 1, pose);
     go_along(swing, pose, state);
     uint32_t first = 0;
     for (uint32_t i = 0; i < character->cloth_count; i++) {

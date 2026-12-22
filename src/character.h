@@ -3,18 +3,22 @@
 //
 // The file is little-endian and consists of the structures below as they are, each list without gaps:
 //     FileHead
-//     the character's name, as 64 letters, and how many bones, textures, materials, parts, shapes
-//         clips and cloths there are
+//     the character's name and the outfit's, as 64 letters each; the checksum of the default outfit's file, or 0 in that itself; and how many
+//         bones, textures, materials, parts, shapes, clips and cloths there are
+//     but in the default outfit's: for each bone, texture, shape and clip which it is in that, or -1
 //     Bone...
-//     textures: TextureHead, its bytes, and up to 3 more to make them a multiple of 4
+//     textures, but for those that are in the default outfit's file: TextureHead, its bytes, and up to 3 more to make them a multiple of 4
 //     Material...
 //     parts: PartHead, Vertex..., Joint..., indices, Section...
 //     shapes: ShapeHead, Shift...
 //     clips: ClipHead, and its tracks: TrackHead and its keys
 //     Felt
-//     cloths: ClothHead, ClothPoint..., ClothBody...
+//     cloths: ClothHead, ClothPoint..., ClothBody..., ClothSpring..., ClothSway...
 //     GazeSettings
 //     DrivingHead, driven clips: DrivenHead and its marks, Crossing...
+// The character's own file, whose name ends in .character, has the default outfit. Each other one has a file beside it that ends in .outfit
+// (NAME.OUTFIT.outfit) and is of use only together with that: a clip which is in both holds only the tracks that are not in the
+// default outfit's. Whoever loads it has the whole of it again, as if all lay in one file.
 // Who changes any of it raises CHARACTER_VERSION, and follows in tools/extract_character/Program.cs and tests/made_up.py.
 #pragma once
 
@@ -24,7 +28,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 10, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 13, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
 // How a texture's bytes are to be read, by the numbers Direct3D has for it (DXGI_FORMAT). What is AS_SEEN is sRGB, not light.
@@ -208,6 +213,7 @@ typedef struct ClipHead {
     uint32_t frames, tracks;  // how many
     float rate;               // frames a second
     float length;             // in seconds; no frame further on than the last one is needed for it
+    uint32_t leaves_outfit;   // 1 if the outfit has clips of its own, and none for this one: then what only that outfit has is moved by no key: it swings, or stays as it was built
 } ClipHead;
 
 typedef enum TrackMoves {
@@ -234,6 +240,7 @@ typedef struct Track {
 // What a clip has no track for stays as it was built.
 typedef struct Clip {
     const ClipHead *head;
+    uint32_t track_count;  // of all; its head has how many stand in its file
     Track *tracks;
 } Clip;
 
@@ -249,7 +256,7 @@ typedef struct Felt {
 // point to point, each of which a bone lies along. What a share is of, and within which time, is in swing.c.
 typedef struct ClothHead {
     Name name;  // as the game calls it
-    uint32_t points, bodies;  // how many
+    uint32_t points, bodies, springs, sways;  // how many
     float weight;        // how much of its weight it feels
     float sideways, up;  // the shares of the movement of what it hangs on that it goes along with, without swinging,
     float turning;       // and of its turning
@@ -284,10 +291,27 @@ typedef struct ClothBody {
     float radius_b;
 } ClothBody;
 
+// Holds two points of a cloth as far apart as the clip has them, such as those of a skirt beside one another: the share of the way back that they go
+// if they are too far apart, and if they are too near.
+typedef struct ClothSpring {
+    uint32_t a, b;  // points
+    float stretched, squeezed;
+} ClothSpring;
+
+// One of its bones sways by itself, for ever: to and fro between two angles, about where the clip has it. Up is the way its flat side faces.
+typedef struct ClothSway {
+    uint32_t point;
+    float seconds;                // from one time to the next
+    float up[2], sideways[2];     // from which angle to which, in radians
+    float up_starts, side_starts; // at which share of the way there and back again it is at time 0
+} ClothSway;
+
 typedef struct Cloth {
     const ClothHead *head;
     const ClothPoint *points;
     const ClothBody *bodies;
+    const ClothSpring *springs;
+    const ClothSway *sways;
 } Cloth;
 
 // How they look at something, by the game's settings for it (LookAtIK): which bones turn to it, how much of the way, and from where on they give
@@ -325,7 +349,7 @@ typedef struct DrivingHead {
     float comes_down_in;    // so far above the lowest one that goes lower is slowed
     float lowest_step, highest_step;  // how high a step goes
     float deepest;          // by which the hips give way at most
-    float astray_at_rest, turned_at_rest;  // at rest a foot steps that is further than this from where the clip has it
+    float astray_at_rest, turned_at_rest;  // at rest a foot steps that is further than this from where the clip has it, or turned by some times as much
     // And of their clips:
     float sets_off_for;     // so long into one that sets off they turn as from standing
     float turns_back_from, turns_round_from;  // asked to go further round than this, they do so by the clips for it: in their stride, or standing
@@ -379,9 +403,13 @@ typedef struct Crossing {
     float blend;           // seconds over which the one is mixed into the other
 } Crossing;
 
+// A character in one of their outfits.
 typedef struct Character {
-    void *file;  // all that is pointed to below lies in it
-    const char *name;
+    void *file;  // all that is pointed to below lies in it, or in that of the default outfit
+    uint32_t checksum;
+    const char *name, *outfit;
+    const int32_t *bone_in_default, *texture_in_default, *shape_in_default, *clip_in_default;  // null in the default outfit itself
+    TrackHead *borrowed;  // of the tracks that are the default outfit's: they name its bones and shapes by other numbers
     uint32_t bone_count, texture_count, material_count, part_count, shape_count, clip_count, cloth_count;
     const Bone *bones;
     Texture *textures;
@@ -414,8 +442,8 @@ bool is_packed(uint32_t format);
 uint64_t size_of_texture(const TextureHead *head);
 
 // Checks all of the file before anything of it is used. If it is not whole, makes no sense or has nothing to be seen, this says why
-// and gives nothing.
-bool character_load(const char *path, Character *character, Reason *why);
+// and gives nothing. An outfit's is loaded with the default outfit, which stays for as long as it does.
+bool character_load(const char *path, const Character *defaults, Character *character, Reason *why);
 void character_free(Character *character);
 
 // Whether that section of a part is seen, and whether anything of the part is.

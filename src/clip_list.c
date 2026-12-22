@@ -1,5 +1,6 @@
 #include "clip_list.h"
 
+#include "alike.h"
 #include "clip.h"
 
 #include <math.h>
@@ -48,9 +49,64 @@ static bool is_found(const ClipHead *clip, const char *search)
     return true;
 }
 
+// "A", "A and B", "A, B and C": the names of the outfits that have the clip. Gives how many.
+static int name_outfits(const ClipList *list, const Clip *clip, Reason *names)
+{
+    const char *all[1 + MOST_OUTFITS];
+    int count = 0;
+    for (int i = 0; i < list->outfit_count; i++) {
+        const Character *outfit = &list->outfits[i]->character;
+        const Clip *there = alike_clip(list->character, outfit, clip);
+        if (there && clip_can_be_played(there))
+            all[count++] = outfit->outfit;
+    }
+    size_t length = 0;
+    *names = (Reason){};
+    for (int i = 0; i < count; i++)
+        length += (size_t)snprintf(names->text + length, sizeof names->text - length, "%s%s", !i ? "" : i == count - 1 ? " and " : ", ", all[i]);
+    return count;
+}
+
+// What becomes of what only that outfit has, if it has clips of its own and none for this one; false if there is nothing to be said.
+static bool left_out_of(const Swing *outfit, const Clip *clip, OwnMoves *own)
+{
+    if (!clip || !clip_can_be_played(clip) || !clip->head->leaves_outfit)
+        return false;
+    *own = swing_own_in(outfit, clip);
+    return own->swings || own->stays;
+}
+
+void clip_list_about(const ClipList *list, const Clip *clip, Reason *about)
+{
+    *about = (Reason){};
+    OwnMoves own;
+    if (!clip_can_be_played(clip)) {
+        refuse(about, "%s", clip->head->why_not.text);
+    } else if (clip->head->use == CLIP_DANCE && list->outfit_count > 1) {
+        Reason in;
+        int count = name_outfits(list, clip, &in);
+        refuse(about, "In the outfit%s %.400s.", count == 1 ? "" : "s", in.text);
+        for (int i = 0; i < list->outfit_count; i++) {
+            const Character *outfit = &list->outfits[i]->character;
+            size_t length = strlen(about->text);
+            if (left_out_of(list->outfits[i], alike_clip(list->character, outfit, clip), &own))
+                snprintf(about->text + length, sizeof about->text - length, " In %s nothing moves its own clothes: %s.", outfit->outfit,
+                    !own.stays ? "they only swing" : own.swings ? "some swing, some stay as built" : "they stay as built");
+        }
+    } else {
+        for (int i = 0; i < list->outfit_count; i++)
+            if (list->outfits[i]->character.clips == list->character->clips && left_out_of(list->outfits[i], clip, &own))
+                refuse(about, "No clip moves what only %s has here: %s.", list->character->outfit,
+                    !own.stays ? "it only swings" : own.swings ? "some of it swings, some stays as built" : "it stays as built");
+    }
+}
+
 static int height_of(const ClipList *list, const ListRow *row)
 {
-    return to_scale(list, !row->clip ? HEADING : clip_can_be_played(row->clip) ? ROW : ROW + WHY);
+    Reason about = {};
+    if (row->clip)
+        clip_list_about(list, row->clip, &about);
+    return to_scale(list, !row->clip ? HEADING : *about.text ? ROW + WHY : ROW);
 }
 
 static int top_of_rows(const ClipList *list) { return list->area.top + to_scale(list, PADDING + FIELD + BELOW_FIELD); }
@@ -121,6 +177,14 @@ void clip_list_free(ClipList *list)
     free(list->rows);
     picture_free(&list->picture);
     *list = (ClipList){};
+}
+
+void clip_list_knows_outfit(ClipList *list, const Swing *outfit)
+{
+    if (list->outfit_count > MOST_OUTFITS)
+        return;
+    list->outfits[list->outfit_count++] = outfit;
+    list->changed = true;
 }
 
 void clip_list_lay_out(ClipList *list, int width, int height, float scale)
@@ -369,8 +433,10 @@ static void paint_row(const ClipList *list, int number, Area area, Paper *paper)
     paper_write(paper, (Area){text.left, area.top + to_scale(list, 2), text.right, middle}, clip->plain.text, 13 * scale, playing ? SEMIBOLD : REGULAR,
         !good ? kFaint : playing ? kAccent : kLetters, ONE_LINE);
     paper_write(paper, (Area){text.left, middle, text.right, below}, clip->name.text, 10 * scale, REGULAR, good ? kQuiet : kFaint, ONE_LINE);
-    if (!good)
-        paper_write(paper, (Area){text.left, below, text.right, area.bottom}, clip->why_not.text, 10 * scale, REGULAR, kWhyNot, WORDS_BREAK);
+    Reason about;
+    clip_list_about(list, row->clip, &about);
+    if (*about.text)
+        paper_write(paper, (Area){text.left, below, text.right, area.bottom}, about.text, 10 * scale, REGULAR, good ? kQuiet : kWhyNot, WORDS_BREAK);
 }
 
 void clip_list_paint(ClipList *list)
@@ -401,4 +467,43 @@ void clip_list_paint(ClipList *list)
     list->picture = paper_finish(paper);
     list->version++;
     list->changed = false;
+}
+
+bool clip_list_dress(ClipList *list, const Character *character)
+{
+    ClipList worn;
+    if (!clip_list_create(character, &worn))
+        return false;
+    // A group is known by the first clip in it.
+    uint32_t group = UINT32_MAX, before = UINT32_MAX;
+    for (uint32_t i = 0; i < character->clip_count; i++) {
+        const char *called = character->clips[i].head->group.text;
+        if (i && !strcmp(called, character->clips[i - 1].head->group.text))
+            continue;
+        group++;
+        before = UINT32_MAX;
+        for (uint32_t k = 0; k < list->character->clip_count; k++) {
+            const char *there = list->character->clips[k].head->group.text;
+            before += !k || strcmp(there, list->character->clips[k - 1].head->group.text);
+            if (!strcmp(there, called)) {
+                worn.unfolded[group] = list->unfolded[before];
+                break;
+            }
+        }
+    }
+    const Clip *chosen = list->chosen < 0 ? nullptr : alike_clip(list->character, character, list->rows[list->chosen].clip);
+    bool *unfolded = worn.unfolded;
+    ListRow *rows = worn.rows;
+    free(list->unfolded);
+    free(list->rows);
+    list->character = character;
+    list->unfolded = unfolded;
+    list->rows = rows;
+    list->playing = nullptr;
+    list->chosen = -1;
+    gather(list);
+    for (int i = 0; chosen && i < list->row_count; i++)
+        if (list->rows[i].clip == chosen)
+            list->chosen = i;
+    return true;
 }

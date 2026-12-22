@@ -21,11 +21,16 @@ static partial class ExtractCharacter
     {
         public string Name, Plain, Group, Button = "", Why = "";  // Why it cannot be played; empty if it can
         public string Rest;  // its name without that of the figure
+        public string Of = "";  // the outfit that it is made for, as the game calls it, if it is not to be played but with that
         public int Use = Other, Order, Frames;
         public bool GoesRound;
         public float Rate, Length;
         public List<Track> Tracks = new();
+        public List<AnimationClip> From = new();  // the game's clips that it was read from: what a later one moves as well, the first says
+        public Func<List<Track>, List<Shape>, List<Track>> Made;  // what is ours of it, if anything
         public Clip Then;
+        public bool LeavesOutfit;  // the outfit has clips of its own, and none for this one
+        public Clip Alike() => new() { Name = Name, Plain = Plain, Group = Group, Button = Button, Why = Why, Rest = Rest, Of = Of, Use = Use, Order = Order, Frames = Frames, GoesRound = GoesRound, Rate = Rate, Length = Length };
         public bool FaceOnly => Frames > 0 && Tracks.Any(t => t.Moves == 3) && Tracks.Where(t => t.Moves < 3).Select(t => t.Target).Distinct().Count() < 10;
     }
 
@@ -227,6 +232,7 @@ static partial class ExtractCharacter
         try
         {
             ReadTracks(read, clip, figure);
+            read.From.Add(clip);
         }
         catch (Exception e)  // what AnimeStudio cannot unpack it says in many ways; the rest of her is whole all the same
         {
@@ -256,7 +262,7 @@ static partial class ExtractCharacter
                 bool outfit = index.ContainsKey(("Animator", $"{figure}{of}_UI"));  // who else there is has no figure in the menus
                 var whose = outfit ? $"{Words(of)} outfit" : Words(of);
                 read.Add(("", new Clip { Name = name, Rest = rest, Group = whose, Order = outfit ? 1001 : 1002,
-                    Why = $"It is made for the {(outfit ? whose : whose.ToLowerInvariant())}, which is not here yet." }));
+                    Of = outfit ? of : "", Why = outfit ? $"It is made for the {whose}: wear that, and it is in the clip of that name." : $"It is made for the {whose.ToLowerInvariant()}, which is not here yet." }));
             }
             else
                 foreach (var bundle in index[("AnimationClip", name)])
@@ -268,7 +274,8 @@ static partial class ExtractCharacter
                 foreach (var (bundle, clip) in read.Where(x => x.Clip.Frames > 0 && others.Contains(x.Bundle)))
                 {
                     var own = new Clip();
-                    ReadTracks(own, bundles.Read(bundle).SelectMany(f => f.Objects).OfType<AnimationClip>().First(c => c.m_Name == $"{figure}_{wears}_Ani_{rest}"), movable);
+                    clip.From.Add(bundles.Read(bundle).SelectMany(f => f.Objects).OfType<AnimationClip>().First(c => c.m_Name == $"{figure}_{wears}_Ani_{rest}"));
+                    ReadTracks(own, clip.From[^1], movable);
                     if (own.Frames != clip.Frames && own.Tracks.Any(t => t.Keys.Length > t.Numbers)) throw Wrong($"{name} and what the outfit has of it do not go together");
                     clip.Tracks.AddRange(own.Tracks.Where(t => !clip.Tracks.Any(x => (x.Moves, x.Target) == (t.Moves, t.Target))));
                 }
@@ -307,16 +314,22 @@ static partial class ExtractCharacter
     static void AddChosenFace(List<Clip> all, List<Shape> shapes)
     {
         var happy = all.FirstOrDefault(c => c.Use == Expression && c.Rest == "Galgame_Facial_Happy");
-        int left = shapes.FindIndex(s => s.Name == "Fac_Eye_L_Wink"), right = shapes.FindIndex(s => s.Name == "Fac_Eye_R_Wink");
-        if (happy == null || left < 0 || right < 0) return;
+        if (happy == null || !Winks(shapes).All(wink => wink >= 0)) return;
         var shut = new Clip
         {
             Name = happy.Name + "_EyesShut", Rest = happy.Rest + "_EyesShut", Plain = "Happy face, eyes shut (chosen, not the game's)", Group = happy.Group,
             Order = happy.Order, Use = Expression, Button = "Happy, eyes shut", Frames = happy.Frames, Rate = happy.Rate, Length = happy.Length, GoesRound = true,
-            Tracks = happy.Tracks.Where(t => t.Moves != 6 && !(t.Moves == 3 && (t.Target == left || t.Target == right)))
-                .Append(new Track(3, left, 1, new[] { 1f })).Append(new Track(3, right, 1, new[] { 1f })).ToList(),
+            From = happy.From, Made = WithEyesShut, Tracks = WithEyesShut(happy.Tracks, shapes),
         };
         all.Insert(all.FindLastIndex(c => c.Use == Expression) + 1, shut);
+    }
+
+    static int[] Winks(List<Shape> shapes) => new[] { "Fac_Eye_L_Wink", "Fac_Eye_R_Wink" }.Select(name => shapes.FindIndex(s => s.Name == name)).ToArray();
+
+    static List<Track> WithEyesShut(List<Track> tracks, List<Shape> shapes)
+    {
+        var winks = Winks(shapes);
+        return tracks.Where(t => t.Moves != 6 && !(t.Moves == 3 && winks.Contains(t.Target))).Concat(winks.Select(wink => new Track(3, wink, 1, new[] { 1f }))).ToList();
     }
 
     // So that a beginning is listed before what it leads to, and a blink after its face.
@@ -355,16 +368,17 @@ static partial class ExtractCharacter
         w.Write(new byte[size - bytes.Length]);
     }
 
-    static void WriteClip(BinaryWriter w, Clip clip, List<Clip> all)
+    static void WriteClip(BinaryWriter w, Clip clip, List<Clip> all, List<Track> tracks)
     {
         WriteWords(w, clip.Name, NoteSize);
         WriteName(w, clip.Plain);
         WriteName(w, clip.Group);
         WriteWords(w, clip.Button, NameSize);
         WriteWords(w, clip.Why, NoteSize);
-        foreach (int x in new[] { clip.Use, clip.GoesRound ? 1 : 0, clip.Then == null ? -1 : all.IndexOf(clip.Then), clip.Frames, clip.Tracks.Count }) w.Write(x);
+        foreach (int x in new[] { clip.Use, clip.GoesRound ? 1 : 0, clip.Then == null ? -1 : all.IndexOf(clip.Then), clip.Frames, tracks.Count }) w.Write(x);
         WriteNumbers(w, clip.Rate, clip.Length);
-        foreach (var track in clip.Tracks)
+        w.Write(clip.LeavesOutfit ? 1 : 0);
+        foreach (var track in tracks)
         {
             foreach (int x in new[] { track.Moves, track.Target, track.Keys.Length / track.Numbers }) w.Write(x);
             foreach (float x in track.Keys) w.Write(x);

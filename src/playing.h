@@ -5,6 +5,10 @@
 //
 // A clip that does not go round is followed by the one its data names, and without one the character stands again. The middle of a
 // gesture goes round: at least once, and until they are let go.
+//
+// In another outfit something else hangs on them, and how it hangs comes of all they did before. So they do the same in all of their outfits all the time, each with a
+// Playing of its own, and change by going on in another. What is asked is asked of the outfit that is worn. That one alone decides what comes when: how long a passage takes,
+// and when they are driven into which clip. The others do it at the same time.
 #pragma once
 
 #include "driving.h"
@@ -14,33 +18,42 @@
 #include "swing.h"
 
 typedef struct Playing {
-    const Character *character;
+    // What is the same in all of their outfits. Some of it is worked out only in the one that is worn: playing_dress copies all of it.
     int64_t time;     // in microseconds
-    const Clip *clip;  // null for nothing: then they are as they were built
-    int64_t picked;   // at that time; the passage to it lies between this
-    int64_t began;    // and this
+    int64_t picked;   // their clip was, at that time; the passage to it lies between this
+    int64_t arrived;  // and this
+    int64_t began;    // their clip did: as they arrived, or before if they were led into the midst of it
     bool held;        // a gesture that is to go on until it is let go
     bool leaves;      // what goes round is left for what follows it once its first round is over
     Spot spot;        // where they stand, and which way they face
-    Passage passage;
-    Expression expression;
     Gaze gaze;          // whether they look at the camera,
     Gazed gazed;        // and what that made of them when they were taken last
+    bool is_driven;        // instead of all that: then their clip is the one they are driven by,
+    bool down[2];          // whether it has their left and right foot down and leaves them there;
+    bool cut_short;        // whether how they were is mixed into it, held, as one crossing came before the mixing of another was over;
+    float under_way;       // from 0 to 1: it grows while that takes them along the ground, and shrinks again
+
+    // What each outfit has of its own.
+    const Character *character;
+    struct Playing *next_outfit;  // they are in a ring: this one itself if they have no other
+    const Clip *clip;  // null for nothing: then they are as they were built
+    Passage passage;
+    Expression expression;
     Swing swing;        // what hangs on them,
     SwingState *swung;  // and how it does
-    bool is_driven;        // instead of all that: then their clip is the one they are driven by,
-    Moment driven;         // where they are in it,
-    bool down[2];          // and whether it has their left and right foot down and leaves them there;
-    bool cut_short;        // whether how they were is mixed into it, held, as one crossing came before the mixing of another was over;
-    float under_way;       // from 0 to 1: it grows while that takes them along the ground, and shrinks again,
     Driving driving;
     DrivingState *drives;  // and this is how, at the last step of SWING_STEP,
     DrivingState *shown;   // and now
+    Moment driven;         // where that has them in their clip
     Pose now, near, next, after, seen;  // to work with
 } Playing;
 
-bool playing_create(const Character *character, Playing *playing);  // standing, as from the first; false if there is no memory for it
+// Standing, as from the first; false if there is no memory for it. It has to stay where it is.
+bool playing_create(const Character *character, Playing *playing);
 void playing_free(Playing *playing);
+
+// Has them do the same in another of their outfits from now on. Both are as they were made.
+void playing_join(Playing *playing, Playing *other);
 
 void playing_wait(Playing *playing, int64_t microseconds);
 
@@ -60,3 +73,6 @@ void playing_look(Playing *playing, bool on, Vector at);
 
 Moment playing_moment(const Playing *playing);  // during the passage to a clip it is at its beginning
 void playing_take(Playing *playing, Pose *pose);  // how they are now
+
+// They change from the outfit that is worn into another that was joined to it: that has done all of it too, so it is as if it had been worn all along.
+void playing_dress(const Playing *worn, Playing *playing);

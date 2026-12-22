@@ -71,3 +71,33 @@ void game_data_refuse(GameData *data, const char *why)
         "How to make it anew: README.md, under \"Game data\".",
         data->file, why);
 }
+
+int game_data_outfits(const GameData *data, char files[MOST_OUTFITS][LONGEST_FILE], Reason *left_out)
+{
+    char wanted[LONGEST_FILE + 16];
+    int folder = (int)(strrchr(data->file, '\\') + 1 - data->file), stem = (int)(strrchr(data->file, '.') - data->file), count = 0;
+    snprintf(wanted, sizeof wanted, "%.*s.*.outfit", stem, data->file);
+    WIN32_FIND_DATAA file;
+    HANDLE search = FindFirstFileA(wanted, &file);
+    if (search == INVALID_HANDLE_VALUE)
+        return 0;
+    do {
+        if (file.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+            continue;
+        if (folder + strlen(file.cFileName) >= LONGEST_FILE) {
+            tell_more(left_out, "The outfit in %s is left out: with its folder that name is too long, by %d letters.", file.cFileName,
+                folder + (int)strlen(file.cFileName) - LONGEST_FILE + 1);
+            continue;
+        }
+        if (count == MOST_OUTFITS) {
+            tell_more(left_out, "The outfit in %s is left out: there is room for no more than %d outfits besides the default one.", file.cFileName, MOST_OUTFITS);
+            continue;
+        }
+        int at = count++;
+        for (; at && _stricmp(files[at - 1] + folder, file.cFileName) > 0; at--)
+            strcpy(files[at], files[at - 1]);
+        snprintf(files[at], LONGEST_FILE, "%.*s%s", folder, data->file, file.cFileName);
+    } while (FindNextFileA(search, &file));
+    FindClose(search);
+    return count;
+}

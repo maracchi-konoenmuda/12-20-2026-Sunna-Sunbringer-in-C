@@ -4,7 +4,8 @@ import math
 import unittest
 
 from hidden_run import HiddenRun
-from made_up import DANCE, NO_BONE, POSITION, ROTATION, STAND, body, bone, box, character, clip, cloth, joint, part, point, track
+from made_up import (DANCE, NO_BONE, POSITION, ROTATION, STAND, body, bone, box, character, clip, cloth, joint, part, point, spring, sway,
+                     track)
 
 LONG = 0.3  # metres, of the pendant
 
@@ -162,6 +163,93 @@ class HowItSwings(Swing):
         places = [self.aside(r) for r in self.along("press 1\nwait 0.1\n", [i / 1000 for i in range(60)], pendant([still(), jerk()]))]
         ways = [b - a for a, b in zip(places, places[1:])]
         self.assertLess(max(abs(b - a) for a, b in zip(ways, ways[1:])), 0.0004)
+
+
+class SwaysByItself(Swing):
+    """The pendant hangs down along -y, and its flat side faces +z: up is that way, and sideways along x."""
+
+    def angles(self, clips, script="", **sways):
+        """Every 50 ms for two rounds of a second and a half, how many degrees it is up and sideways."""
+        who = pendant(clips, [point(1), point(1, 0, (0, -LONG, 0), to_pose=0.95)], sways=[sway(0, 1.5, **sways)])
+        found = []
+        for report in self.along(script, [i / 20 for i in range(60)], who):
+            x, y, z = [a - b for a, b in zip(self.place(report), self.place(report, "bone strap"))]
+            found.append([math.degrees(math.atan2(z, -y)), math.degrees(math.asin(x / LONG))])
+        return [list(way) for way in zip(*found)]
+
+    def test_it_goes_to_and_fro_between_its_angles_again_and_again(self):
+        up, sideways = self.angles([still()], up=(20, 0))
+        self.assertAlmostEqual(max(up), 20, delta=0.7)
+        self.assertAlmostEqual(min(up), 0, delta=0.7)
+        self.assertLess(max(map(abs, sideways)), 0.05)
+        for first, second in zip(up, up[30:]):
+            self.assertAlmostEqual(first, second, delta=0.05)
+        turns = [b - a for a, b in zip(up[:31], up[1:31])]
+        self.assertEqual(sum(a * b < 0 for a, b in zip(turns, turns[1:] + turns[:1])), 2)  # once there and once back in a round
+
+    def test_sideways_it_goes_by_itself_and_when_it_is_to(self):
+        up, sideways = self.angles([still()], sideways=(15, -5))
+        self.assertLess(max(map(abs, up)), 0.05)
+        self.assertAlmostEqual(max(map(abs, sideways)), 15, delta=0.7)
+        self.assertAlmostEqual(min(max(sideways), -min(sideways)), 5, delta=0.7)
+        half_later = self.angles([still()], sideways=(15, -5), starts=(0, 0.5))[1]
+        for now, later in zip(half_later, sideways[15:]):
+            self.assertAlmostEqual(now, later, delta=0.05)
+
+    def test_what_is_keyed_does_not_sway(self):
+        """Nor does it throw about what swings below it."""
+        keyed = clip("keyed", DANCE, [track(ROTATION, 1, *[turn(0.01 * (i % 2)) for i in range(101)])], 101)
+        chain = [point(1), point(2, 0), point(2, 1, (0, -0.1, 0))]
+        who = pendant([still(), keyed], chain, sways=[sway(0, 1.5, up=(20, 0), sideways=(20, 0))])
+        for report in self.along("press 1\nwait 2\n", [i / 20 for i in range(30)], who):
+            self.assertEqual((report["keyed"], report["swings"]), ("strap", "bell"))
+            for name, below, most in (("bone bell", LONG, 0.00005), ("end of bell", LONG + 0.1, 0.00015)):  # measured: 0 and 0.0001, the last figure of a report
+                self.assertLess(math.dist(self.place(report, name), (0, 1.5 - below, 0)), most, name)
+
+    def test_it_goes_on_evenly_as_a_clip_begins(self):
+        """It is not thrown by it: it is where it would be if she had gone on standing, but for a step of the swinging, and goes no faster than its sway does."""
+        fastest = LONG * math.radians(20) * math.tau / 1.5 / 100
+        for before, most, faster in ((0.4, 0.00035, 1.05), (0.75, 0.0009, 1.08)):  # up, and half way; measured: 0.0003 and 1.038, 0.00086 and 1.075; undisturbed 1.025
+            films = []
+            for pick in ("", "press 1\n"):
+                who = pendant([still(), still("too", DANCE)], [point(1), point(1, 0, (0, -LONG, 0), to_pose=0.5)], sways=[sway(0, 1.5, up=(40, 0))])
+                films.append([self.place(r) for r in self.along(f"wait {before}\n{pick}", [i / 100 for i in range(50)], who)])
+            for stands, passes in zip(*films):
+                self.assertLess(math.dist(stands, passes), most)
+            for one, next_one in zip(films[1], films[1][1:]):
+                self.assertLess(math.dist(one, next_one), faster * fastest)
+
+
+class SideBySide(Swing):
+    """Two hang beside one another, 20 cm apart, and a ball comes against one of them."""
+
+    def beside(self, springs, at=(0, 1.2, 0.02)):
+        bones = [bone("hip"), bone("strap", 0, (0, 1.5, 0)), bone("bell", 1, (0, -LONG, 0)), bone("other strap", 0, (0.2, 1.5, 0)),
+                 bone("other bell", 3, (0, -LONG, 0))]
+        small = box((-0.02, -0.02, -0.02), (0.02, 0.02, 0.02))
+        points = [point(1), point(1, 0, (0, -LONG, 0)), point(3), point(3, 2, (0, -LONG, 0))]
+        who = character(bones=bones, parts=[part("bell", *small, joints=[joint(2)]), part("other bell", *small, joints=[joint(4)])],
+                        clips=[still()], cloths=[cloth("two", points, [body(0, at, 0.1, at, 0.1)], springs=springs)])
+        report = self.after("wait 3\n", who)
+        return self.place(report), self.place(report, "bone other bell")
+
+    def test_one_that_is_pushed_takes_the_other_along(self):
+        (_, _, pushed), (_, _, free) = self.beside([])
+        self.assertLess(pushed, -0.05)
+        self.assertAlmostEqual(free, 0, delta=0.0002)
+        (_, _, pushed), (x, _, taken_along) = self.beside([spring(1, 3, 0.9, 0.9)])
+        self.assertLess(pushed, -0.05)
+        self.assertLess(x, 0.198)
+
+    def test_they_stay_as_far_apart_as_they_are_to(self):
+        """Pushed towards the other, one pushes it on; pushed away, it draws it along: each by its own share."""
+        towards, away = (-0.05, 1.2, 0), (0.05, 1.2, 0)
+        alone = self.beside([], towards)[1][0]
+        self.assertAlmostEqual(alone, 0.2, delta=0.0002)
+        self.assertGreater(self.beside([spring(1, 3, 0, 0.9)], towards)[1][0], 0.215)
+        self.assertAlmostEqual(self.beside([spring(1, 3, 0.9, 0)], towards)[1][0], 0.2, delta=0.0002)
+        self.assertLess(self.beside([spring(1, 3, 0.9, 0)], away)[1][0], 0.185)
+        self.assertAlmostEqual(self.beside([spring(1, 3, 0, 0.9)], away)[1][0], 0.2, delta=0.0002)
 
 
 class BySettings(Swing):

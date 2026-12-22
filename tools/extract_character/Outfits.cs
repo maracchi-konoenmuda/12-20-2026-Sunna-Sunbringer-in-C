@@ -1,0 +1,187 @@
+// The other outfits of a character: each has a figure of its own in the game, and a data file of its own beside the character's. In it is all
+// that is its own: bones, look, what of its textures the default outfit has not, shapes, what swings on it and how. Its clips are the default outfit's; of those only
+// what they move on this figure and not on the other is written down, as the rest lies in the default outfit's file already.
+//
+// An outfit may have clips of its own besides, named after the default outfit's. Its controllers play both: the default outfit's, and over it, by a second
+// layer that goes along with the first, its own for the bones that only this outfit has. Where an outfit's own clip moves her body as well,
+// they play that one instead. Both are taken so here, and held against what the controllers say.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using AnimeStudio;
+
+static partial class ExtractCharacter
+{
+    sealed record Outfit(string Name, Figure Figure, List<Clip> Clips, byte[] Body);
+
+    // The game calls the figure in its menus after the character and the outfit, and has the outfit's model by the two apart: so nobody else
+    // whose name begins alike is taken for one.
+    static List<string> OutfitNames(string figure, Dictionary<(string Kind, string Name), List<string>> index) =>
+        index.Keys.Where(k => k.Kind == "Animator").Select(k => Regex.Match(k.Name, $"^{Regex.Escape(figure)}(?<outfit>[A-Z][A-Za-z0-9]*)_UI$"))
+            .Where(m => m.Success).Select(m => m.Groups["outfit"].Value).Where(name => index.ContainsKey(("Animator", $"{figure}_{name}_Model")))
+            .Order(StringComparer.Ordinal).ToList();
+
+    static List<Outfit> OutfitsOf(Figure defaults, List<Clip> clips, string wanted, string called, uint checksum, Bundles bundles,
+        Dictionary<(string Kind, string Name), List<string>> index)
+    {
+        var all = new List<Outfit>();
+        foreach (var name in OutfitNames(defaults.Name, index))
+        {
+            var words = Words(name);
+            Console.WriteLine($"{words} outfit");
+            var figure = ReadFigure(defaults.Name + name, bundles, index);
+            var own = WornIn(clips, figure, defaults, name, bundles, index);
+            all.Add(OutfitOf(words, figure, defaults, clips, own, wanted, called, checksum, bundles));
+        }
+        return all;
+    }
+
+    static Outfit OutfitOf(string name, Figure figure, Figure defaults, List<Clip> clips, List<Clip> own, string wanted, string called, uint checksum, Bundles bundles)
+    {
+        // The same thing is what the clips call the same: a bone by its path, a shape by its part's path and its own name.
+        var bonesOf = defaults.Bones.Select((b, i) => (Path: PathOf(defaults.Top, b), i)).ToDictionary(x => x.Path, x => x.i);
+        string ShapeName(Figure f, Shape s) => $"{PathOf(f.Top, f.Parts[s.Part].Thing)}/{s.Name}";
+        var shapesOf = defaults.Shapes.Select((s, i) => (Path: ShapeName(defaults, s), i)).ToDictionary(x => x.Path, x => x.i);
+        var bones = figure.Bones.Select(b => bonesOf.GetValueOrDefault(PathOf(figure.Top, b), -1)).ToList();
+        var shapes = figure.Shapes.Select(s => shapesOf.GetValueOrDefault(ShapeName(figure, s), -1)).ToList();
+
+        var textures = figure.Textures.Select(t => defaults.Textures.IndexOf(t)).ToList();  // a bundle is read once, so the same one is the same thing
+
+        foreach (var (clip, was) in own.Zip(clips)) clip.Then = was.Then == null ? null : own[clips.IndexOf(was.Then)];
+        var body = BodyOf(figure, own, wanted, called, name, bundles, new(checksum, bones, textures, shapes, Enumerable.Range(0, clips.Count).ToList(), clips));
+        return new(name, figure, own, body);
+    }
+
+    // ---- Its clips ----
+
+    // Those the outfit has of its own, by their names without the figure's.
+    static Dictionary<string, List<AnimationClip>> OwnClips(Figure defaults, string outfit, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
+    {
+        var start = $"{defaults.Name}_{outfit}_Ani_";
+        return index.Where(k => k.Key.Kind == "AnimationClip" && k.Key.Name.StartsWith(start)).ToDictionary(k => k.Key.Name[start.Length..],
+            k => k.Value.SelectMany(bundles.Read).SelectMany(f => f.Objects).OfType<AnimationClip>().Where(c => c.m_Name == k.Key.Name).ToList());
+    }
+
+    static List<Clip> WornIn(List<Clip> clips, Figure figure, Figure defaults, string outfit, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
+    {
+        // Whether the default outfit has what a track moves: a bone also if nothing of that outfit hangs on it, as on her shoulders.
+        var shapes = defaults.Shapes.Select(s => (defaults.Parts[s.Part].Name, s.Name)).ToHashSet();
+        var paths = figure.Bones.Select(b => defaults.Movable.PathOf.ContainsKey(Checksum(Encoding.UTF8.GetBytes(PathOf(figure.Top, b))))).ToList();
+        bool Shared(Track t) => t.Moves == 3 ? shapes.Contains((figure.Parts[figure.Shapes[t.Target].Part].Name, figure.Shapes[t.Target].Name)) : t.Moves > 3 || paths[t.Target];
+
+        var ownClips = OwnClips(defaults, outfit, bundles, index);
+        var laidOver = new HashSet<string>();
+        var instead = new HashSet<string>();
+        var worn = new List<Clip>();
+        foreach (var clip in clips)
+        {
+            var one = clip.Alike();
+            worn.Add(one);
+            if (clip.Why != "") continue;
+            foreach (var from in clip.From) Add(one, Read(from, figure));
+            if (clip.Made != null) one.Tracks = clip.Made(one.Tracks, figure.Shapes);
+            else if (ownClips.TryGetValue(clip.Rest, out var many))
+            {
+                var own = many.Select(c => Read(c, figure)).FirstOrDefault(c => (c.Frames, c.Rate, c.Length, c.GoesRound) == (clip.Frames, clip.Rate, clip.Length, clip.GoesRound))
+                    ?? throw Wrong($"{clip.Name} and what the outfit {outfit} has of that name do not go together");
+                bool whole = own.Tracks.Any(Shared);
+                (whole ? instead : laidOver).Add(clip.Rest);
+                var others = one.Tracks;
+                one.Tracks = own.Tracks;
+                // Taken whole, it leaves what it does not move as it was built, whatever the default outfit's does there.
+                var left = others.Where(t => !Has(one, t)).ToList();
+                one.Tracks.AddRange(whole ? left.Select(t => AtRest(t, figure)) : left);
+                if (whole && left.Count > 0) Console.WriteLine($"  {many[0].m_Name} leaves {left.Count} things as built that the default outfit's moves");
+            }
+            else if (ownClips.Count > 0 && clip.Use != Expression) one.LeavesOutfit = !one.Tracks.Any(t => !Shared(t));
+        }
+        foreach (var one in worn.Where(c => c.Of == outfit))
+            one.Why = instead.Contains(one.Rest) ? "In this outfit it is played instead of the default outfit's, as the clip of that name."
+                : laidOver.Contains(one.Rest) ? "It moves this outfit alone, and is played as a part of the clip of that name."
+                : throw Wrong($"{one.Name} goes with no clip of the default outfit");
+        CheckLayers(figure, defaults, outfit, laidOver, instead, bundles, index);
+        if (ownClips.Count > 0)
+            Console.WriteLine($"  of its own {ownClips.Count} clips, {laidOver.Count} are laid over the default outfit's, and {instead.Count} are played instead: {string.Join(", ", instead.Order())}");
+        return worn;
+    }
+
+    static Clip Read(AnimationClip from, Figure figure)
+    {
+        var read = new Clip();
+        ReadTracks(read, from, figure.Movable);
+        return read;
+    }
+
+    static bool Has(Clip clip, Track track) => clip.Tracks.Any(t => (t.Moves, t.Target) == (track.Moves, track.Target));
+    static void Add(Clip to, Clip from) => to.Tracks.AddRange(from.Tracks.Where(t => !Has(to, t)).ToList());
+
+    static Track AtRest(Track track, Figure figure)
+    {
+        var bone = track.Moves < 3 ? figure.Bones[track.Target] : null;
+        var (p, q, s) = bone == null ? default : (bone.m_LocalPosition, bone.m_LocalRotation, bone.m_LocalScale);
+        return track with { Keys = track.Moves switch
+        {
+            0 => new[] { p.X, p.Y, p.Z }, 1 => new[] { q.X, q.Y, q.Z, q.W }, 2 => new[] { s.X, s.Y, s.Z }, 5 => new[] { 0f, 0, 0, 1 }, _ => new float[track.Numbers],
+        } };
+    }
+
+    // Holds what was taken for laid over, or for played instead, against each state of the outfit's controllers: which clip its first layer
+    // plays, and which the layer that goes along with that one. Where one plays otherwise, nothing is written: the files that are there stay as they are.
+    static void CheckLayers(Figure figure, Figure defaults, string outfit, HashSet<string> laidOver, HashSet<string> instead, Bundles bundles,
+        Dictionary<(string Kind, string Name), List<string>> index)
+    {
+        int states = 0, otherwise = 0;
+        var seen = new HashSet<AnimatorController>();
+        foreach (var name in new[] { "_MainCity", "_UI", "_NPC", "" }.Select(which => figure.Name + which).Where(name => index.ContainsKey(("Animator", name))))
+        {
+            var animator = bundles.Read(index[("Animator", name)][0]).SelectMany(f => f.Objects).OfType<Animator>().First(a => a.Name == name);
+            var controller = bundles.Follow<AnimatorController>(animator, animator.m_Controller.Cast<AnimatorController>());
+            if (controller == null || !seen.Add(controller)) continue;
+            foreach (var state in controller.m_Controller.m_StateMachineArray[0].m_StateConstantArray)
+            {
+                // The clips of a layer's tree, each as whether it is the outfit's own, and its name without the figure's.
+                List<(bool Own, string Name)> Played(int layer)
+                {
+                    int tree = layer < state.m_BlendTreeConstantIndexArray.Length ? state.m_BlendTreeConstantIndexArray[layer] : -1;
+                    return tree < 0 ? new() : state.m_BlendTreeConstantArray[tree].m_NodeArray.Where(n => n.m_ClipID != uint.MaxValue)
+                        .Select(n => bundles.Follow<AnimationClip>(controller, controller.m_AnimationClips[(int)n.m_ClipID])).Where(c => c != null)
+                        .Select(c => Regex.Match(c.m_Name, $"^{Regex.Escape(defaults.Name)}_(?<own>{Regex.Escape(outfit)}_)?Ani_(?<rest>.+)$")).Where(m => m.Success)
+                        .Select(m => (m.Groups["own"].Success, m.Groups["rest"].Value)).ToList();
+                }
+                var (first, second) = (Played(0), Played(1));
+                states++;
+                var asTaken = first.Select(c => (instead.Contains(c.Name), c.Name)).ToList();
+                var over = first.Where(c => instead.Contains(c.Name) || laidOver.Contains(c.Name)).Select(c => (true, c.Name)).ToList();
+                if (first.SequenceEqual(asTaken) && second.SequenceEqual(over)) continue;
+                otherwise++;
+                Console.WriteLine($"  {controller.m_Name} plays otherwise in {(controller.m_TOS.TryGetValue(state.m_NameID, out var called) ? called : state.m_NameID)}: {string.Join(" + ", first)}, and over it {string.Join(" + ", second)}");
+            }
+        }
+        if (otherwise > 0) throw Wrong($"the outfit {outfit} is played otherwise in {otherwise} of {states} states of its controllers than its clips were taken here");
+        if (states == 0 && laidOver.Count + instead.Count > 0) throw Wrong($"the outfit {outfit} has clips of its own, and no controller says how they are played");
+        Console.WriteLine($"  held against {states} states of {seen.Count} controllers of the outfit");
+    }
+
+    // What a clip moves on this figure and the default outfit's file does not have of it.
+    static List<Track> OwnTracks(Clip clip, int number, Defaults defaults)
+    {
+        int InDefault(Track t) => t.Moves == 3 ? defaults.ShapeOf[t.Target] : t.Moves < 3 ? defaults.BoneOf[t.Target] : 0;
+        var there = defaults.Clips[defaults.ClipOf[number]].Tracks.ToDictionary(t => (t.Moves, t.Target), t => t.Keys);
+        return clip.Tracks.Where(t => !there.TryGetValue((t.Moves, InDefault(t)), out var keys) || !keys.AsSpan().SequenceEqual(t.Keys)).ToList();
+    }
+
+    static string OutfitPath(string path, string name) => Path.Combine(Path.GetDirectoryName(path), $"{Path.GetFileNameWithoutExtension(path)}.{name.Replace(' ', '-')}.outfit");
+
+    static void WriteOutfits(List<Outfit> outfits, string path)
+    {
+        foreach (var outfit in outfits)
+        {
+            var file = OutfitPath(path, outfit.Name);
+            Replace(file, outfit.Body);
+            SayWhatIsIn($"{outfit.Name} outfit", outfit.Figure, outfit.Clips, file);
+        }
+    }
+}

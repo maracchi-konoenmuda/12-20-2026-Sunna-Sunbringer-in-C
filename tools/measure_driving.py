@@ -37,7 +37,7 @@ class Data:
 
     def __init__(self, path):
         data = self.data = pathlib.Path(path).read_bytes()
-        counts, at = struct.unpack_from("<7I", data, 84), 112
+        counts, at = struct.unpack_from("<7I", data, 152), 180
         self.bones = []  # name, parent, how it was built
         for _ in range(counts[0]):
             self.bones.append((self.words(at, 64), struct.unpack_from("<i", data, at + 64)[0], struct.unpack_from("<10f", data, at + 68)))
@@ -55,8 +55,8 @@ class Data:
             at = self.read_clip(at)
         at += 12
         for _ in range(counts[6]):
-            points, bodies = struct.unpack_from("<2I", data, at + 64)
-            at += 88 + 76 * points + 36 * bodies
+            points, bodies, springs, sways = struct.unpack_from("<4I", data, at + 64)
+            at += 96 + 76 * points + 36 * bodies + 16 * springs + 32 * sways
         at += 40
         driven, crossings, *legs = struct.unpack_from("<10I", data, at)
         self.legs, self.numbers = (legs[:4], legs[4:]), list(struct.unpack_from("<28f", data, at + 40))
@@ -74,7 +74,7 @@ class Data:
     def read_clip(self, at):
         use, goes_round, _, frames, tracks, rate, length = struct.unpack_from("<2Ii2I2f", self.data, at + 448)
         clip = {"name": self.words(at, 128), "use": use, "round": goes_round, "frames": frames, "rate": rate, "length": length, "tracks": {}}
-        at += 476
+        at += 480
         for _ in range(tracks):
             moves, target, keys = struct.unpack_from("<3I", self.data, at)
             size = keys * 4 * (3, 4, 3, 1, 3, 4, 1)[moves]
@@ -229,6 +229,22 @@ def run(assets, script):
             raise RuntimeError(done.stderr or f"the viewer ended with {done.returncode}")
         end = pathlib.Path(folder) / "end.txt"
         return Watched((pathlib.Path(folder) / "watched.txt").read_text()), end.read_text(encoding="utf-8") if end.exists() else ""
+
+
+def look(assets, script, times):
+    """The reports so many 60ths of a second one after the other, once that script is over."""
+    with tempfile.TemporaryDirectory(prefix="driving ") as folder:
+        (pathlib.Path(folder) / "script.txt").write_text(script + "".join(f"report {i}.txt\nwait 0.0166667\n" for i in range(times)), encoding="utf-8")
+        done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", assets], cwd=folder, capture_output=True, text=True)
+        if done.returncode:
+            raise RuntimeError(done.stderr or f"the viewer ended with {done.returncode}")
+        texts = [(pathlib.Path(folder) / f"{i}.txt").read_text(encoding="utf-8") for i in range(times)]
+        return [dict(line.split(": ", 1) for line in text.splitlines() if ": " in line) for text in texts]
+
+
+def look_all(assets, scripts, times):
+    with concurrent.futures.ThreadPoolExecutor(max(1, (os.cpu_count() or 2) * 2 // 3)) as at_once:
+        return list(at_once.map(lambda script: look(assets, script, times), scripts))
 
 
 def run_all(assets, scripts):

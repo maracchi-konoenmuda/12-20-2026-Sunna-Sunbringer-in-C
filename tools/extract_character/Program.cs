@@ -1,8 +1,9 @@
 // Takes one character out of the game into a data file for the viewer. Started by tools/extract_character.cmd, which says how.
 //
-// Nothing here is about any one character. The figure is the one the game's menus show, in the outfit of that name, and the game's
+// Nothing here is about any one character. The figure is the one the game's menus show, and the game's
 // own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it. With it go all its clips
 // (Clips.cs), what swings on it (Cloths.cs), how it looks at something (Gaze.cs), and how it is driven by keys (Driving.cs).
+// Each other outfit has a figure of its own, and is taken into a file of its own (Outfits.cs).
 //
 // Things in the game's bundles refer to one another by the file they lie in (its "cab") and a number. A bundle is read when
 // something first refers to what is in it.
@@ -19,7 +20,7 @@ using Newtonsoft.Json;
 
 static partial class ExtractCharacter
 {
-    const uint Version = 10;
+    const uint Version = 13;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 
@@ -456,42 +457,63 @@ static partial class ExtractCharacter
         }
     }
 
-    static void Extract(string wanted, string called, string path, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
+    // One of the game's figures, as the menus show it.
+    sealed class Figure
     {
-        var figures = index.Keys.Where(k => k.Kind == "Animator" && Regex.IsMatch(k.Name, $"^Avatar_[A-Za-z]+_Size[0-9]+_{Regex.Escape(wanted)}_UI$")).ToList();
-        if (figures.Count != 1) throw Wrong($"the game has {(figures.Count == 0 ? "no" : "more than one")} figure in its menus for \"{wanted}\"");
-        var bundle = index[figures[0]][0];
-        Console.WriteLine($"{figures[0].Name} in {Path.GetFileName(bundle)}");
-        var top = Object(bundles.Read(bundle).SelectMany(f => f.Objects).OfType<Animator>().First(a => a.Name == figures[0].Name)).m_Transform;
+        public string Name;       // without "_UI"
+        public Transform Top;
+        public Animator InTown;   // the same in town; null if there is none
+        public List<Part> Parts = new();
+        public List<Transform> Bones;
+        public List<Stuff> Stuffs;
+        public List<Texture2D> Textures;
+        public List<Shape> Shapes;
+        public Movable Movable;   // the same, as its clips name it
+    }
+
+    static Figure ReadFigure(string name, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
+    {
+        var bundle = index[("Animator", $"{name}_UI")][0];
+        Console.WriteLine($"{name}_UI in {Path.GetFileName(bundle)}");
+        var top = Object(bundles.Read(bundle).SelectMany(f => f.Objects).OfType<Animator>().First(a => a.Name == $"{name}_UI")).m_Transform;
         var (p, q, s) = (top.m_LocalPosition, top.m_LocalRotation, top.m_LocalScale);
         if (new[] { p.X, p.Y, p.Z, q.X, q.Y, q.Z, s.X - 1, s.Y - 1, s.Z - 1 }.Any(x => MathF.Abs(x) > 1e-5f)) throw Wrong("the figure does not stand at the middle");
-
-        var parts = new List<Part>();
+        var figure = new Figure { Name = name, Top = top };
         foreach (var t in Tree(top))
-            if (Components(t).OfType<SkinnedMeshRenderer>().FirstOrDefault() is { } renderer) parts.Add(PartOf(bundles, index, top, t, renderer));
+            if (Components(t).OfType<SkinnedMeshRenderer>().FirstOrDefault() is { } renderer) figure.Parts.Add(PartOf(bundles, index, top, t, renderer));
 
         // The bones are all that carries a vertex, and what that hangs from.
         var needed = new HashSet<Transform>();
-        foreach (var joint in parts.SelectMany(x => x.Joints))
+        foreach (var joint in figure.Parts.SelectMany(x => x.Joints))
             for (var at = joint; at != null && at != top && needed.Add(at); at = Parent(at)) { }
-        var bones = Tree(top).Where(needed.Contains).ToList();
-        if (bones.Count != needed.Count) throw Wrong("a bone does not belong to the figure");
-        var stuffs = parts.SelectMany(x => x.Stuffs).Where(x => x != null).Distinct().ToList();
-        var textures = stuffs.Select(x => x.Texture).Concat(stuffs.Where(x => x.Look != null).SelectMany(x => x.Look.Textures)).Where(x => x != null).Distinct().ToList();
-        var shapes = parts.SelectMany(ShapesOf).ToList();
-        var clips = FindClips(bundles, index, figures[0].Name[..^"_UI".Length], new Movable
+        figure.Bones = Tree(top).Where(needed.Contains).ToList();
+        if (figure.Bones.Count != needed.Count) throw Wrong("a bone does not belong to the figure");
+        figure.Stuffs = figure.Parts.SelectMany(x => x.Stuffs).Where(x => x != null).Distinct().ToList();
+        figure.Textures = figure.Stuffs.Select(x => x.Texture).Concat(figure.Stuffs.Where(x => x.Look != null).SelectMany(x => x.Look.Textures)).Where(x => x != null).Distinct().ToList();
+        figure.Shapes = figure.Parts.SelectMany(ShapesOf).ToList();
+        figure.Movable = new Movable
         {
             PathOf = Tree(top).Where(t => t != top).GroupBy(t => Checksum(Encoding.UTF8.GetBytes(PathOf(top, t)))).ToDictionary(g => g.Key, g => g.First()),
-            BoneOf = bones.Select((bone, i) => (bone, i)).ToDictionary(x => x.bone, x => x.i),
-            Parts = parts,
-            Shapes = shapes,
-        });
-
-        var nameInTown = figures[0].Name[..^"UI".Length] + "MainCity";
-        var inTown = index.GetValueOrDefault(("Animator", nameInTown))?.Take(1).SelectMany(bundles.Read).SelectMany(f => f.Objects)
+            BoneOf = figure.Bones.Select((bone, i) => (bone, i)).ToDictionary(x => x.bone, x => x.i),
+            Parts = figure.Parts,
+            Shapes = figure.Shapes,
+        };
+        var nameInTown = $"{name}_MainCity";
+        figure.InTown = index.GetValueOrDefault(("Animator", nameInTown))?.Take(1).SelectMany(bundles.Read).SelectMany(f => f.Objects)
             .OfType<Animator>().First(a => a.Name == nameInTown);
+        return figure;
+    }
+
+    // What an outfit has from the default one: the checksum of that one's file, which of its bones, textures, shapes and clips each of the
+    // outfit's is, or -1, and those clips.
+    sealed record Defaults(uint Checksum, List<int> BoneOf, List<int> TextureOf, List<int> ShapeOf, List<int> ClipOf, List<Clip> Clips);
+
+    // All of a file behind its head.
+    static byte[] BodyOf(Figure figure, List<Clip> clips, string wanted, string called, string outfit, Bundles bundles, Defaults defaults = null)
+    {
+        var (parts, bones, textures, stuffs, shapes) = (figure.Parts, figure.Bones, figure.Textures, figure.Stuffs, figure.Shapes);
         var cloths = new MemoryStream();
-        int clothCount = WriteCloths(new BinaryWriter(cloths), bundles, top, inTown == null ? null : Object(inTown).m_Transform, bones);
+        int clothCount = WriteCloths(new BinaryWriter(cloths), bundles, figure.Top, figure.InTown == null ? null : Object(figure.InTown).m_Transform, bones);
 
         var heads = FindHeads(parts);
         foreach (var head in heads) Console.WriteLine($"  a face turns with {NameOf(head)}");
@@ -499,9 +521,13 @@ static partial class ExtractCharacter
         var body = new MemoryStream();
         var w = new BinaryWriter(body);
         WriteName(w, called);
+        WriteName(w, outfit);
+        w.Write(defaults?.Checksum ?? 0);
         foreach (int count in new[] { bones.Count, textures.Count, stuffs.Count, parts.Count, shapes.Count, clips.Count, clothCount }) w.Write(count);
+        if (defaults != null)
+            foreach (int which in defaults.BoneOf.Concat(defaults.TextureOf).Concat(defaults.ShapeOf).Concat(defaults.ClipOf)) w.Write(which);
         foreach (var bone in bones) WriteBone(w, bone, bones.IndexOf(Parent(bone)));
-        foreach (var texture in textures) WriteTexture(w, texture);
+        foreach (var texture in textures.Where((_, i) => !(defaults?.TextureOf[i] >= 0))) WriteTexture(w, texture);
         foreach (var stuff in stuffs) WriteStuff(w, stuff, textures);
         foreach (var part in parts)
         {
@@ -509,14 +535,29 @@ static partial class ExtractCharacter
             Console.WriteLine($"  {(part.ShadesFace ? "shade " : part.Shown ? "shown " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
         }
         foreach (var shape in shapes) WriteShape(w, shape);
-        foreach (var clip in clips) WriteClip(w, clip, clips);
-        foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
+        for (int i = 0; i < clips.Count; i++) WriteClip(w, clips[i], clips, defaults == null ? clips[i].Tracks : OwnTracks(clips[i], i, defaults));
         w.Write(cloths.ToArray());
-        WriteGaze(w, bundles, top, bones);
-        WriteDriving(w, wanted, clips, bones, bundles, inTown);
+        WriteGaze(w, bundles, figure.Top, bones);
+        WriteDriving(w, wanted, clips, bones, bundles, figure.InTown);
         w.Flush();
-        Replace(path, body.ToArray());
-        Console.WriteLine($"{called}: {bones.Count} bones, {parts.Count} parts, {textures.Count} textures, {shapes.Count} shapes, {clips.Count} clips, {clothCount} cloths, {new FileInfo(path).Length / 1e6:F0} MB in {path}");
+        return body.ToArray();
+    }
+
+    static void SayWhatIsIn(string whose, Figure figure, List<Clip> clips, string path) =>
+        Console.WriteLine($"{whose}: {figure.Bones.Count} bones, {figure.Parts.Count} parts, {figure.Textures.Count} textures, {figure.Shapes.Count} shapes, {clips.Count} clips, {new FileInfo(path).Length / 1e6:F0} MB in {path}");
+
+    static void Extract(string wanted, string called, string path, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
+    {
+        var figures = index.Keys.Where(k => k.Kind == "Animator" && Regex.IsMatch(k.Name, $"^Avatar_[A-Za-z]+_Size[0-9]+_{Regex.Escape(wanted)}_UI$")).ToList();
+        if (figures.Count != 1) throw Wrong($"the game has {(figures.Count == 0 ? "no" : "more than one")} figure in its menus for \"{wanted}\"");
+        var figure = ReadFigure(figures[0].Name[..^"_UI".Length], bundles, index);
+        var clips = FindClips(bundles, index, figure.Name, figure.Movable);
+        foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
+        var body = BodyOf(figure, clips, wanted, called, "Default", bundles);
+        var outfits = OutfitsOf(figure, clips, wanted, called, Checksum(body), bundles, index);  // all is read before any file is changed
+        Replace(path, body);
+        SayWhatIsIn(called, figure, clips, path);
+        WriteOutfits(outfits, path);
     }
 
     static object Reason(Exception e) => e is InvalidDataException or IOException or UnauthorizedAccessException ? e.Message : e;

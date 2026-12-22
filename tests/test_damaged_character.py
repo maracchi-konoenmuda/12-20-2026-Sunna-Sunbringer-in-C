@@ -12,7 +12,8 @@ import made_up
 from hidden_run import ROOT, VIEWER, HiddenRun
 from test_driving import walker
 from made_up import (BLINK, DANCE, EXPRESSION, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SCALE, SHAPE, STAND, TURN, WAY, body, bone, box, character, clip,
-                     clip_not_to_be_played, cloth, gaze, joint, material, part, plain, point, sealed, shape, stuff, texture, track, vertex)
+                     clip_not_to_be_played, cloth, gaze, joint, material, part, plain, point, sealed, shape, spring, stuff,
+                     sway, texture, track, vertex)
 
 HEAD = made_up.HEAD.size
 NAN, INFINITE = float("nan"), float("inf")
@@ -45,7 +46,8 @@ def whole():
              clip("glad no more", OTHER, [track(WAY, 0, (1, 0, 0)), track(TURN, 0, (0, 1, 0, 0))], 2, goes_round=0),
              clip("face", EXPRESSION, [track(SHAPE, 0, (1,))], 2, then=7), clip("shut", EXPRESSION, [track(BLINK, 0, (0,), (1,))], 2, goes_round=0),
              clip_not_to_be_played("lost", "It cannot be read.")]
-    cloths = [cloth("tail", [point(0), point(1, 0), point(2, 1), point(2, 2, (0.1, 0, 0))], [body(0, (0, 0, 0), 0.1, (0, 1, 0), 0.2)], weight=0.5),
+    cloths = [cloth("tail", [point(0), point(1, 0), point(2, 1), point(2, 2, (0.1, 0, 0))], [body(0, (0, 0, 0), 0.1, (0, 1, 0), 0.2)], weight=0.5,
+                    springs=[spring(1, 3)], sways=[sway(1, 1.5, up=(20, 0), sideways=(5, -5))]),
               cloth("nothing", [])]
     return character("Somebody", bones, textures, materials, parts, shapes, clips, cloths, felt=(0, 0.25, 0.5), looks=gaze(0, 1, (2, 3)))
 
@@ -221,6 +223,13 @@ class Damaged(HiddenRun):
             "slowed by more than all": dict(cloths=[cloth("c", [point(0, slowing=1.5)])]),
             "a limit that is no angle": dict(cloths=[cloth("c", [point(0, furthest=0)])]),
             "kept out of a bone that is not there": dict(cloths=[cloth("c", [point(0)], [body(1, (0, 0, 0), 1, (0, 0, 0), 1)])]),
+            "tied to a point that is not there": dict(cloths=[cloth("c", [point(0), point(0, 0, (0, 1, 0))], springs=[spring(1, 2)])]),
+            "tied to itself": dict(cloths=[cloth("c", [point(0), point(0, 0, (0, 1, 0))], springs=[spring(1, 1)])]),
+            "tied by more than all": dict(cloths=[cloth("c", [point(0), point(0, 0, (0, 1, 0))], springs=[spring(0, 1, 1)])]),
+            "a sway of what is not there": dict(cloths=[cloth("c", [point(0), point(0, 0, (0, 1, 0))], sways=[sway(2, 1)])]),
+            "a sway of an end": dict(cloths=[cloth("c", [point(0), point(0, 0, (0, 1, 0))], sways=[sway(1, 1)])]),
+            "a sway in no time": dict(cloths=[cloth("c", [point(0), point(0, 0, (0, 1, 0))], sways=[sway(0, 0)])]),
+            "a sway to nowhere": dict(cloths=[cloth("c", [point(0), point(0, 0, (0, 1, 0))], sways=[sway(0, 1, up=(NAN, 0))])]),
             "eyes that are not there": dict(bones=four, looks=gaze(0, 1, (2, 9))),
             "eyes without a head": dict(bones=four, looks=gaze(0, NO_BONE, (2, 3))),
             "a head that is not on the neck": dict(bones=four, looks=gaze(1, 0, (2, 3))),
@@ -235,7 +244,7 @@ class Damaged(HiddenRun):
 
     def test_numbers_of_things_that_cannot_be(self):
         good = whole()
-        for at in range(HEAD + 64, HEAD + 92, 4):
+        for at in range(HEAD + 132, HEAD + 160, 4):
             for number in (0x7FFFFFFF, 0xFFFFFFFF, 0x10000):
                 with self.subTest(at=at, number=number):
                     self.told(sealed(good[HEAD:at] + struct.pack("<I", number) + good[at + 4:]))

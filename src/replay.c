@@ -7,10 +7,10 @@ static const struct {
 
 enum { SPEEDS = sizeof kSpeeds / sizeof *kSpeeds };
 
-bool replay_create(const Character *character, Replay *replay)
+bool replay_create(size_t largest, Replay *replay)
 {
     *replay = (Replay){};
-    return recording_create(character, &replay->recording);
+    return recording_create(largest, &replay->recording);
 }
 
 void replay_free(Replay *replay)
@@ -41,10 +41,10 @@ int64_t replay_pass(Replay *replay, int64_t microseconds)
 void replay_record(Replay *replay, const Playing *playing, const Pose *pose)
 {
     recording_add(&replay->recording, playing, pose);
-    replay->at = playing->time;
+    replay->at = recording_last(&replay->recording);
 }
 
-static void go_to(Replay *replay, size_t number) { replay->at = recording_moment(&replay->recording, number)->playing.time; }
+static void go_to(Replay *replay, size_t number) { replay->at = recording_moment(&replay->recording, number)->at; }
 
 // What stands still is always just as it was seen, and never between two pictures.
 void replay_pause(Replay *replay)

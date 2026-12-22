@@ -75,10 +75,11 @@ void driving_begin(Driving *driving, Spot spot, const Pose *now, const Pose *nea
 
 void driving_ask(DrivingState *state, Asked asked);
 
-// In how many seconds they are to go over into another clip, as things are now. Whoever lets something swing on them lets go of it before,
-// and takes it up after.
+// In how many seconds they are to go over into another clip, as things are now, and by which crossing. Whoever lets something swing on them lets go
+// of it before, and takes it up after.
 float driving_due_in(const Driving *driving, DrivingState *state);
-void driving_cross(Driving *driving, const Swing *swing, const Pose *seen, DrivingState *state);
+const Crossing *driving_crossing(const Driving *driving, const DrivingState *state);
+void driving_cross(Driving *driving, const Crossing *crossing, const Swing *swing, const Pose *seen, DrivingState *state);
 
 // So much time passes: no more than one step, nor than there is until they are to go over.
 void driving_pass(Driving *driving, float seconds, DrivingState *state);
@@ -96,3 +97,7 @@ Moment driving_moment(const Driving *driving, const DrivingState *state);
 
 // How they are on the stage, or were a moment ago, when their feet are where they are now; all of the pose but its places.
 void driving_take(Driving *driving, const DrivingState *state, float ago, Pose *pose);
+
+// Another of their outfits, which is not worn and goes along: it is where the one that is worn is, in the same clip, and as far into it. Which clips they are driven by is the
+// same in all of them (character.c sees to that). What is of each bone it has of its own: so it has to be begun, and to cross by the same crossings, at the same times.
+void driving_follow(const DrivingState *worn, DrivingState *state);

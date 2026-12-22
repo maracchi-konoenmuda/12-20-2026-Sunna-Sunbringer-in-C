@@ -72,7 +72,12 @@ static void lay(Course course[3], Vector from, Vector to, Vector leaving, Vector
 void passage_lay(const Character *character, Going from, Going to, Passage *passage)
 {
     float apart = how_far_apart(character, passage, from.at, to.at);
-    passage->seconds = apart < kNothing ? 0 : kLongest * sqrtf(fminf(apart, 1));
+    passage_lay_over(character, from, to, apart < kNothing ? 0 : kLongest * sqrtf(fminf(apart, 1)), passage);
+}
+
+void passage_lay_over(const Character *character, Going from, Going to, float seconds, Passage *passage)
+{
+    passage->seconds = seconds;
     float before = from.apart > 0 ? passage->seconds / from.apart : 0, after = to.apart > 0 ? passage->seconds / to.apart : 0;
     for (uint32_t i = 0; i < character->bone_count; i++) {
         const Placement *a = &from.at->placed[i], *b = &to.at->placed[i], *earlier = &from.near->placed[i], *later = &to.near->placed[i];
