@@ -3,7 +3,7 @@
 // Nothing here is about any one character. The figure is the one the game's menus show, and the game's
 // own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it. With it go all its clips
 // (Clips.cs), what swings on it (Cloths.cs), how it looks at something (Gaze.cs), and how it is driven by keys (Driving.cs).
-// Each other outfit has a figure of its own, and is taken into a file of its own (Outfits.cs).
+// Each other outfit has a figure of its own, and is taken into a file of its own (Outfits.cs). So is each other form (Forms.cs).
 //
 // Things in the game's bundles refer to one another by the file they lie in (its "cab") and a number. A bundle is read when
 // something first refers to what is in it.
@@ -503,6 +503,7 @@ static partial class ExtractCharacter
         public Transform Top;
         public Animator InTown;   // the same in town; null if there is none
         public List<Part> Parts = new();
+        public List<string> Others = new();  // the models of whoever else is in it
         public List<Transform> Bones;
         public List<Stuff> Stuffs;
         public List<Texture2D> Textures;
@@ -522,7 +523,10 @@ static partial class ExtractCharacter
         var renderers = Tree(top).Select(t => (Thing: t, Renderer: Components(t).OfType<SkinnedMeshRenderer>().FirstOrDefault())).Where(x => x.Renderer != null).ToList();
         foreach (var (t, renderer) in renderers.Where(x => IsOf(whose, x.Thing))) figure.Parts.Add(PartOf(bundles, index, top, t, renderer));
         foreach (var other in renderers.Where(x => !IsOf(whose, x.Thing)).GroupBy(x => MeshFile(x.Thing).Groups["model"].Value))
+        {
+            figure.Others.Add(other.Key);
             Console.WriteLine($"  left out, as it is of {other.Key}: {string.Join(", ", other.Select(x => NameOf(x.Thing)))}");
+        }
 
         // The bones are all that carries a vertex, and what that hangs from.
         var needed = new HashSet<Transform>();
@@ -600,7 +604,18 @@ static partial class ExtractCharacter
     {
         var figures = index.Keys.Where(k => k.Kind == "Animator" && Regex.IsMatch(k.Name, $"^Avatar_[A-Za-z]+_Size[0-9]+_{Regex.Escape(wanted)}_UI$")).ToList();
         if (figures.Count != 1) throw Wrong($"the game has {(figures.Count == 0 ? "no" : "more than one")} figure in its menus for \"{wanted}\"");
-        var name = figures[0].Name[..^"_UI".Length];
+        var own = Take(figures[0].Name[..^"_UI".Length], wanted, called, path, bundles, index);
+        foreach (var one in FormsOf(own.Figure, path, bundles, index).Prepend(own))
+        {
+            Replace(one.Path, one.Body);
+            SayWhatIsIn(one.Called, one.Figure, one.Clips, one.Path);
+            WriteOutfits(one.Outfits, one.Path);
+        }
+    }
+
+    // All that is to be written of the character with that default figure.
+    static Taken Take(string name, string wanted, string called, string path, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
+    {
         var figure = ReadFigure(name, name, bundles, index);
         var clips = FindClips(bundles, index, figure.Name, figure.Movable);
         foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
@@ -612,9 +627,7 @@ static partial class ExtractCharacter
             outfits = OutfitsOf(figure, clips, wanted, called, Checksum(body), path, bundles, index);
         }
         while (SayWhatIsNotThere(clips, outfits));  // then all are made once more, as each lists the clips of the others
-        Replace(path, body);
-        SayWhatIsIn(called, figure, clips, path);
-        WriteOutfits(outfits, path);
+        return new(called, path, figure, clips, body, outfits);
     }
 
     static object Reason(Exception e) => e is InvalidDataException or IOException or UnauthorizedAccessException ? e.Message : e;

@@ -78,7 +78,8 @@ static partial class ExtractCharacter
     };
     const int Moving = ToWalk | ToRun | ToSprint | ToTurnBack, All = Moving | ToStand | ToTurnLeft | ToTurnRight;
 
-    // The bones that are looked at to tell where the feet are, the balls of the feet first. The game calls them so for everybody.
+    // The bones that are looked at to tell where the feet are, the balls of the feet first. The game calls them so for everybody, but for another form, whose skeleton has another
+    // number in its name.
     static readonly string[] watched = { "Bip001 L Toe0", "Bip001 R Toe0", "Bip001 L Foot", "Bip001 R Foot" };
     static readonly string[] legs = { "Bip001 L Thigh", "Bip001 L Calf", "Bip001 L Foot", "Bip001 L Toe0",
         "Bip001 R Thigh", "Bip001 R Calf", "Bip001 R Foot", "Bip001 R Toe0" };
@@ -295,7 +296,8 @@ static partial class ExtractCharacter
     static void WriteDriving(BinaryWriter w, string wanted, List<Clip> all, List<Transform> bones, Bundles bundles, Animator inTown)
     {
         var parents = bones.Select(b => bones.IndexOf(Parent(b))).ToArray();
-        int Bone(string name) => bones.FindIndex(b => NameOf(b) == name);
+        var skeleton = bones.Select(b => Regex.Match(NameOf(b), "^(Bip[0-9]+) Pelvis$")).FirstOrDefault(m => m.Success)?.Groups[1].Value;
+        int Bone(string name) => bones.FindIndex(b => NameOf(b) == name.Replace("Bip001", skeleton));
         var look = watched.Append(hips).Select(Bone).ToArray();
         var leg = legs.Select(Bone).ToArray();
         var controller = inTown == null ? null : bundles.Follow<AnimatorController>(inTown, inTown.m_Controller.Cast<AnimatorController>());
