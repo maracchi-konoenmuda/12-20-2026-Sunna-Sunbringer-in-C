@@ -176,6 +176,10 @@ _Avoid_: Blend shape, morph, shape key
 Light, particles or shapes the game plays with a clip.
 _Avoid_: VFX, FX, particle effect
 
+**After-image**:
+How a character was a moment ago, left behind where they were, and fading, again and again in some attacks.
+_Avoid_: Ghost, afterimage, shadow
+
 **Source**:
 What bears the particles of an effect, and says how they move and look. An effect has one or more.
 _Avoid_: Emitter, particle system

@@ -193,6 +193,7 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `feet.c` | keeps a foot where it came down meanwhile |
 | `drive_keys.c` | the keys for that |
 | `act_keys.c` | the keys that ask for something once: to attack in one way or another, or to evade ([how she does it](docs/fighting.md)) |
+| `shot.c` | the game's own camera, for as long as they are in a clip that has one ([when](docs/fighting.md)) |
 | `effects.c` | the effects of a clip: what began when and where, and how it is at any moment ([how](docs/effects.md)) |
 | `effects_file.c` | the file they are in: what is in it, and whether it is whole; `reader.c` takes any such file apart |
 | `particles.c`, `particles_seen.c` | what the particles of an effect do, and the sheets, ribbons and shapes they are seen as |

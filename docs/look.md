@@ -74,8 +74,8 @@ brighter or clearer than the game has them: shadow on a face keeps some pink, or
 - **Shadows** come from two pictures of how far away she is, one as seen from the light, one from below the ground. The first gives the shadow she casts,
   on herself and on the ground: there the softer and paler, the higher up what casts it. The second darkens the ground close under her,
   and so holds her to it. The ground's colour grows richer and leans to lilac in both.
-- **What is below the ground** by more than 5 cm (`kSinksIn` in `src/figure.hlsl`) is hidden by it and throws no shadow: in her ultimate the cat dives through it. Less than that is seen, as soles
-  sink in a little. In a shot there is no ground.
+- **The cat below the ground** is not seen, nor its outline: it dives through it in her ultimate. That holds from 5 cm on (`kSinksIn` in `src/figure.hlsl`), both for the cat that comes and for the one in her own
+  model. Nothing of herself is hidden so, or her skirt and wings would be cut off in a straight line where she lies or kneels: the ground is painted, and has no depth for her. In a shot there is no ground.
 - **Glow.** The picture's alpha says how much of a pixel glows; 1 is none. Only the light cloth and hair on her, what shines on them, and the letters in the
   ultimate's background do. Skin, her face and the plain stage do not, and it only ever adds what is left to white, so nothing is washed out.
   `--without-glow` leaves it out.

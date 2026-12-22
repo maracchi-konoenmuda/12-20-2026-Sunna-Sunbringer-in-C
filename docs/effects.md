@@ -17,14 +17,22 @@ cat's own clips begin (`CatEffects.cs`). The game's table names the bone, or a p
 turned as it is and as large, as the hearts on the cat's eyes, which grow with it; the others stay upright and keep their size.
 
 **Some go with the camera** that looks: the writing about her and the moving background as her ultimate begins, and the rings that spread as the second EX special opens a space for
-her team. Their particles fly as they do anywhere, and only as a picture is made is all of it brought before the camera, so where that was before does not matter. The rings are not in the
-table of events: one of the game's settings says after which frames the space opens, and another what begins then (`AsSpaceOpens`).
+her team. Their particles fly as they do anywhere, and only as a picture is made is all of it brought before the camera, so where that was before does not matter.
+
+**What belongs to the shot** (docs/fighting.md) is there only while the game's camera looks: all that goes with that camera, and what begins about her in its clip. Left early by **9** or by another clip it is
+gone at once, and out of the list, where the owner's camera looks, it does not begin. What hangs on her, such as her tears, goes on as long as the game has it, but only in the fight that the game always has
+follow. It cannot be left early in the game, so that part is ours (`can_be_there` in `src/effects.c`).
+
+**The rings** of the second EX special are not in the table of events: one of the game's settings says after which frames the space opens, and another what begins then (`AsSpaceOpens`).
 
 **After-images** are no effects of particles, but in the same file and off with the others. In the ultimate and the chain attack she leaves behind, again and again,
-how she was just then; that stays where it was and fades through a grid, as the cat does. The clip alone says which there are (`src/after_images.c`), and what is
-recorded of her how she was (`src/recording.h`). Each is drawn after her in her place on the graphics card, and has no shadow (`draw_figures` in `src/drawing_d3d11.c`).
+how she was just then; that stays where it was and fades through a grid, as the cat does. The clip alone says which there are, and when each is left (`src/after_images.c`). At just that time she is
+kept as she is (`left` in `src/somebody.h`), whether there is a picture then or not: so they are the same at any rate of pictures, and looked back at. Each is drawn after all figures and has no shadow; the
+graphics card has room for one of her, which each takes in its turn (`draw_figures` in `src/drawing_d3d11.c`).
 
-**What lies behind her in the shot** (docs/fighting.md) is the background of docs/look.md, still. The moving one covers it, and with the effects off the still one is seen.
+**What lies behind her in the shot** is the background of docs/look.md, still. The moving one covers it, and with the effects off the still one is seen. The game's sheets for the moving one reach to the edges
+of a window of 21 to 9 (`kWidest` in `src/shot.c`). In a wider one they are drawn as much larger as it is wider, from the middle on, and what is cut off is above and below: that is ours, and changes nothing up
+to that width.
 
 The tables call some states otherwise than her controller: `calledInTables` has them. For which states of hers a table has nothing, the extractor says.
 
@@ -94,5 +102,6 @@ Of the effects of her attacks and evades and of the cat's, this is left out:
 - A few sparks of the first EX special attack are pushed aside by less than 5 cm in the game. Here they are not.
 - The grid through which after-images and the cat fade is seen as such in a picture that stands still. How far the game smooths it is not known.
 - Her after-images lie over her where they are nearer to the camera than she is. Whether the game keeps them behind her there is not known.
+- In a window wider than 21 to 9 the moving background of the ultimate is larger than the game has it, so that it fills that too.
 - That an effect is upright or turned and sized as its bone goes by a number that only says 0 or 2 in the game. Which is which is concluded: so the hearts lie on the cat's eyes.
 - That an effect which ends early fades as it does at its usual end is concluded: it stands nowhere.

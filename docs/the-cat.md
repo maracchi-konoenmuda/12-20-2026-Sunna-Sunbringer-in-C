@@ -14,7 +14,7 @@ and a turn of her own there, and two in which she waits when nobody plays (`Idle
 | The one in her own model | some of her own parts (`PART_CAT` in `src/character.h`), moved by her clips | in the clips that show it: some of the menus and of the signal search, and her chain attack, her ultimate and what she comes in with |
 
 As a clip begins that shows the one in her model, the other is taken away at once. A second after such a clip of a fight one comes to her side, if she fights on.
-Within such a clip the one in her model may be put away for a while: its bones have no size then, or lie beneath the ground. It is not drawn then, or it would be seen through the ground of the second stage.
+Within such a clip the one in her model may be put away for a while: its bones have no size then, or lie beneath the ground. Then it is not drawn: neither ground hides anything by itself (docs/look.md).
 
 ## Where it is written
 
@@ -76,7 +76,7 @@ As it fades, more and more of its pixels are left out, evenly, and so is its sha
   game's own clips and distances, but here is more room to run on and on. When she runs away from the camera, it is then behind the camera, and not seen.
 - In the game it finds its way round walls. There are none here.
 - The camera is in another place in the game. Here the cat flies wherever its clip leads it, and that may be straight through the camera. So more and more of it is left out from half a metre
-  on, and nothing is left at 5 cm, but for the shot of her ultimate, whose camera is the game's own. The camera stays where it is, or it would be thrown about at each attack; the one-key views have Sunna in them, as without the cat.
+  on, and nothing is left at 5 cm, but for the shot of her ultimate, whose camera is the game's own. Of her after-images it is left out in the same way. The camera stays where it is, or it would be thrown about at each attack; the one-key views have Sunna in them, as without the cat.
 - The wind about her in her second EX special attack, which moves what swings on her, is not built.
 - The tail of the one in her own model does not swing, as before (`docs/what-swings.md`).
 - In the game the first EX special attack has two frames for its coming, one for a cat that is there and one for a new one. Here it is one.
