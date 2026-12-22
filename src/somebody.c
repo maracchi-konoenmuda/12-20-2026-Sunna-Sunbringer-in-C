@@ -61,6 +61,18 @@ static bool form_create(const char *file, Somebody *them)
     return true;
 }
 
+static float height_of(const Form *form) { return form->outfits->frames.whole.height; }  // 0 for one who cannot be used
+
+static void put_in_turn(Somebody *them)
+{
+    for (int i = 0; i < them->form_count; i++) {
+        int at = i;
+        for (; at > 1 && height_of(them->in_turn[at - 1]) < height_of(&them->forms[i]); at--)
+            them->in_turn[at] = them->in_turn[at - 1];
+        them->in_turn[at] = &them->forms[i];
+    }
+}
+
 bool somebody_create(const char *assets, const char *character, Somebody *them)
 {
     memset(them, 0, sizeof *them);  // it is too large to be made elsewhere first
@@ -78,6 +90,7 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
     for (int i = 0; i < files; i++)
         if (!form_create(them->form_files[i], them))
             name_by_file(them->form_files[i], &them->forms[them->form_count - 1].name);
+    put_in_turn(them);
     size_t largest = 0;
     for (int i = 0; i < them->outfit_count; i++) {
         const Outfit *outfit = &them->outfits[i];
@@ -134,13 +147,15 @@ static Outfit *dressed_alike(const Somebody *them, const Form *form)
     return alike && outfit_can_be_worn(alike) ? alike : form->outfits;
 }
 
-Outfit *somebody_next_form(Somebody *them)
+Outfit *somebody_next_form(Somebody *them, bool back)
 {
-    int now = (int)(them->worn->form - them->forms), next = now;
+    int next = 0;
+    while (them->in_turn[next] != them->worn->form)
+        next++;
     do
-        next = (next + 1) % them->form_count;
-    while (!outfit_can_be_worn(them->forms[next].outfits));
-    return next == now ? them->worn : dressed_alike(them, &them->forms[next]);
+        next = (next + (back ? them->form_count - 1 : 1)) % them->form_count;
+    while (!outfit_can_be_worn(them->in_turn[next]->outfits));
+    return them->in_turn[next] == them->worn->form ? them->worn : dressed_alike(them, them->in_turn[next]);
 }
 
 Outfit *somebody_form_named(Somebody *them, const char *name)

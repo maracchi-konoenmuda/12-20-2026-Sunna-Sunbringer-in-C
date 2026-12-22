@@ -128,6 +128,42 @@ class Changing(Forms):
         self.assertIn("In the outfits Default and Blue.", [value for name, value in there.items() if name.startswith("about row")])
 
 
+def small(called, high):
+    """One more form, a box so many metres high, who does nothing but stand."""
+    return character(called=called, bones=[bone("root")], parts=[part("body", *made_up.box((-0.1, 0, -0.1), (0.1, high, 0.1)))],
+                     clips=[clip("stand", STAND, [track(POSITION, 0, (0, 0, 0))], 21)])
+
+
+class Several(Forms):
+    """The game has its figures in three sizes, by which the names of the figures count, and F5 goes by them: from the largest to the smallest, whatever their files are called. Their
+    own form is the first all the same."""
+
+    def order(self, press, start="", **more):
+        """Whoever is there after each of so many changes."""
+        self.after(start + "".join(f"{press}\nreport {i}.txt\n" for i in range(5)), **{"forms": {"Night": self.night, "Dawn": small("Dawn", 0.9), "Morning": small("Morning", 1.9)}, **more})
+        return [self.report(f"{i}.txt")["character"] for i in range(5)]
+
+    def test_the_key_goes_from_the_tallest_to_the_smallest_and_with_shift_the_other_way(self):
+        self.assertEqual(self.order("press F5"), ["Morning", "Night", "Dawn", "Somebody", "Morning"])
+        self.assertEqual(self.order("press F5", "hold Shift\n"), ["Dawn", "Night", "Morning", "Somebody", "Dawn"])
+        self.assertEqual(self.order("press F5", "hold Shift\nlet go Shift\n")[0], "Morning")
+        self.assertEqual(self.order("press F5", "hold Shift\nlook away\n")[0], "Morning")
+
+    def test_so_does_the_button(self):
+        left, top, right, bottom = map(int, self.after("")["button Form"].split(": ")[1].split(",")[0].split())
+        click = f"click {left + 5} {(top + bottom) // 2}"
+        self.assertEqual(self.order(click)[0], "Morning")
+        self.assertEqual(self.order(click, "hold Shift\n")[0], "Dawn")
+
+    def test_while_she_sprints_shift_is_for_that_alone(self):
+        self.assertEqual(self.order("press F5", "hold Shift\nhold D\nwait 1\n")[0], "Morning")
+
+    def test_who_is_as_tall_comes_by_the_name_of_her_file_and_who_cannot_be_used_not_at_all(self):
+        forms = {"B": small("B", 1), "A": small("A", 1), "C": small("C", 1.2), "Bad": b""}
+        self.assertEqual(self.order("press F5", forms={k: forms[k] for k in ("B", "A", "Bad")})[:3], ["A", "B", "Somebody"])
+        self.assertEqual(self.order("press F5", forms={k: forms[k] for k in ("B", "Bad", "C")})[:3], ["C", "B", "Somebody"])
+
+
 class GoingOn(Forms):
     """Whoever comes is where the other was, faces as she did and is as fast."""
 

@@ -65,6 +65,7 @@ typedef struct Viewer {
     bool touching;         // the mouse does so
     bool scrubbing;        // it has hold of the knob of the bar
     DriveKeys drive_keys;     // the keys that drive whoever is there
+    bool shift;            // is down, whoever is there
     bool takes_mouse;      // the owner looks round with it: whoever runs the viewer hides it, and says how far it goes
 
     Picture notice;  // what the owner is to read, if anything

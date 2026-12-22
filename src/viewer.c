@@ -68,7 +68,7 @@ static void add_controls(Viewer *viewer)
         outfit_label(viewer, label);
         controls_add(controls, nullptr, label, 'V', DO_OUTFIT, nullptr);
     }
-    if (somebody_next_form(&viewer->them) != viewer->them.worn) {
+    if (somebody_next_form(&viewer->them, false) != viewer->them.worn) {
         char label[NAME_SIZE];
         form_label(viewer, label);
         controls_add(controls, nullptr, label, KEY_F5, DO_FORM, nullptr);
@@ -558,11 +558,12 @@ static void go_to_next_outfit(Viewer *viewer)
     choose(viewer, "outfit", viewer->them.worn->name.text);
 }
 
-// The other form comes in the outfit that is called as theirs, if she has one.
+// The other form comes in the outfit that is called as theirs, if she has one. With Shift it is the one before, unless that has them sprint.
 static void go_to_next_form(Viewer *viewer)
 {
+    bool back = viewer->shift && !drive_keys_ask(&viewer->drive_keys).goes;
     go_live(viewer);
-    wear(viewer, somebody_next_form(&viewer->them), somebody_change);
+    wear(viewer, somebody_next_form(&viewer->them, back), somebody_change);
     choose(viewer, "form", viewer->them.worn->form->name.text);
     choose(viewer, "outfit", viewer->them.worn->name.text);
 }
@@ -665,6 +666,7 @@ static bool press_to_drive(Viewer *viewer, Key key)
 
 void viewer_press(Viewer *viewer, Key key)
 {
+    viewer->shift = viewer->shift || key == KEY_SHIFT;
     if (key == KEY_F11) {
         viewer->full_screen = !viewer->full_screen;
     } else if (key == KEY_ESCAPE) {
@@ -687,6 +689,7 @@ void viewer_press(Viewer *viewer, Key key)
 
 void viewer_release(Viewer *viewer, Key key)
 {
+    viewer->shift = viewer->shift && key != KEY_SHIFT;
     if (drive_keys_release(&viewer->drive_keys, key)) {
         drive_if_live(viewer);
         follow_clip(viewer);
@@ -717,7 +720,7 @@ void viewer_let_go(Viewer *viewer)
 
 void viewer_look_away(Viewer *viewer)
 {
-    viewer->takes_mouse = false;
+    viewer->takes_mouse = viewer->shift = false;
     viewer->drive_keys.down = 0;
     drive_if_live(viewer);
     viewer_let_go(viewer);

@@ -47,6 +47,7 @@ typedef struct Somebody {
     char form_files[MOST_FORMS - 1][LONGEST_FILE];
     Form forms[MOST_FORMS];    // their own first
     int form_count;
+    Form *in_turn[MOST_FORMS];  // the same: their own, then the others from the tallest to the smallest, as the game counts its figures' sizes
     Outfit outfits[MOST_WORN];  // of all forms, one after the other
     int outfit_count;
     Reason left_out;      // which more there are, and why they are not here; empty if there are none
@@ -76,7 +77,7 @@ Outfit *somebody_next_outfit(Somebody *them);                // the next that ca
 Outfit *somebody_outfit_named(Somebody *them, const char *name);  // null if there is none
 
 // The next form, or the one of that name, in the outfit that is called as the one they wear, or if she has none of that name in her default one.
-Outfit *somebody_next_form(Somebody *them);                  // the one they wear if there is no other
+Outfit *somebody_next_form(Somebody *them, bool back);       // or the one before; the one they wear if there is no other
 Outfit *somebody_form_named(Somebody *them, const char *name);    // null if there is none
 
 // Has them wear it and go on with what they do. If it is another form's, she comes instead, just where they are, and is there at once. They are to be live.
