@@ -39,68 +39,36 @@ turned all of it along. Nothing was done about it: the game's data has no more t
 ## In the viewer
 
 All outfits are loaded as the viewer starts, each with what it takes to be worn (`Outfit` in `src/somebody.h`), and lie on the graphics card from the first picture on. So a change loads nothing.
-What is in one outfit and in another is found by `src/alike.c`. To change, the other outfit takes over all that is being played (`playing_dress`):
 
-| | |
+**All of them go along all the time, and one is seen.** How something hangs on her comes of all that she did before. So each outfit is played from the first, by its own clips and settings, whether she wears it
+or not (`src/playing.h`). A change only shows another one: nothing of its past has to be guessed, and nothing is taken over from the one before. The outfit she wears decides what comes when, and the others do it
+at the same time:
+
+| | In all outfits |
 |---|---|
-| Clip, moment, place, gesture that is held, gaze | as they are |
-| Passage from one clip into another, expression, driving | the same share of the way, bone by bone; what the first outfit has not, such as the tie in Cuteness, is where it would be had the other been worn all along |
-| What swings in both | hangs as it was seen, and goes on as fast as it did |
-| What swings only in the other | has come to rest in the pose she is in, on the side to which the clips before had taken it, and goes along with her |
+| Clip, moment, place, gesture that is held, gaze | the same |
+| Passage from one clip into another | takes as long as it does in the one she wears |
+| Driven | she goes over into the same clip at the same time |
+| Each bone, her face, and all that hangs on her | as it would be had she worn that one all along |
 
-Before each frame no more is worked out than ever: only the outfit she wears is played.
+**Nothing that two of them have is seen to jump**, but in the seven clips in which Tea Break moves her body in its own way, and while she passes into or out of them: there a hand or a foot can be 34 cm elsewhere at
+once, as the game's two clips have it. In all else both went through the same, so what they have is in the same place in both. In 448 random changes it was 6.5 mm apart at most, which was the strap at her chest in an
+attack, and in 9 of 10 less than 0.01 mm. That strap can rest on either side of her arm (`docs/what-swings.md`): it was on the same side in both outfits that have it, all 900 times that this was looked at.
 
-**In the midst of a passage** what the first outfit has not is worked out anew from the clips that she left (`Playing.left`), and as she was driven, from those that were mixed (`DrivingState.mixed`).
-If the other outfit was worn as the passage began, as when she is changed all the way round, it still knows. So all that is keyed is where it would be, to half a millimetre, in each of her
-three outfits. That holds for as long as this is known:
+**She may be a little earlier or later in a clip** than had she worn the outfit all along. A passage takes the longer, the further apart its two poses are in the outfit she wears as it begins, and that stays so
+after a change. So she may be that much behind or ahead until another clip is picked. It was seen as a mood ends, and where a dance is picked anew in the midst of itself: by up to 0.09 s between Tea Break and the
+default outfit, and by up to 0.33 s in Cuteness. That has not the strap at her chest, the thing that goes furthest as two of the moods end.
 
-- up to eight clips, each left while she was still passing into it. After more, one on the other within a third of a second each, it may jump: by up to 4 mm when twelve or twenty were picked 0.08 s
-  apart, 12 mm at 0.04 s and 22 mm at 0.02 s;
-- driving that began once. Picked, driven, picked and driven again, each within 0.3 s, it jumped by up to 22 mm.
+### What it costs
 
-Two things no clip can tell, as the other outfit was not played then: how what swings swung, and from where a bone sets out that swung in the clip she left and is keyed in the next.
-Both begin from how they hang at rest. Where something is in the way, that may be on either side of it. So what a clip before had keyed comes to rest from where that clip left it: first in the pose
-with which the next one began, and from there in the pose she is in (`hang_as_it_began` in `src/playing.c`). As she thinks, the strap at her chest is behind her right arm by that, as if she had worn
-the outfit all along.
+Measured on the owner's machine on 2026-12-21 and 22, with other programs at work.
 
-Right after a change what swings is not where it would have swung to, had she worn that outfit all along, and a second later nothing is left to be seen of that. Its loose ends are the furthest off.
-Measured on 2026-12-21 at some 1,100 random moments for each outfit, in dances, moods, passages and mixings and as she was driven, in millimetres:
+**With each picture** it takes 0.2 ms to work out all three outfits, and 0.05 to 0.11 ms for one of them alone. Driven it is 0.3 ms, and 0.9 at most. One of 60 pictures a second has 16.7 ms.
 
-| Changed into | Half of the moments within, at once | All of them within, at once | 0.1 s later | 0.25 s | 0.5 s | 1 s |
-|---|---|---|---|---|---|---|
-| Tea Break: the hem of the skirt, and a bell | 17 | 112 | 75 | 37 | 11 | 1 |
-| Cuteness: the bows | 9 | 61 | 44 | 26 | 5 | 2 |
-| the default outfit: the tie at her leg | under 1 | 12 | 7 | 8 | 2 | under 1 |
-
-**She may be a little earlier or later in a clip** than had she worn the outfit all along. A passage takes the longer, the further apart its two poses are in the outfit it begins in, and a change
-leaves that as it is. So it may be longer or shorter than it would be in the other outfit, and she stays that much behind or ahead until another clip is picked. That was seen as a mood ends, and where a
-dance is picked anew in the midst of itself: by up to 0.09 s between Tea Break and the default outfit, and by up to 0.33 s in Cuteness, which has not the strap, the thing that goes furthest as two of the
-moods end. The table leaves such moments out, as nothing can be compared there: 147 of 3,456.
-
-**Two things may stay where they are for longer**, each between two places where it can rest, and each only in a clip picked from the list by itself. In the middle of the thinking mood that is the strap, by
-71 mm; it may hang on either side without a change too (`docs/what-swings.md`). In one still pose, `MainCity_Pose05_Loop`, it is a ribbon at her wrist, by 23 mm. Nothing else was more than
-3 mm off 1.2 s after a change: looked at in 162 clips, at 2,295 moments.
-
-### How long a change takes
-
-From the key to the picture that shows it, with the graphics card done with it, at 1920 x 1080 on the owner's machine, on 2026-12-21. Each is the first change into that outfit since something was picked,
-which takes the longest: 40 for every number here. Other programs were at work, so each was done four times and the fastest counts. Any other picture takes 2 to 3 ms, and one of 60 a second has 16.7 ms.
-
-| Milliseconds: half are within, and the slowest | Into Cuteness | Into Tea Break | Into the default outfit |
-|---|---|---|---|
-| Standing | 14, 16 | 16, 18 | 13, 14 |
-| In the first dance | 14, 19 | 22, 26 | 13, 17 |
-| In the second dance | 14, 17 | 16, 20 | 13, 16 |
-| In the midst of the thinking mood | 18, 22 | 28, 43 | 17, 21 |
-| Driven | 17, 20 | 19, 24 | 16, 21 |
-| In a passage from one dance into the other | 17, 20 | 29, 34 | 16, 21 |
-| In a passage from that mood into a dance | 15, 19 | 33, 43 | 13, 16 |
-| After eight clips, 0.03 s apart | 15, 23 | 54, 61 | 13, 16 |
-
-With the buttons hidden it is 7 to 11 ms less: that is painting them anew. Most of the rest is that what is put on comes to rest, a second of swinging: in Tea Break once more where something swings that a
-clip before had keyed, such as all of its skirt in the first dance, and in a passage once or twice for every clip she left. So of 60 pictures a second a change may hold up one, or two into Tea Break, and three
-after so many clips.
-In other runs a single change took 40 to 200 ms, each time another one: that was the machine, and not the change.
+**A change** takes 12 to 14 ms, from the key to the picture that shows it with the graphics card done with it, at 1920 x 1080; and 19 at most. It made no difference whether she stood, danced, thought, was
+driven, passed from one clip into another or had just been given eight clips one after the other: 15 changes into each outfit were timed in each of these, three times each, and the fastest counts. Any other
+picture takes 2 to 3 ms. Most of the rest is painting the buttons anew: with them hidden a change takes 4 to 5 ms, and 7 at most. In other runs a single change took 40 to 200 ms, each time another one: that
+was the machine, and not the change.
 
 ## Looking back
 
