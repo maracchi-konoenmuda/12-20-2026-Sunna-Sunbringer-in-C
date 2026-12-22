@@ -165,7 +165,7 @@ static void report_cat(const Somebody *them, Vector eye, FILE *out)
         return;
     const Character *character = &cat->file.character;
     const Matrix *places = (them->replay.looking ? &them->cat_then : &cat->pose)->places;
-    fprintf(out, "cat's clip: %s\ncat's frame: %.2f\n", now->doing.clip->head->name.text, now->doing.frame);
+    fprintf(out, "cat's clip: %s\ncat's frame: %.2f\ncat's state: %s\n", now->doing.clip->head->name.text, now->doing.frame, now->doing.state);
     fprintf(out, "cat's place: %.4f %.4f\ncat's facing: %.1f degrees\n", now->spot.x, now->spot.z, now->spot.turned * 180 / 3.14159265f);
     for (uint32_t i = 0; i < character->bone_count; i++)
         fprintf(out, "cat's bone %s: %.4f %.4f %.4f\n", character->bones[i].name.text, places[i].row[0][3], places[i].row[1][3], places[i].row[2][3]);

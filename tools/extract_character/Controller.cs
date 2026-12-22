@@ -61,7 +61,7 @@ static partial class ExtractCharacter
             {
                 var clips = state.m_BlendTreeConstantArray.SelectMany(t => t.m_NodeArray).Where(n => n.m_ClipID != uint.MaxValue).Select(n => ClipOf(n.m_ClipID));
                 Console.WriteLine($"{Named(state.m_NameID)} plays {string.Join(" + ", clips.DefaultIfEmpty("nothing"))}{(state.m_Speed == 1 ? "" : $" at {state.m_Speed} times its speed")}" +
-                    $"{(state.m_Loop ? ", round and round" : "")}{(state.m_IKOnFeet ? ", its feet held" : "")}");
+                    $"{(state.m_Loop ? ", round and round" : "")}{(state.m_IKOnFeet ? ", its feet held" : "")}{(state.m_TagID == 0 ? "" : $", tagged {Named(state.m_TagID)}")}");
                 foreach (var t in state.m_TransitionConstantArray) Print(t);
             }
             if (machine.m_AnyStateTransitionConstantArray.Count > 0) Console.WriteLine("From any state");
