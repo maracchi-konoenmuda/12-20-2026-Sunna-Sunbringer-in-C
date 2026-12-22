@@ -25,6 +25,10 @@ for enlarging and one for the drag of the air, whose use is not known.
 **In Tea Break** its own clips key the upper half of the skirt and the shorts under it. The lower half of the skirt, the frills of sleeves and wrists, the scarf, bows, ears and bell have
 settings and hardly a key that changes, so they swing in every clip; where the outfit has no clip of its own, such as in the first dance, all of the skirt does.
 
+**The strap at her chest can rest in more than one place.** In the middle of two of the moods, thinking and surprise, it has no keys that change, so it swings there. The clips have it inside her right upper arm,
+by the game's own body for that arm (`CapsuleCollider`). So it is pressed out, and hangs behind the arm or before it, by the way it came. Played as a mood it is behind the arm, in both outfits that have it.
+If the middle of the thinking mood is picked from the list by itself, it may hang before the arm; then a small yellow tag is seen on Tea Break's apron.
+
 **The game swings on top of what is keyed**: its settings say that they start from the clip's pose (`SupplyAnim: ByAnimPose`). Here that is left out, by the rule
 above. How much it adds in the game is not known.
 

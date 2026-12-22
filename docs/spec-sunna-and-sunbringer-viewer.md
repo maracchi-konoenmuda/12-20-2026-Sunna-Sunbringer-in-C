@@ -99,7 +99,7 @@ It is built in steps, and the first thing the owner sees is Sunna in her default
 
 ### Attacks, the cat and effects
 
-53. As the owner, I want Sunna's cat to come when she calls it by her special attacks, as in the game, so that it is there only when she fights.
+53. As the owner, I want Sunna's cat to come when she calls it by her special attacks, and after her chain attack and her ultimate, as in the game, so that it is there only when she fights.
 54. As the owner, I want the cat to idle, walk and run by its own clips along with her for as long as she fights, so that it belongs with her.
 55. As the owner, I want to hide the cat, so that I can see Sunna alone.
 56. As the owner, I want Sunna's normal attacks to follow one another as I press the key, so that I can play her combination.
