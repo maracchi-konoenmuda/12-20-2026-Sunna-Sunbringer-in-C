@@ -146,6 +146,21 @@ static void let_go(Effects *effects, const Clip *clip, int64_t at)
     }
 }
 
+static bool hangs(const Effects *effects, uint32_t beginning) { return effects->hangs[beginning] != NO_BONE && effect_of(effects, beginning)->with_place; }
+
+// They are gone from there: what has begun stays behind, and what hung on them is let go.
+static void leave_behind(Effects *effects, int64_t at)
+{
+    for (uint32_t i = first_begun(&effects->past); i < effects->past.count; i++) {
+        Begun *begun = begun_by_number(&effects->past, i);
+        if (begun->left <= at)
+            continue;
+        begun->left = at;
+        if (hangs(effects, begun->beginning) && begun->let_go > at)
+            begun->let_go = at > begun->at ? at : begun->at;
+    }
+}
+
 // Keeps where they are at each step. While they are not there that is where they were last, and so it is at steps nobody told of.
 static void keep_places(Effects *effects, const Acts *acts)
 {
@@ -174,10 +189,10 @@ void effects_note(Effects *effects, const Acts *acts)
     know_bones(effects, acts->character);
     keep_places(effects, acts);
     if (doing.clip && acts->came != past->came) {
-        for (uint32_t i = first_begun(past); i < past->count; i++)
-            if (begun_by_number(past, i)->left == INT64_MAX)
-                begun_by_number(past, i)->left = doing.since;
+        leave_behind(effects, doing.since);
         past->came = acts->came;
+    } else if (!doing.clip && past->clip) {  // at some time since they were asked last: at a step, whatever else that goes by
+        leave_behind(effects, (now + EFFECT_STEP - 1) / EFFECT_STEP * EFFECT_STEP);
     }
     bool goes_on = before >= 0 && llabs(doing.since - past->since) < kRoundedOff && (doing.clip == past->clip || acts->character != past->character);
     if (goes_on) {
@@ -218,7 +233,7 @@ int64_t effects_due_in(const Effects *effects, int64_t most)
 
 Acts effects_acts(const Playing *playing, const Pose *pose)
 {
-    return (Acts){.time = playing->time, .character = playing->character, .doing = playing_doing(playing), .spot = playing->spot, .places = pose ? pose->places : nullptr};
+    return (Acts){.time = playing->time, .character = playing->character, .doing = playing_doing(playing), .spot = playing->spot, .places = pose ? pose->places : nullptr, .seen = 1};
 }
 
 static bool hangs_any(const Effects *effects, const Clip *clip)
@@ -390,6 +405,7 @@ static bool bring_to(Effects *effects, const Begun *begun, const Acts *acts, Sho
     Matrix here = placed(file, begun, time, goes_along ? is_at(effects, begun->beginning, acts) : was_at(effects, begun, time / EFFECT_STEP));
     if (rest > 0)
         played_step(&shown->now, rest, &here);
+    shown->now.seen = !hangs(effects, begun->beginning) ? 1 : goes_along ? acts->seen : 0;
     return true;
 }
 
@@ -428,14 +444,20 @@ void effects_report_shown(const Effects *effects, const char *called, FILE *out)
     }
 }
 
+void effects_report_whether(const Effects *effects, const char *called, FILE *out)
+{
+    fprintf(out, "%s: ", called);
+    if (effects_can_be_seen(effects))
+        fprintf(out, effects->off ? "off\n" : "on\n");
+    else
+        fprintf(out, *effects->why_not.text ? "cannot be used: %s\n" : "none\n", effects->why_not.text);
+}
+
 void effects_report(const Effects *effects, FILE *out)
 {
-    fprintf(out, "effects: ");
-    if (!effects_can_be_seen(effects)) {
-        fprintf(out, *effects->why_not.text ? "cannot be used: %s\n" : "none\n", effects->why_not.text);
+    effects_report_whether(effects, "effects", out);
+    if (!effects_can_be_seen(effects))
         return;
-    }
-    fprintf(out, effects->off ? "off\n" : "on\n");
     effects_report_shown(effects, "effect", out);
     for (uint32_t i = 0; i < effects->file.head->left_out; i++)
         fprintf(out, "left out %u: %s: %s\n", i + 1, effects->file.left_out[i].what.text, effects->file.left_out[i].why.text);

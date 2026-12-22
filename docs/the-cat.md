@@ -3,6 +3,9 @@
 It comes when she calls it by one of her special attacks (**E**, **Z**, **K**), takes its part in that by clips of its own, and stays until her fight is over: when **9** is pressed, or a clip,
 a dance or a mood is picked, or **0**. Then it fades. **C** hides and shows it.
 
+A clip from the list that the game plays in a fight ends none, and the cat stays. These are all that stand in the list from her attacks on, and some of them look like every day: she has a stand, a walk, a run
+and a turn of her own there, and two in which she waits when nobody plays (`Idle_AFK`): the game's controller of a fight goes into those from her stand in a fight.
+
 ## Two of them, and never both
 
 | | Where it is | When it is seen |

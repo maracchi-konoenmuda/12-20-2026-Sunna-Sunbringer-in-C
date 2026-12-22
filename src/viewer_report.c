@@ -207,6 +207,7 @@ void viewer_report(const Viewer *viewer, FILE *out)
         replay_bar_report(&viewer->bar, &viewer->them.replay, out);
         report_character(&viewer->them.shown->character, &viewer->them.shown->pose, &viewer->them.shown->playing.swing, viewer->them.seen->clip, somebody_seen_too(&viewer->them), out);
         report_cat(&viewer->them, eye, out);
+        effects_report_whether(&viewer->them.cat_effects, "cat's effects", out);
         effects_report_shown(&viewer->them.cat_effects, "cat's effect", out);
         swing_report(&viewer->them.shown->playing.swing, viewer->them.seen->clip, &viewer->them.shown->pose, out);
     }

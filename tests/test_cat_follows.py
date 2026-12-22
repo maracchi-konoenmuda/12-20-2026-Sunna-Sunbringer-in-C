@@ -82,6 +82,30 @@ class AfterAnAttack(Follows):
             self.assertLess(min(math.dist(place, at) for at in ((0, 2.4), (-1, -1))), 0.001, (i, place))
 
 
+    def test_once_her_fight_is_over_it_does_not_come_to_her_any_more(self):
+        """At 2.0 s it would be at her side at once, and fades for the 0.1 s before. If the fight is over at 1.95 s, it goes on fading from there, where it is."""
+        for ends, moments in ((1.8, (0.05, 0.15, 0.25, 0.45)), (1.95, (0.02, 0.06, 0.15, 0.24))):
+            script = f"press E\nwait {ends}\npress 9\n"
+            whole = self.after(script)
+            seen = 1 if whole["cat"] == "there" else float(whole["cat"].split()[1])
+            self.assertAlmostEqual(seen, 1 if ends < 1.9 else 0.5, delta=0.01)
+            for moment in moments:
+                report = self.after(script + f"wait {moment}\n")
+                self.assertRegex(report["cat"], "^fading, ", (ends, moment))
+                self.assertAlmostEqual(float(report["cat"].split()[1]), seen - moment / 0.5, delta=0.011, msg=(ends, moment))
+                self.assertEqual((report["cat's state"], report["cat's place"]), ("After", whole["cat's place"]))
+            self.assertEqual(self.after(script + "wait 0.55\n")["cat"], "not there")
+
+    def test_too_far_behind_her_it_does_not_come_either(self):
+        """A tenth of a second before it would be at her side at once, the fight is over."""
+        far = {"speeds": (1, 1.2), "follows": {"too_far": 4}}
+        reports = self.film(WITH_HER + "hold W\n", 12, step=1 / 30, **far)
+        comes = next(i for i, report in enumerate(reports) if report["cat's state"] == "AtOnce")
+        over = self.film(WITH_HER + "hold W\n" + f"wait {1 / 30:.6f}\n" * (comes - 3) + "press 9\n", 0.35, step=0.05, **far)
+        self.assertNotIn("AtOnce", {report["cat's state"] for report in over})
+        self.assertEqual({report["cat"].split(",")[0] for report in over[1:]}, {"fading"})
+
+
 class AsSheMoves(Follows):
     def test_a_quarter_of_a_second_later_it_goes_along(self):
         reports = self.film(WITH_HER + "hold W\n", 1, follows=STAYS_BESIDE)

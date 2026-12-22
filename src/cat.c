@@ -130,11 +130,14 @@ static void take_way(Cat *cat, const CatWay *way, int64_t time, Spot them)
         cat->following.at_once = false;
 }
 
+// Once their fight is over it does not come to them any more: it goes where it is.
 static const CatWay *way_for(const Cat *cat, WayWhen when)
 {
-    for (uint32_t i = 0; i < cat->file.head->ways; i++)
-        if (cat->file.ways[i].from == cat->state && cat->file.ways[i].when == when)
-            return &cat->file.ways[i];
+    for (uint32_t i = 0; i < cat->file.head->ways; i++) {
+        const CatWay *way = &cat->file.ways[i];
+        if (way->from == cat->state && way->when == when && !(cat->goes && way->with))
+            return way;
+    }
     return nullptr;
 }
 
@@ -316,11 +319,14 @@ int64_t cat_due_in(const Cat *cat, const Playing *them, int64_t most)
     return due > 0 && due < most ? due : most;
 }
 
+// Since when they have been in their clip, or on their way into it.
+static int64_t asked_since(const Playing *them) { return them->is_driven ? them->entered.since : them->picked; }
+
 // Out of a clip they were picked for they set off into an attack by way of a clip of every day, in which no time passes: that ends no fight.
 static bool is_over(const Playing *them)
 {
-    Doing doing = playing_doing(them);
-    return doing.clip && !doing.clip->head->fights && doing.since < them->time;
+    const Clip *clip = playing_doing(them).clip;
+    return clip && !clip->head->fights && asked_since(them) < them->time;
 }
 
 static void hear(Cat *cat, const Playing *them)
@@ -360,7 +366,7 @@ static float fade(Cat *cat, const Playing *them)
 {
     if (cat->there && !cat->goes && is_over(them)) {
         cat->goes = true;
-        cat->goes_since = them->is_driven ? them->entered.since : them->picked;
+        cat->goes_since = asked_since(them) - llroundf(cat->now.faded * cat->file.head->fades * 1e6f);  // it may be fading already, to be with them at once
     }
     if (!cat->there || !cat->goes)
         return 0;

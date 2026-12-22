@@ -20,7 +20,7 @@ void pose_free(Pose *pose);
 // All of it but places, and what is seen. Between two frames they are in between. Without a clip they are as they were built.
 void pose_take(const Character *character, const Moment *moment, Pose *pose);
 void pose_see(const Character *character, const Moment *moment, Pose *pose);  // that alone: from a pose's beginning all is seen
-void pose_copy(const Character *character, const Pose *from, Pose *to);
+void pose_copy(const Character *character, const Pose *from, Pose *to);  // all of it but places
 
 // Turns them round as a whole, in placed, and gives the places that come of placed.
 void pose_turn(const Character *character, float radians, Pose *pose);
@@ -31,6 +31,18 @@ void pose_put_away(const Character *character, Pose *pose);
 
 // Has the cat in their own model be as it is there, in placed.
 void pose_take_cat(const Character *character, const Pose *there, Pose *pose);
+
+// What becomes of the weapon that hangs on a bone, as they go from one pose into another. If only one of the two shows it, it is where that one has it: it
+// does not come flying from where it lay unseen, nor go there.
+typedef enum Weapon {
+    WEAPON_IN_BOTH,  // or in neither; or none hangs on that bone
+    WEAPON_COMES,
+    WEAPON_GOES,
+} Weapon;
+
+bool pose_lacks_weapon(const Character *character, const Pose *pose, uint32_t bone);  // one hangs on it, and is not there: by what is seen, and by the places
+Weapon pose_weapon(const Character *character, const Pose *from, const Pose *to, uint32_t bone);
+void pose_hold_weapon(Weapon weapon, Placement *from, Placement *to);  // the place and the turn of its bone; its size goes over as all does
 
 // Moves them as a whole, in placed.
 void pose_shift(const Character *character, Vector by, Pose *pose);

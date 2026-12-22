@@ -107,6 +107,7 @@ void pose_copy(const Character *character, const Pose *from, Pose *to)
 {
     memcpy(to->placed, from->placed, character->bone_count * sizeof *to->placed);
     memcpy(to->shapes, from->shapes, character->shape_count * sizeof *to->shapes);
+    memcpy(to->seen, from->seen, character->part_count * sizeof *to->seen);
     to->blink = from->blink;
     to->way = from->way;
     to->turn = from->turn;
@@ -136,6 +137,42 @@ void pose_take_cat(const Character *character, const Pose *there, Pose *pose)
     for (uint32_t i = 0; i < character->bone_count; i++)
         if (character->of_cat[i])
             pose->placed[i] = there->placed[i];
+}
+
+static bool hangs_on(const Character *character, const Part *part, uint32_t bone)
+{
+    for (uint32_t i = 0; i < part->head->joints; i++)
+        for (int32_t on = (int32_t)part->joints[i].bone; on >= 0; on = character->bones[on].parent)
+            if (on == (int32_t)bone)
+                return true;
+    return false;
+}
+
+bool pose_lacks_weapon(const Character *character, const Pose *pose, uint32_t bone)
+{
+    if (!character->of_weapons[bone])
+        return false;
+    for (uint32_t i = 0; i < character->part_count; i++) {
+        const Part *part = &character->parts[i];
+        if (part->head->shown == PART_IN_FIGHT && hangs_on(character, part, bone) && part_is_there(part, pose->seen[i], pose->places, SEEN_IN_FIGHT))
+            return false;
+    }
+    return true;
+}
+
+Weapon pose_weapon(const Character *character, const Pose *from, const Pose *to, uint32_t bone)
+{
+    bool comes = pose_lacks_weapon(character, from, bone), goes = pose_lacks_weapon(character, to, bone);
+    return comes == goes ? WEAPON_IN_BOTH : comes ? WEAPON_COMES : WEAPON_GOES;
+}
+
+void pose_hold_weapon(Weapon weapon, Placement *from, Placement *to)
+{
+    const Placement *there = weapon == WEAPON_COMES ? to : from;
+    if (weapon == WEAPON_IN_BOTH)
+        return;
+    from->position = to->position = there->position;
+    from->rotation = to->rotation = there->rotation;
 }
 
 void pose_shift(const Character *character, Vector by, Pose *pose)

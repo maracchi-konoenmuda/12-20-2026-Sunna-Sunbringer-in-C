@@ -8,7 +8,7 @@ import subprocess
 import unittest
 
 import made_up
-from made_up import OTHER, POSITION, STAND, WAY, bone, box, call, cat, character, clip, joint, leave, material, part, plain, track
+from made_up import AT, OTHER, POSITION, ROTATION, STAND, WAY, bone, box, call, cat, character, clip, joint, leave, material, part, plain, track, way
 from hidden_run import ROOT, VIEWER, HiddenRun
 from made_up_effects import Effects
 from test_character import GREEN, RED, OnStage
@@ -151,6 +151,13 @@ class Goes(WithACat):
             self.assertEqual((half["in a fight"], half["cat"]), ("no", "fading, 0.50 of it is seen"), script)
             self.assertEqual(self.at(half), self.at(whole))
             self.assertEqual(self.after(self.CALLED + script + "wait 0.51\n")["cat"], "not there", script)
+
+    def test_it_begins_to_fade_as_the_key_is_pressed_and_goes_evenly(self):
+        """Also while she is still on her way into the next clip: here that is another way to hold herself, and takes her a while."""
+        bent = clip("bent", OTHER, [track(ROTATION, 1, (0, 0, math.sqrt(0.5), math.sqrt(0.5))), track(POSITION, 1, (0, 1.4, 0), (0, 1.4, 0))], 2)
+        for after in (0.02, 0.1, 0.25, 0.4, 0.48):
+            report = self.after(self.CALLED + pick("bent") + f"wait {after}\n", character=fighter(clips=[bent]))
+            self.assertEqual(report["cat"], f"fading, {1 - 2 * after:.2f} of it is seen")
 
     def test_it_stays_for_as_long_as_the_fight_goes_on(self):
         for script in ("wait 60\n", "press F\nwait 3\n", "hold W\nwait 5\nlet go W\nwait 5\n", "press X\nwait 2\n", "press R\nwait 2\n"):
@@ -412,6 +419,19 @@ class WhatCannotBeUsed(WithBoth):
         self.assertNotIn("card", report)
         self.assertFalse([name for name in report if name.startswith("button") and name.endswith(" Cat")])
 
+    def test_one_whose_clips_follow_one_another_without_end_is_refused(self):
+        """Into a clip where it is left for the next already, or no earlier than that: time would never go on. It is so too if it is as far into it as into the one before."""
+        self.alone(cat(the_cat(), CALLS, [way(LEAP, AT, LEAP, at=0.5, into=0.8)]), "how its clips follow one another makes no sense, in number 0")
+        self.alone(cat(the_cat(), CALLS, [way(LEAP, AT, POUNCE, at=0.5, into=1), way(POUNCE, AT, LEAP, at=0.5, into=0.8)]), "how its clips follow one another makes no sense, in number 0")
+        self.alone(cat(the_cat(), CALLS, [way(LEAP, AT, POUNCE, at=0.5, in_step=1), way(POUNCE, AT, LEAP, at=0.5, in_step=1)]), "how its clips follow one another makes no sense, in number 0")
+        self.assertEqual(self.after("press E\nwait 0.6\n", cat=cat(the_cat(), CALLS, [way(LEAP, AT, LEAP, at=0.5, into=0.4)]))["cat"], "there")
+
+    def test_the_names_in_it_are_words_that_can_be_shown(self):
+        for wrong in ("", "two\nlines"):
+            states = [("Idle", 0), (wrong, 1), ("Pounce", 2), ("ComingIn", 3)]
+            self.alone(cat(the_cat(), CALLS, LEAVES, states=states), "what it does makes no sense, in number 1")
+            self.alone(cat(the_cat(), CALLS, LEAVES, moves=["Jog", wrong]), "when they move makes no sense, in number 1")
+
     def test_what_is_wrong_with_both_the_cat_and_the_stage_is_told(self):
         report = self.after(cat=b"nonsense", stage=b"nonsense", size="900 700")
         self.assertIn("not a cat's data file", report["card"])
@@ -478,6 +498,22 @@ class HerOwnCat(HiddenRun):
             self.assertAlmostEqual(float(came["moment"].split()[0]) * 60, frame, delta=0.3)
             her_place, its = ([float(x) for x in came[name].split()] for name in ("place", "cat's place"))
             self.assertAlmostEqual(math.dist(her_place, its), ahead, delta=0.03)
+
+    def test_as_her_fight_is_over_it_fades_evenly_from_the_key_on(self):
+        """She takes up to a third of a second into the clip of every day, and it does not wait for that."""
+        moments = (0.02, 0.1, 0.2, 0.3, 0.34, 0.36, 0.45)
+        for key in "9013":
+            self.after(f"press E\nwait 3\npress {key}\n" + "".join(f"wait {b - a:.6f}\nreport {b}.txt\n" for a, b in zip((0, *moments), moments)) + "wait 0.06\n")
+            for moment in moments:
+                self.assertRegex(self.report(f"{moment}.txt")["cat"], "^fading, ", (key, moment))
+                self.assertAlmostEqual(float(self.report(f"{moment}.txt")["cat"].split()[1]), 1 - moment / 0.5, delta=0.011, msg=(key, moment))
+            self.assertEqual(self.report("now.txt")["cat"], "not there", key)
+
+    def test_once_her_fight_is_over_none_comes_any_more(self):
+        """After her chain attack one is to come a second later: by then the fight is over."""
+        self.after(f"press L\ntype SwitchIn_Attack\npress Enter\npress Escape\npress Escape\nwait 0.4\npress F\nwait 0.8\npress 9\n" + "".join(f"wait 0.05\nreport {i}.txt\n" for i in range(30)))
+        reports = [self.report(f"{i}.txt") for i in range(30)]
+        self.assertEqual({(report["in a fight"], report["cat"]) for report in reports}, {("no", "not there")})
 
     def test_the_one_in_her_own_model_is_seen_in_the_clips_that_show_it_and_in_no_others(self):
         shows = ("UI_CharacterSelect_Start", "UI_CharacterSelect_Loop", "UI_MainPage_02", "UI_Equipment", "UI_DtoE", "UI_StoE", "UI_EtoD", "UI_EtoS", "Gacha_Start", "Gacha_Loop", "Gacha_Loop_02",

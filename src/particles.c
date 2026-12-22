@@ -399,7 +399,7 @@ static void flow_on(const Played *played, const Source *source, Flow *flow, floa
 
 bool played_begin(const EffectsFile *effects, const Effect *effect, uint32_t seed, const Matrix *here, Played *played)
 {
-    *played = (Played){.effects = effects, .effect = effect, .let_go = INT64_MAX};
+    *played = (Played){.effects = effects, .effect = effect, .let_go = INT64_MAX, .seen = 1};
     played->nodes = calloc(effect->nodes, sizeof *played->nodes);
     played->flows = calloc(effect->sources + 1, sizeof *played->flows);
     if (!played->nodes || !played->flows) {

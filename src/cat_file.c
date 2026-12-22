@@ -1,6 +1,6 @@
 #include "cat_file.h"
 
-#include <windows.h>
+#include "reader.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -13,6 +13,7 @@ enum { MOST_OF_A_KIND = 256 };
 static const float kFurthest = 100;     // metres from them
 static const float kLatest = 10000;     // of their clip's frames, or seconds
 static const float kLongestBlend = 10;  // seconds
+static const float kLeastStay = 0.001f; // seconds in a state that is left at a time of its own
 
 // Where it is to be: false if the character's file does not lie where those do.
 static bool find(const char *character_file, char *path, size_t size)
@@ -26,37 +27,41 @@ static bool find(const char *character_file, char *path, size_t size)
     return length > 0 && (size_t)length < size;
 }
 
-static bool is_there(const char *path)
-{
-    wchar_t wide[MAX_PATH];
-    return MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, MAX_PATH) && GetFileAttributesW(wide) != INVALID_FILE_ATTRIBUTES;
-}
+static bool is_between(float number, float least, float most) { return number >= least && number <= most; }  // false for what is no number
 
-static bool within(float number, float least, float most) { return number >= least && number <= most; }  // false for what is no number
-
-static bool good_time(float seconds) { return within(seconds, 0, kLatest); }
+static bool good_time(float seconds) { return is_between(seconds, 0, kLatest); }
 static bool good_state(const CatFile *cat, uint32_t state) { return state < cat->head->states; }
 static const Clip *clip_of(const CatFile *cat, uint32_t state) { return &cat->character.clips[cat->states[state].clip]; }
 
 static bool good_call(const CatFile *cat, const CatCall *call)
 {
-    return call->clip.text[0] && memchr(call->clip.text, 0, WORDS_SIZE) && call->when <= CALL_AFTER && good_time(call->moment) && good_time(call->unseen_from) &&
-           within(call->right, -kFurthest, kFurthest) && within(call->ahead, -kFurthest, kFurthest) && within(call->turned, -kFurthest, kFurthest) &&
-           good_state(cat, call->state) && within(call->into, 0, clip_of(cat, call->state)->head->length);
+    return call->clip.text[0] && good_words(call->clip.text, WORDS_SIZE) && call->when <= CALL_AFTER && good_time(call->moment) && good_time(call->unseen_from) &&
+           is_between(call->right, -kFurthest, kFurthest) && is_between(call->ahead, -kFurthest, kFurthest) && is_between(call->turned, -kFurthest, kFurthest) &&
+           good_state(cat, call->state) && is_between(call->into, 0, clip_of(cat, call->state)->head->length);
 }
 
-// It goes on into another only later than it came into this one: so it never goes from one to the next without end.
+// Whether it comes into that state before the time at which it is left again. Else it could go from one to the next without end, while no time passes.
+static bool comes_early_enough(const CatFile *cat, const CatWay *into)
+{
+    for (uint32_t i = 0; i < cat->head->ways; i++) {
+        const CatWay *next = &cat->ways[i];
+        if (next->from == into->to && next->when == WAY_AT && (into->in_step || !(next->at - into->into > kLeastStay)))
+            return false;
+    }
+    return true;
+}
+
 static bool good_way(const CatFile *cat, const CatWay *way)
 {
-    return good_state(cat, way->from) && good_state(cat, way->to) && way->when <= WAY_TOO_FAR && within(way->blend, 0, kLongestBlend) &&
-           (way->when != WAY_AT || (way->at > 0.001f && within(way->at, 0, clip_of(cat, way->from)->head->length))) &&
-           within(way->into, 0, clip_of(cat, way->to)->head->length) && way->in_step <= 1 && way->with <= 1;
+    return good_state(cat, way->from) && good_state(cat, way->to) && way->when <= WAY_TOO_FAR && is_between(way->blend, 0, kLongestBlend) &&
+           (way->when != WAY_AT || is_between(way->at, kLeastStay, clip_of(cat, way->from)->head->length)) &&
+           is_between(way->into, 0, clip_of(cat, way->to)->head->length) && way->in_step <= 1 && way->with <= 1 && comes_early_enough(cat, way);
 }
 
 static bool good_curve(const CatCurve *curve)
 {
     for (int i = 0; i < CAT_BENDS; i++)
-        if (!within(curve->at[i], i ? curve->at[i - 1] : -kFurthest, kFurthest) || !within(curve->gives[i], -kFurthest, kFurthest))
+        if (!is_between(curve->at[i], i ? curve->at[i - 1] : -kFurthest, kFurthest) || !is_between(curve->gives[i], -kFurthest, kFurthest))
             return false;
     return true;
 }
@@ -72,15 +77,15 @@ static bool good_follows(const CatFollows *follows)
         if (!good_time(*times[i]))
             return false;
     for (size_t i = 0; i < sizeof lengths / sizeof *lengths; i++)
-        if (!within(*lengths[i], 0, kFurthest))
+        if (!is_between(*lengths[i], 0, kFurthest))
             return false;
-    return good_curve(&follows->sidewards) && good_curve(&follows->onwards) && within(follows->right, -kFurthest, kFurthest) && within(follows->ahead, -kFurthest, kFurthest);
+    return good_curve(&follows->sidewards) && good_curve(&follows->onwards) && is_between(follows->right, -kFurthest, kFurthest) && is_between(follows->ahead, -kFurthest, kFurthest);
 }
 
 static bool read_rules(CatFile *cat, Reason *why)
 {
     for (uint32_t i = 0; i < cat->head->states; i++)
-        if (!memchr(cat->states[i].name.text, 0, NAME_SIZE) || cat->states[i].clip >= cat->character.clip_count || !clip_of(cat, i)->head->frames)
+        if (!good_name(&cat->states[i].name) || cat->states[i].clip >= cat->character.clip_count || !clip_of(cat, i)->head->frames)
             return refuse(why, "what it does makes no sense, in number %u.", i);
     if (cat->head->body >= cat->character.bone_count)
         return refuse(why, "it has no such bone in the middle of it.");
@@ -94,7 +99,7 @@ static bool read_rules(CatFile *cat, Reason *why)
         cat->can_follow |= way->when == WAY_WALKS || way->when == WAY_RUNS;
     }
     for (uint32_t i = 0; i < cat->head->moves; i++)
-        if (!memchr(cat->moves[i].text, 0, NAME_SIZE))
+        if (!good_name(&cat->moves[i]))
             return refuse(why, "when they move makes no sense, in number %u.", i);
     return good_follows(&cat->head->follows) || refuse(why, "how it goes along with them makes no sense.");
 }
@@ -106,7 +111,7 @@ static bool read_cat(CatFile *cat, size_t size, Reason *why)
     if ((size_t)(end - next) < sizeof *head)
         return refuse(why, "it ends in the middle of its first numbers.");
     next += sizeof *head;
-    if (head->calls > MOST_OF_A_KIND || head->states > MOST_OF_A_KIND || head->ways > MOST_OF_A_KIND || head->moves > MOST_OF_A_KIND || !within(head->fades, 0, kLongestBlend) ||
+    if (head->calls > MOST_OF_A_KIND || head->states > MOST_OF_A_KIND || head->ways > MOST_OF_A_KIND || head->moves > MOST_OF_A_KIND || !is_between(head->fades, 0, kLongestBlend) ||
         (size_t)(end - next) < head->calls * sizeof(CatCall) + head->states * sizeof(CatState) + head->ways * sizeof(CatWay) + head->moves * sizeof(Name))
         return refuse(why, "its first numbers make no sense.");
     cat->calls = (const CatCall *)next;
@@ -124,7 +129,7 @@ bool cat_file_load(const char *character_file, CatFile *cat, Reason *why)
     if ((cat->missing = !find(character_file, path, sizeof path)))
         return refuse(why, "it can be nowhere beside that file.");
     memcpy(cat->path, path, sizeof path);
-    if ((cat->missing = !is_there(path)))
+    if ((cat->missing = !file_is_there(path)))
         return refuse(why, "it is not there.");
     size_t size = 0;
     if (!(cat->file = read_data_file(path, &(DataKind){"CAT FILE", CAT_VERSION, "a cat's"}, &size, why)))
