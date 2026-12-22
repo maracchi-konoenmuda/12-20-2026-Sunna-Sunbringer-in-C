@@ -13,7 +13,7 @@ the game's own settings for it. Found on 2026-12-20, by reading every key of the
 | Band on her backpack | 1 | keyed | keyed | keyed |
 | Bows and the straps at her left leg | 4 | keyed | keyed | keyed |
 | **Ring on her backpack** | 1 | **swings** | keyed | keyed |
-| The spirit that comes with her attacks, hidden here: body, ears, hands, wings | 11 | swings | swings | swings |
+| Her cat, the one in her own model ([when it is seen](the-cat.md)): body, ears, hands, wings | 11 | swings | swings | swings |
 
 So the animators moved nearly all of it by hand, and only the ring is seen to swing. The viewer's report names the bones for whatever clip
 plays (`keyed:` and `swings:`). In a clip that leaves more of them still, more swings; nothing needs to be done for it.

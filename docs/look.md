@@ -25,7 +25,8 @@ further round the light goes. Hair has no use for alpha here: in the game it say
   is the texture's, darker and richer, times the stuff's.
 - **Shine.** A highlight, as a round spot or as a streak in the shape painted for it, and a matcap: a picture of a ball of the same stuff, mixed in, added
   or overlaid.
-- **Light along the edges.** On what is seen from the side and has nothing within 3 cm behind it.
+- **Light along the edges.** On what is seen from the side and has nothing within 3 cm behind it. A material may have a colour of its own for that (`edge` in `src/character.h`), as her cat has.
+- **What shines by itself.** Where a material has a texture for it, the colour of that is added, whatever the light (`shines_where`): the eyes of her cat.
 - **Shadows on herself.** Where she is in her own shadow, such as under her hair, the light counts as coming from the side: she is in
   half-shadow there, in the hue her material has for it, and so never grey.
 - **Smooth.** Each pixel is drawn at four points.
@@ -61,7 +62,7 @@ its right it is taken the other way round, left for right.
 - **Blush.** What she has of it is painted on her cheeks and always there. The game's shader for faces can lay one on (`_EnableBlush`, `_BlushTexture`), but none of her materials has
   values for it, no texture or mesh of hers is one, and no clip of hers moves it: there is none to switch on or off.
 - **The stars in her eyes** are there all the time, one small one in each. That they fill her eyes is made for the trailer alone: both hang on the same bone as the pupil, so no clip can do it.
-- The parts `Summer_FX_Eye_1` to `_3` are eyes of her cat.
+- The parts `Summer_FX_Eye_1` to `_3` are eyes of her cat, of which its clips show one at a time.
 
 Only what stands at the top of `src/figure.hlsl` and `src/face.hlsl` is set by eye, beside the trailer: in the game it comes from the running program. Two things there are
 brighter or clearer than the game has them: shadow on a face keeps some pink, or it would turn grey, and bangs let brows through earlier than is painted, as in the trailer.
