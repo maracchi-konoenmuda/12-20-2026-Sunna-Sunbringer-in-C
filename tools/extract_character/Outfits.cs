@@ -24,7 +24,9 @@ static partial class ExtractCharacter
             .Where(m => m.Success).Select(m => m.Groups["outfit"].Value).Where(name => index.ContainsKey(("Animator", $"{figure}_{name}_Model")))
             .Order(StringComparer.Ordinal).ToList();
 
-    static List<Outfit> OutfitsOf(Figure defaults, List<Clip> clips, string wanted, string called, uint checksum, Bundles bundles,
+    // One that cannot be taken is left out, if there is no file of it yet. If there is, it would no longer go with the default outfit's:
+    // then no file is changed.
+    static List<Outfit> OutfitsOf(Figure defaults, List<Clip> clips, string wanted, string called, uint checksum, string path, Bundles bundles,
         Dictionary<(string Kind, string Name), List<string>> index)
     {
         var all = new List<Outfit>();
@@ -32,9 +34,16 @@ static partial class ExtractCharacter
         {
             var words = Words(name);
             Console.WriteLine($"{words} outfit");
-            var figure = ReadFigure(defaults.Name + name, bundles, index);
-            var own = WornIn(clips, figure, defaults, name, bundles, index);
-            all.Add(OutfitOf(words, figure, defaults, clips, own, wanted, called, checksum, bundles));
+            try
+            {
+                var figure = ReadFigure(defaults.Name + name, defaults.Name, bundles, index);
+                var own = WornIn(clips, figure, defaults, name, bundles, index);
+                all.Add(OutfitOf(words, figure, defaults, clips, own, wanted, called, checksum, bundles));
+            }
+            catch (InvalidDataException e) when (!File.Exists(OutfitPath(path, words)))
+            {
+                Console.WriteLine($"  left out: the whole outfit, as {e.Message}");
+            }
         }
         return all;
     }

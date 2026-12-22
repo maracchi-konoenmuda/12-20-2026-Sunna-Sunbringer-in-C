@@ -40,8 +40,8 @@ static partial class ExtractCharacter
     static readonly (string Group, string Pattern)[] groups =
     {
         ("Dances", "^(MainCity|MC)_Stand_Dancing"),
-        ("Moods", "^Galgame_(?!Facial)"),
-        ("Faces", "^Galgame_Facial"),
+        ("Moods", "^Gal(game)?_(?!Facial)"),
+        ("Faces", "^Gal(game)?_Facial"),
         ("In town", "^(MainCity|MC)_"),
         ("In menus", "^(UI|Gacha)_"),
         ("Attacks", "^(Attack|CoAttack|SwitchIn_Attack)"),
@@ -53,7 +53,7 @@ static partial class ExtractCharacter
     // The game's words that say little to who does not know them; the others are parted and kept. What is left out says nothing.
     static readonly (string Word, string Plain)[] words =
     {
-        ("^(MainCity|MC|UI|Galgame)_", ""), ("Stand_Dancing0*", "Dance_"), ("Stand_Idle0*", "Idle_"), ("Surprise$", "Surprised"), ("Think$", "Thinking"),
+        ("^(MainCity|MC|UI|Galgame|Gal)_", ""), ("Stand_Dancing0*", "Dance_"), ("Stand_Idle0*", "Idle_"), ("Surprise$", "Surprised"), ("Think$", "Thinking"),
         ("Facial_Blink_(.*)", "$1_face,_blinking"), ("Facial_(.*)", "$1_face"), ("Idle_AFK", "Waiting"), ("CoAttack_With", "Attack_with_"),
         ("ExSpecial", "EX_special"), ("AssaultAid", "Assist"), ("ParryAid_H", "Hard_parry"), ("ParryAid_L", "Light_parry"), ("ParryAid", "Parry"), ("SwitchIn_Attack", "Coming_in,_attack"), ("SwitchIn_Normal", "Coming_in"), ("SwitchOut_Normal", "Going_out"),
         ("_Ex(?=_|$)", "_EX"), ("HitFly", "Thrown,"), ("Hit_H", "Hit_hard,"), ("Hit_L", "Hit_lightly,"), ("Hit_Shake", "Shaken"), ("RunToWalk", "Run_to_walk"),
@@ -313,7 +313,7 @@ static partial class ExtractCharacter
     // with both of her own wink shapes shut. It is held until it is taken off, and listed after her faces, so that their keys stay.
     static void AddChosenFace(List<Clip> all, List<Shape> shapes)
     {
-        var happy = all.FirstOrDefault(c => c.Use == Expression && c.Rest == "Galgame_Facial_Happy");
+        var happy = all.FirstOrDefault(c => c.Use == Expression && Regex.IsMatch(c.Rest, "^Gal(game)?_Facial_Happy$"));
         if (happy == null || !Winks(shapes).All(wink => wink >= 0)) return;
         var shut = new Clip
         {
@@ -356,7 +356,7 @@ static partial class ExtractCharacter
             var part = Regex.Match(clip.Rest, "^(.*)_(Start|Loop)$");
             if (!part.Success) continue;
             clip.Then = Called($"{part.Groups[1].Value}_{(part.Groups[2].Value == "Start" ? "Loop" : "End")}");
-            if (clip.Rest.StartsWith("Galgame_") && clip.Then?.Rest.EndsWith("_Loop") == true) (clip.Use, clip.Button) = (Mood, clip.Plain.Replace(", start", ""));
+            if (Regex.IsMatch(clip.Rest, "^Gal(game)?_") && clip.Then?.Rest.EndsWith("_Loop") == true) (clip.Use, clip.Button) = (Mood, clip.Plain.Replace(", start", ""));
         }
     }
 

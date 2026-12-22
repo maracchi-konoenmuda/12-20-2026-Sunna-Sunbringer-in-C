@@ -185,8 +185,8 @@ static partial class ExtractCharacter
             // The viewer's key for sprinting is held: so they sprint in the game unless it is set to keep on sprinting once pressed.
             case "Bool_MainCityKeepRunning": asks.When &= Unless(0); break;
             case "Trigger_PressEvade": asks.When = 0; break;
-            // Somebody the game moves by itself.
-            case "Bool_AIEnabled": asks.When &= Unless(0); break;
+            // Somebody the game moves by itself, and one who does something else once nothing was asked of them for long: the viewer has neither.
+            case "Bool_AIEnabled" or "Bool_AFKActive": asks.When &= Unless(0); break;
             case "Int_MoveType": break;
             case "FrameCount":
                 if (mode == Less) asks.Last = Math.Min(asks.Last, (int)MathF.Round(than) - 1);
