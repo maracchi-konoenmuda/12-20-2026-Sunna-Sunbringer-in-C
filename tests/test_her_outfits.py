@@ -137,7 +137,7 @@ class HerOutfits(HiddenRun):
     MOOD = "press 7\n"  # one that takes as long in all outfits
     CLIPS, PARTS, BONES = 150, 6, 150  # she has more of each: of clips, parts that are seen, and bones that both outfits have and that do not swing in a clip
     KEYED_ANYWAY = {"else": ()}  # what only an outfit has, and the default one's clips have keys for all the same: in all but those named
-    ALIKE = 0.0005  # metres that anything may be off that has hung on her all along or not
+    ALIKE = STRINGS_ALIKE = 0.0005  # metres that anything may be off that has hung on her all along or not, and a string at her chest
     COMPARED = 250, 200  # so many bones and loose ends are compared as one outfit is held against itself, and so many bones as two are held against one another
     HOLDS = ""  # a clip in which something is to be seen of her that is not there in the others
     OF_ITS_OWN = "UI_Skill", "UI_StoD", "UI_DtoS", "UI_EtoS", "Idle_AFK"  # some in which Tea Break moves her body in its own way
@@ -382,7 +382,7 @@ class HerOutfits(HiddenRun):
         here, there = places(changed), places(all_along)
         self.assertGreater(len(here), self.COMPARED[0])
         for what, place in here.items():
-            self.assertLess(math.dist(place, there[what]), self.ALIKE, what)
+            self.assertLess(math.dist(place, there[what]), self.STRINGS_ALIKE if "CheString" in what else self.ALIKE, what)
 
     def test_a_change_leaves_all_as_if_the_outfit_had_been_worn_all_along(self):
         """Into each outfit, and out of it into the default one; right after the change, and later. The strap at her chest shows best whether that is so: it can rest on either side of
@@ -508,7 +508,7 @@ class LindvernesOutfits(HerOutfits):
     ENDS = "Ctr_Wis_L_String_C_06", "Ctr_Wis_R_String_C_06"
     EARS = tuple(f"Ctr_Wis_{side}_Ear_0{i}" for side in "LR" for i in (1, 2))
     KEYED_ANYWAY = {"else": ENDS, "SwitchIn_Attack": (*ENDS, *EARS, "Ctr_R_Shoes_03"), "SwitchIn_Attack_End": (*ENDS, *EARS)}
-    ALIKE = 0.0015  # a string at her chest that is still swinging was 1.1 mm off, once
+    STRINGS_ALIKE = 0.0015  # one at her chest that is still swinging was 1.1 mm off, once
     NOT_THERE = {"Moonlit": 29}
     OF_ITS_OWN_PARTS = {"Moonlit": 2}
     SEEN_IN_ALL = {"Lindverne_Eyebrow", "Lindverne_Face", "Lindverne_Hair", "Lindverne_HairShadow"}
