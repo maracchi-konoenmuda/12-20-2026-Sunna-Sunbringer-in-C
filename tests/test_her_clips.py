@@ -65,6 +65,24 @@ class HerClips(HiddenRun):
                         low, high = report["fills"].split(" to ")
                         self.assertLess(math.dist([float(x) for x in low.split()], [float(x) for x in high.split()]), 4)
 
+    def test_each_turns_to_the_camera_when_asked(self):
+        """Seen from both sides, 60 degrees round, her head comes nearer to facing the camera by a quarter of the way or more. By the
+        game's settings her neck takes 0.3 of it and her head as much of the rest, both less the further it is."""
+        def facing(report):
+            """How many degrees her head faces past the camera, seen from above: from the bone of her head to between her eyes."""
+            head, left, right, camera = ([float(x) for x in report[what].split()] for what in ("bone Bip001 Head", "bone Skn_L_Eye", "bone Skn_R_Eye", "camera"))
+            to_face, to_camera = (math.atan2(at[0] - head[0], at[2] - head[2]) for at in ([(a + b) / 2 for a, b in zip(left, right)], camera))
+            return abs(math.degrees(math.remainder(to_face - to_camera, math.tau)))
+        for file in FILES:
+            for sideways in (-120, 120):
+                with self.subTest(character=file.stem, sideways=sideways):
+                    looks = self.after(f"drag {sideways} 0\npress G\nwait 2\n", file.stem)
+                    self.assertEqual(looks["looks at the camera"], "yes")
+                    self.assertTrue(looks["button Look at camera"].endswith(", key G, on"))
+                    away = self.after(f"drag {sideways} 0\nwait 2\n", file.stem)
+                    self.assertGreater(facing(away), 45)
+                    self.assertLess(facing(looks), 0.75 * facing(away))
+
     def test_no_bone_of_what_is_seen_jumps(self):
         """Into both dances and all moods, half way through a passage into another, and through a whole mood; at 240 pictures a second
         no part of her reaches further or less far than before by more than 2.5 cm, which would be 6 m/s."""

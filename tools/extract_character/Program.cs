@@ -571,7 +571,7 @@ static partial class ExtractCharacter
         foreach (var shape in shapes) WriteShape(w, shape);
         for (int i = 0; i < clips.Count; i++) WriteClip(w, clips[i], clips, defaults == null ? clips[i].Tracks : OwnTracks(clips[i], i, defaults));
         w.Write(cloths.ToArray());
-        WriteGaze(w, bundles, figure.Top, bones);
+        WriteGaze(w, bundles, figure.Top, figure.InTown == null ? null : Object(figure.InTown).m_Transform, bones);
         WriteDriving(w, wanted, clips, bones, bundles, figure.InTown);
         w.Flush();
         return body.ToArray();

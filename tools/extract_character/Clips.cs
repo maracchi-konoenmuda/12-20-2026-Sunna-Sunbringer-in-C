@@ -59,7 +59,11 @@ static partial class ExtractCharacter
         ("_Ex(?=_|$)", "_EX"), ("HitFly", "Thrown,"), ("Hit_H", "Hit_hard,"), ("Hit_L", "Hit_lightly,"), ("Hit_Shake", "Shaken"), ("RunToWalk", "Run_to_walk"),
         ("TurnBack", "Turn_back"), ("TurnAround", "Turn_around"), ("CharacterSelect", "Chosen"), ("MainPage", "Main_page"), ("DtoE", "Details_to_equipment"),
         ("DtoS", "Details_to_skills"), ("EtoD", "Equipment_to_details"), ("EtoS", "Equipment_to_skills"), ("StoD", "Skills_to_details"),
-        ("StoE", "Skills_to_equipment"), ("Gacha", "Signal_search"), ("_0?([1-9])_0?([1-9])$", "_$1-$2"), ("(?<=[a-z])0*([1-9])", "_$1"), ("_0+([1-9])", "_$1"),
+        ("StoE", "Skills_to_equipment"), ("S([12])toD", "Skills_$1_to_details"), ("S([12])toE", "Skills_$1_to_equipment"), ("CharSel", "Chosen"),
+        // By what is seen in them: the numbers in these names are the other way round than in the game's controller.
+        ("P1SwitchToP2", "Change_to_another_form"), ("P2SwitchToP1", "Change_back_from_another_form"),
+        ("(Attack_ExSp_0[12]_Sw_0[12])_E(?=_|$)", "$1_stronger"), ("Attack_ExSp_0([12])_Sw_0([12])", "EX_special_attack_$1-$2"),
+        ("Gacha", "Signal_search"), ("_0?([1-9])_0?([1-9])$", "_$1-$2"), ("(?<=[a-z])0*([1-9])", "_$1"), ("_0+([1-9])", "_$1"),
     };
 
     static string Words(string name) => Regex.Replace(name, "(?<=[a-z])(?=[A-Z])", " ").Replace('_', ' ');
