@@ -221,7 +221,7 @@ class HerDriving(unittest.TestCase):
 
     def test_setting_off_and_on_their_way_they_bend_their_knees_as_in_the_clip_alone(self):
         """Straight ahead, from standing and from a walk into a run, once the clip before is mixed out. A foot that was about to land was lifted
-        once more, which put a knee off by 12 degrees with a jerk of 11 to 14. Now one is off by 6 as its foot leaves the ground, and smoothly."""
+        once more, which put a knee off by 12 degrees with a jerk of 11 to 14. Now one is off by 6.6 as its foot leaves the ground, and smoothly."""
         MIXED = 16  # 60ths of a second: no mixing of two clips takes longer
         ways = [f"{pace}hold S\n" for pace in ("", "hold Ctrl\n", "hold Shift\n")]
         ways += [f"hold Ctrl\nhold S\nwait {1.5 + i / 10:.2f}\nlet go Ctrl\n" for i in range(11)]

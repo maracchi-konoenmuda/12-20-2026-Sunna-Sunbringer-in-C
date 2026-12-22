@@ -55,7 +55,7 @@ of random keys. In the clips a foot shifts by up to 2.7 cm, as it rolls off or i
 left foot slides as far by itself. A foot that glides counts as standing; one that takes a quick step, or goes where two mixed clips have it,
 does not. `tests/test_her_driving.py` holds her to the furthest shift in her clips on rows that the search has not seen, and her knees, as she comes to
 stand from any pace, to how the clip alone bends them: they are off by 1.4 degrees at most, and by 2.4 if she stops while she turns round to the side.
-As she sets off and goes on straight ahead, once the clip before is mixed out, a knee is off by up to 6 degrees, for a moment as its foot leaves the ground.
+As she sets off and goes on straight ahead, once the clip before is mixed out, a knee is off by up to 6.6 degrees, for a moment as its foot leaves the ground.
 
 ## How quickly she turns, and when a foot steps
 
