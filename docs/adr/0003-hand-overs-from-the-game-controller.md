@@ -34,7 +34,8 @@ else. Cut short by another crossing, the game mixes how she was then, held, into
   the game's code sets; the viewer asks them as it did (#12): turning back at a run past 135 degrees, turning round on the spot from standing,
   at a walk, past 60. Transitions only for a figure the game moves itself are left out.
 - **When the game's code lets her go on after turning round.** The controller lets her go as soon as she is asked to move, which would cut
-  the turn short at once. She goes on once her clip has turned her.
+  the turn short at once. She goes on once her clip has turned her. Sunbringer's controller does say it: from the frame it names (#33,
+  `docs/driving.md`).
 - **Whether a held pose carries her anywhere.** Unity mixes the movement of the clips it plays; the viewer takes a held pose to carry none.
   The owner decided so on 2026-12-20, knowing that a sprint cut short can then jerk, rather than have it carry her on as the two clips did,
   which would be the viewer's own choice and not the game's data.

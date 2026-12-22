@@ -2,8 +2,8 @@
 
 W, A, S and D have her go that way as the owner sees her, by the town clips the game has for it. The design follows the 12-10 Robin Rebuild.
 
-**Whose the numbers are.** What goes by her body or her clips is Sunna's own and stands in her data file (`DrivingHead` in `src/character.h`);
-`tools/extract_character/Driving.cs` puts it there:
+**Whose the numbers are.** What goes by her body or her clips is each character's own and stands in her data file (`DrivingHead` in `src/character.h`);
+nothing of Sunna's is taken over for Sunbringer. `tools/extract_character/Driving.cs` puts it there:
 
 - read from her controller in town: which clip can be left where, into which pose of which, and over how long the two are mixed;
 - measured in her clips: which feet are down when, how near the ground her feet come, how fast she goes;
@@ -21,11 +21,13 @@ way into another of them, in the order the game tries them. Each is a *crossing*
 how many frames played; for which wish of the player; into which frame of the next, or as far into it as she is into her stride; and for how
 long the two are mixed. Stopping from a run, for one, she goes into `Run_End_L` from frames 0 to 21 of `Run_Loop` and into `Run_End_R` from 22
 on, at its beginning, over a fifth of a second; stopping from a walk, into one of four ends by her stride, and so far into it as she is
-through hers. While she is driven the viewer takes the first crossing that may be taken, at the first moment that it may.
+through hers. Sunbringer's lets her stop from a run only as frame 18 or 40 of the 44 is passed, or 14 or 32 of the 36 of a sprint, so she takes up to
+0.37 s until she begins to stop. While she is driven the viewer takes the first crossing that may be taken, at the first moment that it may.
 
 The controller also has her turn round where she stands by a clip of its own, when the game's code asks for it. Here that is for setting off
-at a walk more than 60 degrees to the side, and she goes on once that clip has turned her. Asked another way
-meanwhile, she comes round to it no faster than she turns otherwise, on top of what the clip turns her; at a run she turns as she sets off, as in the game.
+at a walk more than 60 degrees to the side. Sunna goes on once that clip has turned her, since her controller lets her go at any frame. Sunbringer's
+names the frame, 39 for a turn to the side, and she goes on from then on: her clip has turned her nearly as far by then, and the rest she comes
+round as she walks. Asked another way meanwhile, she comes round to it no faster than she turns otherwise, on top of what the clip turns her; at a run she turns as she sets off, as in the game.
 How the keys meet the controller's conditions is in `docs/adr/0003-hand-overs-from-the-game-controller.md`.
 
 ## From one clip to the next
@@ -40,10 +42,12 @@ another in any order, and the dance or mood that is picked next is played where 
 
 ## Her feet
 
-As she turns over a foot that stands, her leg reaches for it where it came down, and her hips give way by up to 5 cm. If it would be too far
+As she turns over a foot that stands, her leg reaches for it where it came down, and her hips give way by up to 5 cm, Sunbringer's by up to 6. If it would be too far
 from where the clip has it, she takes a quick step with it. While two clips are mixed her feet go where the mixed clips have them, as in the
 game, which holds no foot. Standing again, her body comes over her feet, not her feet under her.
-Once she stands, a foot that is off by up to 1.5 cm, or turned by up to 20 degrees, stays on the ground and glides to its place in half a second.
+Turning round where she stands she turns on her feet: on those that the clip itself turns while they are down. With Sunna that is one, with
+Sunbringer both. A leg reaches no further than all but straight, unless the clip has it straighter: Sunbringer's do at times, Sunna's never.
+Once she stands, a foot that is off by up to 1.5 cm, Sunbringer's by up to 3, or turned by up to 20 degrees, stays on the ground and glides to its place in half a second.
 Her clips keep her legs all but straight then: a foot that is lifted for so little bends her knee by 14 degrees and straightens it again within a
 quarter of a second, and that is seen. One that is further off, as after she has turned round where she stood, is lifted no higher than it has to
 be, and takes longer over it than on her way. Every step is set down softly, and one at rest follows where the clip has the foot until it lands,
@@ -53,19 +57,29 @@ so it never comes down a little off and has to be lifted again.
 of random keys. In the clips a foot shifts by up to 2.7 cm, as it rolls off or is turned on, and on average by 0.75. Driven by 300 such rows, close to
 70 000 times on a foot, it shifts by 0.05 cm on average, and by 2.6 at most: that is as she stops when she has only just set off, by a clip in which her
 left foot slides as far by itself. A foot that glides counts as standing; one that takes a quick step, or goes where two mixed clips have it,
-does not. `tests/test_her_driving.py` holds her to the furthest shift in her clips on rows that the search has not seen, and her knees, as she comes to
+does not. Sunbringer's clips shift a foot by up to 3.95 cm, and by 0.79 on average; driven by 300 rows, 72 000 times on a foot, it is 3.96 and 0.06.
+`tests/test_her_driving.py` holds each of them to the furthest shift in her clips on rows that the search has not seen, and her knees, as she comes to
 stand from any pace, to how the clip alone bends them: they are off by 1.4 degrees at most, and by 2.4 if she stops while she turns round to the side.
 As she sets off and goes on straight ahead, once the clip before is mixed out, a knee is off by up to 6.6 degrees, for a moment as its foot leaves the ground.
+With Sunbringer it is 2.1 as she stops, and 7.2 on her way: her clip of running draws her right foot forward by 2 to 3 cm while it stands, and here it stays.
 
 ## How quickly she turns, and when a foot steps
 
 No clip says that, nor does the game's data. `python tools/search_driving.py Sunna` tries some hundred settings through the viewer itself: it counts against
 them how far her feet shift, how rough the way of her hips is, and how long known turns take her. Quicker turns cost the others next to nothing, so most of those
 numbers end at the bounds it is given; she never comes round faster than she does in the fastest of her clips, the one that turns her back. The best is proved on rows that the search has not seen. What
-it found is in `found` in `Driving.cs`; a character who is not in it is driven by the numbers that the search began with, and the tool says so.
+it found for each of them is in `found` in `Driving.cs`; a character who is not in it is driven by the numbers that the search began with, and the tool says so.
+
+## Sunbringer's cape and hair
+
+In every clip that she is driven by the animators keyed each bone of them, 150 in all, so nothing swings by itself: they move as in the game, and
+from one clip to the next they are mixed as the rest of her. `tests/test_her_driving.py` holds them to how far and how low they get in those clips.
 
 ## What differs from the game
 
+- Asked to walk back the way she came, Sunbringer in the game turns round by a state that is left only at its last frame, 210 of 210, which is
+  3.5 s: she would stand there with the key held down, long after she is turned. The same clip as the state for a turn to the side is left at frame 39.
+  Here she leaves it as that one, however far she turns, and also later than at that frame, so that a key pressed then is answered at once.
 - How quickly she turns in the game is in its code, which is not known.
 - When its code asks her to turn back or round is not known; how the viewer asks is in the decision above.
 - Asked to turn back at a run, she braces on both feet before the clip turns her on one. At a sprint she does not turn back by a clip: the
@@ -73,3 +87,4 @@ it found is in `found` in `Driving.cs`; a character who is not in it is driven b
 - Within a clip her hips are up to 7 mm off an even way from one 60th of a second to the next, as a foot comes down; where one clip is
   mixed into another, up to 1.6 cm. Where the game cuts one mixing short by another, as keys pressed quickly one after another have
   it, up to 6.4 cm in 300 rows of random keys: most of all as a sprint is cut short at once, since the held pose carries her nowhere.
+  Sunbringer, who is taller and faster, has 2 cm where two clips are mixed, and 8.1 where one mixing is cut short.
