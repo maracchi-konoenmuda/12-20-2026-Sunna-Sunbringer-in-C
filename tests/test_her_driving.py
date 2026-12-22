@@ -21,6 +21,9 @@ ROWS = range(3000, 3012)  # the search has not seen these
 # As she stops from a run it is off by 2.1, and changes its pace by 0.32 more than in the clip.
 KNEES = {"Summer": (2, 3, 0.3, 7, 4), "Sunbringer": (2.5, 3, 0.35, 8, 6)}
 
+# Seconds within which they walk after turning round to the side, and run after turning back. Sunbringer is there after 3.05 and 2.12: her clips for that are longer.
+SOON = {"Summer": (3, 2), "Sunbringer": (3.2, 2.3)}
+
 
 def whose(data, of_each):
     """What is theirs in a table of what is known of each, by the name in their clips."""
@@ -144,16 +147,18 @@ class HerDriving(unittest.TestCase):
                     fastest = max(fastest, speed)
 
     def test_they_start_stop_turn_round_and_turn_back_by_their_own_clips(self):
-        expected = [
-            ("hold S\nwatch 2.5 watched.txt\n", ["Run_Start", "Run_Loop"]),
-            ("hold Ctrl\nhold S\nwatch 2.5 watched.txt\n", ["Walk_Start", "Walk_Loop"]),
-            ("hold Ctrl\nhold D\nwatch 4 watched.txt\n", ["TurnAround_L", "Walk_Start", "Walk_Loop"]),
-            ("hold Ctrl\nhold A\nwatch 4 watched.txt\n", ["TurnAround_R", "Walk_Start", "Walk_Loop"]),
-            ("hold S\nwait 2.5\nlet go S\nhold W\nwatch 3 watched.txt\n", ["Run_TurnBack", "Run_Loop"]),  # at once, from any pose
-            ("hold S\nwait 2.5\nwatch 0.02 watched.txt\nhold Ctrl\nwatch 3 watched.txt\n", ["Run_Loop", "RunToWalk", "Walk_Loop"]),
-        ]
-        for script, names in expected:
-            for watched in self.each(script):
+        for data, assets in zip(self.those, self.assets):
+            walks, runs = whose(data, SOON)
+            expected = [
+                ("hold S\nwatch 2.5 watched.txt\n", ["Run_Start", "Run_Loop"]),
+                ("hold Ctrl\nhold S\nwatch 2.5 watched.txt\n", ["Walk_Start", "Walk_Loop"]),
+                (f"hold Ctrl\nhold D\nwatch {walks} watched.txt\n", ["TurnAround_L", "Walk_Start", "Walk_Loop"]),
+                (f"hold Ctrl\nhold A\nwatch {walks} watched.txt\n", ["TurnAround_R", "Walk_Start", "Walk_Loop"]),
+                (f"hold S\nwait 2.5\nlet go S\nhold W\nwatch {runs} watched.txt\n", ["Run_TurnBack", "Run_Loop"]),  # at once, from any pose
+                ("hold S\nwait 2.5\nwatch 0.02 watched.txt\nhold Ctrl\nwatch 3 watched.txt\n", ["Run_Loop", "RunToWalk", "Walk_Loop"]),
+            ]
+            for script, names in expected:
+                watched, _ = measured.run(assets, "press H\n" + script)
                 self.assertEqual([name for name in self.clips(watched) if name != "Idle_Loop"], names, script)
         for pace, end in (("", "Run_End_"), ("hold Ctrl\n", "Walk_End_")):
             for watched in self.each(f"{pace}hold S\nwait 2.5\nlet go S\nwatch 6 watched.txt\n"):
@@ -174,16 +179,18 @@ class HerDriving(unittest.TestCase):
                 self.assertIn("Walk_Start", watched.names[-1], wait)
 
     def test_a_mixing_cut_short_is_forgotten_as_another_clip_is_picked(self):
-        """With all of their clips, as those that only drive them have none to pick: a mood, which each of them has."""
+        """With all of their clips, as those that only drive them have none to pick: a mood, which each of them has. They stop as they have only just begun to
+        set off, or to sprint."""
         for file, data in zip(FILES, map(measured.Data, FILES)):
             by = {data.clips[which]["name"] for which, *_ in data.driven}
             if not by:
                 continue
-            keys = "press H\nhold W\nwait 0.02\nlet go W\n"  # they stop as they have only just begun to set off
-            watched, _ = measured.run(ROOT / "assets", f"{keys}watch 0.12 watched.txt\npress 3\nwatch 0.5 watched.txt\n", file.stem)
-            picked = next(i for i, name in enumerate(watched.names) if name not in by)
-            self.assertTrue(watched.cut_short[picked - 1], f"{file.stem}: no mixing was cut short")
-            self.assertFalse(any(watched.cut_short[picked:]), file.stem)
+            for keys, before in (("hold W\nwait 0.02\nlet go W\n", "Run_Start_End"), ("hold W\nwait 1\nhold Shift\nwait 0.05\nlet go Shift\nlet go W\n", "Sprint_Loop")):
+                watched, _ = measured.run(ROOT / "assets", f"press H\n{keys}watch 0.12 watched.txt\npress 3\nwatch 0.5 watched.txt\n", file.stem)
+                picked = next(i for i, name in enumerate(watched.names) if name not in by)
+                self.assertIn(before, "".join(watched.names[:picked]), file.stem)
+                self.assertTrue(watched.cut_short[picked - 1], f"{file.stem}: no mixing was cut short after {before}")
+                self.assertFalse(any(watched.cut_short[picked:]), f"{file.stem}: {before}")
 
     def test_asked_another_way_as_they_turn_round_they_are_not_flung_about(self):
         """However late in the clip that turns them it is asked, they turn no faster than that clip and the most that is theirs together."""
