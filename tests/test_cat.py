@@ -4,10 +4,12 @@ In both of them a second has ten frames."""
 
 import math
 import random
+import subprocess
 import unittest
 
 import made_up
 from made_up import OTHER, POSITION, STAND, WAY, bone, box, call, cat, character, clip, joint, leave, material, part, plain, track
+from hidden_run import ROOT, VIEWER, HiddenRun
 from test_character import GREEN, RED, OnStage
 from test_fighting import Fighting, fighter
 
@@ -83,6 +85,16 @@ class Called(WithACat):
             report = self.after(f"press E\nwait {seconds}\n")
             self.assertEqual(report["cat's clip"], "idle")
             self.assert_near(self.at(report), (0, 1, 2.4))
+
+    def test_coming_into_the_midst_of_a_clip_it_goes_only_the_way_that_is_left_of_it(self):
+        """The leap has taken it 1.4 m by then; it is 0.8 m ahead as it comes all the same, and has 0.2 m to go."""
+        calls = [call("shoot", LEAP, at=2, ahead=0.8, into=0.7)]
+        for seconds, ahead in ((0.2, 0.8), (0.25, 0.9), (0.6, 1)):
+            report = self.after(f"press E\nwait {seconds}\n", cat=cat(the_cat(), calls, LEAVES))
+            self.assert_near(self.at(report), (0, 1, ahead))
+        report = self.after("hold D\nwait 1\nlet go D\nwait 0.4\npress E\nwait 0.6\n", cat=cat(the_cat(), calls, LEAVES))
+        turned, (x, z) = math.radians(float(report["facing"].split()[0])), self.place(report)
+        self.assert_near(self.at(report), (x + math.sin(turned), 1, z + math.cos(turned)), 0.002)
 
     def test_one_of_its_clips_goes_over_into_the_next_little_by_little(self):
         """It pounces at 1.4 m until 1.5 s into that, which is 1.5 s after she threw it, and idles at 1 m."""
@@ -436,6 +448,67 @@ class TheFightIsOver(WithACat):
     def test_without_a_fight_the_key_does_nothing(self):
         for script in ("", "press 1\nwait 0.4\n", "hold W\nwait 1\n"):
             self.assertEqual(self.after(script + "press 9\nwait 0.1\n")["clip"], self.after(script + "wait 0.1\n")["clip"])
+
+
+HERS = ROOT / "assets" / "cats" / "Sunna.cat"
+
+
+@unittest.skipUnless(HERS.exists(), "there is no game data here")
+class HerOwnCat(HiddenRun):
+    """The real one, which only those have who took it out of their own game."""
+
+    CLIPS = "Avatar_Female_Size01_Summer_Ani_"
+
+    def after(self, script):
+        (self.folder / "script.txt").write_text(f"resize 320 240\npress H\n{script}report now.txt\n", encoding="utf-8")
+        done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--character", "Sunna"], cwd=self.folder, capture_output=True, text=True, encoding="utf-8", timeout=120)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        return self.report("now.txt")
+
+    def test_it_comes_at_the_frames_and_places_of_the_games_settings(self):
+        """Each by the one table that ticket #21 has of them. Where it stands then is as far ahead of her as it says."""
+        for key, clip_name, frame, ahead in (("E", "Attack_Special_01", 7, 0.79), ("Z", "Attack_ExSpecial_01", 9, 1.24), ("K", "Attack_ExSpecial_02", 25, 1.24)):
+            films = f"press {key}\n" + "".join(f"report {key}{i}.txt\nwait {1 / 240:.6f}\n" for i in range(140))
+            self.after(films)
+            seen = [self.report(f"{key}{i}.txt") for i in range(140)]
+            came = next(report for report in seen if report["cat"] != "not there")
+            self.assertEqual(came["cat"], "there")
+            self.assertIn(self.CLIPS + clip_name, came["state"] + came["clip"])
+            self.assertAlmostEqual(float(came["moment"].split()[0]) * 60, frame, delta=0.3)
+            her_place, its = ([float(x) for x in came[name].split()] for name in ("place", "cat's place"))
+            self.assertAlmostEqual(math.dist(her_place, its), ahead, delta=0.03)
+
+    def test_the_one_in_her_own_model_is_seen_in_the_clips_that_show_it_and_in_no_others(self):
+        shows = ("UI_CharacterSelect_Start", "UI_CharacterSelect_Loop", "UI_MainPage_02", "UI_Equipment", "UI_DtoE", "UI_StoE", "UI_EtoD", "UI_EtoS", "Gacha_Start", "Gacha_Loop", "Gacha_Loop_02",
+                 "QuestStart", "SwitchIn_Attack_Ex_Start", "SwitchIn_Attack_Ex", "SwitchIn_Attack")
+        self.after("press L\ntype _\n")
+        rows = [value.split(" | ") for name, value in self.report("now.txt").items() if name.startswith("row ")]
+        clips = [row[2] for row in rows if len(row) == 4 and not row[3] and "Fac_" not in row[2]]
+        self.assertGreater(len(clips), 100)
+        script = "".join(pick(name) + f"wait 0.4\nreport {i}.txt\n" for i, name in enumerate(clips))
+        self.after(script)
+        found = {name for i, name in enumerate(clips) if self.report(f"{i}.txt")["cat"] == "in their own model"}
+        parts = {name: self.report(f"{i}.txt")["shown parts"] for i, name in enumerate(clips)}
+        self.assertEqual(found, {self.CLIPS + name for name in shows})
+        self.assertFalse([name for name in clips if "Summer_FX" in parts[name] and name not in found])
+        self.assertGreater(len([name for name in found if "Summer_FX" in parts[name]]), 10)
+
+    def test_it_does_not_jump_as_its_attacks_go_over_into_its_idle_clip(self):
+        """At 240 pictures a second from the end of each attack on: its wings go at up to 23 m/s for the tenth of a second in which the clips are mixed, and nothing faster than 6 m/s after that. Two bones that
+        nothing is drawn by are left out: in an attack they stay behind as it goes on."""
+        for key, ends in (("E", 1.5), ("Z", 1.7), ("K", 2.5)):
+            self.after(f"press {key}\nwait {ends}\n" + "".join(f"report {i}.txt\nwait {1 / 240:.6f}\n" for i in range(240)))
+            before, mixed = None, 0
+            for i in range(240):
+                report = self.report(f"{i}.txt")
+                bones = {name: [float(x) for x in value.split()] for name, value in report.items() if name.startswith("cat's bone") and not name.endswith("_Root")}
+                idles = "Idle" in report["cat's clip"]
+                mixed += idles and float(report["cat's frame"]) < 6.3
+                if before and idles:
+                    for name, at in bones.items():
+                        self.assertLess(math.dist(at, before[name]), 0.1 if float(report["cat's frame"]) < 6.3 else 0.025, (key, i, name))
+                before = bones
+            self.assertGreater(mixed, 20, f"{key}: nothing is mixed in that second")
 
 
 if __name__ == "__main__":

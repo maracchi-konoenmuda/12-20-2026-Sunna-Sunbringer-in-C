@@ -46,11 +46,16 @@ static void stand(Cat *cat)
     pose_place(character, &cat->pose);
 }
 
-static void begin(Cat *cat, uint32_t clip, float into, int64_t time, Spot from, float blend)
+// It goes into that clip where it stands. The way that the clip has gone by then is not gone: so it began that much behind.
+static void begin(Cat *cat, uint32_t clip, float into, int64_t time, Spot stands, float blend)
 {
     cat->before = cat->run;
     cat->blend = blend;
-    cat->run = (CatRun){.clip = &cat->file.character.clips[clip], .began = time - llroundf(into * 1e6f), .since = time, .from = from};
+    cat->run = (CatRun){.clip = &cat->file.character.clips[clip], .began = time - llroundf(into * 1e6f), .since = time};
+    Spot gone = take_run(cat, &cat->run, time, &cat->other);
+    float turn = stands.turned - gone.turned;
+    Vector way = turned(turn_about_up(turn), (Vector){gone.x, 0, gone.z});
+    cat->run.from = (Spot){stands.x - way.x, stands.z - way.z, turn};
 }
 
 // It goes from clip to clip up to that time, as each is left for the next.

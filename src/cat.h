@@ -18,7 +18,7 @@ typedef struct CatRun {
     const Clip *clip;
     int64_t began;  // their time as the clip was at its beginning, which may lie before it came
     int64_t since;  // and as it went into it
-    Spot from;      // where it stood at the clip's beginning
+    Spot from;      // where it stood at the clip's beginning, or would have
 } CatRun;
 
 // How it is at one moment.
