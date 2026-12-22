@@ -5,6 +5,7 @@ turn, and how far. `tools/extract_character/Gaze.cs` reads it, and `src/gaze.c` 
 town, fights) all have the same settings.
 
 Sunbringer's are the same numbers. Her figure in the menus names no bones for them, but her figure in town does, the same four as Sunna's: they are taken from there.
+Her forms have the same settings with bones of their own. The game has more than one copy of Campus Lead's figure in town, and only some of them name the bones: the first that does is taken.
 
 | Setting | Read as |
 |---|---|

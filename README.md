@@ -5,7 +5,7 @@ you pick, and nothing by their own choice: how they look, move and sound comes f
 
 It is at its beginning: Sunna stands on a bright stage, in her default outfit, in Cuteness or in Tea Break, and does what you pick from all the clips the game has for her,
 both her dances and her moods among them, without a song yet, and you can look at her from any side. Sunbringer has a room of her own, in her default outfit or in Moonlit: her clips, moods and expressions are the game's too, and it has no
-dances for her. There she can change into her form Lindverne, who has both outfits, and clips, moods and expressions of her own. One expression is not the game's: "Happy, eyes shut" (**J**) is made here for each of them, out of their own happy face ([why](docs/adr/0002-a-happy-face-with-eyes-shut.md)). What it is to become is in
+dances for her. There she can change into her forms Lindverne and Campus Lead, who each have both outfits, and clips, moods and expressions of their own. One expression is not the game's: "Happy, eyes shut" (**J**) is made here for each of them, out of their own happy face ([why](docs/adr/0002-a-happy-face-with-eyes-shut.md)). What it is to become is in
 [the spec](docs/spec-sunna-and-sunbringer-viewer.md); the words used for it are in [the glossary](GLOSSARY.md).
 
 ## Build
@@ -29,7 +29,7 @@ Double-click `Open Sunna.cmd` or `Open Sunbringer.cmd` in the project's folder f
 | In the window | |
 |---|---|
 | **1**, **2** | her first and her second dance, from the beginning; she goes on until you pick something else. Sunbringer has none in the game |
-| **3** to **7** | a mood: happy, sad, shy, surprised, thinking. It is played whole; hold the key and it goes on until you let go of it, whatever else you press meanwhile. Sunbringer has four: happy, shy, special, thinking. Lindverne has six, the last of them on **1** |
+| **3** to **7** | a mood: happy, sad, shy, surprised, thinking. It is played whole; hold the key and it goes on until you let go of it, whatever else you press meanwhile. Sunbringer has four: happy, shy, special, thinking. Lindverne and Campus Lead have six, the last of them on **1** |
 | **R T Y U I O P J** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking, and happy with her eyes shut. Again, and it is off |
 | **G** | she looks at the camera, whatever she does; again, and she no longer does. Off whenever the viewer starts |
 | **W A S D** | drive her over the stage, as you see her: she runs. **Shift** to sprint, **Ctrl** to walk. Let go, and she comes to stand |
@@ -38,7 +38,7 @@ Double-click `Open Sunna.cmd` or `Open Sunbringer.cmd` in the project's folder f
 | **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves. Driven, she keeps her way until you press anew or turn the camera |
 | **F12** | saves a picture of what you see, without the buttons, in the folder `pictures`, and says where it is |
 | **V** | her next outfit; she goes on with what she does, from the same moment. Its button says which one she wears |
-| **F5** | her next form, by the game's own clip for it: one leaves while the other comes. Driven, or pressed again meanwhile, she is there at once. Its button says who is there; Sunna has one form only ([how](docs/forms.md)) |
+| **F5** | her next form: from Sunbringer to Lindverne, to Campus Lead, and to Sunbringer again. With **Shift**, also with a click on its button, it goes the other way round; but not while **Shift** has her sprint. Between Sunbringer and Lindverne the game has clips for it, in which one leaves while the other comes. Into Campus Lead and out of her it has none: she is there at once, as anybody is who is driven, or if you press again meanwhile. Its button says who is there; Sunna has one form only ([how](docs/forms.md)) |
 | **B** | the other stage: the plain one, or the background of her ultimate. Sunbringer has the plain one only ([why](#game-data)), and a card says so |
 | **L** | the list of all her clips, with the reason why one cannot be played, and in which outfits a dance is. Type to search it; **Up**, **Down** and **Enter** or a click pick one |
 | **H** | hides the buttons and the list, and shows them again |
@@ -92,10 +92,11 @@ tools\extract_character.cmd Summer Sunna
 ```
 
 This writes `assets\characters\Sunna.character` (285 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
-For Sunbringer it is `tools\extract_character.cmd Sunbringer Sunbringer`, which writes `Sunbringer.character` (268 MB): herself in her default outfit, without Lindverne, who hangs on the same figure in the game.
+For Sunbringer it is `tools\extract_character.cmd Sunbringer Sunbringer`, which writes `Sunbringer.character` (268 MB): herself in her default outfit, without Lindverne, who hangs on the same figure in the menus of the game.
 Beside it goes a file for each other outfit: `Sunna.Cuteness.outfit` (29 MB), `Sunna.Tea-Break.outfit` (126 MB) and `Sunbringer.Moonlit.outfit` (69 MB); it holds only what the outfit does not share with the default one, so the two are
 always made together. If one is missing or damaged, the others can be worn all the same.
-Her form Lindverne is taken along, into `Sunbringer.Lindverne.form` (214 MB) and `Sunbringer.Lindverne.Moonlit.outfit` (52 MB), laid out as the others are. Without them **F5** says on a card what is missing.
+Her forms are taken along: Lindverne into `Sunbringer.Lindverne.form` (214 MB) and `Sunbringer.Lindverne.Moonlit.outfit` (52 MB), Campus Lead into `Sunbringer.Campus-Lead.form` (144 MB) and
+`Sunbringer.Campus-Lead.Moonlit.outfit` (142 MB), all laid out as the others are. If one of them is missing or damaged, the others can be chosen all the same; without any, **F5** says so on a card.
 What is in such files is written down in `src\character.h`, and how an outfit is put on in `docs\outfits.md`.
 Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage, and **B** says so on a card;
 if it is damaged, a card says that for a while, with the reason. Only a character whose ultimate has a flat picture behind it in the game can have one, as Sunna's
@@ -105,7 +106,7 @@ reason. One that is made for one outfit alone can be picked in that. The tool al
 
 `tools\extract_character.cmd Summer --controller` prints how the game goes from clip to clip: of each state of a controller its clip, and each way
 into another, from which frame, for what, into which frame and over how long. It takes the figure in town; name another after it, such as one of
-the cat or of Lindverne, and one that is not there has it list which are. It writes no file.
+the cat or of a form, and one that is not there has it list which are. It writes no file.
 
 A check holds back commits, merges and pushes with game data in them, or files made from it: the hooks in `.githooks` run
 `tools/check_commit.py`, which lets only small text files of our own kinds through, and none that look like data written out.

@@ -1,7 +1,7 @@
 # How somebody changes into another form
 
-Sunbringer can be Lindverne too. In the menus the two stand in one figure, but Lindverne has a figure of her own there and in town, with a skeleton (`Bip002`), clips, controllers, moods and outfits of her
-own. So here **a form is a character by herself**; why, is in [the decision](adr/0004-a-form-is-a-character-by-herself.md).
+Sunbringer can be Lindverne and Campus Lead too. In a fight all three stand in one figure, and in the menus she and Lindverne do; but each has a figure of her own in the menus and in town, with a skeleton
+(`Bip002`, `Bip003`), clips, controllers, moods and outfits of her own. So here **a form is a character by herself**; why, is in [the decision](adr/0004-a-form-is-a-character-by-herself.md).
 
 ## In the data
 
@@ -15,14 +15,19 @@ own. So here **a form is a character by herself**; why, is in [the decision](adr
 A form shares nothing with the character's file, so each can be read, and refused, without the other. The names of files have a dash for a blank and never a dot within a name: so the outfits of
 `NAME` are those with one word between it and `.outfit`, and `NAME.FORM.OUTFIT.outfit` is none of them (`find_beside` in `src/game_data.c`).
 
-`tools/extract_character` takes them all at once. It finds the forms by the figure: whoever else has parts in the character's, and a figure of her own in the menus, is one (`Forms.cs`).
+`tools/extract_character` takes them all at once. It finds the forms by the figure: whoever else has parts in the character's, in the menus or in a fight, and a figure of her own in the menus, is one (`Forms.cs`). Campus Lead
+is in that of the fight alone.
 
 ## In the viewer
 
 All forms are loaded as the viewer starts, with their outfits (`Form` and `Outfit` in `src/somebody.h`). The outfits of the form that is there go along together, as ever. **The others stand still and cost no
-time**: with Lindverne beside her a picture took 0.84 ms instead of 0.83. They cost memory, some 260 MB for her in both outfits.
+time**: with Lindverne beside her a picture took 0.84 ms instead of 0.83. They cost memory, some 260 MB for each in both outfits.
 
-**F5** changes into the next form. The outfit of the same name stays on, if she has it; the expression and the gaze stay too, if she has them. Which form was there is remembered, with the outfit.
+**F5** changes into the next form: from Sunbringer to Lindverne, to Campus Lead, and to Sunbringer again. That is from the tallest to the smallest as they are built (1.89, 1.68 and 1.40 m), whoever the character is by themselves
+first. It is the order of the game too, which numbers the sizes of their figures 03, 02 and 01. **Shift** with F5, or with a click on the button, goes the other way round. While she is driven at a sprint Shift is for that
+alone, and F5 goes on as without it. A form that cannot be used is passed over.
+
+The outfit of the same name stays on, if she has it; the expression and the gaze stay too, if she has them. Which form was there is remembered, with the outfit.
 Looked back at, everything is as it was then: the form, whoever was leaving, the camera's view of them, the buttons and the list.
 
 ### By the game's own clip
@@ -44,18 +49,32 @@ did, for some 0.3 s, and the other waits under the ground for it. While somebody
 
 The viewer never begins with the clip. A view of her body or face (**F1** to **F4**) waits until the other is gone, and then goes over to her.
 
+**Into Campus Lead and out of her there is no such clip**: none of the game's turns another form into her alone, or her into another. So she is there at once, where the other stood, and stands.
+
 The fights have clips for it as well, `P1SwitchToP2` and `P2SwitchToP1`. In them whoever leaves runs 9 m away, and they belong to attacks (#38).
 
 ## What is Lindverne's own
 
 - **Moods**: angry, happy, sad, two that are called special, and thinking, on **3** to **7** and **1**: she has no dance. No mood gets a key that does something else.
-- **Moonlit** has no clips of its own for her. What only that outfit has swings by its settings.
+- **Moonlit** has nothing that is laid over her clips. What only that outfit has swings by its settings. It has four clips more: waiting and its beginning, which can be played in both outfits, and two poses.
 - **Driven**, she has numbers of her own (`docs/driving.md`), and is slower than Sunbringer at a run and a sprint, as her clips are.
+
+## What is Campus Lead's own
+
+- **Moods**: angry, happy, sad, shy, special and thinking, on **3** to **7** and **1**, and seven expressions. She has no dance.
+- **Her weapon**, a shield that folds out into four leaves, is seen where the game shows it in the menus: in the three clips of a signal search, sitting on it in the second and third of "Chosen", and in the default
+  outfit on the main page. In the other clips of the menus the game has it under the floor, though it is switched on; and her figure in town has none, so she walks and stands without it, also in her moods. So it is in the
+  file without size, and those six clips give it one. As she passes into such a clip or out of it, it grows and shrinks for up to 0.35 s; the game would have it come up through the floor. In the clips of a
+  fight, which can be picked from the list, it is not seen yet (#38).
+- **Moonlit** has a main page of its own, which is played instead of the default outfit's, without the weapon. Waiting (`MC_AFK`) has Moonlit's name and can be played in both outfits; two poses can be in Moonlit alone.
+- On the main page she stands 7 to 9 m above the floor, much as Sunbringer does, and so out of the picture: the game has a camera of its own there.
+- **Driven**, she has numbers of her own, and is the slowest of the three at a run and a sprint, as her clips are.
+- Some of her clips are in the game twice, one of the two with next to nothing of hers. Such a one is left out.
 
 ## What is not there
 
-- **Her weapon.** It is seen in fights alone, as Sunbringer's lance is, and goes with her attacks (#38).
-- **A background of her ultimate**: the game has no flat picture for it.
-- `Gal_Facial_Angry` with her body and `SL_Attack_Execute_02` cannot be unpacked; the list says so.
-- Some pieces for her chest that would have to be moved, and not only turned; two strings there swing in Moonlit alone.
-- In `SL_Attack_Execute_03` the game's clip has her under the ground, with her head metres away, as it begins and ends. It is played as it is.
+- **Lindverne's weapon.** It is seen in fights alone, as Sunbringer's lance is, and goes with her attacks (#38). In the menus the game has it switched off.
+- **A background of their ultimates**: the game has no flat picture for one.
+- `Gal_Facial_Angry` with the body cannot be unpacked for either of them, nor Lindverne's `SL_Attack_Execute_02`; the list says so.
+- Some pieces for Lindverne's chest that would have to be moved, and not only turned; two strings there swing in Moonlit alone.
+- In `SL_Attack_Execute_03` the game's clip has Lindverne under the ground, with her head metres away, as it begins and ends. It is played as it is.

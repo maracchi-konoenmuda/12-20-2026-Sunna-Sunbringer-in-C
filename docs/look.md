@@ -112,6 +112,7 @@ Of Sunbringer in her default outfit no such value is left: what her materials ha
 - **Her lance.** It is a part of her figure in the menus, but hidden there and not on her figure in town. When the game shows it is a matter of her attacks (#38).
 - **Three shimmers about the lance** (`Sunbringer_Weapon_FX`), which are effects and go with it.
 - **All of Lindverne**, who hangs on the same figure: she has files of her own (`docs/forms.md`). Of her weapon the same holds as of the lance (#38).
+  Campus Lead's weapon is drawn, in the clips of the menus in which the game shows it.
 
 ## What differs from the trailer
 

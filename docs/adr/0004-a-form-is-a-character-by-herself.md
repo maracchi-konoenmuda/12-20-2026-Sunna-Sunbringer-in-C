@@ -1,7 +1,7 @@
 # A form is a character by herself, with outfits of her own
 
-Sunbringer can be Lindverne and Campus Lead too (#35, #36). The glossary called the three figures in one model, and so they stand in the menus. But the game's data has each of them with
-a skeleton of her own (`Bip001`, `Bip002`, `Bip003`), and Lindverne with figures, controllers, clips, moods and ways of being driven of her own, in both outfits. Nearly all of
+Sunbringer can be Lindverne and Campus Lead too (#35, #36). The glossary called the three figures in one model, and so they stand in a fight; in the menus Sunbringer and Lindverne do. But the game's data has each of them with
+a skeleton of her own (`Bip001`, `Bip002`, `Bip003`), and Lindverne and Campus Lead with figures, controllers, clips, moods and ways of being driven of their own, in both outfits. Nearly all of
 Lindverne's clips show her alone; it is those in which one comes for the other that show two.
 
 So a form is held as a character is: a file of her own, laid out like a character's, with files for her outfits beside it. The viewer has each character's forms in a list, each form's outfits in
