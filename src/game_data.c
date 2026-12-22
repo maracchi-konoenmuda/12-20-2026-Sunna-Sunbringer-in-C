@@ -5,14 +5,23 @@
 #include <stdio.h>
 #include <string.h>
 
+// The folder the viewer lies in. Gives the name it has there.
+static const char *own_program(char program[MAX_PATH])
+{
+    *program = 0;
+    GetModuleFileNameA(nullptr, program, MAX_PATH);
+    char *name = strrchr(program, '\\');
+    if (!name)
+        return "";
+    *name = 0;
+    return name + 1;
+}
+
 // The project's own folder for game data. Too long a name ends up cut off, and so is not found.
 static void own_assets(char *folder, size_t size)
 {
-    char program[MAX_PATH] = "";
-    GetModuleFileNameA(nullptr, program, sizeof program);
-    char *name = strrchr(program, '\\');
-    if (name)
-        *name = 0;
+    char program[MAX_PATH];
+    own_program(program);
     snprintf(folder, size, "%s\\..\\assets", program);
 }
 
@@ -39,7 +48,7 @@ static void find_first(const char *folder, const char *wanted, GameData *data)
 
 GameData game_data_find(const char *assets, const char *character)
 {
-    char given[MAX_PATH + 16], folder[MAX_PATH], wanted[2 * MAX_PATH + 32];
+    char given[MAX_PATH + 16], folder[MAX_PATH], wanted[2 * MAX_PATH + 32], program[MAX_PATH], whose[MAX_PATH];
     if (assets)
         snprintf(given, sizeof given, "%s", assets);
     else
@@ -47,10 +56,15 @@ GameData game_data_find(const char *assets, const char *character)
     DWORD length = GetFullPathNameA(given, sizeof folder, folder, nullptr);
     if (!length || length >= sizeof folder)
         snprintf(folder, sizeof folder, "%.200s", given);
-    snprintf(wanted, sizeof wanted, "%s\\characters\\%.200s.character", folder, character ? character : "*");
-
     GameData data = {};
+    snprintf(whose, sizeof whose, "%s", own_program(program));  // "NAME_viewer.exe"
+    whose[strcspn(whose, "_.")] = 0;
+    snprintf(wanted, sizeof wanted, "%s\\characters\\%.200s.character", folder, character ? character : whose);
     find_first(folder, wanted, &data);
+    if (!data.found && !character) {
+        snprintf(wanted, sizeof wanted, "%s\\characters\\*.character", folder);
+        find_first(folder, wanted, &data);
+    }
     if (data.found)
         return data;
     snprintf(data.told, sizeof data.told,

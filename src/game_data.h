@@ -12,7 +12,8 @@ typedef struct GameData {
 } GameData;
 
 // Looks in that folder, or for null in "assets" of the project, one up from the folder the viewer lies in. There it looks for the
-// character of that name, or for null for the first of all in the order of their names.
+// character of that name. For null it is the one the viewer is called after, NAME_viewer.exe, or without such a file the first of all in the
+// order of their names.
 GameData game_data_find(const char *assets, const char *character);
 
 // Says in told that the file that was found cannot be used, and why.

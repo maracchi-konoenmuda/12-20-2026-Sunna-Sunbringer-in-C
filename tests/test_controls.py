@@ -12,7 +12,7 @@ from made_up import (DANCE, EXPRESSION, MOOD, OTHER, POSITION, SHAPE, STAND, box
 WHY = "It is made for another outfit, which is not here yet."
 
 
-def somebody():
+def somebody(called="Somebody"):
     """Two dances, five moods, seven faces and thirty walks, as many as the real one has buttons for."""
     moods = ["Happy", "Sad", "Shy", "Surprised", "Thinking"]
     faces = ["Angry", "Happy", "Idle", "Sad", "Shy", "Surprised", "Thinking"]
@@ -26,7 +26,8 @@ def somebody():
         *(clip(f"Ani_Walk_{i:02}", OTHER, still, 2, plain=f"Walk {i}", group="Walks", button="") for i in range(1, 31)),
         clip_not_to_be_played("Other_Ani_Walk", WHY, plain="Walk", group="Another outfit"),
     ]
-    return character(shapes=[shape("smile", [(0, (0, 0, 0))])], parts=[part("body", *box((-0.1, 0, -0.1), (0.1, 0.5, 0.1)))], clips=clips)
+    return character(called, shapes=[shape("smile"
+, [(0, (0, 0, 0))])], parts=[part("body", *box((-0.1, 0, -0.1), (0.1, 0.5, 0.1)))], clips=clips)
 
 
 class Shown(HiddenRun):
@@ -174,10 +175,36 @@ class TheButtons(Shown):
                 bright = [sum(seen.pixel(x, y)) / 3 for x in range(left + 3, right - 3) for y in range(top + 3, bottom - 3)]
                 self.assertGreater(max(bright) - min(bright), 110, (scale, name))
 
-    def test_the_one_for_the_stage_is_there_if_there_is_another_stage(self):
+    def test_there_is_a_heading_over_dances_only_if_there_are_any(self):
+        """Who has none still can be made to stand, by a button of its own at the top."""
+        self.after("")
+        self.assertIn("Dance - Stand", self.buttons())
+        still = [track(POSITION, 0, (0, 1, 0))]
+        clips = [clip("Ani_Idle", STAND, still, 2, button="Stand"), clip("Ani_Happy_Start", MOOD, still, 2, button="Happy")]
+        body = character(parts=[part("body", *box((-0.1, 0, -0.1), (0.1, 0.5, 0.1)))], clips=clips)
+        done = self.run_viewer("report now.txt\n", character=body, buttons=True)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.now = self.report("now.txt")
+        self.assertFalse([name for name in self.buttons() if "Dance" in name])
+        (left, top, _, bottom), key, on = self.buttons()["Stand"]
+        self.assertEqual((key, on), ("0", True))
+        self.assertLess(top, 30, "there is room kept for a heading")
+        self.assertGreater(self.button("Happy")[0][1], bottom + 10, "its own heading has no room")
+
+    def test_the_one_for_the_stage_says_whether_there_is_another(self):
         for stage, there in ((self.background, True), (None, False)):
             self.after("", stage=stage)
-            self.assertEqual("Ultimate stage" in self.buttons(), there)
+            self.assertEqual(("Ultimate stage" in self.buttons(), "One stage only" in self.buttons()), (there, not there))
+            self.assertNotIn("card", self.now)
+        by_key = self.after("press B\n", stage=None)
+        middle = self.middle(self.button("One stage only")[0])
+        self.assertTrue(self.button("One stage only")[2], "it is not seen to have been pressed")
+        for now in (by_key, self.after(f"click {middle}\n", stage=None), self.after(f"click {middle}\n", "--window", stage=None)):
+            self.assertEqual(now["stage"], "dream world")
+            for words in ("There is no second stage", "Somebody", "README.md"):
+                self.assertIn(words, now["card"])
+        self.assertNotIn("card", self.after("press B\nwait 30\n", stage=None))
+        self.assertFalse(self.button("One stage only")[2])
         self.after("")
         middle = self.middle(self.button("Ultimate stage")[0])
         for options in ((), ("--window",)):
@@ -224,6 +251,31 @@ class LastChoices(Shown):
         self.assertEqual(self.after("", "--choices", "kept.txt")["stage"], "ultimate background", "it is back, and so is the choice")
         self.after("press B\n", "--choices", "kept.txt")
         self.assertEqual(self.after("", "--choices", "kept.txt")["stage"], "dream world")
+
+    def test_what_is_chosen_with_one_character_changes_nothing_with_another(self):
+        """Each has a room of their own, and one file keeps what was chosen in all of them."""
+        def with_them(name, script):
+            done = self.run_viewer(f"{script}report now.txt\n", "--choices", "kept.txt", character=somebody(name), stage=self.background, buttons=True)
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            now = self.report("now.txt")
+            self.assertEqual(now["character"], name)
+            return {what: now[what].split(",")[0] for what in ("stage", "buttons", "list", "expression")}
+        zoe = with_them("Zoe", "press R\npress B\npress L\n")
+        self.assertEqual(zoe, {"stage": "ultimate background", "buttons": "shown", "list": "open", "expression": "Face_Angry"})
+        abby = with_them("Abby", "")
+        self.assertEqual(abby, {"stage": "dream world", "buttons": "shown", "list": "shut", "expression": "that of the clip"})
+        abby = with_them("Abby", "press Y\npress H\n")
+        self.assertEqual(with_them("Zoe", ""), zoe)
+        self.assertEqual(with_them("Abby", ""), abby)
+
+    def test_what_was_chosen_while_there_was_one_room_counts_until_something_else_is(self):
+        """Then nobody's name stood beside it."""
+        (self.folder / "kept.txt").write_text("stage: ultimate background\nbuttons: hidden\nlist: shut\n", encoding="utf-8")
+        now = self.after("", "--choices", "kept.txt")
+        self.assertEqual((now["stage"], now["buttons"]), ("ultimate background", "hidden"))
+        self.after("press B\npress H\n", "--choices", "kept.txt")
+        now = self.after("", "--choices", "kept.txt")
+        self.assertEqual((now["stage"], now["buttons"]), ("dream world", "shown"))
 
     def test_what_is_not_known_is_kept_and_what_makes_no_sense_does_no_harm(self):
         kept = self.folder / "kept.txt"
