@@ -15,6 +15,9 @@ static const BYTE kTakeUpPs[] = {
 static const BYTE kTakeDepthPs[] = {
 #embed "take_depth_ps.cso"
 };
+static const BYTE kFloorPs[] = {
+#embed "floor_ps.cso"
+};
 static const BYTE kTakeBrightPs[] = {
 #embed "take_bright_ps.cso"
 };
@@ -30,6 +33,7 @@ static const BYTE kLayOverPs[] = {
 
 // What of the light spreads, how much of it, and how much each wider spread adds: set by eye beside footage of the game.
 static const float kSpreadsFrom = 1.0f, kSpreadsMuch = 0.3f, kWider = 0.8f;
+static const float kFloor = -0.01f;  // metres: a little lower than it is, so that what lies on it is before it
 static const DXGI_FORMAT kLight = DXGI_FORMAT_R16G16B16A16_FLOAT;
 
 // As effect.hlsl has it.
@@ -78,12 +82,13 @@ struct EffectsCard {
     Reason why;  // the first was
 
     ID3D11VertexShader *whole_vs;
-    ID3D11PixelShader *take_up, *take_depth, *take_bright, *shrink, *grow, *lay_over;
+    ID3D11PixelShader *take_up, *floor, *take_depth, *take_bright, *shrink, *grow, *lay_over;
     ID3D11Buffer *whole;
     ID3D11SamplerState *held, *single;
     CardTexture no_shadow;
     ID3D11BlendState *added, *colours_only;
     ID3D11RasterizerState *all_sides;
+    ID3D11DepthStencilState *floor_hides;
 
     Target targets[TARGETS];
     ID3D11Buffer *corners, *indices;
@@ -113,7 +118,7 @@ static HRESULT create_own_passes(EffectsCard *card, ID3D11Device *device)
         const BYTE *bytes;
         size_t size;
         ID3D11PixelShader **made;
-    } kPasses[] = {{kTakeUpPs, sizeof kTakeUpPs, &card->take_up}, {kTakeDepthPs, sizeof kTakeDepthPs, &card->take_depth},
+    } kPasses[] = {{kTakeUpPs, sizeof kTakeUpPs, &card->take_up}, {kFloorPs, sizeof kFloorPs, &card->floor}, {kTakeDepthPs, sizeof kTakeDepthPs, &card->take_depth},
         {kTakeBrightPs, sizeof kTakeBrightPs, &card->take_bright}, {kShrinkPs, sizeof kShrinkPs, &card->shrink},
         {kGrowPs, sizeof kGrowPs, &card->grow}, {kLayOverPs, sizeof kLayOverPs, &card->lay_over}};
     HRESULT result = ID3D11Device_CreateVertexShader(device, kWholeVs, sizeof kWholeVs, nullptr, &card->whole_vs);
@@ -141,6 +146,9 @@ static HRESULT create_own_passes(EffectsCard *card, ID3D11Device *device)
     D3D11_RASTERIZER_DESC sides = {.FillMode = D3D11_FILL_SOLID, .CullMode = D3D11_CULL_NONE, .DepthClipEnable = TRUE};
     if (SUCCEEDED(result))
         result = ID3D11Device_CreateRasterizerState(device, &sides, &card->all_sides);
+    D3D11_DEPTH_STENCIL_DESC hides = {.DepthEnable = TRUE, .DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL, .DepthFunc = D3D11_COMPARISON_LESS};
+    if (SUCCEEDED(result))
+        result = ID3D11Device_CreateDepthStencilState(device, &hides, &card->floor_hides);
     return result;
 }
 
@@ -338,6 +346,8 @@ void effects_let_go(EffectsCard *card)
     RELEASE(card->shrink);
     RELEASE(card->take_bright);
     RELEASE(card->take_depth);
+    RELEASE(card->floor);
+    RELEASE(card->floor_hides);
     RELEASE(card->take_up);
     RELEASE(card->whole_vs);
     free(card);
@@ -439,7 +449,7 @@ static Numbers numbers_of(const Canvas *canvas, const Frame *frame)
         back_of[i][3] = (i < 3 ? d[i] : 0) - (i < 3 ? at[i] : 1) * a / b;
     }
     Numbers numbers = {.of = {[MOVING_EYE] = {e.x, e.y, e.z}, [MOVING_SIZE] = {w, h, 1 / w, 1 / h}, [MOVING_SIZE_AND_MORE] = {w, h, 1 + 1 / w, 1 + 1 / h},
-        [MOVING_DEPTH] = {1 - f / n, f / n, (1 - f / n) / f, 1 / n}, [MOVING_PLANES] = {1, n, f, 1 / f}}};
+        [MOVING_DEPTH] = {1 - f / n, f / n, (1 - f / n) / f, 1 / n}, [MOVING_PLANES] = {-1, n, f, 1 / f}}};
     put_columns(view, numbers.of[MOVING_VIEW]);
     put_columns(projection, numbers.of[MOVING_PROJECTION]);
     put_columns(both_of, numbers.of[MOVING_TO_PICTURE]);
@@ -468,6 +478,37 @@ static void draw_whole(EffectsCard *card, const Canvas *canvas, ID3D11PixelShade
     ID3D11DeviceContext_PSSetShaderResources(context, 0, 3, from);
     ID3D11DeviceContext_Draw(context, 3, 0);
     ID3D11DeviceContext_PSSetShaderResources(context, 0, 3, nothing);
+}
+
+static void unset_all(const Canvas *canvas)
+{
+    ID3D11DeviceContext_ClearState(canvas->context);
+    ID3D11DeviceContext_IASetPrimitiveTopology(canvas->context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+}
+
+// Puts the floor into the depth, where only the figures are: so it hides what of an effect is below it, and smoke fades out above it.
+static void lay_floor(EffectsCard *card, const Canvas *canvas, const Sight *sight)
+{
+    if (sight->position.y <= kFloor)
+        return;
+    ID3D11DeviceContext *context = canvas->context;
+    Vector ahead = unit(from_to(sight->position, sight->target)), up = cross(ahead, unit(cross((Vector){0, 1, 0}, ahead)));
+    float h = (float)canvas->height, n = canvas->nearest, f = canvas->furthest, high = tanf(sight->height_of_view / 2);
+    // At so much of one over the metres ahead the depth is f / (f - n) less n * f / (f - n) of it. The way through a pixel goes down by ahead.y and,
+    // from the middle to the upper edge, by high * up.y; to the side it does not, as the camera is never tilted.
+    float falls = n * f / (f - n) / (sight->position.y - kFloor);
+    Whole depth = {{0, -2 / h * high * up.y * falls}, f / (f - n) + (ahead.y + high * up.y) * falls, 0};
+    ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)card->whole, 0, nullptr, &depth, 0, 0);
+    D3D11_VIEWPORT view = {0, 0, (float)canvas->width, h, 0, 1};
+    ID3D11DeviceContext_RSSetViewports(context, 1, &view);
+    ID3D11DeviceContext_RSSetState(context, card->all_sides);
+    ID3D11DeviceContext_OMSetRenderTargets(context, 0, nullptr, canvas->hides);
+    ID3D11DeviceContext_OMSetDepthStencilState(context, card->floor_hides, 0);
+    ID3D11DeviceContext_VSSetShader(context, card->whole_vs, nullptr, 0);
+    ID3D11DeviceContext_PSSetShader(context, card->floor, nullptr, 0);
+    ID3D11DeviceContext_PSSetConstantBuffers(context, 0, 1, &card->whole);
+    ID3D11DeviceContext_Draw(context, 3, 0);
+    unset_all(canvas);
 }
 
 static void set_numbers(const EffectPass *pass, const CardPass *on_card, const Canvas *canvas, const Numbers *numbers)
@@ -548,12 +589,6 @@ static void draw_pieces(EffectsCard *card, const Canvas *canvas, const EffectsSe
     }
 }
 
-static void unset_all(const Canvas *canvas)
-{
-    ID3D11DeviceContext_ClearState(canvas->context);
-    ID3D11DeviceContext_IASetPrimitiveTopology(canvas->context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-}
-
 // What is too bright, at half the size, then smaller and smaller; and back up, each laid over the next larger.
 static void spread_light(EffectsCard *card, const Canvas *canvas)
 {
@@ -580,6 +615,7 @@ static void draw_all(EffectsCard *card, const Canvas *canvas, const Frame *frame
     unset_all(canvas);
     draw_whole(card, canvas, card->take_up, targets[TARGET_POINTS].target, w, h,
         (ID3D11ShaderResourceView *[]){canvas->before, nullptr, nullptr}, pixel, nullptr);
+    lay_floor(card, canvas, &frame->sight);
     draw_whole(card, canvas, card->take_depth, targets[TARGET_DEPTH].target, w, h,
         (ID3D11ShaderResourceView *[]){canvas->depth, nullptr, nullptr}, pixel, nullptr);
     ID3D11DeviceContext_OMSetRenderTargets(context, 1, &targets[TARGET_POINTS].target, canvas->hides);

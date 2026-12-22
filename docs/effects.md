@@ -29,6 +29,9 @@ the same picture.
 `src/effects_d3d11.c`, only while something of an effect is to be seen; otherwise a picture is drawn as if there were none. Light adds up beyond white, what is brighter than white
 spreads, and what is behind a bend is moved aside. The buttons are drawn afterwards, so nothing of that touches them.
 
+The floor of our stages is only painted. For effects it is put into the depth as well, on both stages: it hides what is below it, and smoke fades out above it as the game's
+programs have it. A sheet that bends and stands in the floor therefore ends in a straight line there, in the game too.
+
 ## What is wrong or left out
 
 A file that is damaged or missing is told on a card as the viewer starts, and she is seen without effects. The report of a script (`src/script.h`) says what is seen of each effect,

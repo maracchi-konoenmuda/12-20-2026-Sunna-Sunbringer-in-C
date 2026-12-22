@@ -128,7 +128,7 @@ typedef enum MovingKind {
     MOVING_SIZE = 5,             // of the picture: width, height, and one over each
     MOVING_SIZE_AND_MORE = 6,    // width, height, and 1 more than one over each
     MOVING_DEPTH = 7,            // what makes metres of a depth: 1 - far / near, far / near, and both over far
-    MOVING_PLANES = 8,           // 1, near, far, one over far
+    MOVING_PLANES = 8,           // -1, as the upper edge of the picture is its beginning and yet up is up in it; near, far, one over far
     MOVING_SECONDS = 9,          // since the effect began
     MOVING_SHOWS = 10,           // how much of it shows while it comes or goes: from 0 to 1
     MOVING_KINDS = 11,

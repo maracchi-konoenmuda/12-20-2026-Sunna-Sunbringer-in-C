@@ -24,6 +24,13 @@ float4 take_up_ps(float4 at : SV_Position, uint which : SV_SampleIndex) : SV_Tar
     return float4(points.Load(int2(at.xy), which).rgb, 1);
 }
 
+// How far away the floor is, which lies under the whole stage without being a thing of its own. The depth of anything flat grows evenly over the
+// picture: by the first number for each pixel to the right, by the second for each one down, and from the third on. Above the horizon it is past 1.
+float floor_ps(float4 at : SV_Position) : SV_Depth
+{
+    return saturate(dot(pixel, at.xy) + from);
+}
+
 // The nearest at any point of a pixel. The game's programs look for it in the first number or in the second.
 float2 take_depth_ps(float4 at : SV_Position) : SV_Target
 {
@@ -81,11 +88,12 @@ float3 from_aside(float2 uv, float2 aside, float3 own)
 }
 
 // As the game's last pass ("UberPost"): what is behind a bend is taken from a tenth of it aside, red and blue a little more and a little less
-// where it is to part them; and the light that has spread is added.
+// where it is to part them; and the light that has spread is added. The game's pictures begin at the lower edge and ours at the upper one: so
+// what is further up there is further down here.
 float4 lay_over_ps(float4 at : SV_Position) : SV_Target
 {
     float2 uv = at.xy * pixel;
-    float3 bend = bends.SampleLevel(held, uv, 0).xyz * float3(0.1, 0.1, 1);
+    float3 bend = bends.SampleLevel(held, uv, 0).xyz * float3(0.1, -0.1, 1);
     float3 light = read.Load(int3(at.xy, 0)).rgb;
     if (any(bend.xy)) {
         float3 own = light;

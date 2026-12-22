@@ -138,7 +138,7 @@ static bool read_passes(EffectsFile *effects, Reader *reader)
             if (!textures)
                 return false;
             for (uint32_t n = 0; n < use->textures; n++)
-                if (textures[n].slot >= MOST_TEXTURES_USED || 
+                if (textures[n].slot >= MOST_TEXTURES_USED ||
                     (textures[n].sampler != NO_SAMPLER && textures[n].sampler >= MOST_TEXTURES_USED) || textures[n].texture < TEXTURE_IS_SHADOW ||
                     textures[n].texture >= (int64_t)effects->head->textures)
                     return refuse(reader->why, "pass %u has a texture that is not there.", i);

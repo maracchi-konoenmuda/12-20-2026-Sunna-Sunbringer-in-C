@@ -4,7 +4,8 @@ cbuffer Moving : register(b0)
     float4x4 to_picture;
     float shows;
     float seconds;
-    float2 gap;
+    float way_up;
+    float gap;
     float4 depth_numbers;
     float4 size;
     float4x4 to_view;
@@ -51,10 +52,15 @@ float4 near_not_ps(Pixel pixel) : SV_Target
     return float4(pixel.colour.rgb, mul(to_view, float4(pixel.on_stage, 1)).z < -2 ? pixel.colour.a * shows : 0);
 }
 
-// How many metres behind the pixel something is.
+// How many metres behind the pixel something is, by where in the picture that is.
+float behind(Pixel pixel, float2 at)
+{
+    return 1 / (depth_numbers.z * depths.Sample(nearest, at) + depth_numbers.w) - pixel.place.w;
+}
+
 float behind(Pixel pixel)
 {
-    return 1 / (depth_numbers.z * depths.Sample(nearest, pixel.place.xy * size.zw) + depth_numbers.w) - pixel.place.w;
+    return behind(pixel, pixel.place.xy * size.zw);
 }
 
 // The same, but only where nothing is within a metre behind it.
@@ -63,13 +69,21 @@ float4 far_from_all_ps(Pixel pixel) : SV_Target
     return float4(pixel.colour.rgb, behind(pixel) > 1 ? pixel.colour.a * shows : 0);
 }
 
+// The same again, but some of the game's work out where in the picture they are, and are told for it which way up that lies.
+float4 far_by_its_place_ps(Pixel pixel) : SV_Target
+{
+    float4 seen = mul(to_picture, float4(pixel.on_stage, 1));
+    float2 at = 0.5 + 0.5 * float2(seen.x, seen.y * way_up) / seen.w;
+    return float4(pixel.colour.rgb, behind(pixel, at) > 1 ? pixel.colour.a * shows : 0);
+}
+
 float4 painted_ps(Pixel pixel) : SV_Target
 {
     return painting.Sample(smooth, pixel.uv.xy) * pixel.colour * shows;
 }
 
-// Moves what is behind it to the right by a tenth of the colour's red. As the game's do, it finds out by itself what is before it.
+// Moves what is behind it to the right by a tenth of the colour's red, and up by a tenth of its green. The game counts upwards. As the game's do, it finds out by itself what is before it.
 float4 bends_ps(Pixel pixel) : SV_Target
 {
-    return float4(-pixel.colour.r, 0, 0, 1) * (behind(pixel) > 0 ? shows : 0);
+    return float4(-pixel.colour.r, -pixel.colour.g, 0, 1) * (behind(pixel) > 0 ? shows : 0);
 }

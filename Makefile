@@ -13,7 +13,7 @@ OBJECTS := $(patsubst src/%.c,$(OUT)/%.o,$(wildcard src/*.c))
 SHADERS := $(addprefix $(OUT)/,full_vs.cso stage_ps.cso backdrop_ps.cso overlay_ps.cso)
 FIGURE_SHADERS := $(addprefix $(OUT)/,figure_vs.cso painted_ps.cso drawn_ps.cso line_vs.cso line_ps.cso shadow_vs.cso)
 GLOW_SHADERS := $(addprefix $(OUT)/,gather_ps.cso smaller_ps.cso larger_ps.cso glow_ps.cso)
-EFFECT_SHADERS := $(addprefix $(OUT)/,effect_whole_vs.cso take_up_ps.cso take_depth_ps.cso take_bright_ps.cso shrink_ps.cso grow_ps.cso lay_over_ps.cso)
+EFFECT_SHADERS := $(addprefix $(OUT)/,effect_whole_vs.cso take_up_ps.cso floor_ps.cso take_depth_ps.cso take_bright_ps.cso shrink_ps.cso grow_ps.cso lay_over_ps.cso)
 FACE_SHADERS := $(addprefix $(OUT)/,face_ps.cso eyes_ps.cso face_line_ps.cso hair_shade_vs.cso hair_shade_ps.cso)
 
 build/sunna_viewer.exe: $(OBJECTS) $(OUT)/viewer_manifest.o

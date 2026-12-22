@@ -298,22 +298,34 @@ class Drawn(Seen):
             picture = self.drawn(sheet(effects, (0, 0.8, ahead), size=0.3, material=effects.material("near_not_ps")), effects=effects)
             self.assertEqual(is_red(*picture.pixel(160, 120)), seen, ahead)
 
+    def test_the_floor_hides_what_is_below_it_and_smoke_fades_out_above_it(self):
+        for stage, press in ((None, ""), (made_up.stage(made_up.texture(bytes((230, 230, 230, 255)) * 4, 2, 2)), "press B\n")):
+            for high, function, seen in ((0.1, "flat_ps", True), (-0.1, "flat_ps", False), (0.1, "far_from_all_ps", False), (1.6, "far_from_all_ps", True),
+                                         (0.1, "far_by_its_place_ps", False), (1.6, "far_by_its_place_ps", True)):
+                with self.subTest(high=high, function=function, stage=bool(stage)):
+                    effects = Effects()
+                    effects.begin(effects.effect("low", sheet(effects, (0.7, high, 0), material=effects.material(function), size=0.1)), "strike one", 0)
+                    picture = self.after(f"{press}{FROM_THE_LIST}wait 0.2\n", effects, stage=stage)[1]
+                    self.assertEqual(picture.box_of(is_red) is not None, seen)
+
     def test_a_bend_moves_what_is_behind_it_and_nothing_else(self):
-        """One over all the picture moves the body to the right by a tenth of the width, if it is before it, and never the buttons. The light of
-        an effect is moved too."""
-        def seen(bend=None, buttons=False):
+        """One over all the picture moves the body to the right by a tenth of the width, or up by one of the height, if it is before it, and
+        never the buttons. The light of an effect is moved too."""
+        def seen(bend=None, buttons=False, way=(1, 0, 0, 1)):
             effects = Effects()
             sources = [self.cover(effects) if buttons else sheet(effects, (0, 1.8, -1), size=0.2)]
             if bend is not None:
                 bends = effects.material("bends_ps", kind=made_up_effects.BENDS)
-                sources.append(sheet(effects, (0, 0.8, bend), (1, 0, 0, 1), bends, size=9))
+                sources.append(sheet(effects, (0, 0.8, bend), way, bends, size=9))
             effects.begin(effects.effect("bent", *sources, seconds=9), "strike one", 0)
             script = "press L\ntype strike one\npress Enter\npress L\n" if buttons else FROM_THE_LIST
             return self.after(f"{script}wait 0.2\n", effects, "960 720" if buttons else "320 240", buttons=buttons)[1]
         still, moved, before = (seen(bend) for bend in (None, 1, -1))
+        up = seen(1, way=(0, 1, 0, 1))
         for thing in (is_body, is_red):
             left, top, right, bottom = still.box_of(thing)
             self.assertEqual(moved.box_of(thing), (left + 32, top, right + 32, bottom))
+            self.assertEqual(up.box_of(thing), (left, top - 24, right, bottom - 24))
         self.assertEqual(before.box_of(is_body), still.box_of(is_body))
         plain, bent = seen(buttons=True), seen(1, buttons=True)  # over black alone, which looks the same bent
         self.assertIsNotNone(plain.box_of(lambda *colour: max(colour) > 100), "no button is seen")
