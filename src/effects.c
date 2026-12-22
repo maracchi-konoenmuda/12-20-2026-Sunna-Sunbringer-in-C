@@ -46,6 +46,13 @@ static Matrix standing(Spot spot)
     return (Matrix){{{c, 0, s, spot.x}, {0, 1, 0, 0}, {-s, 0, c, spot.z}}};
 }
 
+// Who looks: +x is to the right in the picture, +y up in it, and +z ahead.
+static Matrix looking(const Eye *eye)
+{
+    Vector x = eye->right, y = eye->up, z = eye->ahead, at = eye->at;
+    return (Matrix){{{x.x, y.x, z.x, at.x}, {x.y, y.y, z.y, at.y}, {x.z, y.z, z.z, at.z}}};
+}
+
 static Matrix hanging(const Effect *effect, const Matrix *bone, Spot spot)
 {
     Matrix here = effect->as_bone ? *bone : standing(spot);
@@ -375,12 +382,13 @@ static void stop_showing(Shown *shown)
     played_free(&shown->now);
 }
 
-// Has it be as it was at that time, while they did this. False if there is no memory for it.
-static bool bring_to(Effects *effects, const Begun *begun, const Acts *acts, Shown *shown)
+// Has it be as it was at that time, while they did this, looked at from there. False if there is no memory for it.
+static bool bring_to(Effects *effects, const Begun *begun, const Acts *acts, const Eye *eye, Shown *shown)
 {
     int64_t time = acts->time;
     const EffectsFile *file = &effects->file;
     const Effect *effect = &file->effects[file->beginnings[begun->beginning].effect];
+    bool on_camera = file->beginnings[begun->beginning].on_camera;  // where that was before is not known, and does not matter: only what is seen now is brought there
     int64_t last_step = time / EFFECT_STEP * EFFECT_STEP;
     if (shown->steps.effect && shown->number == begun->number && begun->at + shown->steps.time > last_step && shown->steps.time)
         played_free(&shown->steps);  // it is further on than that: from its beginning again
@@ -394,7 +402,7 @@ static bool bring_to(Effects *effects, const Begun *begun, const Acts *acts, Sho
     steps->let_go = begun->let_go - begun->at;
     for (int64_t at = begun->at + steps->time; at < last_step;) {
         int64_t next = (at / EFFECT_STEP + 1) * EFFECT_STEP;
-        Matrix here = placed(file, begun, next, was_at(effects, begun, next / EFFECT_STEP));
+        Matrix here = placed(file, begun, next, on_camera ? begun->from : was_at(effects, begun, next / EFFECT_STEP));
         played_step(steps, next - at, &here);
         at = next;
     }
@@ -402,9 +410,14 @@ static bool bring_to(Effects *effects, const Begun *begun, const Acts *acts, Sho
         return false;
     int64_t rest = time - begun->at - steps->time;
     bool goes_along = acts->doing.clip && time < begun->left;
-    Matrix here = placed(file, begun, time, goes_along ? is_at(effects, begun->beginning, acts) : was_at(effects, begun, time / EFFECT_STEP));
+    Matrix here = placed(file, begun, time, on_camera ? begun->from : goes_along ? is_at(effects, begun->beginning, acts) : was_at(effects, begun, time / EFFECT_STEP));
     if (rest > 0)
         played_step(&shown->now, rest, &here);
+    if (on_camera) {
+        Matrix looks = looking(eye);
+        here = placed(file, begun, time, looks);
+        played_place(&shown->now, &here);
+    }
     shown->now.seen = !hangs(effects, begun->beginning) ? 1 : goes_along ? acts->seen : 0;
     return true;
 }
@@ -424,7 +437,7 @@ void effects_show(Effects *effects, const Acts *acts, const Eye *eye, EffectsSee
         Shown *shown = shown_of(effects, i);
         if (!shown)
             break;
-        shown->seen = bring_to(effects, begun, acts, shown) && played_show(&shown->now, eye, seen);
+        shown->seen = bring_to(effects, begun, acts, eye, shown) && played_show(&shown->now, eye, seen);
     }
     for (int i = 0; i < MOST_AT_ONCE; i++)
         if (!effects->shown[i].seen)

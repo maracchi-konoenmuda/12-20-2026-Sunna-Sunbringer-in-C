@@ -20,7 +20,7 @@
 
 #include "character.h"
 
-enum { EFFECTS_VERSION = 2 };
+enum { EFFECTS_VERSION = 4 };
 enum { MOST_BUFFERS = 8, MOST_TEXTURES_USED = 16, MOST_STREAMS = 16, MOST_MESHES_USED = 4 };  // of one program; of one source
 
 typedef struct EffectsHead {
@@ -337,6 +337,7 @@ typedef struct Beginning {
     uint32_t clip;  // which name
     float seconds;  // of the clip
     uint32_t effect;
+    uint32_t on_camera;  // 1: it goes with the camera that looks, wherever they are, and is turned as that is. It is on no bone then
     Vector from_there;  // it begins so far from there, as it is turned itself
     float flies, slows, flight;  // ahead, metres to the second; how much slower it gets each second; for so many seconds
     uint32_t first_stay, stays;  // it is let go when they go into a clip that is none of these; without any it lasts whatever they do

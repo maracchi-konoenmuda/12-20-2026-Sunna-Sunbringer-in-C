@@ -11,7 +11,7 @@ import tempfile
 import made_up
 from made_up import name
 
-VERSION = 2
+VERSION = 4
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 LIGHT, BENDS = 0, 1  # what a pass does
@@ -139,11 +139,11 @@ class Effects:
         packed = name(called, 128)
         return self.lists["clips"].index(packed) if packed in self.lists["clips"] else self.add("clips", packed)
 
-    def begin(self, effect, clip, seconds=0.0, stays=(), from_there=(0, 0, 0), flies=0, slows=0, flight=0, figure=None, on_bone=""):
-        """It begins at that time of the clip, where they stand or on that bone; it is let go in any clip that is none of those it stays in, if there are
-        any. Figure is whose clip it is, if not hers."""
+    def begin(self, effect, clip, seconds=0.0, stays=(), from_there=(0, 0, 0), flies=0, slows=0, flight=0, figure=None, on_bone="", on_camera=0):
+        """It begins at that time of the clip, where they stand, on that bone or on the camera; it is let go in any clip that is none of those it stays in,
+        if there are any. Figure is whose clip it is, if not hers."""
         first = self.add("stays", *[struct.pack("<I", self.clip(one)) for one in stays])
-        self.add("beginnings", name(figure or self.figure) + name(on_bone) + struct.pack("<IfI6f2I", self.clip(clip), seconds, effect,
+        self.add("beginnings", name(figure or self.figure) + name(on_bone) + struct.pack("<If2I6f2I", self.clip(clip), seconds, effect, on_camera,
                                                                          *from_there, flies, slows, flight, first, len(stays)))
 
     def leave_out(self, what, why):

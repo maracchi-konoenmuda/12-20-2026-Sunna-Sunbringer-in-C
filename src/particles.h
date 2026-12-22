@@ -63,6 +63,8 @@ bool played_copy(const Played *from, Played *to);  // to is empty, or was a copy
 // Goes on by one step, at the end of which it is there. It is to be short, so that what is fast goes round its bends.
 void played_step(Played *played, int64_t microseconds, const Matrix *here);
 
+void played_place(Played *played, const Matrix *here);  // it is there now, and all that goes along with it
+
 float played_shows(const Played *played);  // how much of it, from 0 to 1
 uint32_t played_particles(const Played *played);
 
