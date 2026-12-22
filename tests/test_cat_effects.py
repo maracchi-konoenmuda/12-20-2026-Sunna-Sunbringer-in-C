@@ -42,6 +42,48 @@ class Trails(Seen):
         self.assertAlmostEqual(half / whole, 0.5, delta=0.08)
         self.assertIsNone(self.width_after(0.7))
 
+    def test_a_trail_never_goes_beyond_where_its_node_has_been(self):
+        """That goes 0.8 m in a step, and then stands or creeps on for a millimetre each step: a curve through such places is not to swing out over the last, or the band would
+        fold over itself there and show as spikes."""
+        def far_edge(make, moves=()):
+            effects = Effects()
+            nodes = [bone("root", position=(0, 0, 0)), bone("tip", 0, (-0.8, 1.5, 0))]
+            effects.begin(effects.effect("trail", make(effects), nodes=nodes, moves=moves, seconds=3), "strike one", 0)
+            _, picture = self.after("press F\nwait 0.37\n", effects, size="960 720")
+            return picture.box_of(is_red)[0]
+
+        ends = far_edge(lambda effects: sheet(effects, (0.7, 1.5, 0), RED_LIGHT, material=effects.material(nearer=0), size=0.2))
+        for creeps in (0, 0.0625):
+            there = 0.8 - 0.05 * creeps
+            moves = [(1, PLACE, 0, [(0, -0.8), (0.288, -0.8), (0.32, there), (5, there + 4.68 * creeps)])]
+            self.assertAlmostEqual(far_edge(lambda effects: trail(effects, 1, ribbon=0.5), moves), ends, delta=2, msg=creeps)
+
+    def test_a_trail_is_whole_though_its_node_stood_still_on_the_way(self):
+        """Also if it leaves a place at each step, however near, and so many at the same spot."""
+        def box(**more):
+            effects = Effects()
+            nodes = [bone("root", position=(0, 0, 0)), bone("tip", 0, (-0.6, 1, 0))]
+            moves = [(1, PLACE, 0, [(0, -0.6), (0.2, 0), (0.5, 0), (0.7, 0.6), (5, 0.6)])]
+            effects.begin(effects.effect("trail", trail(effects, 1, ribbon=1, **more), nodes=nodes, moves=moves, seconds=3), "strike one", 0)
+            return self.after("press F\nwait 0.72\n", effects, size="480 360")[1].box_of(is_red)
+
+        self.assertEqual(box(ribbon_least=0), box())
+
+    def test_a_trail_covers_no_place_twice_as_it_goes_round_a_corner(self):
+        """It is wider than the corner is round, and light shows through it: where its inner edge ran back and forth again, it would show as spikes. Behind it all is black."""
+        effects = Effects()
+        nodes = [bone("root", position=(0, 0, 0)), bone("tip", 0, (0.6, 1, 0))]
+        moves = [(1, PLACE, 0, [(0, 0.6), (0.2, 0), (5, 0)]), (1, PLACE, 1, [(0, 1), (0.2, 1), (0.4, 1.6), (5, 1.6)])]
+        cover = effects.source(effects.material(own=made_up_effects.ONE, there=made_up_effects.ZERO, nearer=0, queue=2000), tints={"colour": (0, 0, 0, 1)}, size=50, lasts=9)
+        band = trail(effects, 1, ribbon=1, wide=0.4, tints={"colour": RED_LIGHT, "ribbon_colour": (0.3, 0, 0, 0.5)})
+        effects.begin(effects.effect("trail", cover, band, nodes=nodes, moves=moves, seconds=3), "strike one", 0)
+        _, picture = self.after("press F\nwait 0.4\n", effects, size="480 360")
+        reds = [row[x] for row in picture.rows for x in range(0, len(row), 3)]
+        once = max(set(reds) - {0}, key=reds.count)
+        self.assertTrue(20 < once < 200, once)
+        self.assertGreater(reds.count(once), 3000)
+        self.assertLess(sum(red > once + 8 for red in reds), 40, once)
+
     def test_one_that_does_not_stay_on_the_stage_goes_with_its_node(self):
         self.assertIsNone(self.width_after(0.4, ribbon=1, on_stage=0))
 

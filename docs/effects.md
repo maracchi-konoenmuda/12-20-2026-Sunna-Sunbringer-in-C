@@ -33,8 +33,9 @@ with it. **C** hides all its effects with it.
 `src/particles.c` moves the particles as Unity does. Some sources bear them for each metre their node goes, and some leave a trail: a band on the stage where
 the node has been in the last while, such as the one behind the cat's tail.
 
-`src/particles_seen.c` makes sheets, ribbons and shapes of them. Some materials have a thing half a metre nearer to the camera than it is, so that it lies before a face. The cat
-flies past the camera here, and such a thing would come out before it: so what is wholly behind the camera is left out.
+`src/particles_seen.c` makes sheets, ribbons and shapes of them. Where a band bends more tightly than it is wide, its inner edge waits until the band has come round, so that no
+place is covered twice. Some materials have a thing half a metre nearer to the camera than it is, so that it lies before a face. The cat flies past the camera here, and
+such a thing would come out before it: so what is wholly behind the camera is left out.
 
 ## How they are drawn
 
