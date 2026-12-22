@@ -353,6 +353,17 @@ class Drawn(Seen):
             picture = self.drawn(sheet(effects, (0, 0.8, 0.5), RED, stuff), sheet(effects, (0, 0.8, far), GREEN, stuff), effects=effects)
             self.assertTrue((is_green if far > 0.5 else is_red)(*picture.pixel(160, 120)), far)
 
+    def test_nothing_is_seen_that_is_behind_who_looks_on(self):
+        """Also if its program has it 0.5 m nearer, and so on their other side."""
+        report, _ = self.after("press F\nwait 0.1\n", None)
+        eye, at = ([float(x) for x in report[name].split()] for name in ("camera", "camera looks at"))
+        ahead = [(b - a) / math.dist(eye, at) for a, b in zip(eye, at)]
+        for away, seen in ((1.2, True), (-0.3, False), (-0.6, False)):
+            with self.subTest(away=away):
+                effects = Effects()
+                there = sheet(effects, [e + away * a for e, a in zip(eye, ahead)], material=effects.material(nearer=0, corners="nearer_vs"), size=0.1)
+                self.assertEqual(self.drawn(there, effects=effects).box_of(is_red) is not None, seen)
+
     def test_one_that_hides_has_what_is_behind_it_hidden(self):
         for hides, seen in ((1, is_red), (0, is_green)):
             effects = Effects()

@@ -81,7 +81,7 @@ class Effects:
     # ---- What they are drawn with ----
 
     def material(self, function="flat_ps", kind=LIGHT, own=SOURCE_ALPHA, there=REST_OF_ALPHA, nearer=4, sides=1, queue=3000, painting=None,
-                 called="stuff", hides=0):
+                 called="stuff", hides=0, corners="flat_vs"):
         """Nearer is how its depth is compared: 4 where it is not behind what is there, 0 always. Sides 1 is both."""
         moving = [(TO_PICTURE, 0, 16), (SHOWS, 64, 1), (SECONDS, 68, 1), (WAY_UP, 72, 1), (DEPTH, 80, 4), (SIZE, 96, 4),
                   (TO_WHO_LOOKS, 112, 16)]
@@ -89,7 +89,7 @@ class Effects:
         textures = [(0, 0, -1)] if function in ("far_from_all_ps", "far_by_its_place_ps", "bends_ps") else []
         if painting is not None:
             textures.append((1, 1, self.add("textures", struct.pack("<3I", 1, 1, 0) + painting)))
-        programs = [self.program(program("flat_vs")), self.program(program(function))]
+        programs = [self.program(program(corners)), self.program(program(function))]
         head = struct.pack("<7I2fI6I", kind, own, there, 1, 15, nearer, hides, 0, 0, sides, programs[0], 1, 0, programs[1], 1, len(textures))
         first = self.add("passes", head + numbers + numbers + b"".join(struct.pack("<2Ii", *use) for use in textures))
         return self.add("materials", name(called) + struct.pack("<i2I", queue, first, 1))

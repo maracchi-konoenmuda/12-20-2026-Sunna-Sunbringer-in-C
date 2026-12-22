@@ -431,6 +431,17 @@ static Piece piece_of(const Played *played, const Source *source, int32_t materi
         .queue = played->effects->materials[material].queue, .away = away, .shows = played_shows(played) * (on_stage ? 1 : played->seen), .seconds = (float)played->time / 1e6f};
 }
 
+// Takes back what was added since then if all of it is behind the eye. The programs of some materials have a thing nearer to the eye than it is, so that it lies
+// before a face: one that is right behind the eye would come out on its other side.
+static void leave_out_behind(const Eye *eye, EffectsSeen *seen, size_t first_corner, size_t first)
+{
+    for (size_t i = first_corner; i < seen->corner_count; i++)
+        if (along(from_to(eye->at, seen->corners[i].place), eye->ahead) > 0)
+            return;
+    seen->corner_count = first_corner;
+    seen->index_count = first;
+}
+
 static bool show_source(const Played *played, const Source *source, const Flow *flow, const Eye *eye, EffectsSeen *seen)
 {
     if (!flow->count)
@@ -451,8 +462,10 @@ static bool show_source(const Played *played, const Source *source, const Flow *
         size_t first = seen->index_count;
         bool shown = true;
         for (uint32_t i = 0; shown && i < flow->count; i++) {
+            size_t own_corner = seen->corner_count, own = seen->index_count;
             Aspect aspect = aspect_of(played, source, &node, &flow->particles[turns[i].which]);
             shown = source->drawn == DRAWN_AS_MESH ? show_mesh(played, source, &node, eye, &aspect, seen) : show_sheet(source, &node, eye, &aspect, seen);
+            leave_out_behind(eye, seen, own_corner, own);
         }
         free(turns);
         if (!shown || !seen_add_piece(seen, piece_of(played, source, source->material, source->on_stage, first, seen, nearest + source->further)))
