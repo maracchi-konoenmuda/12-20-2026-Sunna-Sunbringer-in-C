@@ -415,6 +415,17 @@ void playing_wait(Playing *playing, int64_t microseconds)
     playing->under_way = goes ? fminf(playing->under_way + by, 1) : fmaxf(playing->under_way - by, 0);
 }
 
+int64_t playing_stays_for(const Playing *playing, int64_t most)
+{
+    if (!playing->is_driven)
+        return most;
+    int64_t step = SWING_STEP - playing->time % SWING_STEP;  // it is worked out anew then, from what is asked of them by then
+    float due = driving_due_in(&playing->driving, playing->shown) * 1e6f;
+    int64_t stays = due < (float)step ? llroundf(due) : step;
+    stays = stays > 1 ? stays : 1;
+    return stays < most ? stays : most;
+}
+
 static void set_off(Playing *playing, float facing)  // in this outfit, from how they are now
 {
     const Clip *stand = driving_stands_by(&playing->driving, playing->clip);

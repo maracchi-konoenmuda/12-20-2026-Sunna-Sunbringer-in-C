@@ -36,6 +36,25 @@ class AfterImages(Seen):
             self.assertPlace(place, (0, 0, at), 0.06)  # she is still passing into it as it begins
         self.assertAlmostEqual(images[0][-1] - images[1][-1], 0.1, delta=0.01)
 
+    def test_they_are_where_she_was_at_any_rate_of_pictures(self):
+        """Also with none between, between two steps of hers, and in a clip that follows another; and so they are when they are looked back at."""
+        rates = (60, 20, 10, 7, 1.3)
+        for script, seconds, effects in (("press F\n", 0.77, leaves(0.103, 0.7, 0.057, 9)), ("press Q\n", 1.5, leaves(0, 0.5, 0.057, 9, clip="smash"))):
+            seen = []
+            for rate in rates:
+                pictures = max(1, int(seconds * rate))
+                go = script + f"wait {1 / rate:.6f}\n" * (pictures - 1) + f"wait {seconds - (pictures - 1) / rate:.6f}\n"
+                live = self.left_after(go, effects)
+                self.assertEqual(len(live), 9 if script == "press Q\n" else 10, (script, rate))
+                self.assertEqual(self.left_after(f"{go}wait 0.05\n" + "wait 0.04\n" * 20 + "press Space\n" + "press Comma\n" * 21, effects), live, (script, rate))
+                seen.append(live)
+            for rate, live in zip(rates[1:], seen[1:]):
+                for (at, shows, *place), (then, showed, *there) in zip(live, seen[0], strict=True):
+                    self.assertEqual(at, then)
+                    self.assertAlmostEqual(shows, showed, delta=0.011)
+                    self.assertPlace(place, there, 0.0011, (script, rate))
+            self.assertGreater(seen[0][0][-1] - seen[0][-1][-1], 0.4)
+
     def test_there_are_none_before_after_and_in_any_other_clip(self):
         for script, count in (("press F\nwait 0.09\n", 0), ("press F\nwait 0.11\n", 1), ("press F\n" + "wait 0.05\n" * 12 + "wait 0.01\n", 2), ("press F\n" + "wait 0.05\n" * 15, 0),
                               ("press E\nwait 0.3\n", 0), ("press F\nwait 0.3\npress N\nwait 0.01\n", 0)):

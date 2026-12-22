@@ -48,7 +48,8 @@ typedef struct Somebody {
     Effects effects;      // of their clips,
     Effects cat_effects;  // and of the cat's, from the same file: none while it is hidden
     EffectsSeen effects_seen;  // both, in the last picture
-    AfterImage after_images[MOST_AFTER_IMAGES];  // and of them, in the outfit that was shown: each has its pose there (before)
+    Recording left;       // how they were at each moment at which they leave an after-image, whether there was a picture then or not; empty if they never do
+    AfterImage after_images[MOST_AFTER_IMAGES];  // those that are seen, in the outfit that was shown: each has its pose there (before)
     size_t after_image_count;
 } Somebody;
 

@@ -4,6 +4,7 @@
 #include <string.h>
 
 static const int64_t kApart = 50000;  // microseconds: between two further apart than that nobody saw how they got there
+static const int64_t kAtOnce = SWING_STEP;  // and these are at the same time, to whoever asks for one
 
 static size_t place_floats(const Character *character) { return (size_t)character->bone_count * (sizeof(Matrix) / sizeof(float)); }
 
@@ -188,8 +189,8 @@ static void take_pose(const Recorded *then, const Recorded *after, float share, 
 
 bool recording_take_pose(const Recording *recording, int64_t time, const Character *character, Pose *pose)
 {
-    const Recorded *then = recording->count && time >= recording_first(recording) ? recording_moment(recording, recording_nearest(recording, time)) : nullptr;
-    if (!then || then->playing.character != character)
+    const Recorded *then = recording->count ? recording_moment(recording, recording_nearest(recording, time)) : nullptr;
+    if (!then || llabs(then->at - time) > kAtOnce || then->playing.character != character)
         return false;
     take_pose(then, then, 0, pose);
     return true;
