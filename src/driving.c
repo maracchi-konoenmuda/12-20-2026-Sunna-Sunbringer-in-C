@@ -106,13 +106,19 @@ static void hand_down(const Character *character, Pose *pose)
         }
 }
 
-// How they are at that moment, over the middle of the stage and facing the front.
-static void take_pose(const Driving *driving, const Gait *gait, float seconds, Pose *pose)
+static Moment moment_of(const Gait *gait, float seconds)
 {
     float length = end_of(gait);
     if (gait->clip->head->goes_round)
         seconds = seconds < 0 ? seconds + length : seconds >= length ? seconds - length : seconds;
-    pose_take(&driving->character, &(Moment){gait->clip, between(0, seconds, length), 1}, pose);
+    return (Moment){gait->clip, between(0, seconds, length), 1};
+}
+
+// How they are at that moment, over the middle of the stage and facing the front.
+static void take_pose(const Driving *driving, const Gait *gait, float seconds, Pose *pose)
+{
+    Moment moment = moment_of(gait, seconds);
+    pose_take(&driving->character, &moment, pose);
     pose_turn(&driving->character, -pose->turn, pose);
     hand_down(&driving->character, pose);
     pose->turn = 0;
@@ -174,7 +180,7 @@ void driving_free(Driving *driving)
 
 size_t driving_state_size(const Character *character)
 {
-    return sizeof(DrivingState) + character->bone_count * (sizeof(LeftOver) + sizeof(Placement) + sizeof(bool)) +
+    return sizeof(DrivingState) + character->bone_count * (sizeof(LeftOver) + sizeof(Placement) + sizeof(bool) + sizeof(char)) +
            character->shape_count * sizeof(float[3]);
 }
 
@@ -200,6 +206,12 @@ static bool *kept_of(const Character *character, const DrivingState *state)
     return (void *)&held_shapes_of(character, state)[character->shape_count];
 }
 
+// Of each bone what becomes of the weapon on it as they go over (Weapon).
+static char *weapons_of(const Character *character, const DrivingState *state)
+{
+    return (void *)&kept_of(character, state)[character->bone_count];
+}
+
 // ---- Mixing the clip they leave into the next ----
 
 // How much of the clip they are in there is so long ago, against the one they left: as the game does it, more and more of it by the same
@@ -222,15 +234,16 @@ static void take_clips(Driving *driving, const DrivingState *state, float ago, P
     const Placement *held = held_of(character, state);
     const float *held_shapes = held_shapes_of(character, state);
     const bool *kept = kept_of(character, state);
+    const char *weapons = weapons_of(character, state);
     bool plays_on = state->from >= 0;
     if (plays_on)
         take_pose(driving, &driving->gaits[state->from], state->from_seconds - ago, &driving->leaving);
     for (uint32_t i = 0; i < character->bone_count; i++) {
-        const Placement *was = plays_on && !kept[i] ? &driving->leaving.placed[i] : &held[i];
-        Placement *bone = &pose->placed[i];
-        bone->position = mixed_vector(was->position, bone->position, share);
-        bone->rotation = mixed_turn(was->rotation, bone->rotation, share);
-        bone->scale = mixed_vector(was->scale, bone->scale, share);
+        Placement was = plays_on && !kept[i] ? driving->leaving.placed[i] : held[i], *bone = &pose->placed[i];
+        pose_hold_weapon(weapons[i], &was, bone);
+        bone->position = mixed_vector(was.position, bone->position, share);
+        bone->rotation = mixed_turn(was.rotation, bone->rotation, share);
+        bone->scale = mixed_vector(was.scale, bone->scale, share);
     }
     for (uint32_t i = 0; i < character->shape_count; i++) {
         float was = plays_on ? driving->leaving.shapes[i] : held_shapes[i];
@@ -330,7 +343,10 @@ static void leave_over(Driving *driving, float ago, float later, DrivingState *s
     hand_down(character, &driving->there);
     for (uint32_t i = 0; i < character->bone_count; i++) {
         LeftOver *left = &state->left[i];
-        *left = (LeftOver){.by = apart(&now->placed[i], &here->placed[i])};
+        *left = (LeftOver){};
+        if (pose_lacks_weapon(character, now, i))
+            continue;
+        left->by = apart(&now->placed[i], &here->placed[i]);
         if (ago <= 0)
             continue;
         Apart was = apart(&now->placed[i], &before->placed[i]), goes_on = apart(&there->placed[i], &here->placed[i]);
@@ -368,6 +384,7 @@ void driving_begin(Driving *driving, const Clip *clip, Spot spot, const Pose *no
     take_pose(driving, gait, 0, &driving->here);
     take_pose(driving, gait, kMoment, &driving->there);
     pose_shift(character, goes(gait, 0, kMoment), &driving->there);
+    pose_place(character, &driving->now);
     leave_over(driving, ago, kMoment, state);
     set_down(character, spot, &driving->now);
     state->feet = feet_begin(character, &driving->now);
@@ -489,6 +506,30 @@ static float entry_of(const Driving *driving, const Crossing *crossing, float se
     return between(0, entry, length);
 }
 
+// What becomes of each weapon as they go over so far into the next clip. One that is still left over from a clip they were not driven by goes from where it is seen.
+static void hand_over_weapons(Driving *driving, const Gait *to, float seconds, const Pose *seen, DrivingState *state)
+{
+    const Character *character = &driving->character;
+    Pose *now = &driving->now, *next = &driving->here;
+    Placement *held = held_of(character, state);
+    bool *kept = kept_of(character, state);
+    for (uint32_t i = 0; i < character->bone_count; i++) {
+        if (!character->of_weapons[i] || state->passing >= kFadeInPassing || !memcmp(&state->left[i], &(LeftOver){}, sizeof(LeftOver)))
+            continue;
+        now->placed[i] = held[i] = seen->placed[i];
+        kept[i] = true;
+        state->left[i] = (LeftOver){};
+    }
+    Moment left = driving_moment(driving, state), there = moment_of(to, seconds);
+    take_pose(driving, to, seconds, next);
+    pose_see(character, &left, now);
+    pose_see(character, &there, next);
+    pose_place(character, now);
+    pose_place(character, next);
+    for (uint32_t i = 0; i < character->bone_count; i++)
+        weapons_of(character, state)[i] = (char)pose_weapon(character, now, next, i);
+}
+
 void driving_cross(Driving *driving, const Crossing *crossing, const Swing *swing, const Pose *seen, DrivingState *state)
 {
     const Character *character = &driving->character;
@@ -507,6 +548,7 @@ void driving_cross(Driving *driving, const Crossing *crossing, const Swing *swin
     for (uint32_t i = 0; i < character->bone_count; i++)
         if (kept[i])
             held[i].rotation = seen->placed[i].rotation;
+    hand_over_weapons(driving, to, seconds + crossing->blend, seen, state);  // by what is there once they have gone over
     state->from = mixing ? -1 : (int32_t)state->now;
     state->from_seconds = state->seconds;
     state->blend = crossing->blend;

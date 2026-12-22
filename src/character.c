@@ -733,24 +733,32 @@ static void find_others(const Character *character, PartShown shown, bool *other
             others[character->bones[i].parent] = true;
 }
 
-// The bones by which the clips of a fight put away what is seen in one alone: such a clip gives them no size, and nothing else hangs on them. And those
-// of the cat in their own model: all from which nothing else hangs, and from which it does.
+// The bones on which something hangs that is shown so, and nothing of the others.
+static void find_own(const Character *character, PartShown shown, const bool *others, bool *own)
+{
+    for (uint32_t i = 0; i < character->part_count; i++)
+        for (uint32_t k = 0; character->parts[i].head->shown == shown && k < character->parts[i].head->joints; k++)
+            for (int32_t bone = (int32_t)character->parts[i].joints[k].bone; bone >= 0 && !others[bone]; bone = character->bones[bone].parent)
+                own[bone] = true;
+}
+
+// The bones by which the clips of a fight put away what is seen in one alone: such a clip gives them no size, and nothing else hangs on them. And all of
+// that, and of the cat in their own model.
 static bool find_what_comes_and_goes(Character *character, Reason *why)
 {
     bool *others = calloc((size_t)character->bone_count + 1, sizeof *others), *not_cat = calloc((size_t)character->bone_count + 1, sizeof *not_cat);
     character->put_away = calloc((size_t)character->bone_count + 1, sizeof *character->put_away);
     character->of_cat = calloc((size_t)character->bone_count + 1, sizeof *character->of_cat);
-    if (!others || !not_cat || !character->put_away || !character->of_cat) {
+    character->of_weapons = calloc((size_t)character->bone_count + 1, sizeof *character->of_weapons);
+    if (!others || !not_cat || !character->put_away || !character->of_cat || !character->of_weapons) {
         free(others);
         free(not_cat);
         return refuse(why, "there is no memory for it.");
     }
     find_others(character, PART_IN_FIGHT, others);
     find_others(character, PART_CAT, not_cat);
-    for (uint32_t i = 0; i < character->part_count; i++)
-        for (uint32_t k = 0; character->parts[i].head->shown == PART_CAT && k < character->parts[i].head->joints; k++)
-            for (int32_t bone = (int32_t)character->parts[i].joints[k].bone; bone >= 0 && !not_cat[bone]; bone = character->bones[bone].parent)
-                character->of_cat[bone] = true;
+    find_own(character, PART_IN_FIGHT, others, character->of_weapons);
+    find_own(character, PART_CAT, not_cat, character->of_cat);
     free(not_cat);
     for (uint32_t i = 0; i < character->clip_count; i++) {
         const Clip *clip = &character->clips[i];
@@ -946,6 +954,7 @@ void character_free(Character *character)
     free(character->driven);
     free(character->put_away);
     free(character->of_cat);
+    free(character->of_weapons);
     free(character->shapes);
     free(character->textures);
     free(character->parts);

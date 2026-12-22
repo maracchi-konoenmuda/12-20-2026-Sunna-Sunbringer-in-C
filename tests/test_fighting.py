@@ -26,14 +26,14 @@ HIGH = {TWO: [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]}  # she leaps, so many metres
 BLADE = {ONE: [0, 0, 1, 1, 1, 0, 0, 0, 0, 0], TWO: [2, 2, 2, 0, 0, 0, 0, 0, 0, 0]}
 
 
-def fighter(bones=(), parts=(), clips=(), moves=(), own={}, late=0, leap=None, **more):
+def fighter(bones=(), parts=(), clips=(), moves=(), own={}, sizes={}, late=0, leap=None, **more):
     """With more bones, parts and clips, if any; those that are not her own do not move but by these tracks, in every clip of hers,
-    or by its own, for some of her attacks, each by its number. And if that is said, she comes out of the evade back into her second attack so many seconds late; or that takes her so far up and ahead."""
+    or by its own, for some of her attacks, each by its number; and so with how large her hilt is. And if that is said, she comes out of the evade back into her second attack so many seconds late; or that takes her so far up and ahead."""
     def doing(name, number, use=OTHER, goes_round=0, fights=1):
         high, ways = leap if leap and number == TWO else (HIGH.get(number, [0] * 10), AHEAD[number])
-        sizes = BLADE.get(number, [0])
+        large = sizes.get(number, BLADE.get(number, [0]))
         return clip(name, use, [track(POSITION, 0, *[(0, up, way) for up, way in zip(high, ways)]), track(WAY, 0, *[(0, 0, way) for way in ways]),
-                                track(SCALE, 10, *[(size,) * 3 for size in sizes]), *moves, *own.get(number, ())], len(ways), goes_round=goes_round, fights=fights)
+                                track(SCALE, 10, *[(size,) * 3 for size in large]), *moves, *own.get(number, ())], len(ways), goes_round=goes_round, fights=fights)
 
     def round_and_round(name, speed, frames, use=OTHER, fights=0):
         ways = [(0, 0, speed * frame / 10) for frame in range(frames)]
@@ -238,6 +238,76 @@ class Weapons(Fighting):
 
     def test_an_attack_picked_from_the_list_shows_them_too(self):
         self.assertTrue(self.sees_blade(self.after("press L\ntype strike one\npress Enter\nwait 0.3\n")))
+
+
+class InHerHand(Fighting):
+    """Her blade is at her hips in every clip but some of her attacks: there it is above her, and goes further up. Where the clip she leaves does not show it, it is at once
+    where the next has it; and where the next does not, it stays where it was. It grows and shrinks there in the tenth of a second in which the two are mixed."""
+    HIGH = {SHOOT: 1, SPIN: 1.5, ONE: 2, TWO: 3}
+    LASTS = 0.9  # each of them, but for its last tenth of a second
+    PICKED = "resize 480 360\npress L\ntype shoot\npress Enter\npress Escape\npress Escape\nresize 64 64\n"  # the list has no room in a smaller window
+
+    def hers(self):
+        """In the evade ahead it has a size too, but is said not to be seen."""
+        ahead = {FORWARDS: [track(SEEN, 1, *[(0,)] * 10)]}
+        return fighter(own={number: [track(POSITION, 10, *[(0.3, high + frame / 10, 0) for frame in range(10)])] for number, high in self.HIGH.items()} | ahead,
+                       sizes={number: [1] * 10 for number in [*self.HIGH, FORWARDS]})
+
+    def film(self, script, seconds, step=0.01, **more):
+        return super().film(script, seconds, step, character=self.hers(), **more)
+
+    def above(self, report):  # how far it is above its place at her hips
+        hilt, hips = ([float(x) for x in report[f"bone {name}"].split()] for name in ("hilt", "hips"))
+        self.assertAlmostEqual(math.hypot(hilt[0] - hips[0], hilt[2] - hips[2]), 0.3, delta=0.001)
+        return hilt[1] - hips[1]
+
+    def sees_it(self, report):
+        return "blade" in report["shown parts"].split(", ")
+
+    def assert_as_its_clip_has_it(self, film, number, clip):
+        seen = [report for report in film if self.sees_it(report)]
+        self.assertGreater(len(seen), len(film) - 3)
+        for report in seen:
+            self.assertEqual(report["clip"], clip)
+            self.assertAlmostEqual(self.above(report), self.HIGH[number] + float(report["moment"].split()[0]), delta=0.002, msg=report["moment"])
+
+    def test_it_is_there_from_the_first_whatever_she_did_before(self):
+        for before in ("wait 1\n", "hold W\nwait 1\n", "press 1\nwait 0.5\n", "press 1\nwait 0.05\n", "press F\nwait 4\n", "press F\nwait 2\nhold W\nwait 1\n"):
+            for key, number, clip in (("E", SHOOT, "shoot"), ("F", ONE, "strike one")):
+                with self.subTest(before=before, key=key):
+                    self.assert_as_its_clip_has_it(self.film(f"{before}press {key}\n", 0.3), number, clip)
+        for evade in ("press X\n", "hold W\npress X\n"):
+            with self.subTest(evade=evade):
+                self.assert_as_its_clip_has_it(self.film(f"{evade}wait 0.35\npress F\n", 0.3), TWO, "strike two")
+
+    def test_picked_from_the_list_it_is_there_too(self):
+        film = self.film("wait 1\n" + self.PICKED, 0.8)
+        self.assert_as_its_clip_has_it(film, SHOOT, "shoot")
+        self.assertGreater(float(film[-1]["moment"].split()[0]), 0.1)
+
+    def test_it_stays_where_it_was_as_she_goes_on_without_it(self):
+        for script, clip, high in ((f"press E\nwait {self.LASTS - 0.02}\n", "ready", None), ("press F\nwait 0.3\npress X\n", "evade back", None),
+                                   ("press F\nwait 0.04\npress X\n", "evade back", self.HIGH[ONE] + 0.04)):  # hardly begun: it is held as it was
+            with self.subTest(script=script):
+                film = [report for report in self.film(script, 0.2) if report["clip"] == clip]
+                seen = [report for report in film if self.sees_it(report)]
+                self.assertIn(len(seen), range(8, 12))
+                self.assertEqual(seen, film[:len(seen)])
+                for report in seen:
+                    into = float(report["moment"].split()[0])
+                    now = high or (self.HIGH[ONE] + 0.3 + into if clip == "evade back" else self.HIGH[SHOOT] + self.LASTS)  # the clip she left plays on, to its last pose
+                    self.assertAlmostEqual(self.above(report), now, delta=0.012)
+
+    def test_what_both_have_goes_from_the_one_place_to_the_other(self):
+        """Also out of an attack from the list, which is no state of hers, whatever she left before it: a metre in a tenth of a second is ten centimetres in each of these steps."""
+        out_of_it = self.PICKED + "wait 0.6\npress F\n"
+        for script, last, then in (("press F\nwait 0.38\npress F\n", ONE, TWO), (out_of_it, SHOOT, ONE), ("hold W\npress X\nwait 0.35\npress F\nlet go W\nwait 0.3\n" + out_of_it, SHOOT, ONE)):
+            with self.subTest(script=script):
+                film = self.film("wait 0.5\n" + script + "report first.txt\n", 0.2)
+                places = [self.above(report) for report in [self.report("first.txt"), *film]]
+                self.assertTrue(all(self.sees_it(report) for report in film[1:]))  # as the key goes down she is still in the clip before, or stands
+                self.assertLess(max(abs(b - a) for a, b in zip(places, places[1:])), 0.16)
+                self.assertTrue(self.HIGH[last] < places[0] < self.HIGH[then] < places[-1], places)
 
 
 class SeenInSomeFrames(Fighting):

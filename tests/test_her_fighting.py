@@ -171,6 +171,31 @@ class HerFighting(HiddenRun):
             self.assertLessEqual({"Attack_Normal_03", "Attack_Normal_04", "Attack_Normal_04_End", "Attack_Rush", "Attack_Rush_End", "Idle", *SPECIAL.values(),
                                   *(f"{state}_End" for state in SPECIAL.values())}, compared)
 
+    def test_a_weapon_is_in_her_hand_from_the_first_whatever_she_did_before(self):
+        """In all of her outfits: as far from her hand and her forearm as in the same frame of the clip when it is picked from the list and nothing is mixed into it, to 6 cm. Her
+        everyday clips have her weapons lying somewhere: were they mixed in as the rest is, her gun came flying from 5 m away and her hammer from 2 m."""
+        def apart(report, weapon):
+            hand, forearm, held = ([float(x) for x in report[f"bone {bone}"].split()] for bone in weapon)
+            return math.dist(hand, held), math.dist(forearm, held)
+        hammer, gun = ("Bip001 R Hand", "Bip001 R Forearm", "Ctr_Hammer_01"), ("Bip001 L Hand", "Bip001 L Forearm", "Ctr_Weapon_01")
+        attacks = {"F": ("Attack_Normal_01", hammer), "8": ("Attack_Counter", hammer), "K": ("Attack_ExSpecial_02", hammer), "E": ("Attack_Special_01", gun), "Z": ("Attack_ExSpecial_01", gun)}
+        picked = self.films([(f"resize 1280 720\npress L\ntype {state}\npress Enter\npress Escape\npress Escape\nresize 64 64\n", 1) for state, _ in attacks.values()])
+        in_clip = {state: {round(float(report["moment"].split()[0]) / FRAME): apart(report, weapon) for report in film if report["clip"].endswith(f"_{state}")}
+                   for film, (state, weapon) in zip(picked, attacks.values())}  # the last of a frame counts: as she goes over into the clip it is at its first
+        ways = [(outfit, "wait 1\n", key) for outfit in range(3) for key in attacks] + \
+            [(0, before, key) for before in ("hold W\nwait 1.5\n", "press 1\nwait 1\n") for key in "FE"]
+        films = self.films([("press V\n" * ((outfit - last) % 3) + f"{before}press {key}\nwait {FRAME}\n", 0.3) for (last, _, _), (outfit, before, key) in zip([ways[0], *ways], ways)])
+        for film, (outfit, before, key) in zip(films, ways):
+            state, weapon = attacks[key]
+            with self.subTest(outfit=outfit, before=before, attack=state):
+                seen = [report for report in film if set(report["shown parts"].split(", ")) & (HAMMER | GUN)]
+                self.assertGreater(len(seen), 15)
+                self.assertEqual({report["outfit"] for report in film}, {("Default", "Cuteness", "Tea Break")[outfit]})
+                for report in seen:
+                    self.assertEqual(self.state(report), state)
+                    for now, then in zip(apart(report, weapon), in_clip[state][round(self.frame(report))]):
+                        self.assertAlmostEqual(now, then, delta=0.06, msg=report["state"])
+
     def test_all_her_buttons_have_their_keys_on_them_and_take_little_room_at_the_usual_sizes(self):
         """As wide as in a window with room to spare, where each has its key beside its name; and three quarters of the window stay free."""
         def buttons(size, scale):

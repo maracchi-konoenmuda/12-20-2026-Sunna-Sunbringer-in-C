@@ -453,8 +453,9 @@ typedef struct Character {
     const DrivingHead *driving;
     Driven *driven;
     const Crossing *crossings;
-    bool *put_away;  // of each bone, whether a clip of a fight puts away by it what is seen in one alone
-    bool *of_cat;    // and whether only the cat in their own model hangs on it
+    bool *put_away;    // of each bone, whether a clip of a fight puts away by it what is seen in one alone
+    bool *of_cat;      // and whether only the cat in their own model hangs on it,
+    bool *of_weapons;  // or only what is seen in a fight alone
 } Character;
 
 // What a file is to say of itself in its FileHead, and in words: "a character's".

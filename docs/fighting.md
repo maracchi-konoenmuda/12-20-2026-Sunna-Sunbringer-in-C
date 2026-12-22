@@ -42,6 +42,9 @@ The same table takes something off her: the small hammer that hangs on her bag i
 for a clip that is picked from the list too. A few clips are played by no state of the controller, such as an attack together with a comrade: there the size alone says it.
 Outside of a fight her weapons are put away, though the clips of town leave them at full size.
 
+Those clips also have them lying metres away from her. So where one clip goes over into another, a weapon that only one of the two shows is in her hand as that one has it, from the
+first to the last, and only its size is mixed (`pose_weapon` in `src/pose.h`). One that both show goes over as she does.
+
 Her phone is drawn in none of these attacks. The clips of her EX specials have it at full size, but under the ground.
 
 ## What she is doing
