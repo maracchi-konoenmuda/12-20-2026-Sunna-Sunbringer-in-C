@@ -12,9 +12,11 @@ Light, smoke, stars and bent pictures that the game plays with a clip. **N** or 
 - **What it is made of** are sources of particles with the game's own numbers, clips that move them, textures, and shapes (`Effects.cs`, `Layouts.cs`).
 - **What draws it** are the game's own compiled programs, as they are, with the numbers of each material filled in (`EffectMaterials.cs`).
 
-**The cat's own clips** begin effects too (`CatEffects.cs`), and most of those hang on a bone of the cat's. The game's table names it, or a point that the cat's prefab
-puts on a bone. Such an effect is where the bone is. Some are also turned as it is and as large, as the hearts on the cat's eyes, which grow with it; the others
-stay upright and keep their size.
+**Some hang on a bone**: the light of her phone, the tears at her eyes and the sparks of the hammer in her ultimate, the trail behind the giant cat's tail in her chain attack, and most of those that the
+cat's own clips begin (`CatEffects.cs`). The game's table names the bone, or a point that the prefab of the figure puts on one. Such an effect is where the bone is, in each of her outfits. Some are also
+turned as it is and as large, as the hearts on the cat's eyes, which grow with it; the others stay upright and keep their size.
+
+The tables call some states otherwise than her controller: `calledInTables` has them. For which states of hers a table has nothing, the extractor says.
 
 One more attack needs a line in `Fighting.cs`; its effects then come by themselves, as far as the viewer knows what they are made of. What it does not know is
 left out with its reason, never silently.
@@ -26,7 +28,8 @@ beginning up to the moment that is looked at, in steps of 16 ms that lie at the 
 paused, slowed down, and backwards. What the game draws by lot goes by the effect's name and by how many began before it: no two blows are alike, and the same script always gives
 the same picture.
 
-There are two such sets, hers and the cat's (`src/somebody.h`), and one file. The cat's is told what the cat does and where its bones are, in the same steps. As the cat
+There are two such sets, hers and the cat's (`src/somebody.h`), and one file. The cat's is told what the cat does and where its bones are, in the same steps. Where hers are is worked out only while an
+effect hangs on one, as that is much work for each step. As the cat
 comes anew elsewhere, or goes, what it had begun stays where it was. **C** hides its effects with it.
 
 `src/particles.c` moves the particles as Unity does. Some sources bear them for each metre their node goes, and some leave a trail: a band on the stage where
@@ -58,7 +61,7 @@ Of the effects of her attacks and evades and of the cat's, this is left out:
 | A crack in the floor, or two, in the same blows | The game's program for them needs its whole lit scene |
 | The glow of the weapon made for her, with three small sparkles | It belongs to the weapon and to no clip; here that is lit as any other |
 | The cat's plain eyes fade while the hearts lie on them, in the second EX special attack | How much and how fast was not found. So both are seen, and as the eyes are squashed the hearts show beside them |
-| Specks of one or two centimetres where the cat lands, in the special and the second EX special attack | Other particles bear them as they fly, or carry each along by a share of its own. Nothing here does |
+| Specks of one or two centimetres where the cat lands, in the special and the second EX special attack, and in the last blow of her ultimate and her chain attack | Other particles bear them as they fly, or carry each along by a share of its own. Nothing here does |
 | Five of the game's scripts on some of the effects: `MonoEffectPluginHitWallScratch`, `MonoEffectPluginDither`, `MonoEffectPluginTransform`, `MonoEffectSelfAttachPoint`, `MonoEffectExtensionData` | What they do there is not known |
 
 ## What differs from the game

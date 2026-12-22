@@ -179,6 +179,20 @@ static partial class ExtractCharacter
 
     // ---- What begins when ----
 
+    // The tables of what begins call some states otherwise than the controller does: by its name there, theirs.
+    static readonly Dictionary<string, string> calledInTables = new() { ["SwitchIn_Attack"] = "Attack_SwitchIn_Attack", ["SwitchIn_Attack_End"] = "Attack_SwitchIn_Attack_End" };
+
+    // Of each state in that table: its name in the controller, and what begins in it.
+    static IEnumerable<(string State, List<Table> Entries)> EventsOf(string table, string bundle, Whose whose, Bundles bundles)
+    {
+        var found = Odin.Read(Named<MonoBehaviour>(bundles, bundle, table)).List("patterns")
+            .ToDictionary(state => state.Text("name")[(whose.Before.Length + 1)..], state => state.List("entries").ToList());
+        var ours = calledInTables.Where(c => whose.States.Contains(c.Key) && found.ContainsKey(c.Value)).ToDictionary(c => c.Value, c => c.Key);
+        var none = whose.States.Where(s => found.GetValueOrDefault(calledInTables.GetValueOrDefault(s, s)) is null or { Count: 0 }).ToList();
+        if (none.Count > 0) Console.WriteLine($"  {table} has nothing for {string.Join(", ", none)}");
+        return found.Select(f => (ours.GetValueOrDefault(f.Key, f.Key), f.Value));
+    }
+
     // What flies does so by itself, from a place before whoever sends it out: so fast ahead, slower by so much each second, and for so long.
     sealed record Flight(float[] FromThere, float Ahead, float Slows, float Seconds);
     sealed record Start(string State, float Seconds, string Effect, Flight Flight, string Bone = "");  // on that bone of theirs, or where they stand
@@ -194,11 +208,10 @@ static partial class ExtractCharacter
         var starts = new List<Start>();
         var (figure, states, points) = (whose.Figure, whose.States, whose.Points);
         int others = 0, changed = 0;
-        foreach (var state in Odin.Read(Named<MonoBehaviour>(bundles, places.Effects, $"AnimatorEventPattern_{figure}_Effect")).List("patterns"))
+        foreach (var (its, entries) in EventsOf($"AnimatorEventPattern_{figure}_Effect", places.Effects, whose, bundles))
         {
-            var its = state.Text("name")[(whose.Before.Length + 1)..];
-            if (states.Contains(its)) changed += state.List("entries").Count(e => e.Text("EffectPatternName") == "" && e.Text("Key") != "");
-            foreach (var entry in state.List("entries").Where(e => e.Text("EffectPatternName") != ""))
+            if (states.Contains(its)) changed += entries.Count(e => e.Text("EffectPatternName") == "" && e.Text("Key") != "");
+            foreach (var entry in entries.Where(e => e.Text("EffectPatternName") != ""))
             {
                 var effect = entry.Text("EffectPatternName");
                 if (!states.Contains(its)) { others++; continue; }
@@ -215,11 +228,10 @@ static partial class ExtractCharacter
         if (changed > 0 && whose.IsCat) leaveOut("Materials of the cat", $"In {changed} of its clips a part of it fades for a time in the game. How much is not known.");
 
         var ofCamera = new HashSet<string>();
-        foreach (var state in Odin.Read(Named<MonoBehaviour>(bundles, whose.IsCat ? places.Effects : places.Fight, $"AnimatorEventPattern_{figure}_Battle")).List("patterns"))
+        foreach (var (its, entries) in EventsOf($"AnimatorEventPattern_{figure}_Battle", whose.IsCat ? places.Effects : places.Fight, whose, bundles))
         {
-            var its = state.Text("name")[(whose.Before.Length + 1)..];
             if (!states.Contains(its)) continue;
-            foreach (var entry in state.List("entries"))
+            foreach (var entry in entries)
             {
                 if (entry.Text("CameraShakeKey") + entry.Text("CameraStretchKey") + entry.Text("CameraZoomKey") != "") ofCamera.Add(its);
                 if (entry.Text("AbilityName") is not ("" or null) and var ability) starts.AddRange(SentOut(ability, places, bundles).Select(s => s with { State = its, Seconds = entry.Number("frame") / FramesASecond }));

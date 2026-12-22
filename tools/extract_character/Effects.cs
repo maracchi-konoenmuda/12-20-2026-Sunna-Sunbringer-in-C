@@ -96,6 +96,22 @@ static partial class ExtractCharacter
 
         // ---- A particle system ----
 
+        // Which picture of its sheet a particle shows over its life, from 0 to 1, and how many times it goes through them all.
+        static (Changing Picture, float Rounds) PicturesOf(Held s)
+        {
+            var (picture, lasts) = (s.Changes("picture"), s.Changes("lasts"));
+            const int WholeSheet = 0, RowByLot = 1, ByLife = 0, ByTheSecond = 2;
+            // One of any row, and of that a picture by lot which it keeps: that is any of the sheet.
+            bool any = s.Whole("rows") == 1 && s.Whole("row_by") == RowByLot && picture.By == 3 && picture.Least == 0;
+            if (s.Whole("sheet_of") == 0 && s.Number("flip_u") == 0 && s.Number("flip_v") == 0 && (any || s.Whole("rows") == WholeSheet))
+            {
+                if (s.Whole("sheet_by") == ByLife) return (picture, s.Number("rounds"));
+                if (s.Whole("sheet_by") == ByTheSecond && !any && lasts.By == 0)  // so many a second, over and over
+                    return (new(1, 1, 1, new Key[] { new(0, 0, 1, 1, 0, 0, 0), new(1, 1, 1, 1, 0, 0, 0) }, Array.Empty<Key>()), lasts.Most * s.Number("pictures_a_second") / (s.Whole("across") * s.Whole("down")));
+            }
+            throw new NotTaken("has a sheet of pictures of another kind, which is not known here.");
+        }
+
         static readonly float[] white = { 1, 1, 1, 1 };
         static readonly Tint plain = new(0, white, white, null, null);
 
@@ -129,7 +145,7 @@ static partial class ExtractCharacter
                 Only(s.Number("along_steps") == 0 && s.Number("round_steps") == 0, "is born in steps");
                 Only(s.Whole("along") == 0 || shape is 12 or 4 or 5 or 8 or 0 or 2, "is born along something");
             }
-            if (s.On("Sheet")) Only(s.Whole("sheet_of") == 0 && s.Whole("sheet_by") == 0 && s.Whole("rows") == 0 && s.Number("flip_u") == 0 && s.Number("flip_v") == 0, "has a sheet of pictures of another kind");
+            var (picture, rounds) = s.On("Sheet") ? PicturesOf(s) : (never, 1);
             if (s.On("Pushed")) Only(!s.On("pushed_on_stage") && new[] { "middle_x", "middle_y", "middle_z" }.All(m => s.Changes(m).Is(0)), "is pushed in another way");
             if (s.On("Carried"))
             {
@@ -176,7 +192,7 @@ static partial class ExtractCharacter
             w.Write(s.On("Noise") ? s.Whole("octaves") : 0);
             WriteNumbers(w, s.Number("often"), s.Number("octave_weaker"), s.Number("octave_finer"));
             foreach (int x in s.On("Sheet") ? new[] { s.Whole("across"), s.Whole("down") } : new[] { 1, 1 }) w.Write(x);
-            w.Write(s.On("Sheet") ? s.Number("rounds") : 1);
+            w.Write(rounds);
             w.Write(ribbon ? 1 : 0);
             w.Write(s.Whole("ribbon_as_wide"));
             w.Write(0);  // it goes with the particle,
@@ -202,7 +218,7 @@ static partial class ExtractCharacter
                 s.Changes("falls"), If("Size", "grows", once), If("Size", sizeApart ? "grows_y" : "grows", once), If("Size", sizeApart ? "grows_z" : "grows", once),
                 turnsApart ? s.Changes("turns_x") : never, turnsApart ? s.Changes("turns_y") : never, If("Turns", "turns"),
                 If("Pushed", "push"), If("Pushed", "push_y"), If("Pushed", "push_z"), If("Pushed", "orbit"), If("Pushed", "orbit_y"), If("Pushed", "orbit_z"), If("Pushed", "away"), If("Pushed", "times", once),
-                If("Slowed", "fastest"), If("Noise", "noise"), If("Noise", "noise_flows"), If("Noise", "noise_moves"), If("Noise", "noise_sizes"), If("Sheet", "picture"), If("Sheet", "first_picture"),
+                If("Slowed", "fastest"), If("Noise", "noise"), If("Noise", "noise_flows"), If("Noise", "noise_moves"), If("Noise", "noise_sizes"), picture, If("Sheet", "first_picture"),
                 If("Ribbon", "ribbon"), If("Ribbon", "ribbon_width"),
             };
             for (int i = 0; i < 2; i++)
@@ -507,7 +523,7 @@ static partial class ExtractCharacter
     };
 
     // Beside the character's file. Without it the character is still whole.
-    static int ExtractEffects(string wanted, string called, string character, string figure, List<string> clips, Cat cat, Bundles bundles)
+    static int ExtractEffects(string wanted, string called, string character, Figure figure, List<string> clips, Cat cat, Bundles bundles)
     {
         if (!effectPlaces.TryGetValue(wanted, out var places) || !attacks.TryGetValue(wanted, out var its)) return 0;
         try
@@ -521,11 +537,11 @@ static partial class ExtractCharacter
                     if (effectsLeftOut.TryGetValue(start.Effect, out var why)) writer.LeaveOut(start.Effect, why);
                     else writer.Begin(who, start, played);
             }
-            BeginAll(called, StartsOf(new(wanted, figure, states, new()), places, bundles, writer.LeaveOut), state => clips.Where(name => name.EndsWith($"_Ani_{state}")));
+            BeginAll(called, StartsOf(new(wanted, figure.Name, states, PointsOf(figure, bundles)), places, bundles, writer.LeaveOut), state => clips.Where(name => name.EndsWith($"_Ani_{state}")));
             if (cat != null)
             {
                 var plays = CalledStates(wanted, cat, bundles);
-                BeginAll(CatName, StartsOf(new(CatName, cat.Figure.Name, plays.Keys.ToHashSet(), PointsOf(cat.Figure.Top, bundles), true), places, bundles, writer.LeaveOut),
+                BeginAll(CatName, StartsOf(new(CatName, cat.Figure.Name, plays.Keys.ToHashSet(), PointsOf(cat.Figure, bundles), true), places, bundles, writer.LeaveOut),
                     state => plays.TryGetValue(state, out var clip) ? new[] { clip } : Array.Empty<string>());
             }
             var settings = bundles.Read(places.Settings).SelectMany(f => f.Objects).OfType<TextAsset>().Select(t => t.m_Name).ToHashSet();

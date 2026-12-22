@@ -1,0 +1,63 @@
+"""The effects of Sunna's ultimate and her chain attack, held against the game's tables, as they were read from it: at which frame of which clip each begins, and where on her.
+Only who has her can run these."""
+
+import math
+import re
+import unittest
+
+import test_her_fighting as fighting
+from test_effects import Seen
+from test_her_fighting import FRAME, HERS
+
+FILE = HERS.with_suffix(".effects")
+
+PHONE, HEAD, HAMMER, HAMMER_HEAD = "Ctr_Phone_01", "Bip001 Head", "Ctr_Hammer_01", "Skn_Hammer_Head_03"
+HIPS, CATS_TAIL, CAT = "Bip001", "Skn_Elf_Tail_02", "Skn_Elf_Root"  # the cat in her own model, on which she rides
+# By the script that has her do it, and by its clips: at which frame an effect begins, and on which bone, or none if it is where she stands.
+BEGIN = {"press Q\n": {"SwitchIn_Attack_Ex_Start": [(10, PHONE), (21, PHONE), (48, HEAD), (65, HEAD), (70, HAMMER)],
+                       "SwitchIn_Attack_Ex": [(4, None), (6, None), (23, None), (25, None), (37, None), (38, None), (55, None), (59, None), (87, HAMMER_HEAD), (118, None), (123, None)]},
+         "press M\n": {"SwitchIn_Attack": [(1, HIPS), (25, CATS_TAIL), (29, CAT), (74, None), (80, None)]}}
+
+
+@unittest.skipUnless(HERS.exists() and FILE.exists(), "there is no game data here")
+class EffectsOfHerUltimate(Seen):
+    film, films, state = fighting.HerFighting.film, fighting.HerFighting.films, staticmethod(fighting.HerFighting.state)
+
+    def test_each_begins_at_its_frame_where_the_game_has_it(self):
+        """In all of her outfits. All of them go along, with her or with the bone."""
+        for outfit in range(3):
+            for script, clips in BEGIN.items():
+                film = self.film("press V\n" * outfit + f"wait 1.003\n{script}", 6 if "Q" in script else 2.7, FRAME)
+                for clip, begin in clips.items():
+                    of_clip = [report for report in film if self.state(report) == clip]
+                    since, seen = float(re.search(r"since (\S+) s", of_clip[0]["state"])[1]), {}
+                    for report in of_clip:
+                        for number, one in self.effects_of(report).items():
+                            if one["began"] >= since - 0.001:
+                                seen.setdefault(number, (one["began"], []))[1].append((one["place"], report))
+                    with self.subTest(outfit=outfit, clip=clip):
+                        self.assertEqual([round((began - since) * 60, 1) for _, (began, _) in sorted(seen.items())], [frame for frame, _ in begin])
+                        for (_, (_, places)), (frame, bone) in zip(sorted(seen.items()), begin):
+                            for place, report in places:
+                                x, z = map(float, report["place"].split())
+                                there = [float(at) for at in report[f"bone {bone}"].split()] if bone else (x, 0, z)
+                                self.assertLess(math.dist(place, there), 0.001, (frame, bone, report["state"]))
+
+    def test_they_are_looked_back_at_as_they_were_and_can_be_switched_off(self):
+        """In the beginning of the ultimate as she throws her phone, in the midst of it, and on the cat; and again once all is long over."""
+        for name, frames in (("press Q\n", 75), ("press Q\n", 235), ("press M\n", 45)):
+            now = f"wait 1.003\n{name}" + f"wait {FRAME}\n" * frames
+            back = now + f"wait {FRAME}\n" * 500 + "press Space\n" + "press Comma\n" * 500
+            seen = []
+            for picture, script in (("live", now), ("back", back), ("off", f"{now}press N\n")):
+                (report,) = self.film(f"{script}resize 320 240\npicture {picture}.png\n", FRAME)
+                seen.append((self.effects_of(report), (self.folder / f"{picture}.png").read_bytes()))
+            with self.subTest(name, frames=frames):
+                self.assertGreater(len(seen[0][0]), 1)
+                self.assertEqual(seen[1][0], seen[0][0])
+                self.assertEqual(seen[2][0], {})
+                self.assertNotEqual(seen[2][1], seen[0][1])
+
+
+if __name__ == "__main__":
+    unittest.main()
