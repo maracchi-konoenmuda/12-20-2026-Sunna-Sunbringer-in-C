@@ -17,6 +17,7 @@ IDLE, RUN, READY, ONE, TWO, END, FORWARDS, BACK, JOG = range(9)  # what she is d
 # How far ahead she has got at each tenth of a second.
 AHEAD = {ONE: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.6, 0.6, 0.6], TWO: [0, 0.2, 0.4, 0.6, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8], END: [0] * 5,
          FORWARDS: [0, 0.5, 1, 1.5, 2, 2.2, 2.2, 2.2, 2.2, 2.2], BACK: [0, -0.5, -1, -1.5, -1.6, -1.6, -1.6, -1.6, -1.6, -1.6]}
+HIGH = {TWO: [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]}  # she leaps, so many metres
 # How large her hilt is then, and the blade on it with it: 1 in every clip that is not of a fight, as in the game.
 BLADE = {ONE: [0, 0, 1, 1, 1, 0, 0, 0, 0, 0], TWO: [2, 2, 2, 0, 0, 0, 0, 0, 0, 0]}
 
@@ -25,7 +26,7 @@ def fighter(**more):
     def doing(name, number, use=OTHER, goes_round=0, fights=1):
         ways = AHEAD[number]
         sizes = BLADE.get(number, [0])
-        return clip(name, use, [track(POSITION, 0, *[(0, 0, way) for way in ways]), track(WAY, 0, *[(0, 0, way) for way in ways]),
+        return clip(name, use, [track(POSITION, 0, *[(0, up, way) for up, way in zip(HIGH.get(number, [0] * 10), ways)]), track(WAY, 0, *[(0, 0, way) for way in ways]),
                                 track(SCALE, 10, *[(size,) * 3 for size in sizes])], len(ways), goes_round=goes_round, fights=fights)
 
     def round_and_round(name, speed, frames, use=OTHER, fights=0):
@@ -33,7 +34,7 @@ def fighter(**more):
         return clip(name, use, [track(POSITION, 0, *ways), track(WAY, 0, *ways), track(SCALE, 10, (1 - fights,) * 3)], frames, fights=fights)
 
     clips = [round_and_round("stand", 0, 21, STAND), round_and_round("run", 4, 6), round_and_round("ready", 0, 21, fights=1), doing("strike one", ONE),
-             doing("strike two", TWO), doing("strike, end", END), doing("dodge ahead", FORWARDS), doing("dodge back", BACK),
+             doing("strike two", TWO), doing("strike, end", END), doing("evade ahead", FORWARDS), doing("evade back", BACK),
              round_and_round("jog", 2, 6, fights=1), clip("dance", DANCE, [track(POSITION, 1, (0, 0.8, 0), (0, 1, 0), (0, 0.8, 0))], 3)]
     kinds = {IDLE: (STANDS, 0, 20), RUN: (GOES, 1, 5), READY: (STANDS, 0, 20), ONE: (ACTS, 0, 10), TWO: (ACTS, 0, 10), END: (STOPS, 0, 5),
              FORWARDS: (ACTS, 0, 10), BACK: (ACTS, 0, 10), JOG: (GOES, 1, 5)}
@@ -107,11 +108,11 @@ class Attacks(Fighting):
         # She can evade out of the second from its eighth pose on alone, and attack again from its fifth.
         second = "press F\nwait 0.3\npress F\nwait 0.2\n"
         self.assertEqual(self.clip_after(second + "press F\nwait 0.05\npress X\nwait 0.4\n"), "strike two")
-        self.assertEqual(self.clip_after(second + "press F\nwait 0.05\npress X\nwait 0.7\n"), "dodge back")
+        self.assertEqual(self.clip_after(second + "press F\nwait 0.05\npress X\nwait 0.7\n"), "evade back")
 
     def test_she_evades_backwards_as_she_stands_and_forwards_as_she_is_driven_also_out_of_an_attack(self):
-        for script, clip in (("press X\n", "dodge back"), ("hold W\npress X\n", "dodge ahead"), ("hold W\nwait 1\npress X\n", "dodge ahead"),
-                             ("press F\nwait 0.1\npress X\n", "dodge back"), ("press F\nwait 0.1\nhold W\npress X\n", "dodge ahead")):
+        for script, clip in (("press X\n", "evade back"), ("hold W\npress X\n", "evade ahead"), ("hold W\nwait 1\npress X\n", "evade ahead"),
+                             ("press F\nwait 0.1\npress X\n", "evade back"), ("press F\nwait 0.1\nhold W\npress X\n", "evade ahead")):
             with self.subTest(script=script):
                 self.assertEqual(self.clip_after(script + "wait 0.1\n"), clip)
 
@@ -144,6 +145,20 @@ class Attacks(Fighting):
                 with self.subTest(key=key, script=script):
                     self.assertEqual(self.clip_after(f"{script}press {key}\nwait 1\n"), clip)
                     self.assertEqual(self.clip_after(f"{script}press {key}\nwait 1\nhold W\nwait 0.3\n"), "run")
+
+
+class Camera(Fighting):
+    def test_it_goes_up_with_her_as_she_leaps_and_comes_down_again(self):
+        """In each view of all of her. Otherwise it stays as high as it is, however she steps."""
+        for view in ("", "press F1\nwait 2\n", "press F4\nwait 2\n"):
+            with self.subTest(view=view):
+                high = [float(self.after(view + script)["camera looks at"].split()[1]) for script in
+                        ("", "hold S\nwait 0.93\n", "press F\nwait 0.3\npress F\nwait 0.5\n", "press F\nwait 0.3\npress F\nwait 4\n")]
+                self.assertEqual((high[1], high[3]), (high[0], high[0]))
+                self.assertGreater(high[2], high[0] + 1)
+        self.after("press F\nwait 0.3\npress F\nwait 0.5\npicture now.png\n")
+        _, top, _, bottom = self.picture("now.png").box_of(lambda r, g, b: b > 120 and r < 150 and g < 110)
+        self.assertTrue(0 < top < bottom < 359, (top, bottom))  # none of her is cut off
 
 
 class Weapons(Fighting):
@@ -203,6 +218,16 @@ class WhatSheIsDoing(Fighting):
         self.assertIn("blade", back["shown parts"])
 
 
+    def test_it_slows_down_and_goes_on_picture_by_picture(self):
+        """A quarter as fast for four times as long, or paused and 18 pictures on, a sixtieth of a second each: it is the same attack, with her weapon."""
+        whole = self.after("press F\nwait 0.3\n")
+        for script in ("press Minus\npress Minus\npress F\nwait 1.2\n", "press F\npress Space\n" + "press Period\n" * 18):
+            with self.subTest(script=script):
+                other = self.after(script)
+                for what in ("clip", "state", "shown parts"):
+                    self.assertEqual(other[what], whole[what], what)
+
+
 class Keys(Fighting):
     def test_each_has_its_button_that_is_lit_as_long_as_it_is_done(self):
         report = self.after("press H\npress F\nwait 0.2\n", "1280 720")
@@ -210,14 +235,14 @@ class Keys(Fighting):
         self.assertRegex(report["button Fight - Evade"], "key X, off$")
         self.assertRegex(self.after("press F\nwait 1.1\n", "1280 720")["button Fight - Attack"], "off$")
         left, top, right, bottom = map(int, report["button Fight - Evade"].split(",")[0].split())
-        self.assertEqual(self.after(f"press H\nclick {(left + right) // 2} {(top + bottom) // 2}\nwait 0.1\n", "1280 720")["clip"], "dodge back")
+        self.assertEqual(self.after(f"press H\nclick {(left + right) // 2} {(top + bottom) // 2}\nwait 0.1\n", "1280 720")["clip"], "evade back")
 
     def test_there_are_none_for_who_cannot_fight(self):
         report = self.after("press F\npress X\nwait 0.1\n", character=walker())
         self.assertEqual((report["clip"], [name for name in report if "Fight" in name]), ("stand", []))
 
     def test_the_mouse_does_both_while_the_owner_looks_round_with_it(self):
-        for script, clip in (("press Tab\ntouch 240 100\n", "strike one"), ("touch 240 100\n", "stand"), ("press Tab\ndrag right 1 0\n", "dodge back"),
+        for script, clip in (("press Tab\ntouch 240 100\n", "strike one"), ("touch 240 100\n", "stand"), ("press Tab\ndrag right 1 0\n", "evade back"),
                              ("drag right 1 0\n", "stand"), ("press Tab\npress Tab\ntouch 240 100\n", "stand")):
             with self.subTest(script=script):
                 done = self.run_viewer(f"resize 480 360\n{script}wait 0.1\nreport now.txt\n", "--window", character=fighter())

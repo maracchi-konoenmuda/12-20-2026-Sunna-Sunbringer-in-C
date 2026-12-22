@@ -128,5 +128,5 @@ void somebody_show(Somebody *them)
         them->seen = &them->worn->playing;
         playing_take(&them->worn->playing, &them->worn->pose);
     }
-    outside_moved(&them->shown->outside, playing_fights(them->seen));
+    outside_moved(&them->shown->outside);
 }

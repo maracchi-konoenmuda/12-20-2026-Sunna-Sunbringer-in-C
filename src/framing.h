@@ -35,4 +35,7 @@ bool frames_create(const Character *character, Frames *frames);  // false if the
 void frames_free(Frames *frames);
 
 // In a picture so many times as wide as it is high. The way they face is that of their clip, whatever looking at the camera adds.
+// How much higher than on the ground they are to be seen, as in a leap: 0 for whatever they do with their feet near it.
+float frames_lift(const Frames *frames, const Pose *pose);
+
 Framing frames_take(const Frames *frames, const Pose *pose, const Gazed *gazed, View view, float shape);

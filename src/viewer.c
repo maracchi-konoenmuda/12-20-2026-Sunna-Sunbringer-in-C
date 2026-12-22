@@ -305,13 +305,19 @@ static Vector stands_at(const Viewer *viewer) { return (Vector){viewer->them.see
 
 static Framing framing(const Viewer *viewer, View view)
 {
+    // It goes up with a leap in a fight. A dance has a leap or two as well, and is seen from one height.
+    const Outfit *shown = viewer->them.shown;
+    float lift = playing_fights(viewer->them.seen) ? frames_lift(&shown->frames, &shown->pose) : 0;
     if (view == VIEW_STAGE) {
         Vector at = stands_at(viewer);
-        at.y = camera_create().at.y;
+        at.y = camera_create().at.y + lift;
         return (Framing){.at = at};
     }
     float shape = viewer->height ? (float)viewer->width / (float)viewer->height : 1;
-    return frames_take(&viewer->them.shown->frames, &viewer->them.shown->pose, &viewer->them.seen->gazed, view, shape);
+    Framing now = frames_take(&shown->frames, &shown->pose, &viewer->them.seen->gazed, view, shape);
+    if (view == VIEW_WHOLE || view == VIEW_BACK)  // the others go with what they show
+        now.at.y += lift;
+    return now;
 }
 
 // Sees to it that the camera is where it is to be.
