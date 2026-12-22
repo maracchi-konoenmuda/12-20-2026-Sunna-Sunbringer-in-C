@@ -55,14 +55,14 @@ class Seen(HiddenRun):
         return (self.folder / "seen.png").read_bytes()
 
     @staticmethod
-    def effects_of(report):
+    def effects_of(report, whose="effect"):
         """Of each effect that is seen: its name, when it began and since when, how much of it shows, how many particles, and where."""
         found = {}
         for line, says in report.items():
-            if re.fullmatch(r"effect \d+", line):
+            if re.fullmatch(whose + r" \d+", line):
                 called, began, ago, shows, particles, *place = re.fullmatch(
                     r"(.*), began at (\S+) s, (\S+) s ago, shows (\S+), (\d+) particles, at (\S+) (\S+) (\S+)", says).groups()
-                found[int(line.split()[1])] = {"called": called, "began": float(began), "ago": float(ago), "shows": float(shows),
+                found[int(line.split()[-1])] = {"called": called, "began": float(began), "ago": float(ago), "shows": float(shows),
                                                "particles": int(particles), "place": [float(x) for x in place]}
         return found
 

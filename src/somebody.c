@@ -72,11 +72,15 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
     }
     backdrop_load(them->game_data.file, &them->backdrop, &them->no_backdrop);
     effects_create(them->game_data.file, defaults->character.name, &them->effects);
+    if (cat)
+        effects_create_beside(&them->effects, cat, &them->cat_effects);
     return true;
 }
 
 void somebody_free(Somebody *them)
 {
+    seen_free(&them->effects_seen);
+    effects_free(&them->cat_effects);
     effects_free(&them->effects);
     pose_free(&them->cat_then);
     cat_free(&them->cat);
@@ -137,6 +141,50 @@ const Pose *somebody_cat(const Somebody *them)
     if (them->cat.hidden || !cat_seen(&them->cat_seen))
         return nullptr;
     return them->replay.looking ? &them->cat_then : &them->cat.pose;
+}
+
+static Acts cat_acts(const Cat *cat, const CatNow *now, const Pose *pose, int64_t time)
+{
+    Acts acts = {.time = time, .character = &cat->file.character, .came = now->came};
+    if (now->there) {
+        acts.doing = now->doing;
+        acts.spot = now->spot;
+        acts.places = pose->places;
+    }
+    return acts;
+}
+
+static void tell_cat_effects(Somebody *them)
+{
+    cat_wait(&them->cat, &them->worn->playing);
+    Acts acts = cat_acts(&them->cat, &them->cat.now, &them->cat.pose, them->worn->playing.time);
+    effects_note(&them->cat_effects, &acts);
+}
+
+void somebody_wait(Somebody *them, int64_t microseconds)
+{
+    Playing *playing = &them->worn->playing;
+    tell_cat_effects(them);  // something else may have been asked of them
+    do {
+        int64_t now = effects_due_in(&them->cat_effects, cat_due_in(&them->cat, playing, microseconds));
+        effects_wait(&them->effects, playing, now);
+        tell_cat_effects(them);
+        microseconds -= now;
+    } while (microseconds > 0);
+}
+
+const EffectsSeen *somebody_show_effects(Somebody *them, const Eye *eye)
+{
+    const Replay *replay = &them->replay;
+    Acts acts = effects_acts(them->seen);
+    acts.time = replay->looking ? replay->at : acts.time;
+    seen_forget(&them->effects_seen);
+    effects_show(&them->effects, &acts, eye, &them->effects_seen);
+    acts = cat_acts(&them->cat, &them->cat_seen, replay->looking ? &them->cat_then : &them->cat.pose, acts.time);
+    them->cat_effects.off = them->effects.off || them->cat.hidden;
+    effects_show(&them->cat_effects, &acts, eye, &them->effects_seen);
+    seen_put_in_order(&them->effects_seen);
+    return &them->effects_seen;
 }
 
 void somebody_show(Somebody *them)

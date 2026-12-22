@@ -558,7 +558,7 @@ static partial class ExtractCharacter
     static void SayWhatIsIn(string whose, Figure figure, List<Clip> clips, string path) =>
         Console.WriteLine($"{whose}: {figure.Bones.Count} bones, {figure.Parts.Count} parts, {figure.Textures.Count} textures, {figure.Shapes.Count} shapes, {clips.Count} clips, {new FileInfo(path).Length / 1e6:F0} MB in {path}");
 
-    static (string Figure, List<string> Clips) Extract(string wanted, string called, string path, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
+    static (string Figure, List<string> Clips, Cat Cat) Extract(string wanted, string called, string path, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
     {
         var figures = index.Keys.Where(k => k.Kind == "Animator" && Regex.IsMatch(k.Name, $"^Avatar_[A-Za-z]+_Size[0-9]+_{Regex.Escape(wanted)}_UI$")).ToList();
         if (figures.Count != 1) throw Wrong($"the game has {(figures.Count == 0 ? "no" : "more than one")} figure in its menus for \"{wanted}\"");
@@ -572,7 +572,7 @@ static partial class ExtractCharacter
         SayWhatIsIn(called, figure, clips, path);
         WriteOutfits(outfits, path);
         cat?.Write(path);
-        return (figure.Name, clips.Select(c => c.Name).ToList());
+        return (figure.Name, clips.Select(c => c.Name).ToList(), cat);
     }
 
     static object Reason(Exception e) => e is InvalidDataException or IOException or UnauthorizedAccessException ? e.Message : e;
@@ -600,8 +600,8 @@ static partial class ExtractCharacter
                 PrintController(given[0], given[2], bundles, index);
                 return 0;
             }
-            var (figure, clips) = Extract(given[0], given[1], given[2], bundles, index);
-            return ExtractEffects(given[0], given[1], given[2], figure, clips, bundles) | ExtractStage(given[0], given[1], given[2], bundles, index);
+            var (figure, clips, cat) = Extract(given[0], given[1], given[2], bundles, index);
+            return ExtractEffects(given[0], given[1], given[2], figure, clips, cat, bundles) | ExtractStage(given[0], given[1], given[2], bundles, index);
         }
         catch (Exception e)
         {

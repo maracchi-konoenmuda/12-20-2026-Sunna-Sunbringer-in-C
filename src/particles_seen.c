@@ -362,7 +362,7 @@ static bool show_ribbon(const Played *played, const Source *source, const NodePl
     Vector given[MOST_RIBBON_PLACES + 1], places[MOST_SMOOTHED];
     uint32_t count = 0;
     for (uint32_t i = 0; i < one->ribbon_places; i++)
-        given[count++] = source->on_stage ? left[i].at : out_of_node(node, left[i].at);
+        given[count++] = source->on_stage || source->ribbon_on_stage ? left[i].at : out_of_node(node, left[i].at);
     given[count++] = source->on_stage ? one->at : out_of_node(node, one->at);
     if (count < 2)
         return true;
@@ -382,7 +382,7 @@ static bool show_ribbon(const Played *played, const Source *source, const NodePl
         return false;
 
     float at = between(0, one->age / one->lasts, 1), lot = drawn_by_lot(one->seed, LOT_RIBBON);
-    float wide = source->ribbon_as_wide ? size_of(played, source, one, at).x * node->scale.x : 1;
+    float wide = source->ribbon_as_wide ? size_of(played, source, one, at).x * (source->ribbon_on_stage ? 1 : node->scale.x) : 1;
     Tinge whole_tint = ribbon_colour(played, source, one);
     uint32_t from = (uint32_t)seen->corner_count;
     Vector side = {};
@@ -401,7 +401,7 @@ static bool show_ribbon(const Played *played, const Source *source, const NodePl
             *corner = (SeenCorner){.place = sum(places[i], scaled(side, v ? half : -half)), .normal = scaled(eye->ahead, -1), .tangent = {1, 0, 0, 1}};
             for (int k = 0; k < 4; k++)
                 corner->colour[k] = colour.part[k];
-            corner->given[0][0] = part;
+            corner->given[0][0] = source->ribbon_tiled ? gone : part;
             corner->given[0][1] = (float)v;
         }
         if (i)

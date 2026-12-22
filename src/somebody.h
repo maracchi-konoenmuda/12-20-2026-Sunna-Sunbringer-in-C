@@ -43,7 +43,9 @@ typedef struct Somebody {
     Cat cat;              // that they call,
     CatNow cat_seen;      // and how it is in what is seen, or was then,
     Pose cat_then;        // with where it was then: only places and shapes count; without places if there is none
-    Effects effects;      // of their clips
+    Effects effects;      // of their clips,
+    Effects cat_effects;  // and of the cat's, from the same file: none while it is hidden
+    EffectsSeen effects_seen;  // both, in the last picture
 } Somebody;
 
 // With the game data of that folder, and of it that character, as game_data_find has it. False if nobody comes of it; game_data then says why. They
@@ -67,5 +69,11 @@ uint32_t somebody_seen_too(const Somebody *them);
 // What there is of the cat in what is seen: its pose if it is there, and is not hidden or for a moment not to be seen; null if nothing is.
 const Pose *somebody_cat(const Somebody *them);
 
+// So much of their time passes, for them and the cat and the effects of both.
+void somebody_wait(Somebody *them, int64_t microseconds);
+
 // Has them be seen as they are, or as they were at the moment that is looked back at, in the outfit they wore then.
 void somebody_show(Somebody *them);
+
+// And what is to be seen of the effects then, looked at from there.
+const EffectsSeen *somebody_show_effects(Somebody *them, const Eye *eye);
