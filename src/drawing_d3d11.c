@@ -106,7 +106,9 @@ typedef struct MaterialConstants {
     uint32_t shows_through;
     float faded;
     Stuff stuffs[STUFFS];
-    float nose_line[2], gap1[2];
+    float nose_line[2];
+    uint32_t of_cat;
+    float gap1;
     float shines[3], gap2;
     float edge[3];
     uint32_t edge_is_own;
@@ -1084,14 +1086,17 @@ static bool belongs_to(const Material *material, Pass pass)
     }
 }
 
+// Be it the one that comes or that in their own model.
+static bool is_of_cat(const Figure *figure, const Part *part) { return figure->is_cat || part->head->shown == PART_CAT; }
+
 // How much of a part is not drawn in that pass, from 0 to 1.
 static float left_out(const Figure *figure, const Part *part, Pass pass)
 {
-    bool close = pass != PASS_SHADOW && (figure->is_cat || part->head->shown == PART_CAT);
+    bool close = pass != PASS_SHADOW && is_of_cat(figure, part);
     return 1 - (1 - figure->faded) * (1 - (close ? figure->cat_left_out : 0));
 }
 
-static void give_material(Drawing *drawing, const OnCard *on_card, const Material *material, uint32_t first_joint, bool shows_through, float faded)
+static void give_material(Drawing *drawing, const OnCard *on_card, const Material *material, uint32_t first_joint, bool shows_through, float faded, bool of_cat)
 {
     MaterialConstants values = {
         .first_joint = first_joint,
@@ -1106,6 +1111,7 @@ static void give_material(Drawing *drawing, const OnCard *on_card, const Materia
         .line_back = material->line_back,
         .shows_through = shows_through,
         .faded = faded,
+        .of_cat = of_cat,
     };
     memcpy(values.colour, material->colour, sizeof values.colour);
     memcpy(values.piece, material->piece, sizeof values.piece);
@@ -1161,7 +1167,7 @@ static void draw_section(Drawing *drawing, const OnCard *on_card, Pass pass, con
     const Material *material = &on_card->character->materials[section->material];
     bool lines = pass == PASS_LINES;
     float faded = left_out(on_card->figure, part, pass);
-    give_material(drawing, on_card, material, first_joint, pass == PASS_FADING_THROUGH, faded);
+    give_material(drawing, on_card, material, first_joint, pass == PASS_FADING_THROUGH, faded, is_of_cat(on_card->figure, part));
     ID3D11DeviceContext_RSSetState(
         context, pass == PASS_SHADOW ? drawing->for_shadows : lines ? drawing->from_behind : material->both_sides ? drawing->from_both_sides : nullptr);
     bool depth_alone = pass == PASS_SHADOW || pass == PASS_DEPTH || pass == PASS_FADING_DEPTH;

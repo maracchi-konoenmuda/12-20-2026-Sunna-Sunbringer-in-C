@@ -159,17 +159,6 @@ class InThePicture(Fighting):
                 for found, wanted in ((across, {0: 0, 90: -far, -90: far}[roll]), (down, {0: -far, 90: 0, -90: 0}[roll])):
                     self.assertAlmostEqual(found, wanted, delta=4)
 
-    def test_what_is_below_the_floor_is_hidden_by_it_but_in_a_shot_there_is_no_floor(self):
-        """A box beside her, 10 cm below. With its upper edge as high as the floor it would be seen by its line."""
-        box = made_up.part("cellar", *made_up.box((0.3, -0.7, -0.2), (0.7, -0.1, 0.2)), joints=[made_up.joint(0)])
-        for script, seen in (("wait 0.1\n", False), ("drag 0 200\nwait 0.1\n", False), ("press Q\nwait 0.5\n", True)):
-            with self.subTest(script=script):
-                pictures = []
-                for parts in ((), (box,)):
-                    self.do(f"resize 480 360\n{script}picture seen.png\n", character=in_a_shot([camera((4, 1, 2), yaw=-117, pitch=-20, roll=0, view=40)], parts=parts))
-                    picture = self.picture("seen.png")
-                    pictures.append(sum(is_body(*picture.pixel(x, y)) for y in range(360) for x in range(480)))
-                self.assertAlmostEqual(pictures[1] - pictures[0], 5000 if seen else 0, delta=3000 if seen else 20)
 
 
 if __name__ == "__main__":

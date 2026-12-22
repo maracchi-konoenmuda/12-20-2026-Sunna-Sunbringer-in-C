@@ -80,7 +80,8 @@ cbuffer Material : register(b2)
     float faded;            // so much of the whole figure is left out: from 0 to 1
     Stuff stuffs[kStuffs];
     float2 nose_line;       // how squarely a face has to be looked at for its nose line to be seen: from below, and level
-    float2 gap10;
+    uint of_cat;            // 1: the ground hides it
+    float gap10;
     float3 shines;          // so much of its colours shines by itself, where shines_where says; 0 for nothing
     float gap11;
     float3 edge_colour;     // the light along its edges,
@@ -188,8 +189,9 @@ float metres_before(float depth)
     return kNearest / max(1 - depth * (kFarthest - kNearest) / kFarthest, kNearest / kFarthest);
 }
 
-// Below 0 for what the floor hides. It is no thing of its own in the depth of the figures; and from below it hides nothing.
-float above_floor(float3 place) { return bare || eye.y < 0 ? 1 : place.y + kSinksIn; }
+// Below 0 for what the ground hides, which is no thing of its own in the depth of the figures. The cat dives through it, and that alone is hidden: what else gets
+// below it, such as a skirt as somebody lies there, is seen.
+float above_floor(float3 place) { return bare || !of_cat ? 1 : place.y + kSinksIn; }
 
 Seen figure_vs(Corner corner)
 {
@@ -227,11 +229,10 @@ float4 painted_ps(Seen input, bool from_the_front : SV_IsFrontFace) : SV_Target
     return texture_of_material.Sample(smooth, from_the_front ? input.uv : input.back_uv) * colour_of_material;
 }
 
-// As seen from the light, or from below: how far away she is there, for her shadows.
-float4 shadow_vs(Corner corner, out float above : SV_ClipDistance) : SV_Position
+// As seen from the light, or from below: how far away she is there, for her shadows. What is below the ground throws none on it, as the light comes from above.
+float4 shadow_vs(Corner corner) : SV_Position
 {
     float4 place = float4(pose(corner).position, 1);
-    above = above_floor(place.xyz);
     return float4(dot(to_picture[0], place), dot(to_picture[1], place), dot(to_picture[2], place), 1);
 }
 
