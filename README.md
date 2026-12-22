@@ -4,7 +4,7 @@ A desktop viewer of Sunna and Sunbringer from Zenless Zone Zero, for Windows, wr
 you pick, and nothing by their own choice: how they look, move and sound comes from the game's own data.
 
 It is at its beginning: Sunna stands on a bright stage, in her default outfit, in Cuteness or in Tea Break, and does what you pick from all the clips the game has for her,
-both her dances and her moods among them, without a song yet, and you can look at her from any side. What it is to become is in
+both her dances and her moods among them, without a song yet. She attacks and evades by keys, without effects yet. You can look at her from any side. What it is to become is in
 [the spec](docs/spec-sunna-and-sunbringer-viewer.md); the words used for it are in [the glossary](GLOSSARY.md).
 
 ## Build
@@ -30,8 +30,10 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **R T Y U I O P J** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking, and happy with her eyes shut. Again, and it is off |
 | **G** | she looks at the camera, whatever she does; again, and she no longer does. Off whenever the viewer starts |
 | **W A S D** | drive her over the stage, as you see her: she runs. **Shift** to sprint, **Ctrl** to walk. Let go, and she comes to stand |
-| **Tab** | the mouse looks round, as in a game; **Tab** or **Esc** gives the cursor back |
-| **0** | she stands again where she is, facing the front; a mood ends by its own clip first |
+| **F** | she attacks; again and again, and she goes through her four attacks. Pressed a little too early it waits. Out of an evade or a run it is another attack |
+| **X** | she evades: backwards, or forwards while she is driven |
+| **Tab** | the mouse looks round, as in a game; its left button then attacks and its right one evades. **Tab** or **Esc** gives the cursor back |
+| **0** | she stands again where she is, facing the front, and no longer as in a fight; a mood ends by its own clip first |
 | **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves. Driven, she keeps her way until you press anew or turn the camera |
 | **F12** | saves a picture of what you see, without the buttons, in the folder `pictures`, and says where it is |
 | **V** | her next outfit; she goes on with what she does, from the same moment. Its button says which one she wears |
@@ -176,6 +178,7 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `driving.c` | drives a character over the stage by their own clips ([how](docs/driving.md)) |
 | `feet.c` | keeps a foot where it came down meanwhile |
 | `drive_keys.c` | the keys for that |
+| `act_keys.c` | the keys that ask for something once: to attack or to evade ([how she does it](docs/fighting.md)) |
 | `swing.c` | how what hangs on them swings where the clip leaves it still ([what does](docs/what-swings.md)) |
 | `camera.c`, `vector.h` | the camera that goes round, glides and follows, and places and turns in space |
 | `framing.c` | where she, her upper body and her face are for the one-key views, and which way they face |

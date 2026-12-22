@@ -9,10 +9,10 @@
 // The file holds these as they are, so none may have gaps, and all begin at a multiple of 4.
 static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 844);
 static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 112);
-static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 480 && sizeof(TrackHead) == 12);
+static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 484 && sizeof(TrackHead) == 12);
 static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 96 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36 && sizeof(ClothSpring) == 16 &&
               sizeof(ClothSway) == 32);
-static_assert(sizeof(DrivingHead) == 152 && sizeof(DrivenHead) == 16 && sizeof(Crossing) == 40);
+static_assert(sizeof(DrivingHead) == 152 && sizeof(DrivenHead) == 80 && sizeof(Crossing) == 44);
 
 enum { LARGEST_TEXTURE = 16384 };
 static const float kFarthest = 1000;  // metres; also the most that anything is scaled by
@@ -256,7 +256,7 @@ static bool read_parts(Character *character, Reader *reader)
         const PartHead *head = part->head = take(reader, 1, sizeof *head, "a part");
         if (!head)
             return false;
-        if (!good_name(&head->name) || head->shown > 1)
+        if (!good_name(&head->name) || head->shown > PART_IN_FIGHT)
             return refuse(reader->why, "part %u makes no sense.", i);
         if (!(part->vertices = take(reader, head->vertices, sizeof *part->vertices, "a part")) ||
             !(part->joints = take(reader, head->joints, sizeof *part->joints, "a part")) ||
@@ -339,7 +339,7 @@ static bool good_clip(const ClipHead *head)
 {
     return *head->name.text && good_words(head->name.text, WORDS_SIZE) && good_name(&head->plain) && good_name(&head->group) &&
            good_words(head->button.text, NAME_SIZE) && good_words(head->why_not.text, WORDS_SIZE) && head->use >= CLIP_STAND &&
-           head->use <= CLIP_OTHER && head->goes_round <= 1 && head->leaves_outfit <= 1 && (head->use != CLIP_STAND || (head->goes_round && head->then < 0));
+           head->use <= CLIP_OTHER && head->goes_round <= 1 && head->leaves_outfit <= 1 && head->fights <= 1 && (head->use != CLIP_STAND || (head->goes_round && head->then < 0));
 }
 
 // Which of the outfit's things each of the default outfit's is; -1 for none.
@@ -584,10 +584,11 @@ static bool read_driven(Character *character, uint32_t number, Reader *reader)
     const DrivenHead *head = driven->head = take(reader, 1, sizeof *head, "how they are driven");
     if (!head || !(driven->marks = take(reader, head->poses, sizeof *driven->marks, "how they are driven")))
         return false;
-    if (head->clip >= character->clip_count || !head->poses || head->kind > DRIVEN_TURNS_ROUND || head->pace >= PACES ||
-        (head->kind == DRIVEN_STANDS) != (number == 0))
+    if (!good_name(&head->state) || head->clip >= character->clip_count || !head->poses || head->kind > DRIVEN_ACTS || head->pace >= PACES)
         return refuse(reader->why, "driven clip %u makes no sense.", number);
     const ClipHead *clip = character->clips[head->clip].head;
+    if (number == 0 ? head->kind != DRIVEN_STANDS || clip->fights : head->kind == DRIVEN_STANDS && !(clip->fights && clip->goes_round))
+        return refuse(reader->why, "by driven clip %u nobody can stand.", number);
     bool round = clip->goes_round;
     // As many poses as it is long: one that goes round has none for its end, which is its beginning.
     bool as_long = fabsf(clip->length * clip->rate - (float)(head->poses - !round)) <= 0.5f;
@@ -608,10 +609,10 @@ static uint32_t entry_of(const Character *character, const Crossing *crossing, u
     return (uint32_t)fminf(fmaxf(pose, 0), (float)(poses - 1));
 }
 
-// Whether a crossing is taken from that pose as soon as they are there, with none of its clip played.
+// Whether a crossing is taken from that pose as soon as they are there, with none of its clip played, and no key pressed for it.
 static bool taken_at_once(const Crossing *crossing, uint32_t at, uint32_t wishes)
 {
-    return crossing->when & wishes && !crossing->played && crossing->first <= at && at <= crossing->last && (!crossing->exits || at == crossing->first);
+    return crossing->when & wishes && !crossing->pressed && !crossing->played && crossing->first <= at && at <= crossing->last && (!crossing->exits || at == crossing->first);
 }
 
 // Whether they could go over from one driven clip into another without end while no time passes: from where a crossing takes them another
@@ -681,23 +682,39 @@ static bool read_driving(Character *character, Reader *reader)
         const Crossing *crossing = &character->crossings[i], *before = i ? crossing - 1 : crossing;
         if (crossing->from >= head->clips || crossing->to >= head->clips || crossing->first > crossing->last ||
             crossing->last >= character->driven[crossing->from].head->poses || crossing->played > kMostPlayed || !crossing->when ||
-            crossing->when >= WISH_TURN_RIGHT * 2 || crossing->exits > 1 || (crossing->exits && crossing->first != crossing->last) ||
+            crossing->when >= WISH_TURN_RIGHT * 2 || crossing->pressed > PRESS_ALL || crossing->pressed & (crossing->pressed - 1) || crossing->exits > 1 || (crossing->exits && crossing->first != crossing->last) ||
             !within(&crossing->start, 2, kFarthest) || !(crossing->blend >= 0 && crossing->blend <= kLongestBlend) || crossing->from < before->from)
             return refuse(reader->why, "crossing %u leads nowhere.", i);
     }
     return check_crossings(character, reader->why);
 }
 
-bool section_is_seen(const Part *part, const Section *section)
+bool section_is_seen(const Part *part, const Section *section, bool fights)
 {
-    return part->head->shown && section->count && section->material != NO_MATERIAL && section->material != SHADES_FACE;
+    bool shown = part->head->shown == PART_SHOWN || (part->head->shown == PART_IN_FIGHT && fights);
+    return shown && section->count && section->material != NO_MATERIAL && section->material != SHADES_FACE;
 }
 
-bool part_is_seen(const Part *part)
+bool part_is_seen(const Part *part, bool fights)
 {
     for (uint32_t i = 0; i < part->head->sections; i++)
-        if (section_is_seen(part, &part->sections[i]))
+        if (section_is_seen(part, &part->sections[i], fights))
             return true;
+    return false;
+}
+
+static const float kNoSize = 0.01f;  // a clip has what is put away at nothing, or at a ten-thousandth of its size
+
+bool part_is_there(const Part *part, const Matrix *places, bool fights)
+{
+    if (!part_is_seen(part, fights) || part->head->shown == PART_SHOWN)
+        return part_is_seen(part, fights);
+    for (uint32_t i = 0; i < part->head->joints; i++)
+        for (int axis = 0; axis < 3; axis++) {
+            const Matrix *bone = &places[part->joints[i].bone];
+            if (fabsf(bone->row[0][axis]) + fabsf(bone->row[1][axis]) + fabsf(bone->row[2][axis]) > kNoSize)
+                return true;
+        }
     return false;
 }
 
@@ -726,9 +743,44 @@ void shifted_vertices(const Character *character, uint32_t part, const float *sh
 static bool anything_to_see(const Character *character)
 {
     for (uint32_t i = 0; i < character->part_count; i++)
-        if (part_is_seen(&character->parts[i]))
+        if (part_is_seen(&character->parts[i], false))
             return true;
     return false;
+}
+
+static bool has_no_size(const Track *track)  // at some moment
+{
+    for (uint32_t i = 0; i < track->head->keys; i++)
+        if (fmaxf(fabsf(track->keys[3 * i]), fmaxf(fabsf(track->keys[3 * i + 1]), fabsf(track->keys[3 * i + 2]))) < kNoSize)
+            return true;
+    return false;
+}
+
+// The bones by which the clips of a fight put away what is seen in one alone: such a clip gives them no size, and nothing else hangs on them.
+static bool find_what_is_put_away(Character *character, Reason *why)
+{
+    bool *others = calloc((size_t)character->bone_count + 1, sizeof *others);
+    character->put_away = calloc((size_t)character->bone_count + 1, sizeof *character->put_away);
+    if (!others || !character->put_away) {
+        free(others);
+        return refuse(why, "there is no memory for it.");
+    }
+    for (uint32_t i = 0; i < character->part_count; i++)
+        for (uint32_t k = 0; character->parts[i].head->shown != PART_IN_FIGHT && k < character->parts[i].head->joints; k++)
+            others[character->parts[i].joints[k].bone] = true;
+    for (uint32_t i = character->bone_count; i-- > 0;)  // and what those hang on
+        if (others[i] && character->bones[i].parent >= 0)
+            others[character->bones[i].parent] = true;
+    for (uint32_t i = 0; i < character->clip_count; i++) {
+        const Clip *clip = &character->clips[i];
+        for (uint32_t k = 0; clip->head->fights && k < clip->track_count; k++) {
+            const Track *track = &clip->tracks[k];
+            if (track->head->moves == TRACK_SCALE && !others[track->head->target] && has_no_size(track))
+                character->put_away[track->head->target] = true;
+        }
+    }
+    free(others);
+    return true;
 }
 
 // Which things of the default outfit an outfit's are: each is only one of them.
@@ -762,7 +814,8 @@ static bool check_driven_alike(const Character *character, const Character *defa
 {
     bool good = character->driving->clips == defaults->driving->clips;
     for (uint32_t i = 0; good && i < character->driving->clips; i++)
-        good = character->driven[i].head->kind == defaults->driven[i].head->kind && character->driven[i].head->pace == defaults->driven[i].head->pace;
+        good = character->driven[i].head->kind == defaults->driven[i].head->kind && character->driven[i].head->pace == defaults->driven[i].head->pace &&
+               !strcmp(character->driven[i].head->state.text, defaults->driven[i].head->state.text);
     return good || refuse(why, "in it they are driven otherwise than in the default outfit.");
 }
 
@@ -806,7 +859,7 @@ static bool read_character(Character *character, const Character *defaults, Read
         !check_bones(character, reader->why) || !read_textures(character, defaults, reader) ||
         !(character->materials = take(reader, character->material_count, sizeof *character->materials, "the materials")) ||
         !check_materials(character, reader->why) || !read_parts(character, reader) ||
-        !read_shapes(character, reader) || !read_clips(character, defaults, reader) || !read_cloths(character, reader) ||
+        !read_shapes(character, reader) || !read_clips(character, defaults, reader) || !find_what_is_put_away(character, reader->why) || !read_cloths(character, reader) ||
         !read_gaze(character, reader) || !read_driving(character, reader) ||
         (defaults && !check_driven_alike(character, defaults, reader->why)))
         return false;
@@ -896,6 +949,7 @@ void character_free(Character *character)
     free(character->borrowed);
     free(character->cloths);
     free(character->driven);
+    free(character->put_away);
     free(character->shapes);
     free(character->textures);
     free(character->parts);

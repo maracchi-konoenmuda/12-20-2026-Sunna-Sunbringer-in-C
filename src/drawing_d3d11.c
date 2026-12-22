@@ -845,7 +845,7 @@ static bool measure_reach(OnCard *on_card)
         const Part *part = &on_card->character->parts[i];
         for (uint32_t k = 0; k < part->head->joints; k++)
             next[k] = -1;
-        for (uint32_t k = 0; part_is_seen(part) && k < part->head->vertices; k++) {
+        for (uint32_t k = 0; part_is_seen(part, true) && k < part->head->vertices; k++) {
             const Vertex *vertex = &part->vertices[k];
             for (int j = 0; j < 4; j++) {
                 if (!vertex->weights[j])
@@ -973,8 +973,9 @@ static void take_in(Vector *low, Vector *high, const OnCard *on_card)
     const float *reach = on_card->reach;
     for (uint32_t i = 0; i < character->part_count; i++) {
         const Part *part = &character->parts[i];
+        bool there = part_is_there(part, on_card->figure->places, on_card->figure->fights);
         for (uint32_t k = 0; k < part->head->joints; k++, reach++) {
-            if (*reach < 0)
+            if (*reach < 0 || !there)
                 continue;
             const Matrix *bone = &on_card->figure->places[part->joints[k].bone];
             float largest = 0;  // that the bone makes a length
@@ -1164,11 +1165,12 @@ static void draw_sections(Drawing *drawing, const OnCard *on_card, Pass pass)
     uint32_t first_vertex = 0, first_index = 0, first_joint = 0;
     for (uint32_t i = 0; i < character->part_count; i++) {
         const Part *part = &character->parts[i];
-        if (part_is_seen(part))
+        bool fights = on_card->figure->fights, there = part_is_there(part, on_card->figure->places, fights);
+        if (there)
             give_head(drawing, on_card->figure, part->head);
         for (uint32_t k = 0; k < part->head->sections; k++) {
             const Section *section = &part->sections[k];
-            if (section_is_seen(part, section) && belongs_to(&character->materials[section->material], pass))
+            if (there && section_is_seen(part, section, fights) && belongs_to(&character->materials[section->material], pass))
                 draw_section(drawing, on_card, pass, section, first_vertex, first_index, first_joint);
         }
         first_vertex += part->head->vertices;
@@ -1214,7 +1216,7 @@ static void draw_hair_shade(Drawing *drawing, const OnCard *on_card)
         const Part *part = &figure->character->parts[i];
         for (uint32_t k = 0; k < part->head->sections; k++) {
             const Section *section = &part->sections[k];
-            if (section->material != SHADES_FACE || !part->head->shown || part->head->head == NO_BONE)
+            if (section->material != SHADES_FACE || part->head->shown != PART_SHOWN || part->head->head == NO_BONE)
                 continue;
             give_head(drawing, figure, part->head);
             fill(drawing, drawing->material, &(MaterialConstants){.first_joint = first_joint});

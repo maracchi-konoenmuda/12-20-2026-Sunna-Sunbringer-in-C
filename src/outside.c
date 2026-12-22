@@ -39,7 +39,7 @@ static void find_places(Outside *outside, const Pose *pose)
     Vector *next = outside->places;
     for (uint32_t i = 0; i < outside->character->part_count; i++) {
         const Part *part = &outside->character->parts[i];
-        if (!part_is_seen(part))
+        if (!part_is_seen(part, false))
             continue;
         const Vertex *vertices = part->vertices;
         if (part_has_shapes(outside->character, i)) {
@@ -91,12 +91,12 @@ float outside_distance(Outside *outside, const Pose *pose, Vector point, Vector 
     const Vector *places = outside->places;
     for (uint32_t i = 0; i < outside->character->part_count; i++) {
         const Part *part = &outside->character->parts[i];
-        if (!part_is_seen(part))
+        if (!part_is_seen(part, false))
             continue;
         for (uint32_t k = 0; k < part->head->sections; k++) {
             const Section *section = &part->sections[k];
             const uint32_t *corner = &part->indices[section->first];
-            for (uint32_t n = 0; section_is_seen(part, section) && n + 2 < section->count; n += 3)
+            for (uint32_t n = 0; section_is_seen(part, section, false) && n + 2 < section->count; n += 3)
                 wanted = needed_for(&ray, places[corner[n]], places[corner[n + 1]], places[corner[n + 2]], wanted);
         }
         places += part->head->vertices;

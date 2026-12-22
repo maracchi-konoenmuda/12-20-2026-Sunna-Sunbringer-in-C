@@ -114,6 +114,13 @@ void pose_turn(const Character *character, float radians, Pose *pose)
         }
 }
 
+void pose_put_away(const Character *character, Pose *pose)
+{
+    for (uint32_t i = 0; i < character->bone_count; i++)
+        if (character->put_away[i])
+            pose->placed[i].scale = (Vector){};
+}
+
 void pose_shift(const Character *character, Vector by, Pose *pose)
 {
     for (uint32_t i = 0; i < character->bone_count; i++)
@@ -171,22 +178,22 @@ static bool hangs_on_any(const Part *part, const Vertex *vertex, const bool *bon
     return any;
 }
 
-bool pose_box(const Character *character, const Pose *pose, uint32_t number, Box *box)
+bool pose_box(const Character *character, const Pose *pose, uint32_t number, bool fights, Box *box)
 {
-    return pose_box_without(character, pose, number, nullptr, box);
+    return pose_box_without(character, pose, number, fights, nullptr, box);
 }
 
-bool pose_box_without(const Character *character, const Pose *pose, uint32_t number, const bool *bones, Box *box)
+bool pose_box_without(const Character *character, const Pose *pose, uint32_t number, bool fights, const bool *bones, Box *box)
 {
     const Part *part = &character->parts[number];
-    Vertex *vertices = part_is_seen(part) ? malloc(part->head->vertices * sizeof *vertices) : nullptr;
+    Vertex *vertices = part_is_there(part, pose->places, fights) ? malloc(part->head->vertices * sizeof *vertices) : nullptr;
     if (!vertices)
         return false;
     shifted_vertices(character, number, pose->shapes, vertices);
     *box = (Box){{INFINITY, INFINITY, INFINITY}, {-INFINITY, -INFINITY, -INFINITY}};
     for (uint32_t k = 0; k < part->head->sections; k++) {
         const Section *section = &part->sections[k];
-        for (uint32_t n = 0; section_is_seen(part, section) && n < section->count; n++) {
+        for (uint32_t n = 0; section_is_seen(part, section, fights) && n < section->count; n++) {
             const Vertex *vertex = &vertices[part->indices[section->first + n]];
             if (bones && hangs_on_any(part, vertex, bones))
                 continue;

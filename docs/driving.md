@@ -1,6 +1,7 @@
 # How a character is driven
 
 W, A, S and D have her go that way as the owner sees her, by the town clips the game has for it. The design follows the 12-10 Robin Rebuild.
+How she attacks and evades goes the same way, by the clips of a fight: `docs/fighting.md`.
 
 **Whose the numbers are.** What goes by her body or her clips is Sunna's own and stands in her data file (`DrivingHead` in `src/character.h`);
 `tools/extract_character/Driving.cs` puts it there:

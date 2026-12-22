@@ -24,6 +24,9 @@ void pose_copy(const Character *character, const Pose *from, Pose *to);
 void pose_turn(const Character *character, float radians, Pose *pose);
 void pose_place(const Character *character, Pose *pose);
 
+// Puts away, in placed, what is seen in a fight alone, as the clips of one do: outside of it a clip has it at any size.
+void pose_put_away(const Character *character, Pose *pose);
+
 // Moves them as a whole, in placed.
 void pose_shift(const Character *character, Vector by, Pose *pose);
 
@@ -37,8 +40,8 @@ typedef struct Box {
     Vector low, high;
 } Box;
 
-// The smallest box that holds all that is seen of a part. False if that is nothing or nowhere, or there
+// The smallest box that holds all that is seen of a part, in a fight or not. False if that is nothing or nowhere, or there
 // is no memory to find out.
-bool pose_box(const Character *character, const Pose *pose, uint32_t part, Box *box);
-bool pose_box_without(const Character *character, const Pose *pose, uint32_t part, const bool *bones, Box *box);  // but for what hangs on any of those
+bool pose_box(const Character *character, const Pose *pose, uint32_t part, bool fights, Box *box);
+bool pose_box_without(const Character *character, const Pose *pose, uint32_t part, bool fights, const bool *bones, Box *box);  // but for what hangs on any of those
 Box box_round(const Box *a, const Box *b);  // the smallest that holds both

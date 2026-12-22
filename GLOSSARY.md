@@ -122,6 +122,23 @@ Where one clip can be left for another while a character is driven, as the game'
 which pose of the other, and for how long the two are mixed.
 _Avoid_: Transition, meeting
 
+**State**:
+What the game's controller calls a clip together with where it can be left for what. A driven character is always in one.
+_Avoid_: Node, mode
+
+**In a fight**:
+How a character stands, goes, attacks and evades by the clips of the controller the game has for that, once they were asked to attack or evade, until something else is picked. There
+are no enemies.
+_Avoid_: Combat, battle mode
+
+**Attack**:
+What a character does once, by a key, with a weapon. Several that follow one another by the same key are normal attacks.
+_Avoid_: Combo, hit, skill
+
+**Evade**:
+A leap out of the way, by a key: forwards, or backwards.
+_Avoid_: Dodge, dash
+
 **Marks**:
 Dots, stars and hearts that lie still on the ground while a character is driven, so that they are seen to get somewhere.
 _Avoid_: Grid, markers

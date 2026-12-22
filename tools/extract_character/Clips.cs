@@ -29,6 +29,7 @@ static partial class ExtractCharacter
         public List<AnimationClip> From = new();  // the game's clips that it was read from: what a later one moves as well, the first says
         public Func<List<Track>, List<Shape>, List<Track>> Made;  // what is ours of it, if anything
         public Clip Then;
+        public bool Fights => Order >= Array.FindIndex(groups, g => g.Group == "Attacks") && Order < groups.Length;  // the game plays it in a fight
         public bool LeavesOutfit;  // the outfit has clips of its own, and none for this one
         public Clip Alike() => new() { Name = Name, Plain = Plain, Group = Group, Button = Button, Why = Why, Rest = Rest, Of = Of, Use = Use, Order = Order, Frames = Frames, GoesRound = GoesRound, Rate = Rate, Length = Length };
         public bool FaceOnly => Frames > 0 && Tracks.Any(t => t.Moves == 3) && Tracks.Where(t => t.Moves < 3).Select(t => t.Target).Distinct().Count() < 10;
@@ -378,6 +379,7 @@ static partial class ExtractCharacter
         foreach (int x in new[] { clip.Use, clip.GoesRound ? 1 : 0, clip.Then == null ? -1 : all.IndexOf(clip.Then), clip.Frames, tracks.Count }) w.Write(x);
         WriteNumbers(w, clip.Rate, clip.Length);
         w.Write(clip.LeavesOutfit ? 1 : 0);
+        w.Write(clip.Fights ? 1 : 0);
         foreach (var track in tracks)
         {
             foreach (int x in new[] { track.Moves, track.Target, track.Keys.Length / track.Numbers }) w.Write(x);

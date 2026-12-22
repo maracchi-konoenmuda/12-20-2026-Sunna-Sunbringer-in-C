@@ -1,5 +1,6 @@
 #include "viewer.h"
 
+#include "act_keys.h"
 #include "alike.h"
 #include "notice.h"
 
@@ -48,6 +49,9 @@ static void add_controls(Viewer *viewer)
         controls_add(controls, group, "\u2192", 'D', DO_GO, nullptr);
         controls_add(controls, group, "Mouse", KEY_TAB, DO_LOOK_ROUND, nullptr);
     }
+    for (int i = 0; i < kActKeyCount; i++)
+        if (driving_answers(&viewer->them.worn->character, kActKeys[i].press))
+            controls_add(controls, "Fight", kActKeys[i].label, kActKeys[i].key, DO_ACT, nullptr);
     controls_add(controls, "Camera", "Whole body", KEY_F1, DO_SEE_WHOLE, nullptr);
     controls_add(controls, "Camera", "Upper body", KEY_F2, DO_SEE_UPPER, nullptr);
     controls_add(controls, "Camera", "Face", KEY_F3, DO_SEE_FACE, nullptr);
@@ -112,6 +116,11 @@ static bool is_on(const Viewer *viewer, const Control *control)
         return false;
     case DO_GO:
         return drive_keys_hold(&viewer->drive_keys, control->key);
+    case DO_ACT: {
+        Doing doing = playing_doing(viewer->them.seen);
+        uint32_t press = act_key_asks(control->key);
+        return doing.answers == press || doing.waits == press;
+    }
     case DO_LOOK_ROUND:
         return viewer->takes_mouse;
     }
@@ -296,13 +305,19 @@ static Vector stands_at(const Viewer *viewer) { return (Vector){viewer->them.see
 
 static Framing framing(const Viewer *viewer, View view)
 {
+    // It goes up with a leap in a fight. A dance has a leap or two as well, and is seen from one height.
+    const Outfit *shown = viewer->them.shown;
+    float lift = playing_fights(viewer->them.seen) ? frames_lift(&shown->frames, &shown->pose) : 0;
     if (view == VIEW_STAGE) {
         Vector at = stands_at(viewer);
-        at.y = camera_create().at.y;
+        at.y = camera_create().at.y + lift;
         return (Framing){.at = at};
     }
     float shape = viewer->height ? (float)viewer->width / (float)viewer->height : 1;
-    return frames_take(&viewer->them.shown->frames, &viewer->them.shown->pose, &viewer->them.seen->gazed, view, shape);
+    Framing now = frames_take(&shown->frames, &shown->pose, &viewer->them.seen->gazed, view, shape);
+    if (view == VIEW_WHOLE || view == VIEW_BACK)  // the others go with what they show
+        now.at.y += lift;
+    return now;
 }
 
 // Sees to it that the camera is where it is to be.
@@ -474,6 +489,14 @@ static void go_to_next_outfit(Viewer *viewer)
     choices_set(&viewer->choices, name, viewer->them.worn->name.text);
 }
 
+// Asks that of them. Nothing is held by it; but what was held is over, such as a gesture.
+static void act(Viewer *viewer, Press press)
+{
+    viewer->held = KEY_NONE;
+    go_live(viewer);
+    playing_press(&viewer->them.worn->playing, press);
+}
+
 static void do_deed(Viewer *viewer, const Control *control, Key by)
 {
     switch (control->deed) {
@@ -521,6 +544,9 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         go_live(viewer);
         drive_keys_touch(&viewer->drive_keys, control->key, camera_looks(&viewer->camera));
         drive(viewer);
+        break;
+    case DO_ACT:
+        act(viewer, act_key_asks(control->key));
         break;
     case DO_LOOK_ROUND:
         viewer->takes_mouse = !viewer->takes_mouse;
@@ -597,6 +623,16 @@ void viewer_release(Viewer *viewer, Key key)
     }
     if (key && key == viewer->held)
         viewer_let_go(viewer);
+}
+
+void viewer_press_mouse(Viewer *viewer, Button button)
+{
+    Press press = act_mouse_asks(button);
+    if (!viewer->takes_mouse || !press || !somebody_is_there(&viewer->them))
+        return;
+    act(viewer, press);
+    remember(viewer);
+    follow_clip(viewer);
 }
 
 // With a drag nothing of them was held, and what a key holds goes on.
@@ -844,7 +880,7 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
         const Outfit *outfit = &them->outfits[i];
         if (outfit_can_be_worn(outfit) && count < MOST_FIGURES)
             figures[count++] = (Figure){.character = &outfit->character, .places = outfit->pose.places, .shapes = outfit->pose.shapes,
-                .hidden = outfit != them->shown};
+                .hidden = outfit != them->shown, .fights = playing_fights(them->seen)};
     }
     return count;
 }

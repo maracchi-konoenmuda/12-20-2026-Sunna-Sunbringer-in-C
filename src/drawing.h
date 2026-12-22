@@ -17,6 +17,7 @@ typedef struct Figure {
     const Matrix *places;        // where each bone is
     const float *shapes;         // how much of each shape there is
     bool hidden;                 // not seen, and neither is their shadow
+    bool fights;                 // what of them is seen in a fight alone is seen
 } Figure;
 
 // Something flat laid over the picture at its own size.

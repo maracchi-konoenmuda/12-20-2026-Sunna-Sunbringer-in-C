@@ -46,9 +46,9 @@ class OutfitFile:
         self.materials = at
         at += self.material_count * len(made_up.material())
         self.parts = {}       # where the number of each material of a part stands,
-        self.seen = []        # which of them are to be seen,
+        self.seen = []        # which of them are to be seen, but for what is seen in a fight alone,
         self.carry = set()    # the bones on which something of those hangs,
-        self.untextured = []  # and their materials that lack a texture
+        self.untextured = []  # and the materials of all of these that lack a texture
         for _ in range(parts):
             at = self.read_part(at)
         for _ in range(shapes):
@@ -70,9 +70,10 @@ class OutfitFile:
         first_section = first_joint + joints * len(made_up.joint()) + 4 * indices
         numbers = [first_section + 12 * i + 8 for i in range(sections)]
         self.parts[called] = [number for number in numbers if self.numbers("I", number)[0] != made_up.NO_MATERIAL]
-        if shown and self.parts[called]:
-            self.seen.append(called)
+        if shown:
             self.untextured += [called for number in self.parts[called] if self.lacks_a_texture(self.numbers("I", number)[0])]
+        if shown == 1 and self.parts[called]:
+            self.seen.append(called)
             bones = [self.bones[self.numbers("I", first_joint + i * len(made_up.joint()))[0]] for i in range(joints)]
             for carried in struct.iter_unpack(f"<28x4H4f{size - 52}x", self.data[first_vertex:first_joint]):
                 self.carry.update(bones[joint] for joint, weight in zip(carried[:4], carried[4:]) if weight)
@@ -106,7 +107,7 @@ class OutfitFile:
         for _ in range(self.clip_count):
             name, why_not = self.name(at, 128), self.name(at + 320, 128)
             tracks, leaves = self.numbers("I", at + 464)[0], self.numbers("I", at + 476)[0]
-            at += 480
+            at += 484
             shared = False
             for _ in range(tracks):
                 moves, target, keys = self.numbers("3I", at)
@@ -294,17 +295,25 @@ class HerOutfits(HiddenRun):
                             self.assertLess(math.dist(was[bone], now[bone]), 0.002, f"changed at {at}, {name}: {bone}")
 
     def test_driven_she_goes_by_the_clips_that_the_outfit_has_of_its_own(self):
-        """As she sets off, runs, sprints, slows down, walks, turns back, stops and stands again, what only that outfit has is where the same clip has it at that moment when it is picked
-        from the list. Seen from her hips and her head, as she is elsewhere then. An outfit without clips of its own has none of that keyed."""
-        ways = ["hold S\nwait 0.7\n", "wait 1.3\n", "hold Shift\nwait 1.5\n", "let go Shift\nhold Ctrl\nwait 1\n", "wait 2\n",
-                "let go Ctrl\nwait 2\nlet go S\nhold W\nwait 0.7\n", "wait 2\nlet go W\nwait 0.7\n", "wait 5\n"]
+        """As she sets off, runs, sprints, slows down, walks, turns back, stops and stands again."""
+        self.goes_by_its_own_clips(["hold S\nwait 0.7\n", "wait 1.3\n", "hold Shift\nwait 1.5\n", "let go Shift\nhold Ctrl\nwait 1\n", "wait 2\n",
+                "let go Ctrl\nwait 2\nlet go S\nhold W\nwait 0.7\n", "wait 2\nlet go W\nwait 0.7\n", "wait 5\n"])
+
+    def test_she_fights_by_the_clips_that_the_outfit_has_of_its_own(self):
+        """In each of her four attacks, in the end of the last and as she stands in a fight; as she evades back, and in the attack out of it."""
+        self.goes_by_its_own_clips(["press F\nwait 0.25\n", "press F\nwait 0.6\n", "press F\nwait 0.6\n", "press F\nwait 0.8\n", "wait 2.5\n", "wait 4\n",
+                                    "press X\nwait 0.5\n", "press F\nwait 0.4\n"])
+
+    def goes_by_its_own_clips(self, ways):
+        """At the end of each of these what only that outfit has is where the same clip has it at that moment when it is picked from the list. Seen from her hips and her head, as she is
+        elsewhere then. An outfit without clips of its own has none of that keyed."""
         driven = {outfit: [self.report(f"{i}.txt") for i in range(len(ways))]
                   for outfit in self.each("report default.txt\n{change}wait 0.5\n" + "".join(f"{way}report {i}.txt\n" for i, way in enumerate(ways)))}
         default, script, moments = self.report("default.txt"), "{change}wait 0.5\n", []
         for i, report in enumerate(next(iter(driven.values()))):
             moments.append((report["clip"], float(report["moment"].split()[0])))
             # It begins once she has passed into it, which takes up to 0.35 s.
-            script += f"press L\ntype {moments[i][0].split('_Ani_')[1]}\npress Enter\npress Escape\npress Escape\nwait {moments[i][1]}\n{self.film(f'picked {i} ', 0.4)}press 0\nwait 1\n"
+            script += f"press L\ntype {moments[i][0].split('Female_Size01_')[1]}\npress Enter\npress Escape\npress Escape\nwait {moments[i][1]}\n{self.film(f'picked {i} ', 0.4)}press 0\nwait 1\n"
         self.assertEqual(len({clip for clip, _ in moments}), len(ways))
         for outfit in self.each(script):
             has_its_own = any(leaves for _, leaves in self.file_of(outfit).own_clips().values())

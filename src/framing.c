@@ -9,6 +9,7 @@ static const float kHead = 0.85f;         // and above that the head of who has 
 static const float kWholeSeen = 1.65f, kWholeAcross = 1.1f;  // how much of the stage is seen: room for arms that are raised or held out
 static const float kUpperSeen = 0.66f, kUpperAcross = 0.5f, kUpperMiddle = 0.77f;
 static const float kFaceSeen = 2.0f;      // times the face itself
+static const float kLeaps = 0.2f;         // so much higher than they stand their middle is in a leap: then the camera goes up with it
 static const float kDegrees = 57.2957795f;
 
 typedef enum Among { AMONG_WHOLE, AMONG_UPPER, AMONG_FACE, AMONG_HEAD, AMONG_ALL } Among;
@@ -48,7 +49,7 @@ static int gather(const Built *built, Among among, int every, Sampled *sampled, 
     *box = (Box){{INFINITY, INFINITY, INFINITY}, {-INFINITY, -INFINITY, -INFINITY}};
     for (uint32_t i = 0; i < built->character->part_count; i++) {
         const Part *part = &built->character->parts[i];
-        for (uint32_t k = 0; part_is_seen(part) && k < part->head->vertices; k++) {
+        for (uint32_t k = 0; part_is_seen(part, false) && k < part->head->vertices; k++) {
             Vector at = pose_point(built->pose, part, &part->vertices[k]);
             if (!is_among(built, among, i, at))
                 continue;
@@ -136,6 +137,16 @@ void frames_free(Frames *frames)
 {
     free(frames->ahead);
     *frames = (Frames){};
+}
+
+float frames_lift(const Frames *frames, const Pose *pose)
+{
+    float middle = 0;
+    for (int i = 0; i < frames->whole.count; i++) {
+        const Sample *one = &frames->whole.samples[i];
+        middle += one->at * pose_point(pose, one->part, one->vertex).y;
+    }
+    return fmaxf(middle - frames->middle - kLeaps * frames->whole.height / kWholeSeen, 0);
 }
 
 Framing frames_take(const Frames *frames, const Pose *pose, const Gazed *gazed, View view, float shape)
