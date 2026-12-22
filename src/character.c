@@ -1,5 +1,7 @@
 #include "character.h"
 
+#include "reader.h"
+
 #include <windows.h>
 
 #include <inttypes.h>
@@ -22,26 +24,6 @@ static const float kFastest = 1000;     // frames a second
 static const float kFarthestRound = 10000;  // of a texture that goes on and on: the game has some vertices 1111 of it off
 static const float kShortest = 0.001f;  // seconds
 
-// What of the file has been read, and what it says is wrong.
-typedef struct Reader {
-    const uint8_t *next;
-    size_t left;
-    Reason *why;
-} Reader;
-
-// The next so many things, or null if the file ends before.
-static const void *take(Reader *reader, size_t count, size_t size, const char *what)
-{
-    if (count > reader->left / size) {
-        refuse(reader->why, "it ends in the middle of %s.", what);
-        return nullptr;
-    }
-    const void *taken = reader->next;
-    reader->next += count * size;
-    reader->left -= count * size;
-    return taken;
-}
-
 static uint32_t checksum_of(const uint8_t *bytes, size_t size)
 {
     uint32_t table[256];
@@ -55,29 +37,6 @@ static uint32_t checksum_of(const uint8_t *bytes, size_t size)
         sum = sum >> 8 ^ table[(sum ^ bytes[i]) & 255];
     return ~sum;
 }
-
-// Whether these are all numbers, and none further from 0 than that.
-static bool within(const float *numbers, size_t count, float most)
-{
-    for (size_t i = 0; i < count; i++)
-        if (!(fabsf(numbers[i]) <= most))
-            return false;
-    return true;
-}
-
-// A name is to be shown and written down: it ends, and has no line breaks or the like in it.
-static bool good_words(const char *text, size_t size)
-{
-    size_t length = strnlen(text, size);
-    if (length == size || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, nullptr, 0))
-        return false;
-    for (size_t i = 0; i < length; i++)
-        if ((unsigned char)text[i] < ' ')
-            return false;
-    return true;
-}
-
-static bool good_name(const Name *name) { return *name->text && good_words(name->text, NAME_SIZE); }
 
 static bool check_bones(const Character *character, Reason *why)
 {
@@ -123,17 +82,8 @@ static bool read_textures(Character *character, const Character *defaults, Reade
             character->textures[i] = defaults->textures[character->texture_in_default[i]];
             continue;
         }
-        const TextureHead *head = take(reader, 1, sizeof *head, "a texture");
-        if (!head)
+        if (!read_texture(reader, i, &character->textures[i]))
             return false;
-        if (!good_name(&head->name))
-            return refuse(reader->why, "texture %u has no proper name.", i);
-        if (!head->size || size_of_texture(head) != head->size)
-            return refuse(reader->why, "texture %s is not of a kind or size that can be.", head->name.text);
-        const uint8_t *bytes = take(reader, ((size_t)head->size + 3) / 4, 4, "a texture");
-        if (!bytes)
-            return false;
-        character->textures[i] = (Texture){head, bytes};
     }
     return true;
 }

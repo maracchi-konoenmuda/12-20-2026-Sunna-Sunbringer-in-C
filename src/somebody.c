@@ -71,11 +71,13 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
         return false;
     }
     backdrop_load(them->game_data.file, &them->backdrop, &them->no_backdrop);
+    effects_create(them->game_data.file, defaults->character.name, &them->effects);
     return true;
 }
 
 void somebody_free(Somebody *them)
 {
+    effects_free(&them->effects);
     pose_free(&them->cat_then);
     cat_free(&them->cat);
     backdrop_free(&them->backdrop);

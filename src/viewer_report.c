@@ -198,6 +198,7 @@ void viewer_report(const Viewer *viewer, FILE *out)
         Moment now = viewer_moment(viewer);
         report_time(&viewer->them.replay, viewer->them.seen, out);
         report_playing(viewer->them.seen, &now, out);
+        effects_report(&viewer->them.effects, out);
         report_controls(viewer, out);
         replay_bar_report(&viewer->bar, &viewer->them.replay, out);
         report_character(&viewer->them.shown->character, &viewer->them.shown->pose, &viewer->them.shown->playing.swing, viewer->them.seen->clip, somebody_seen_too(&viewer->them), out);

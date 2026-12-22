@@ -12,6 +12,7 @@ static const float kRoundPerCount = 0.05f / 180;  // half turns for each count o
 
 static const char *const kStages[STAGES] = {[STAGE_DREAM_WORLD] = "dream world", [STAGE_ULTIMATE] = "ultimate background"};
 
+static const char kNoEffects[] = "Effects cannot be shown", kMakeAnew[] = "How to make it anew: README.md, under \"Game data\".";
 static const int64_t kTold = 8 * 1000000, kToldAtFirst = 20 * 1000000;  // microseconds for which a card is seen: of a picture, and of what is wrong at the start
 
 static const char kSaved[] = "The picture is saved", kNotSaved[] = "No picture was saved";
@@ -59,6 +60,8 @@ static void add_controls(Viewer *viewer)
         controls_add(controls, "Fight", "End fight", '9', DO_END_FIGHT, nullptr);
     if (cat_can_come(&viewer->them.cat))
         controls_add(controls, "Fight", "Cat", 'C', DO_CAT, nullptr);
+    if (effects_can_be_seen(&viewer->them.effects))
+        controls_add(controls, "Fight", "Effects", 'N', DO_EFFECTS, nullptr);
     controls_add(controls, "Camera", "Whole body", KEY_F1, DO_SEE_WHOLE, nullptr);
     controls_add(controls, "Camera", "Upper body", KEY_F2, DO_SEE_UPPER, nullptr);
     controls_add(controls, "Camera", "Face", KEY_F3, DO_SEE_FACE, nullptr);
@@ -131,6 +134,8 @@ static bool is_on(const Viewer *viewer, const Control *control)
     }
     case DO_CAT:
         return !viewer->them.cat.hidden;
+    case DO_EFFECTS:
+        return !viewer->them.effects.off;
     case DO_LOOK_ROUND:
         return viewer->takes_mouse;
     }
@@ -292,6 +297,21 @@ static void take_up_outfit(Viewer *viewer, Reason *told)
         tell_more(told, "%s wears the outfit %s.", them->worn->character.name, them->worn->name.text);
 }
 
+// What is wrong with their effects. That there are none is a fault only with somebody who fights: the game has some with every blow.
+static void tell_of_effects(const Viewer *viewer, Reason *told)
+{
+    const Effects *effects = &viewer->them.effects;
+    const Character *character = &viewer->them.worn->character;
+    bool fights = false;
+    for (uint32_t i = 0; i < character->clip_count; i++)
+        fights = fights || character->clips[i].head->fights;
+    if (*effects->why_not.text)
+        tell_more(told, "The file of the effects cannot be used, so there are none:\n%s\nWhat is wrong: %.1000s\n%s", effects->file.path,
+            effects->why_not.text, kMakeAnew);
+    else if (!effects_can_be_seen(effects) && fights)
+        tell_more(told, "The file of the effects is not there, so there are none:\n%s\n%s", effects->file.path, kMakeAnew);
+}
+
 static void take_up_choices(Viewer *viewer)
 {
     char name[CHOICE_SIZE];
@@ -299,6 +319,7 @@ static void take_up_choices(Viewer *viewer)
         if (!strcmp(choices_get(&viewer->choices, "stage"), kStages[stage]))
             viewer_choose_stage(viewer, stage);
     viewer->hidden = !strcmp(choices_get(&viewer->choices, "buttons"), "hidden");
+    viewer->them.effects.off = !strcmp(choices_get(&viewer->choices, "effects"), "off");
     clip_list_open(&viewer->list, !strcmp(choices_get(&viewer->choices, "list"), "open"));
     viewer->list.typing = false;
     name_choice(viewer, "cat", name);
@@ -375,7 +396,7 @@ static void go_on(Viewer *viewer, int64_t microseconds)
     playing_look(playing, playing->gaze.on, viewer->sight.position);
     do {
         int64_t now = cat_due_in(cat, playing, microseconds);
-        playing_wait(playing, now);
+        effects_wait(&viewer->them.effects, playing, now);
         cat_wait(cat, playing);
         microseconds -= now;
     } while (microseconds > 0);
@@ -582,6 +603,10 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         choices_set(&viewer->choices, name, cat->hidden ? "hidden" : "shown");
         break;
     }
+    case DO_EFFECTS:
+        viewer->them.effects.off = !viewer->them.effects.off;
+        choices_set(&viewer->choices, "effects", viewer->them.effects.off ? "off" : "on");
+        break;
     case DO_LOOK_ROUND:
         viewer->takes_mouse = !viewer->takes_mouse;
         break;
@@ -764,13 +789,13 @@ void viewer_create(Viewer *viewer, const char *assets, const char *character, co
     Reason told = {};
     add_controls(viewer);
     take_up_outfit(viewer, &told);
-    const char *title = *told.text ? "An outfit cannot be worn" : *them->no_backdrop.text ? "The second stage cannot be shown" : "The cat cannot be shown";
+    const char *title = *told.text ? "An outfit cannot be worn" : *them->no_backdrop.text ? "The second stage cannot be shown" : *them->cat.why_not.text ? "The cat cannot be shown" : kNoEffects;
     if (*them->no_backdrop.text)
         tell_more(&told, "The file of the second stage cannot be used, so there is only the plain one:\n%s\nWhat is wrong: %.1000s\n"
-            "How to make it anew: README.md, under \"Game data\".", them->backdrop.path, them->no_backdrop.text);
+            "%s", them->backdrop.path, them->no_backdrop.text, kMakeAnew);
     if (*them->cat.why_not.text)
-        tell_more(&told, "The file of the cat cannot be used, so it does not come:\n%s\nWhat is wrong: %.1000s\n"
-            "How to make it anew: README.md, under \"Game data\".", them->cat.file.path, them->cat.why_not.text);
+        tell_more(&told, "The file of the cat cannot be used, so it does not come:\n%s\nWhat is wrong: %.1000s\n%s", them->cat.file.path, them->cat.why_not.text, kMakeAnew);
+    tell_of_effects(viewer, &told);
     if (*told.text) {
         viewer->card.text = told;
         tell(viewer, title, kToldAtFirst);
@@ -829,6 +854,18 @@ void viewer_tell_of_picture(Viewer *viewer, bool saved, const char *about)
     refuse(&viewer->about_picture, "%s", about);
     viewer->card.text = viewer->about_picture;
     tell(viewer, picture_title(viewer), kTold);
+    repaint(viewer);
+}
+
+void viewer_tell_of_refused(Viewer *viewer, int refused, const Reason *why)
+{
+    if (!refused || viewer->refused)
+        return;
+    viewer->refused = refused;
+    viewer->card.text = (Reason){};
+    tell_more(&viewer->card.text, "The graphics card does not take %d of what the effects are drawn with, so that is not seen. The first: %.1000s",
+        refused, why->text);
+    tell(viewer, kNoEffects, kToldAtFirst);
     repaint(viewer);
 }
 
@@ -929,8 +966,19 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
     return count;
 }
 
+// What is to be seen of their effects, from where the camera is.
+static const EffectsSeen *show_effects(Viewer *viewer)
+{
+    Somebody *them = &viewer->them;
+    const Sight *sight = &viewer->sight;
+    Vector ahead = normalized(from_to(sight->position, sight->target)), right = normalized(cross((Vector){0, 1, 0}, ahead));
+    int64_t now = them->replay.looking ? them->replay.at : them->seen->time;
+    return effects_show(&them->effects, them->seen, now, &(Eye){sight->position, ahead, right, cross(ahead, right)});
+}
+
 Frame viewer_frame(Viewer *viewer)
 {
+    bool effects = somebody_is_there(&viewer->them) && effects_can_be_seen(&viewer->them.effects);
     const Picture *notice = &viewer->notice;
     int left = (viewer->width - notice->width) / 2, top = (viewer->height - notice->height) / 2;
     return (Frame){
@@ -941,6 +989,8 @@ Frame viewer_frame(Viewer *viewer)
         .figure_count = put_on_stage(viewer, viewer->figures),
         .middle = stands_at(viewer),
         .marks = viewer->them.seen->under_way,
+        .effects = effects ? &viewer->them.effects.file : nullptr,
+        .effects_seen = effects ? show_effects(viewer) : nullptr,
         .without_glow = viewer->without_glow,
         .light_on_stage = viewer->light_on_stage,
         .backdrop = viewer->stage == STAGE_ULTIMATE ? &viewer->them.backdrop.texture : nullptr,

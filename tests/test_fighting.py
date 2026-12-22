@@ -8,6 +8,7 @@ import unittest
 
 import made_up
 from made_up import DANCE, OTHER, POSITION, SCALE, STAND, WAY, bone, character, clip, joint, part, track
+from made_up_effects import Effects
 from test_driving import ALL, DOWN, GOES, STANDS, STOPS, TO_RUN, TO_STAND, Driving, walker
 
 ACTS = 6
@@ -77,7 +78,8 @@ def fighter(bones=(), parts=(), clips=(), moves=(), **more):
 
 class Fighting(Driving):
     def after(self, script, size="480 360", **more):
-        return super().after(script, size, **{"character": fighter(), **more})
+        """Of the fighter, with a file that has no effects: without one the owner would be told so on a card over the picture."""
+        return super().after(script, size, **more if "character" in more else {"character": fighter(), "effects": Effects().file(), **more})
 
     def clip_after(self, script):
         return self.after(script)["clip"]

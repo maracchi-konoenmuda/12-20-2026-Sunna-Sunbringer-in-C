@@ -7,6 +7,7 @@
 
 #include "backdrop.h"
 #include "cat.h"
+#include "effects.h"
 #include "framing.h"
 #include "game_data.h"
 #include "outside.h"
@@ -42,6 +43,7 @@ typedef struct Somebody {
     Cat cat;              // that they call,
     CatNow cat_seen;      // and how it is in what is seen, or was then,
     Pose cat_then;        // with where it was then: only places and shapes count; without places if there is none
+    Effects effects;      // of their clips
 } Somebody;
 
 // With the game data of that folder, and of it that character, as game_data_find has it. False if nobody comes of it; game_data then says why. They

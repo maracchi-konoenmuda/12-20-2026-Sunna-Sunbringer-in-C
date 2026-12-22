@@ -2,7 +2,8 @@
 //
 // Nothing here is about any one character. The figure is the one the game's menus show, and the game's
 // own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it. With it go all its clips
-// (Clips.cs), what swings on it (Cloths.cs), how it looks at something (Gaze.cs), and how it is driven by keys (Driving.cs).
+// (Clips.cs), what swings on it (Cloths.cs), how it looks at something (Gaze.cs), and how it is driven by keys (Driving.cs). The effects that
+// its clips begin have a file of their own (Effects.cs).
 // Each other outfit has a figure of its own, and is taken into a file of its own (Outfits.cs); and so is their cat, if they have one (Cat.cs).
 //
 // Things in the game's bundles refer to one another by the file they lie in (its "cab") and a number. A bundle is read when
@@ -61,7 +62,7 @@ static partial class ExtractCharacter
         string Find(string bundle)
         {
             var name = Path.GetFileName(bundle);
-            return new[] { "Persistent", "StreamingAssets" }.Select(d => Path.Combine(data, d, "Blocks", name)).FirstOrDefault(File.Exists)
+            return new[] { "Persistent", "StreamingAssets" }.SelectMany(d => new[] { "Blocks", @"Blocks\Data" }.Select(b => Path.Combine(data, d, b, name))).FirstOrDefault(File.Exists)
                 ?? throw Wrong($"the game's data has no bundle {name}");
         }
 
@@ -557,7 +558,7 @@ static partial class ExtractCharacter
     static void SayWhatIsIn(string whose, Figure figure, List<Clip> clips, string path) =>
         Console.WriteLine($"{whose}: {figure.Bones.Count} bones, {figure.Parts.Count} parts, {figure.Textures.Count} textures, {figure.Shapes.Count} shapes, {clips.Count} clips, {new FileInfo(path).Length / 1e6:F0} MB in {path}");
 
-    static void Extract(string wanted, string called, string path, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
+    static (string Figure, List<string> Clips) Extract(string wanted, string called, string path, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
     {
         var figures = index.Keys.Where(k => k.Kind == "Animator" && Regex.IsMatch(k.Name, $"^Avatar_[A-Za-z]+_Size[0-9]+_{Regex.Escape(wanted)}_UI$")).ToList();
         if (figures.Count != 1) throw Wrong($"the game has {(figures.Count == 0 ? "no" : "more than one")} figure in its menus for \"{wanted}\"");
@@ -571,6 +572,7 @@ static partial class ExtractCharacter
         SayWhatIsIn(called, figure, clips, path);
         WriteOutfits(outfits, path);
         cat?.Write(path);
+        return (figure.Name, clips.Select(c => c.Name).ToList());
     }
 
     static object Reason(Exception e) => e is InvalidDataException or IOException or UnauthorizedAccessException ? e.Message : e;
@@ -587,7 +589,7 @@ static partial class ExtractCharacter
         TypeFlags.SetTypes(new Dictionary<ClassIDType, (bool, bool)>());
         foreach (var kind in new[] { ClassIDType.Animator, ClassIDType.GameObject, ClassIDType.Transform, ClassIDType.Mesh, ClassIDType.Material,
                      ClassIDType.Texture2D, ClassIDType.SkinnedMeshRenderer, ClassIDType.MonoBehaviour, ClassIDType.MonoScript, ClassIDType.AnimationClip, ClassIDType.TextAsset, ClassIDType.AnimatorController,
-                     ClassIDType.AnimatorOverrideController })
+                     ClassIDType.AnimatorOverrideController, ClassIDType.Shader })
             TypeFlags.SetType(kind, true, true);
         try
         {
@@ -598,8 +600,8 @@ static partial class ExtractCharacter
                 PrintController(given[0], given[2], bundles, index);
                 return 0;
             }
-            Extract(given[0], given[1], given[2], bundles, index);
-            return ExtractStage(given[0], given[1], given[2], bundles, index);
+            var (figure, clips) = Extract(given[0], given[1], given[2], bundles, index);
+            return ExtractEffects(given[0], given[1], given[2], figure, clips, bundles) | ExtractStage(given[0], given[1], given[2], bundles, index);
         }
         catch (Exception e)
         {

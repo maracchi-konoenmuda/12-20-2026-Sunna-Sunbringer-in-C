@@ -10,6 +10,7 @@ import unittest
 import made_up
 from made_up import OTHER, POSITION, STAND, WAY, bone, box, call, cat, character, clip, joint, leave, material, part, plain, track
 from hidden_run import ROOT, VIEWER, HiddenRun
+from made_up_effects import Effects
 from test_character import GREEN, RED, OnStage
 from test_fighting import Fighting, fighter
 
@@ -52,7 +53,7 @@ def pick(name):
 
 class WithACat(Fighting, OnStage):
     def after(self, script="", options=(), size="320 240", **more):
-        done = self.run_viewer(f"resize {size}\n{script}picture now.png\nreport now.txt\n", *options, **{"character": fighter(), "cat": cat(the_cat(), CALLS, LEAVES), **more})
+        done = self.run_viewer(f"resize {size}\n{script}picture now.png\nreport now.txt\n", *options, **{"character": fighter(), "cat": cat(the_cat(), CALLS, LEAVES), "effects": Effects().file(), **more})
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.seen = self.picture("now.png")
         return self.report("now.txt")

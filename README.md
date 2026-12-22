@@ -4,7 +4,7 @@ A desktop viewer of Sunna and Sunbringer from Zenless Zone Zero, for Windows, wr
 you pick, and nothing by their own choice: how they look, move and sound comes from the game's own data.
 
 It is at its beginning: Sunna stands on a bright stage, in her default outfit, in Cuteness or in Tea Break, and does what you pick from all the clips the game has for her,
-both her dances and her moods among them, without a song yet. She attacks and evades by keys, without effects yet. You can look at her from any side. What it is to become is in
+both her dances and her moods among them, without a song yet. She attacks and evades by keys, with the game's effects. You can look at her from any side. What it is to become is in
 [the spec](docs/spec-sunna-and-sunbringer-viewer.md); the words used for it are in [the glossary](GLOSSARY.md).
 
 ## Build
@@ -36,6 +36,7 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **8** | her counter |
 | **9** | the fight is over: she stands as every day, and her cat goes |
 | **C** | her cat, which **E**, **Z** and **K** call: hidden, and shown again |
+| **N** | the effects of her attacks and evades: off, and on again |
 | **Tab** | the mouse looks round, as in a game; its left button then attacks and its right one evades. **Tab** or **Esc** gives the cursor back |
 | **0** | she stands again where she is, facing the front, and no longer as in a fight; a mood ends by its own clip first |
 | **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves. Driven, she keeps her way until you press anew or turn the camera |
@@ -55,7 +56,7 @@ Then this builds the viewer, and double-clicking `build\sunna_viewer.exe` opens 
 | **Drag** with the right button | raise or lower the camera |
 | **Wheel** | come closer, as near as 5 cm and never into her, or go back; over the list it moves that |
 
-Each key has its button at the left edge. The viewer remembers the stage, the outfit, the expression, the last clip and whether the cat, the buttons and the list are to
+Each key has its button at the left edge. The viewer remembers the stage, the outfit, the expression, the last clip and whether the cat, the effects, the buttons and the list are to
 be seen, in `%LOCALAPPDATA%\Sunna in C\choices.txt`. A clip that goes somewhere, such as a run, is played where she stands; to have her get
 somewhere, drive her.
 
@@ -99,8 +100,10 @@ always made together. If one is missing or damaged, the others can be worn all t
 What is in such files is written down in `src\character.h`, and how an outfit is put on in `docs\outfits.md`.
 Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage;
 if it is damaged, a card says so for a while, with the reason.
-The last file is `assets\cats\Sunna.cat` (12 MB), the cat that comes when she calls it ([how](docs/the-cat.md), `src\cat_file.h`). If it is missing or damaged, a card says so,
+Another file is `assets\cats\Sunna.cat` (12 MB), the cat that comes when she calls it ([how](docs/the-cat.md), `src\cat_file.h`). If it is missing or damaged, a card says so,
 and she is seen without any.
+The last file is `assets\characters\Sunna.effects` (41 MB), the effects of her attacks and evades ([what is in it](docs/effects.md)). If it is missing or damaged, a card says so,
+and she is seen without them. The tool names each effect that is left out, with the reason; a script's report does too.
 All clips that bear the character's name are in it; of those that cannot be played, such as those for another outfit, only the name and the
 reason. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Nothing in the tool is Sunna's alone: it has been tried on Sunbringer too.
 
@@ -126,7 +129,8 @@ The second runs only the tests with NAME in their names, and lists them. Several
 script of what the owner would do, and looks at the picture and the report it gives back. They draw on the processor alone, so no graphics
 card is needed, and use characters made up of a few boxes (`tests/made_up.py`), so no game data is either. GitHub runs them too, for each pull request and on `main`
 (`.github/workflows/tests.yml`). Those in `tests/test_window.py` open the viewer's real window, which is never shown: nothing appears on your screen while they run.
-What only a shown window does they do not see. After a change to `window.c`, open the viewer and drag its edge, maximize it, go full screen
+What only a shown window does they do not see. If a picture comes later than the screen could have shown it, the window's title says how many did; to measure that at any size, a script
+has `play` (`src/script.h`). After a change to `window.c`, open the viewer and drag its edge, maximize it, go full screen
 and back, and move it to a screen with other scaling, if you have one.
 
 You can do the same by hand (`start /wait`, since a prompt does not wait for a program with a window):
@@ -186,6 +190,11 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `feet.c` | keeps a foot where it came down meanwhile |
 | `drive_keys.c` | the keys for that |
 | `act_keys.c` | the keys that ask for something once: to attack in one way or another, or to evade ([how she does it](docs/fighting.md)) |
+| `effects.c` | the effects of a clip: what began when and where, and how it is at any moment ([how](docs/effects.md)) |
+| `effects_file.c` | the file they are in: what is in it, and whether it is whole; `reader.c` takes any such file apart |
+| `particles.c`, `particles_seen.c` | what the particles of an effect do, and the sheets, ribbons and shapes they are seen as |
+| `changing.c`, `swirl.c` | numbers and colours that change with time, and the noise that carries particles about |
+| `effects_d3d11.c`, `effect.hlsl` | draws them by the game's own programs, and has light spread and the picture bend |
 | `swing.c` | how what hangs on them swings where the clip leaves it still ([what does](docs/what-swings.md)) |
 | `camera.c`, `vector.h` | the camera that goes round, glides and follows, and places and turns in space |
 | `framing.c` | where she, her upper body and her face are for the one-key views, and which way they face |
