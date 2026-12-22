@@ -14,6 +14,9 @@ typedef struct Moment {
 // So many microseconds after the clip was begun; before that, as it begins.
 Moment clip_moment(const Clip *clip, int64_t microseconds);
 
+// What a track has at so many frames from the beginning of its clip: as many numbers as it has to a key. A turn in them is not quite 1 long.
+void track_take(const Track *track, double frame, float *value);
+
 int64_t clip_length(const Clip *clip);  // in microseconds
 bool clip_can_be_played(const Clip *clip);
 const Clip *clip_after(const Character *character, const Clip *clip);  // null if nothing is to follow it

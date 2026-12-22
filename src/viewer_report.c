@@ -180,6 +180,10 @@ void viewer_report(const Viewer *viewer, FILE *out)
     Vector eye = viewer->sight.position, target = viewer->sight.target;
     fprintf(out, "camera: %.3f %.3f %.3f\n", eye.x, eye.y, eye.z);
     fprintf(out, "camera looks at: %.3f %.3f %.3f\n", target.x, target.y, target.z);
+    Eye ways = eye_of(&viewer->sight);
+    float level = hypotf(ways.ahead.x, ways.ahead.z), over = atan2f(0 - ways.right.y, ways.up.y);  // to its own right
+    fprintf(out, "camera leans over: %.1f degrees\nheight of view: %.1f degrees\n", level > 1e-3f ? over * 180 / 3.14159265f : 0, viewer->sight.height_of_view * 180 / 3.14159265f);
+    fprintf(out, "seen through: the %s camera\n", viewer->in_shot ? "game's" : "owner's");
     fprintf(out, "looking round with the mouse: %s\n", viewer->takes_mouse ? "asked for" : "not asked for");
     fprintf(out, "view: %s\n", viewer->camera.moved ? "the owner's own" : kViews[viewer->camera.view]);
     if (*viewer->about_picture.text)

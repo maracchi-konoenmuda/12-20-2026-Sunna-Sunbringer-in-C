@@ -12,7 +12,7 @@ import made_up
 from hidden_run import ROOT, VIEWER, HiddenRun
 from test_driving import walker
 from test_fighting import fighter
-from made_up import (BLINK, DANCE, EXPRESSION, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SCALE, SEEN, SHAPE, STAND, TURN, WAY, body, bone, box, character, clip,
+from made_up import (BLINK, CAMERA, DANCE, EXPRESSION, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SCALE, SEEN, SHAPE, STAND, TURN, WAY, body, bone, box, camera, character, clip,
                      clip_not_to_be_played, cloth, gaze, joint, material, part, plain, point, sealed, shape, spring, stuff,
                      sway, texture, track, vertex)
 
@@ -187,7 +187,11 @@ class Damaged(HiddenRun):
             "a clip of no speed at all": dict(clips=[clip("c", STAND, [], 2, rate=NAN, length=1)]),
             "a bone that is not there, moved": dict(clips=[clip("c", STAND, [track(POSITION, 1, (0, 0, 0))], 2)]),
             "a shape that is not there, moved": dict(clips=[clip("c", STAND, [track(SHAPE, 0, (0,))], 2)]),
-            "something else moved": dict(clips=[clip("c", STAND, [track(8, 0, (0,))], 2)]),
+            "something else moved": dict(clips=[clip("c", STAND, [track(9, 0, (0,))], 2)]),
+            "a camera that sees nothing": dict(clips=[clip("c", STAND, [track(CAMERA, 0, camera((0, 1, 2), view=0))], 2)]),
+            "a camera that sees all round": dict(clips=[clip("c", STAND, [track(CAMERA, 0, camera((0, 1, 2), view=180))], 2)]),
+            "a camera that is not turned": dict(clips=[clip("c", STAND, [track(CAMERA, 0, (0, 1, 2, 0, 0, 0, 0, 1))], 2)]),
+            "a second camera": dict(clips=[clip("c", STAND, [track(CAMERA, 1, camera((0, 1, 2)))], 2)]),
             "a part that is not there, seen": dict(clips=[clip("c", STAND, [track(SEEN, 1, (0,))], 2)]),
             "a part that is half seen": dict(clips=[clip("c", STAND, [track(SEEN, 0, (0.5,))], 2)]),
             "too few keys": dict(clips=[clip("c", STAND, [track(POSITION, 0, (0, 0, 0), (0, 0, 0))], 3)]),
@@ -251,7 +255,7 @@ class Damaged(HiddenRun):
         good = fighter()
         attack, last_pressed = good.index(made_up.name("Attack_01")), len(good) - 44 + 20
         for wrong, at, number in (("doing what nobody does", attack + 68, 7), ("standing by what does not go round", attack + 68, 0), ("a state without a name", attack, 0),
-                                  ("a key there is not", last_pressed, 64), ("two keys at once", last_pressed, 3)):
+                                  ("a key there is not", last_pressed, 256), ("two keys at once", last_pressed, 3)):
             with self.subTest(wrong):
                 self.told(sealed(good[HEAD:at] + struct.pack("<I", number) + good[at + 4:]))
 

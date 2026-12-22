@@ -78,9 +78,9 @@ static const BYTE kOverlayPs[] = {
 // As the shaders have them, in view.hlsl: each vector begins a row of four.
 typedef struct Constants {
     Vector eye;
-    float gap1;
+    float bare;
     Vector forward;
-    float gap2;
+    float backdrop_seen;
     Vector to_right;
     float gap3;
     Vector to_top;
@@ -1026,14 +1026,15 @@ static void surround(Constants *constants, const Drawing *drawing)
 static Constants constants_of(const Frame *frame)
 {
     const Sight *sight = &frame->sight;
-    Vector forward = normalized(from_to(sight->position, sight->target));
-    Vector right = normalized(cross((Vector){0, 1, 0}, forward));
+    Eye eye = eye_of(sight);
     float half_height = tanf(sight->height_of_view / 2);
     return (Constants){
         .eye = sight->position,
-        .forward = forward,
-        .to_right = scaled(right, half_height * (float)frame->width / (float)frame->height),
-        .to_top = scaled(cross(forward, right), half_height),
+        .bare = frame->bare,
+        .backdrop_seen = frame->backdrop_seen,
+        .forward = eye.ahead,
+        .to_right = scaled(eye.right, half_height * (float)frame->width / (float)frame->height),
+        .to_top = scaled(eye.up, half_height),
         .to_light = light_seen_from(sight, frame->light_on_stage),
         .shadow_width = 1,
         .middle = frame->middle,

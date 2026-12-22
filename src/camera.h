@@ -44,6 +44,7 @@ typedef struct Camera {
 Camera camera_create(void);  // all of whoever stands there is seen, from the front
 
 void camera_pick(Camera *camera, View view, const Framing *now);  // it begins to glide there
+void camera_cut(Camera *camera, View view, const Framing *now);   // it is there at once, and may be put otherwise from there, as if by the owner
 int64_t camera_glides(const Camera *camera);                      // for so many microseconds yet
 // Time passes, at the end of which the view it has would be there. In one go no longer than it glides, or beyond that.
 void camera_wait(Camera *camera, int64_t microseconds, const Framing *now);

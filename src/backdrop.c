@@ -34,6 +34,14 @@ bool backdrop_load(const char *character_file, Backdrop *backdrop, Reason *why)
     if (!file)
         return false;
     const uint8_t *next = file + sizeof(FileHead), *end = file + size;
+    if (size >= sizeof(FileHead) + sizeof backdrop->high) {
+        memcpy(&backdrop->high, next, sizeof backdrop->high);
+        next += sizeof backdrop->high;
+    }
+    if (!(backdrop->high > 0 && backdrop->high < 100)) {
+        free(file);
+        return refuse(why, "it has no size.");
+    }
     const TextureHead *head = (const TextureHead *)next;
     size_t room = (size_t)(end - next);
     if (room < sizeof *head || head->format != TEXTURE_RGBA_AS_SEEN || !head->size || size_of_texture(head) != head->size ||

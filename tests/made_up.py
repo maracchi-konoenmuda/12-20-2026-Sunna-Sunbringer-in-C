@@ -13,7 +13,7 @@ HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all t
 VERSION = 16
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
-POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK, SEEN = range(8)  # what a track moves, or says of a part
+POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK, SEEN, CAMERA = range(9)  # what a track moves, or says of a part or of the camera
 
 AS_PAINTED, DRAWN, FACE, EYES = 0, 1, 2, 3  # how a material is drawn
 
@@ -117,6 +117,13 @@ def shape(called, shifts, of_part=0):
 def track(moves, target, *keys):
     """What becomes of one bone or shape: a key for each frame of the clip, or one for all. A key is a tuple of numbers."""
     return struct.pack("<3I", moves, target, len(keys)) + b"".join(struct.pack(f"<{len(key)}f", *key) for key in keys)
+
+
+def camera(eye, yaw=0, pitch=0, roll=0, view=35):
+    """How the game's own camera is in one frame, seen from where whoever is on the stage stood as the clip began: where, turned to the right, up and
+    over to its own right by so many degrees, and how many it sees from the lower edge to the upper."""
+    (sy, cy), (sp, cp), (sr, cr) = ((math.sin(math.radians(a) / 2), math.cos(math.radians(a) / 2)) for a in (yaw, -pitch, -roll))
+    return (*eye, cy * sp * cr + sy * cp * sr, sy * cp * cr - cy * sp * sr, cy * cp * sr - sy * sp * cr, cy * cp * cr + sy * sp * sr, math.radians(view))
 
 
 def clip(called, use, tracks, frames, rate=10, length=None, goes_round=1, then=-1, plain=None, group="Clips", button=None, leaves_outfit=0, fights=0, shows_cat=0):
@@ -270,9 +277,9 @@ def cat(of_cat, calls=(), ways=(), fades=0.5, version=2, states=None, moves=(), 
                   b"".join(name(called) + struct.pack("<I", of_clip) for called, of_clip in states) + b"".join(ways) + b"".join(map(name, moves)) + of_cat, version, b"CAT FILE")
 
 
-def stage(picture, version=1):
-    """The background of somebody's ultimate, as src/backdrop.h describes it."""
-    return sealed(picture, version, b"BACKDROP")
+def stage(picture, version=2, high=0.2):
+    """The background of somebody's ultimate, as src/backdrop.h describes it. The game's camera sees half of its height so many metres high at a distance of one."""
+    return sealed(struct.pack("<f", high) + picture, version, b"BACKDROP")
 
 
 def speck():

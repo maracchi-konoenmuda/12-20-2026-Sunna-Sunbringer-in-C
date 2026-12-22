@@ -240,6 +240,8 @@ typedef enum TrackMoves {
     TRACK_TURN = 5,      // how it has turned as a whole: 4
     TRACK_BLINK = 6,     // how far the eyes are shut by a blink, from 0 to 1: 1
     TRACK_SEEN = 7,      // whether a part is seen, from each frame until the next: 1, which is 1 or 0. Without one it is, if it is ever seen in such a clip
+    TRACK_CAMERA = 8,    // the game's own camera (shot.h): 8. Where it is as seen from where they stood as the clip began, 3; how it is turned, its z ahead, 4; and
+                         // the angle that it sees from the lower to the upper edge, in radians
 } TrackMoves;
 
 typedef struct TrackHead {

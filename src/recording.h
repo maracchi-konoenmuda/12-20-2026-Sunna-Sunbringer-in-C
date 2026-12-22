@@ -54,7 +54,7 @@ const Character *recording_outfit(const Recording *recording, int64_t time);
 
 // How they were then. At a moment that was seen it is exactly that; between two, between them, unless those are too far apart to know, or in two
 // outfits: then it is the earlier. It gives what they played at the earlier, in
-// the place where they were; that stays until something is added, or this is asked for again.
+// the place where they were, and as far into the clip they are driven by; that stays until something is added, or this is asked for again.
 const Playing *recording_take(Recording *recording, int64_t time, Pose *pose);
 
 // The same of the cat, with its places and shapes if it was there. From one place to another it goes at once.

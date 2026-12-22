@@ -187,6 +187,8 @@ const Playing *recording_take(Recording *recording, int64_t time, Pose *pose)
         const Spot *from = &then->playing.spot, *to = &after->playing.spot;
         recording->between.spot = (Spot){from->x + (to->x - from->x) * share, from->z + (to->z - from->z) * share, from->turned};
         recording->between.under_way += (after->playing.under_way - then->playing.under_way) * share;
+        if (after->playing.is_driven && after->playing.entered.count == then->playing.entered.count && after->playing.driven.seconds > then->playing.driven.seconds)
+            recording->between.driven.seconds += (after->playing.driven.seconds - then->playing.driven.seconds) * share;
     } else {  // to the last bit
         memcpy(pose->places, then->pose.places, places * sizeof(float));
         memcpy(pose->shapes, then->pose.shapes, shapes * sizeof(float));

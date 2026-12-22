@@ -3,6 +3,7 @@
 #include "act_keys.h"
 #include "alike.h"
 #include "notice.h"
+#include "shot.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -368,8 +369,26 @@ static void look(Viewer *viewer)
             break;
         camera_keep_away(&camera, distance);
     }
-    viewer->sight = (Sight){camera_eye(&camera), camera_target(&camera), camera_height_of_view()};
     viewer->distance = camera.distance;
+    viewer->in_shot = somebody_is_there(&viewer->them) && shot_take(viewer->them.seen, &viewer->sight);
+    if (!viewer->in_shot)
+        viewer->sight = (Sight){camera_eye(&camera), camera_target(&camera), {0, 1, 0}, camera_height_of_view()};
+}
+
+// The owner has turned the camera: ahead is where it looks now.
+static void turn_ahead(Viewer *viewer) { viewer->drive_keys.looks = camera_looks(&viewer->camera); }
+
+// The game's camera leaves off, and theirs is where the game has it then: behind them, by so much to one side, looking down a little.
+static void leave_shot(Viewer *viewer)
+{
+    static const float kToOneSide = -15, kAbove = 10, kFurther = 1.3f;  // degrees, and times as far as from where all of them is seen
+    Framing behind = framing(viewer, VIEW_BACK);
+    behind.round = viewer->them.seen->spot.turned * 180 / kHalfRound + 180 + kToOneSide;  // and not by how their hips are turned at that moment
+    behind.above = kAbove;
+    behind.distance *= kFurther;
+    camera_cut(&viewer->camera, VIEW_BACK, &behind);
+    turn_ahead(viewer);
+    viewer->shot_is_over = false;
 }
 
 // ---- What the owner does ----
@@ -380,6 +399,8 @@ static void follow_clip(Viewer *viewer)
     if (!somebody_is_there(&viewer->them))
         return;
     somebody_show(&viewer->them);
+    if (viewer->shot_is_over)
+        leave_shot(viewer);
     look(viewer);
     repaint(viewer);
 }
@@ -395,8 +416,11 @@ static void go_live(Viewer *viewer)
 static void go_on(Viewer *viewer, int64_t microseconds)
 {
     Playing *playing = &viewer->them.worn->playing;
+    Sight sight;
+    bool in_shot = shot_take(playing, &sight);
     playing_look(playing, playing->gaze.on, viewer->sight.position);
     somebody_wait(&viewer->them, microseconds);
+    viewer->shot_is_over = in_shot && !shot_take(playing, &sight);
 }
 
 // Has them go where the keys say.
@@ -412,9 +436,6 @@ static void drive_if_live(Viewer *viewer)
     if (!viewer->them.replay.looking)
         drive(viewer);
 }
-
-// The owner has turned the camera: ahead is where it looks now.
-static void turn_ahead(Viewer *viewer) { viewer->drive_keys.looks = camera_looks(&viewer->camera); }
 
 static void step(Viewer *viewer, bool on)
 {
@@ -560,6 +581,8 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
     case DO_SEE_UPPER:
     case DO_SEE_FACE:
     case DO_SEE_BACK: {
+        if (viewer->in_shot)
+            break;
         View view = view_of(control->deed);
         Framing now = framing(viewer, view);
         camera_pick(&viewer->camera, view, &now);
@@ -899,6 +922,8 @@ void viewer_choose_stage(Viewer *viewer, Stage stage)
 
 void viewer_drag(Viewer *viewer, Button button, float right, float down)
 {
+    if (viewer->in_shot)  // the game's camera goes its own way
+        return;
     float height = (float)viewer->height;
     switch (button) {
     case BUTTON_LEFT:
@@ -915,7 +940,7 @@ void viewer_drag(Viewer *viewer, Button button, float right, float down)
 
 void viewer_look(Viewer *viewer, float right, float down)
 {
-    if (!viewer->takes_mouse)
+    if (!viewer->takes_mouse || viewer->in_shot)
         return;
     camera_orbit(&viewer->camera, right * kRoundPerCount, down * kRoundPerCount);
     turn_ahead(viewer);
@@ -927,7 +952,7 @@ void viewer_scroll(Viewer *viewer, float notches)
     if (area_holds(viewer->list.area, viewer->mouse_x, viewer->mouse_y)) {
         clip_list_scroll(&viewer->list, notches);
         repaint(viewer);
-    } else {
+    } else if (!viewer->in_shot) {
         viewer->camera.distance = viewer->distance;  // from where it is, not from where it could not come to
         camera_come_closer(&viewer->camera, notches);
         look(viewer);
@@ -952,7 +977,7 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
         if (outfit_can_be_worn(outfit) && count < MOST_FIGURES)
             figures[count++] = (Figure){.character = &outfit->character, .places = outfit->pose.places, .shapes = outfit->pose.shapes, .seen = outfit->pose.seen,
                 .hidden = outfit != them->shown, .too = somebody_seen_too(them)};
-        if (outfit == them->shown && count && somebody_seen_too(them) & SEEN_CAT)
+        if (outfit == them->shown && count && somebody_seen_too(them) & SEEN_CAT && !viewer->in_shot)  // the game's camera is as near to it as it is to be
             figures[count - 1].cat_left_out = cat_left_out(&outfit->character, &outfit->pose, true, viewer->sight.position);
     }
     if (cat_can_come(&them->cat) && count < MOST_FIGURES) {
@@ -967,14 +992,14 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
 static const EffectsSeen *show_effects(Viewer *viewer)
 {
     Somebody *them = &viewer->them;
-    const Sight *sight = &viewer->sight;
-    Vector ahead = normalized(from_to(sight->position, sight->target)), right = normalized(cross((Vector){0, 1, 0}, ahead));
-    return somebody_show_effects(them, &(Eye){sight->position, ahead, right, cross(ahead, right)});
+    Eye eye = eye_of(&viewer->sight);
+    return somebody_show_effects(them, &eye);
 }
 
 Frame viewer_frame(Viewer *viewer)
 {
     bool effects = somebody_is_there(&viewer->them) && effects_can_be_seen(&viewer->them.effects);
+    const Texture *backdrop = viewer->stage == STAGE_ULTIMATE || (viewer->in_shot && viewer->them.backdrop.file) ? &viewer->them.backdrop.texture : nullptr;
     const Picture *notice = &viewer->notice;
     int left = (viewer->width - notice->width) / 2, top = (viewer->height - notice->height) / 2;
     return (Frame){
@@ -989,7 +1014,9 @@ Frame viewer_frame(Viewer *viewer)
         .effects_seen = effects ? show_effects(viewer) : nullptr,
         .without_glow = viewer->without_glow,
         .light_on_stage = viewer->light_on_stage,
-        .backdrop = viewer->stage == STAGE_ULTIMATE ? &viewer->them.backdrop.texture : nullptr,
+        .backdrop = backdrop,
+        .backdrop_seen = viewer->in_shot && backdrop ? tanf(viewer->sight.height_of_view / 2) / viewer->them.backdrop.high : 1,
+        .bare = viewer->in_shot,
         .overlays = {
             overlay_of(&viewer->controls.picture, viewer->controls.version,
                 controls_are_seen(&viewer->controls) ? viewer->controls.area : (Area){}),

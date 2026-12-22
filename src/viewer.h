@@ -45,7 +45,9 @@ typedef struct Viewer {
 
     Camera camera;  // as the owner wants it
     Sight sight;    // and as it is: it stays outside of whoever is on the stage,
-    float distance;  // so far from the point it looks at
+    float distance;  // so far from the point it looks at;
+    bool in_shot;       // but the sight is that of the game's own camera (shot.h),
+    bool shot_is_over;  // which has just left off
 
     Somebody them;  // who is on the stage
     Figure figures[MOST_FIGURES];  // all of them, as they were given to be drawn last

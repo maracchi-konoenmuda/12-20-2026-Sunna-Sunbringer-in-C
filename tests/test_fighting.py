@@ -20,7 +20,7 @@ OTHERS = {SPECIAL: SHOOT, EX_SPECIAL: THROW, SECOND_EX_SPECIAL: SPIN, COUNTER: S
 # How far ahead she has got at each tenth of a second.
 AHEAD = {ONE: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.6, 0.6, 0.6], TWO: [0, 0.2, 0.4, 0.6, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8], END: [0] * 5,
          FORWARDS: [0, 0.5, 1, 1.5, 2, 2.2, 2.2, 2.2, 2.2, 2.2], BACK: [0, -0.5, -1, -1.5, -1.6, -1.6, -1.6, -1.6, -1.6, -1.6],
-         **{number: [0] * 10 for number in (*OTHERS.values(), SMASH)}, SMASH: [0, 0.3, 0.6, 0.9, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2]}
+         **{number: [0] * 10 for number in (*OTHERS.values(), SMASH)}, SMASH: [0, 0.3, 0.6, 0.9, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2], BEGIN: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]}
 HIGH = {TWO: [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]}  # she leaps, so many metres
 # How large her hilt is then, and the blade on it with it: 1 in every clip that is not of a fight, as in the game.
 BLADE = {ONE: [0, 0, 1, 1, 1, 0, 0, 0, 0, 0], TWO: [2, 2, 2, 0, 0, 0, 0, 0, 0, 0]}

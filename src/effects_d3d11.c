@@ -421,13 +421,12 @@ static void put_columns(const float rows[4][4], float *columns)
         columns[i] = rows[i % 4][i / 4];
 }
 
-static Vector unit(Vector way) { return normalized(way); }
-
 // As figure.hlsl has the camera, but in the game's way: matrices, and the camera looking along its own z.
 static Numbers numbers_of(const Canvas *canvas, const Frame *frame)
 {
     const Sight *sight = &frame->sight;
-    Vector ahead = unit(from_to(sight->position, sight->target)), right = unit(cross((Vector){0, 1, 0}, ahead)), up = cross(ahead, right);
+    Eye eye = eye_of(sight);
+    Vector ahead = eye.ahead, right = eye.right, up = eye.up;
     float w = (float)canvas->width, h = (float)canvas->height, n = canvas->nearest, f = canvas->furthest;
     float high = 1 / tanf(sight->height_of_view / 2), across = high * h / w, a = f / (f - n), b = -n * f / (f - n);
     Vector e = sight->position;
@@ -487,15 +486,16 @@ static void unset_all(const Canvas *canvas)
 }
 
 // Puts the floor into the depth, where only the figures are: so it hides what of an effect is below it, and smoke fades out above it.
-static void lay_floor(EffectsCard *card, const Canvas *canvas, const Sight *sight)
+static void lay_floor(EffectsCard *card, const Canvas *canvas, const Frame *frame)
 {
-    if (sight->position.y <= kFloor)
+    const Sight *sight = &frame->sight;
+    if (sight->position.y <= kFloor || frame->bare)
         return;
     ID3D11DeviceContext *context = canvas->context;
-    Vector ahead = unit(from_to(sight->position, sight->target)), up = cross(ahead, unit(cross((Vector){0, 1, 0}, ahead)));
+    Vector ahead = eye_of(sight).ahead, up = eye_of(sight).up;
     float h = (float)canvas->height, n = canvas->nearest, f = canvas->furthest, high = tanf(sight->height_of_view / 2);
     // At so much of one over the metres ahead the depth is f / (f - n) less n * f / (f - n) of it. The way through a pixel goes down by ahead.y and,
-    // from the middle to the upper edge, by high * up.y; to the side it does not, as the camera is never tilted.
+    // from the middle to the upper edge, by high * up.y; to the side it does not, as a camera that leans over is the game's, for which there is no floor.
     float falls = n * f / (f - n) / (sight->position.y - kFloor);
     Whole depth = {{0, -2 / h * high * up.y * falls}, f / (f - n) + (ahead.y + high * up.y) * falls, 0};
     ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)card->whole, 0, nullptr, &depth, 0, 0);
@@ -615,7 +615,7 @@ static void draw_all(EffectsCard *card, const Canvas *canvas, const Frame *frame
     unset_all(canvas);
     draw_whole(card, canvas, card->take_up, targets[TARGET_POINTS].target, w, h,
         (ID3D11ShaderResourceView *[]){canvas->before, nullptr, nullptr}, pixel, nullptr);
-    lay_floor(card, canvas, &frame->sight);
+    lay_floor(card, canvas, frame);
     draw_whole(card, canvas, card->take_depth, targets[TARGET_DEPTH].target, w, h,
         (ID3D11ShaderResourceView *[]){canvas->depth, nullptr, nullptr}, pixel, nullptr);
     ID3D11DeviceContext_OMSetRenderTargets(context, 1, &targets[TARGET_POINTS].target, canvas->hides);
