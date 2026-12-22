@@ -23,6 +23,9 @@ ROWS = range(3000, 3012)  # the search has not seen these
 # bends out of that by 1.1 more to the next 60th of a second. On her way it is off by no more than 1.4.
 # Campus Lead's clip of setting off at a walk draws her right foot along the ground by 2.5 cm before it leaves it. The viewer holds it still, so that leg, which is nearly stretched by then, is off by 13 for a
 # moment, and bends out of it smoothly. From turning round to the side she is off by 3.4.
+# As she stops from a run her left knee changes its pace by 1.17 more than in the clip, 1.34 s into it. It straightens as there, but gets to all but straight, further than which the viewer lets no leg reach, a 60th of
+# a second earlier, and stops there at once, where the clip slows it down. It never goes back, is off by 1.7 at most, and stays so for 0.15 s. The clip itself changes the pace of that knee by 2.35 a little
+# earlier. In pictures from close by, a 60th apart, the two cannot be told apart, so it is left. The knee that the owner saw twitch bent by 15 degrees and straightened again.
 KNEES = {"Summer": (2, 3, 0.3, 7, 4), "Sunbringer": (2.5, 3, 0.35, 8, 6), "Lindverne": (8, 3, 1.2, 2, 2), "CampusLead": (2, 3.5, 1.3, 14, 2)}
 
 # Seconds within which they walk after turning round to the side, and run after turning back. Sunbringer is there after 3.05 and 2.12: her clips for that are longer.
