@@ -415,7 +415,9 @@ typedef enum Press {
     PRESS_EX_SPECIAL = 8,
     PRESS_SECOND_EX_SPECIAL = 16,
     PRESS_COUNTER = 32,
-    PRESS_ALL = 63,
+    PRESS_ULTIMATE = 64,
+    PRESS_CHAIN_ATTACK = 128,
+    PRESS_ALL = 255,
 } Press;
 
 // A place where one of the driven clips can be left for another. They stand by the clip they leave, and by the pose they leave it at.

@@ -84,6 +84,36 @@ class HerFighting(HiddenRun):
             with self.subTest(attack=state):
                 self.assert_leaves(f"press {key}\nwait {FRAME}\n", 6, [(state, over), (f"{state}_End", ends), ("Idle", None)])
 
+    def test_her_ultimate_and_her_chain_attack_are_played_whole(self):
+        """And in all of her outfits."""
+        for outfit in range(3):
+            for key, expected in (("Q", [("SwitchIn_Attack_Ex_Start", 174), ("SwitchIn_Attack_Ex", 220), ("SwitchIn_Attack_Ex_End", 188), ("Idle", None)]),
+                                  ("M", [("SwitchIn_Attack", 155), ("SwitchIn_Attack_End", 170), ("Idle", None)])):
+                with self.subTest(outfit=outfit, key=key):
+                    self.assert_leaves("press V\n" * outfit + f"press {key}\nwait {FRAME}\n", 10 if key == "Q" else 6, expected)
+
+    def test_what_is_asked_during_them_she_does_from_the_frame_on_that_the_controller_says(self):
+        """The beginning of the ultimate is left for nothing: what is asked in it waits."""
+        start, whole = ("SwitchIn_Attack_Ex_Start", 174), "SwitchIn_Attack_Ex"
+        for script, seconds, expected in (
+                ("press Q\nwait 1\npress F\n", 5, [start, (whole, 142), ("Attack_Normal_01", None)]), ("press Q\nwait 1\npress X\n", 4.6, [start, (whole, 132), ("Evade_Back", None)]),
+                ("press Q\nwait 1\npress E\n", 5, [start, (whole, 142), ("Attack_Special_01", None)]), ("press Q\nwait 1\nhold W\n", 4.6, [start, (whole, 148), ("Walk_Start", None)]),
+                ("press Q\nwait 1\npress Q\n", 4.6, [start, (whole, 132), start[:1] + (None,)]),
+                ("press M\nwait 0.5\npress F\n", 1.6, [("SwitchIn_Attack", 103), ("Attack_Normal_01", None)]), ("press M\nwait 0.5\npress X\n", 1.6, [("SwitchIn_Attack", 103), ("Evade_Back", None)]),
+                ("press M\nwait 0.5\npress Q\n", 1.6, [("SwitchIn_Attack", 103), ("SwitchIn_Attack_Ex_Start", None)]), ("press M\nwait 0.5\nhold W\n", 1.6, [("SwitchIn_Attack", 113), ("Walk_Start", None)])):
+            with self.subTest(script=script):
+                self.assert_leaves(script, seconds, expected)
+
+    def test_both_begin_at_once_out_of_whatever_else_she_does(self):
+        """Where the ultimate can begin the chain attack can too: in the game that one begins only as she comes in for a comrade."""
+        for before in ("", "hold W\nwait 1.5\n", "press F\nwait 0.2\n", "press F\nwait 0.6\npress F\nwait 0.3\n", "press X\nwait 0.1\n", "press E\nwait 0.3\n", "press Z\nwait 0.3\n",
+                       "press K\nwait 0.3\n", "press 8\nwait 0.3\n", "press 1\nwait 1\n"):
+            films = self.films([(f"{before}press {key}\nwait {FRAME}\n", 0.1) for key in "QM"])
+            for film, state in zip(films, ("SwitchIn_Attack_Ex_Start", "SwitchIn_Attack")):
+                with self.subTest(before=before, begins=state):
+                    self.assert_left_at(film, [(state, None)])
+                    self.assertNotIn("passing into it", film[0])  # but as a cut
+
     def test_they_begin_out_of_her_attacks_and_evades_from_the_frame_on_that_the_controller_says(self):
         """Pressed soon after each has begun: out of an evade at once, out of an attack once it is so far."""
         soon = "press F\nwait 0.6\n"

@@ -1,5 +1,5 @@
 """Attacks and evades by key, with a made-up fighter who glides like a statue: two attacks that follow one another, their end, an evade
-forwards and one back, a clip to stand by in a fight, one to jog by, and an attack for each of the other keys. Each lasts so many tenths of a second
+forwards and one back, a clip to stand by in a fight, one to jog by, and an attack for each of the other keys, one of which has a beginning of its own. Each lasts so many tenths of a second
 as it has poses."""
 
 import itertools
@@ -12,15 +12,15 @@ from made_up_effects import Effects
 from test_driving import ALL, DOWN, GOES, STANDS, STOPS, TO_RUN, TO_STAND, Driving, walker
 
 ACTS = 6
-ATTACK, EVADE, SPECIAL, EX_SPECIAL, SECOND_EX_SPECIAL, COUNTER = 1, 2, 4, 8, 16, 32  # the keys that are pressed
+ATTACK, EVADE, SPECIAL, EX_SPECIAL, SECOND_EX_SPECIAL, COUNTER, ULTIMATE, CHAIN_ATTACK = (1 << i for i in range(8))  # the keys that are pressed
 MOVING = ALL & ~TO_STAND
-IDLE, RUN, READY, ONE, TWO, END, FORWARDS, BACK, JOG, SHOOT, THROW, SPIN, STRIKE_BACK = range(13)  # what she is driven by
-OTHERS = {SPECIAL: SHOOT, EX_SPECIAL: THROW, SECOND_EX_SPECIAL: SPIN, COUNTER: STRIKE_BACK}  # which of those each of the other keys asks for
+IDLE, RUN, READY, ONE, TWO, END, FORWARDS, BACK, JOG, SHOOT, THROW, SPIN, STRIKE_BACK, BEGIN, CHAIN, SMASH = range(16)  # what she is driven by
+OTHERS = {SPECIAL: SHOOT, EX_SPECIAL: THROW, SECOND_EX_SPECIAL: SPIN, COUNTER: STRIKE_BACK, ULTIMATE: BEGIN, CHAIN_ATTACK: CHAIN}  # which of those each of the other keys asks for
 
 # How far ahead she has got at each tenth of a second.
 AHEAD = {ONE: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.6, 0.6, 0.6], TWO: [0, 0.2, 0.4, 0.6, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8], END: [0] * 5,
          FORWARDS: [0, 0.5, 1, 1.5, 2, 2.2, 2.2, 2.2, 2.2, 2.2], BACK: [0, -0.5, -1, -1.5, -1.6, -1.6, -1.6, -1.6, -1.6, -1.6],
-         **{number: [0] * 10 for number in OTHERS.values()}}
+         **{number: [0] * 10 for number in (*OTHERS.values(), SMASH)}, SMASH: [0, 0.3, 0.6, 0.9, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2]}
 HIGH = {TWO: [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]}  # she leaps, so many metres
 # How large her hilt is then, and the blade on it with it: 1 in every clip that is not of a fight, as in the game.
 BLADE = {ONE: [0, 0, 1, 1, 1, 0, 0, 0, 0, 0], TWO: [2, 2, 2, 0, 0, 0, 0, 0, 0, 0]}
@@ -41,21 +41,22 @@ def fighter(bones=(), parts=(), clips=(), moves=(), own={}, late=0, leap=None, *
 
     clips = [round_and_round("stand", 0, 21, STAND), round_and_round("run", 4, 6), round_and_round("ready", 0, 21, fights=1), doing("strike one", ONE),
              doing("strike two", TWO), doing("strike, end", END), doing("evade ahead", FORWARDS), doing("evade back", BACK),
-             round_and_round("jog", 2, 6, fights=1), doing("shoot", SHOOT), doing("throw", THROW), doing("spin", SPIN), doing("strike back", STRIKE_BACK), clip("dance", DANCE, [track(POSITION, 1, (0, 0.8, 0), (0, 1, 0), (0, 0.8, 0)), *moves], 3), *clips]
+             round_and_round("jog", 2, 6, fights=1), doing("shoot", SHOOT), doing("throw", THROW), doing("spin", SPIN), doing("strike back", STRIKE_BACK),
+             doing("begin", BEGIN), doing("chain", CHAIN), doing("smash", SMASH), clip("dance", DANCE, [track(POSITION, 1, (0, 0.8, 0), (0, 1, 0), (0, 0.8, 0)), *moves], 3), *clips]
     kinds = {IDLE: (STANDS, 0, 20), RUN: (GOES, 1, 5), READY: (STANDS, 0, 20), ONE: (ACTS, 0, 10), TWO: (ACTS, 0, 10), END: (STOPS, 0, 5),
-             FORWARDS: (ACTS, 0, 10), BACK: (ACTS, 0, 10), JOG: (GOES, 1, 5), **{number: (ACTS, 0, 10) for number in OTHERS.values()}}
-    names = ["Idle", "Run", "Ready", "Attack_01", "Attack_02", "Attack_End", "Evade_Front", "Evade_Back", "Jog", "Special", "ExSpecial", "ExSpecial_02", "Counter"]
+             FORWARDS: (ACTS, 0, 10), BACK: (ACTS, 0, 10), JOG: (GOES, 1, 5), **{number: (ACTS, 0, 10) for number in (*OTHERS.values(), SMASH)}}
+    names = ["Idle", "Run", "Ready", "Attack_01", "Attack_02", "Attack_End", "Evade_Front", "Evade_Back", "Jog", "Special", "ExSpecial", "ExSpecial_02", "Counter", "Ultimate_Start", "ChainAttack", "Ultimate"]
     driven = [made_up.driven(number, kind, pace, [0 if kind == GOES else DOWN] * poses, names[number]) for number, (kind, pace, poses) in kinds.items()]
 
-    def leaves(here, to, when=ALL, first=0, last=None, exits=0, pressed=0, start=0):
+    def leaves(here, to, when=ALL, first=0, last=None, exits=0, pressed=0, start=0, blend=0.1):
         last = first if exits else kinds[here][2] - 1 if last is None else last
-        return made_up.crossing(here, first, when, to, last=last, exits=exits, blend=0.1, pressed=pressed, start=start)
+        return made_up.crossing(here, first, when, to, last=last, exits=exits, blend=blend, pressed=pressed, start=start)
 
     def evades(here, first=0):
         return [leaves(here, FORWARDS, MOVING, first, pressed=EVADE), leaves(here, BACK, TO_STAND, first, pressed=EVADE)]
 
     def answers(here):  # wherever she may do whatever is asked
-        return [*evades(here), leaves(here, ONE, pressed=ATTACK), *(leaves(here, to, pressed=key) for key, to in OTHERS.items())]
+        return [*evades(here), leaves(here, ONE, pressed=ATTACK), *(leaves(here, to, pressed=key, blend=0 if to in (BEGIN, CHAIN) else 0.1) for key, to in OTHERS.items())]
 
     crossings = [*answers(IDLE), leaves(IDLE, RUN, TO_RUN), *answers(RUN), leaves(RUN, IDLE, TO_STAND), *answers(READY), leaves(READY, JOG, TO_RUN),
                  *evades(ONE), leaves(ONE, TWO, first=4, pressed=ATTACK), leaves(ONE, JOG, TO_RUN, 6), leaves(ONE, END, first=9, exits=1),
@@ -65,7 +66,8 @@ def fighter(bones=(), parts=(), clips=(), moves=(), own={}, late=0, leap=None, *
                  leaves(BACK, TWO, first=3, pressed=ATTACK, start=late), leaves(BACK, JOG, TO_RUN, 5), leaves(BACK, READY, first=9, exits=1),
                  *answers(JOG), leaves(JOG, READY, TO_STAND), leaves(SHOOT, READY, first=9, exits=1),
                  leaves(THROW, SPIN, first=3, exits=1, pressed=SECOND_EX_SPECIAL), leaves(THROW, SPIN, first=7, pressed=SECOND_EX_SPECIAL),
-                 leaves(THROW, READY, first=9, exits=1), leaves(SPIN, READY, first=9, exits=1), leaves(STRIKE_BACK, READY, first=9, exits=1)]
+                 leaves(THROW, READY, first=9, exits=1), leaves(SPIN, READY, first=9, exits=1), leaves(STRIKE_BACK, READY, first=9, exits=1),
+                 leaves(BEGIN, SMASH, first=9, exits=1, blend=0), leaves(CHAIN, READY, first=9, exits=1), leaves(SMASH, READY, first=9, exits=1)]
     legs = [bone("root"), bone("hips", 0, (0, 0.8, 0))]
     for side in (-0.1, 0.1):
         at = len(legs)
@@ -126,7 +128,7 @@ class Attacks(Fighting):
                 self.assertEqual(self.clip_after(script + "wait 0.1\n"), clip)
 
     def test_each_of_the_other_attacks_has_a_key_of_its_own(self):
-        for key, clip in (("E", "shoot"), ("Z", "throw"), ("K", "spin"), ("8", "strike back")):
+        for key, clip in (("E", "shoot"), ("Z", "throw"), ("K", "spin"), ("8", "strike back"), ("Q", "begin"), ("M", "chain")):
             for script in ("", "hold W\nwait 1\n", "press F\nwait 2\n"):
                 with self.subTest(key=key, script=script):
                     self.assertEqual(self.clip_after(f"{script}press {key}\nwait 0.1\n"), clip)
@@ -319,7 +321,7 @@ class Keys(Fighting):
         self.assertRegex(report["button Fight - Attack"], "key F, on$")
         self.assertRegex(report["button Fight - Evade"], "key X, off$")
         self.assertRegex(self.after("press F\nwait 1.1\n", "1280 720")["button Fight - Attack"], "off$")
-        for key, name in (("E", "Special"), ("Z", "EX special 1"), ("K", "EX special 2"), ("8", "Counter")):
+        for key, name in (("E", "Special"), ("Z", "EX special 1"), ("K", "EX special 2"), ("8", "Counter"), ("Q", "Ultimate"), ("M", "Chain attack")):
             with self.subTest(button=name):
                 report = self.after(f"press H\npress {key}\nwait 0.2\n", "1280 720")
                 lit = [button for button, about in report.items() if button.startswith("button Fight") and about.endswith("on") and button != "button Fight - Effects"]
