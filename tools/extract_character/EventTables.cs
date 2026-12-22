@@ -29,6 +29,7 @@ static partial class ExtractCharacter
     {
         public readonly Dictionary<string, object> Fields = new();
         public readonly List<object> Items = new();
+        public string Kind = "";  // what the game calls it, if the table says so
 
         public object this[string field] => Fields.GetValueOrDefault(field);
         public string Text(string field) => this[field] as string ?? "";
@@ -74,13 +75,14 @@ static partial class ExtractCharacter
             return wide ? Encoding.Unicode.GetString(raw.Some(size * 2)) : Encoding.Latin1.GetString(raw.Some(size));
         }
 
-        void Kind()
+        string Kind()
         {
             int entry = raw.Byte();
-            if (entry == 46) return;
+            if (entry == 46) return "";
             int number = raw.Whole();
             if (entry == 47) kinds[number] = Text();
             else if (entry != 48) throw Wrong("a table has a node of no kind");
+            return kinds[number];
         }
 
         Table Node(Table node)
@@ -120,8 +122,8 @@ static partial class ExtractCharacter
         {
             switch (entry)
             {
-                case 1: Kind(); var node = nodes[raw.Whole()] = new Table(); return Node(node);
-                case 3: Kind(); return Node(new Table());
+                case 1: var kind = Kind(); var node = nodes[raw.Whole()] = new Table { Kind = kind }; return Node(node);
+                case 3: return Node(new Table { Kind = Kind() });
                 case 9: return nodes.GetValueOrDefault(raw.Whole());
                 case 11: return raw.Whole();
                 case 13 or 35 or 41: return raw.Some(16);
@@ -213,13 +215,14 @@ static partial class ExtractCharacter
             new[] { "PositionOffset", "AngleOffset", "RandomPositionRange", "RandomAngleRange" }.All(None);
     }
 
-    static List<Start> StartsOf(Whose whose, EffectPlaces places, Bundles bundles, Action<string, string> leaveOut)
+    static List<Start> StartsOf(Whose whose, EffectPlaces places, Bundles bundles, Action<string, string> leaveOut, List<Images> images)
     {
         var starts = new List<Start>();
         var (figure, states, points) = (whose.Figure, whose.States, whose.Points);
         int others = 0, changed = 0;
         foreach (var (its, entries) in EventsOf($"AnimatorEventPattern_{figure}_Effect", places.Effects, whose, bundles))
         {
+            if (states.Contains(its)) images.AddRange(ImagesOf(its, entries, places, bundles, leaveOut));
             if (states.Contains(its)) changed += entries.Count(e => e.Text("EffectPatternName") == "" && e.Text("Key") != "");
             foreach (var entry in entries.Where(e => e.Text("EffectPatternName") != ""))
             {

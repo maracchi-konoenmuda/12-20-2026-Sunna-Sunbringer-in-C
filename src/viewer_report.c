@@ -144,6 +144,15 @@ static void report_character(const Character *character, const Pose *pose, const
             pose->places[i].row[1][3], pose->places[i].row[2][3]);
 }
 
+static void report_after_images(const Somebody *them, FILE *out)
+{
+    for (size_t i = 0; i < them->after_image_count; i++) {
+        const Matrix *root = &them->shown->before[i].places[0];
+        fprintf(out, "after-image %zu: left at %.3f s, shows %.2f, at %.4f %.4f %.4f\n", i + 1, (double)them->after_images[i].at / 1e6, (double)them->after_images[i].shows,
+            (double)root->row[0][3], (double)root->row[1][3], (double)root->row[2][3]);
+    }
+}
+
 static void report_cat(const Somebody *them, Vector eye, FILE *out)
 {
     const Cat *cat = &them->cat;
@@ -203,6 +212,7 @@ void viewer_report(const Viewer *viewer, FILE *out)
         report_time(&viewer->them.replay, viewer->them.seen, out);
         report_playing(viewer->them.seen, &now, out);
         effects_report(&viewer->them.effects, out);
+        report_after_images(&viewer->them, out);
         report_controls(viewer, out);
         replay_bar_report(&viewer->bar, &viewer->them.replay, out);
         report_character(&viewer->them.shown->character, &viewer->them.shown->pose, &viewer->them.shown->playing.swing, viewer->them.seen->clip, somebody_seen_too(&viewer->them), out);

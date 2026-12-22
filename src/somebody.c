@@ -6,6 +6,8 @@
 static void outfit_free(Outfit *outfit)
 {
     playing_free(&outfit->playing);
+    for (int i = 0; i < MOST_AFTER_IMAGES; i++)
+        pose_free(&outfit->before[i]);
     pose_free(&outfit->pose);
     frames_free(&outfit->frames);
     outside_free(&outfit->outside);
@@ -35,6 +37,17 @@ static void name_by_file(Outfit *outfit, size_t stem)
     snprintf(outfit->name.text, NAME_SIZE, "%.*s", length, name);
     for (char *letter = outfit->name.text; *letter; letter++)
         *letter = *letter == '-' ? ' ' : *letter;
+}
+
+static bool make_room_for_after_images(Somebody *them)
+{
+    if (!after_images_of(&them->effects.file, them->effects.figure.text))
+        return true;
+    for (int i = 0; i < them->outfit_count; i++)
+        for (int k = 0; outfit_can_be_worn(&them->outfits[i]) && k < MOST_AFTER_IMAGES; k++)
+            if (!pose_create(&them->outfits[i].character, &them->outfits[i].before[k]))
+                return false;
+    return true;
 }
 
 bool somebody_create(const char *assets, const char *character, Somebody *them)
@@ -74,6 +87,10 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
     effects_create(them->game_data.file, &defaults->character, &them->effects);
     if (cat)
         effects_create_beside(&them->effects, cat, &them->cat_effects);
+    if (!make_room_for_after_images(them)) {
+        somebody_refuse(them, "there is no memory for it.");
+        return false;
+    }
     return true;
 }
 
@@ -193,6 +210,19 @@ const EffectsSeen *somebody_show_effects(Somebody *them, const Eye *eye)
     effects_show(&them->cat_effects, &acts, eye, &them->effects_seen);
     seen_put_in_order(&them->effects_seen);
     return &them->effects_seen;
+}
+
+void somebody_show_after_images(Somebody *them)
+{
+    const Replay *replay = &them->replay;
+    AfterImage images[MOST_AFTER_IMAGES];
+    Doing doing = playing_doing(them->seen);
+    size_t count = effects_can_be_seen(&them->effects) && !them->effects.off
+        ? after_images_at(&them->effects.file, them->effects.figure.text, &doing, replay->looking ? replay->at : them->seen->time, images) : 0;
+    them->after_image_count = 0;
+    for (size_t i = 0; i < count; i++)
+        if (recording_take_pose(&replay->recording, images[i].at, &them->shown->character, &them->shown->before[them->after_image_count]))
+            them->after_images[them->after_image_count++] = images[i];
 }
 
 void somebody_show(Somebody *them)

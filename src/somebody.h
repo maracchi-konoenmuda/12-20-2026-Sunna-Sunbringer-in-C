@@ -5,6 +5,7 @@
 // is to go on in it with what they do.
 #pragma once
 
+#include "after_images.h"
 #include "backdrop.h"
 #include "cat.h"
 #include "effects.h"
@@ -24,6 +25,7 @@ typedef struct Outfit {
     Pose pose;            // how they are in what is seen; without places if nobody is there
     Frames frames;        // how each view has them
     Outside outside;      // of them the camera stays
+    Pose before[MOST_AFTER_IMAGES];  // how they were as each of the after-images was left that are seen; without places if there never are any
 } Outfit;
 
 static inline bool outfit_can_be_worn(const Outfit *outfit) { return !*outfit->why_not.text; }
@@ -46,6 +48,8 @@ typedef struct Somebody {
     Effects effects;      // of their clips,
     Effects cat_effects;  // and of the cat's, from the same file: none while it is hidden
     EffectsSeen effects_seen;  // both, in the last picture
+    AfterImage after_images[MOST_AFTER_IMAGES];  // and of them, in the outfit that was shown: each has its pose there (before)
+    size_t after_image_count;
 } Somebody;
 
 // With the game data of that folder, and of it that character, as game_data_find has it. False if nobody comes of it; game_data then says why. They
@@ -77,3 +81,6 @@ void somebody_show(Somebody *them);
 
 // And what is to be seen of the effects then, looked at from there.
 const EffectsSeen *somebody_show_effects(Somebody *them, const Eye *eye);
+
+// Finds which after-images of them are to be seen then (after_images). They are among the effects: with those off there are none.
+void somebody_show_after_images(Somebody *them);

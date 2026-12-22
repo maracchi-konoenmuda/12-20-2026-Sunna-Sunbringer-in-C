@@ -51,6 +51,7 @@ typedef struct Viewer {
 
     Somebody them;  // who is on the stage
     Figure figures[MOST_FIGURES];  // all of them, as they were given to be drawn last
+    Figure after_images[MOST_AFTER_IMAGES];  // and how one of them was a moment ago
     Stage stage;    // where they are
     bool without_glow;
     bool light_on_stage;  // where it is on the stage, and not as seen from the camera

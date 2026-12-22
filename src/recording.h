@@ -57,5 +57,9 @@ const Character *recording_outfit(const Recording *recording, int64_t time);
 // the place where they were, and as far into the clip they are driven by; that stays until something is added, or this is asked for again.
 const Playing *recording_take(Recording *recording, int64_t time, Pose *pose);
 
+// Only how they were, and what was seen of them, at the moment that was seen nearest to that time: what goes from one place to another at once is never
+// between them. False if they wore another outfit than that, or it is no longer known.
+bool recording_take_pose(const Recording *recording, int64_t time, const Character *character, Pose *pose);
+
 // The same of the cat, with its places and shapes if it was there. From one place to another it goes at once.
 CatNow recording_take_cat(const Recording *recording, int64_t time, const Character *cat, Pose *pose);

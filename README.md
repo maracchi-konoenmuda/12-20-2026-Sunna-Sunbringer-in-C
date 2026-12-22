@@ -196,6 +196,7 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `effects.c` | the effects of a clip: what began when and where, and how it is at any moment ([how](docs/effects.md)) |
 | `effects_file.c` | the file they are in: what is in it, and whether it is whole; `reader.c` takes any such file apart |
 | `particles.c`, `particles_seen.c` | what the particles of an effect do, and the sheets, ribbons and shapes they are seen as |
+| `after_images.c` | how she was a moment ago, which stays behind for a while in some attacks |
 | `changing.c`, `swirl.c` | numbers and colours that change with time, and the noise that carries particles about |
 | `effects_d3d11.c`, `effect.hlsl` | draws them by the game's own programs, and has light spread and the picture bend |
 | `swing.c` | how what hangs on them swings where the clip leaves it still ([what does](docs/what-swings.md)) |

@@ -20,6 +20,10 @@ turned as it is and as large, as the hearts on the cat's eyes, which grow with i
 her team. Their particles fly as they do anywhere, and only as a picture is made is all of it brought before the camera, so where that was before does not matter. The rings are not in the
 table of events: one of the game's settings says after which frames the space opens, and another what begins then (`AsSpaceOpens`).
 
+**After-images** are no effects of particles, but in the same file and off with the others. In the ultimate and the chain attack she leaves behind, again and again,
+how she was just then; that stays where it was and fades through a grid, as the cat does. The clip alone says which there are (`src/after_images.c`), and what is
+recorded of her how she was (`src/recording.h`). Each is drawn after her in her place on the graphics card, and has no shadow (`draw_figures` in `src/drawing_d3d11.c`).
+
 **What lies behind her in the shot** (docs/fighting.md) is the background of docs/look.md, still. The moving one covers it, and with the effects off the still one is seen.
 
 The tables call some states otherwise than her controller: `calledInTables` has them. For which states of hers a table has nothing, the extractor says.
@@ -65,7 +69,6 @@ Of the effects of her attacks and evades and of the cat's, this is left out:
 |---|---|
 | The effects of her other clips in a fight, and of what the cat does in those | There is no key for those clips yet. The effects come with it |
 | A glow over the whole of her as the ultimate begins | It is a picture of herself that the game draws elsewhere |
-| After-images of her in the ultimate and the chain attack | Not built yet |
 | What else the game does to the picture as the ultimate begins: lamps, other colours, dark edges, blur, a pink glow on the hammer as it grows, a pattern on her face | The shot has only the camera, the background and the effects |
 | The camera shakes or comes closer in some attacks, by her clips and by the cat's | Our camera is the owner's: it does not yet do what the game's tables ask of it |
 | Smoke that is darker or thinner in the shadow | Each of the game's scenes sets how much, and ours is none of them |
@@ -89,5 +92,7 @@ Of the effects of her attacks and evades and of the cat's, this is left out:
 - Twelve large pictures that the game has unpacked are written at half their size, or the file would have 609 MB. At 3840 x 2160 the edges of the largest writing are a little softer for it, if one looks for it.
 - Some of the smoke behind her as the ultimate begins is mirrored by lot in the game. Here none is.
 - A few sparks of the first EX special attack are pushed aside by less than 5 cm in the game. Here they are not.
+- The grid through which after-images and the cat fade is seen as such in a picture that stands still. How far the game smooths it is not known.
+- Her after-images lie over her where they are nearer to the camera than she is. Whether the game keeps them behind her there is not known.
 - That an effect is upright or turned and sized as its bone goes by a number that only says 0 or 2 in the game. Which is which is concluded: so the hearts lie on the cat's eyes.
 - That an effect which ends early fades as it does at its usual end is concluded: it stands nowhere.

@@ -165,12 +165,9 @@ CatNow recording_take_cat(const Recording *recording, int64_t time, const Charac
     return now;
 }
 
-const Playing *recording_take(Recording *recording, int64_t time, Pose *pose)
+static void take_pose(const Recorded *then, const Recorded *after, float share, Pose *pose)
 {
-    const Recorded *then, *after;
-    float share = find(recording, time, &then, &after);
     const Character *character = then->playing.character;
-
     Pose own = *pose;
     *pose = then->pose;
     pose->places = own.places;
@@ -183,15 +180,33 @@ const Playing *recording_take(Recording *recording, int64_t time, Pose *pose)
     if (share > 0) {
         lay_between(&then->pose.places->row[0][0], &after->pose.places->row[0][0], share, places, &pose->places->row[0][0]);
         lay_between(then->pose.shapes, after->pose.shapes, share, shapes, pose->shapes);
+    } else {  // to the last bit
+        memcpy(pose->places, then->pose.places, places * sizeof(float));
+        memcpy(pose->shapes, then->pose.shapes, shapes * sizeof(float));
+    }
+}
+
+bool recording_take_pose(const Recording *recording, int64_t time, const Character *character, Pose *pose)
+{
+    const Recorded *then = recording->count && time >= recording_first(recording) ? recording_moment(recording, recording_nearest(recording, time)) : nullptr;
+    if (!then || then->playing.character != character)
+        return false;
+    take_pose(then, then, 0, pose);
+    return true;
+}
+
+const Playing *recording_take(Recording *recording, int64_t time, Pose *pose)
+{
+    const Recorded *then, *after;
+    float share = find(recording, time, &then, &after);
+    take_pose(then, after, share, pose);
+    if (share > 0) {
         recording->between = then->playing;
         const Spot *from = &then->playing.spot, *to = &after->playing.spot;
         recording->between.spot = (Spot){from->x + (to->x - from->x) * share, from->z + (to->z - from->z) * share, from->turned};
         recording->between.under_way += (after->playing.under_way - then->playing.under_way) * share;
         if (after->playing.is_driven && after->playing.entered.count == then->playing.entered.count && after->playing.driven.seconds > then->playing.driven.seconds)
             recording->between.driven.seconds += (after->playing.driven.seconds - then->playing.driven.seconds) * share;
-    } else {  // to the last bit
-        memcpy(pose->places, then->pose.places, places * sizeof(float));
-        memcpy(pose->shapes, then->pose.shapes, shapes * sizeof(float));
     }
     return share > 0 ? &recording->between : &then->playing;
 }

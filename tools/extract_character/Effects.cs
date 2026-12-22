@@ -11,7 +11,7 @@ using AnimeStudio;
 
 static partial class ExtractCharacter
 {
-    const uint EffectsVersion = 4;
+    const uint EffectsVersion = 5;
     const int PlayerClass = 111;
     const string OlderSystem = "887CD9A3", OlderDrawn = "59ABFCDA", NewerDrawn = "AC829B6F";  // the layouts of each, by the game's hash
 
@@ -26,7 +26,7 @@ static partial class ExtractCharacter
             public Part() => W = new(bytes);
             public byte[] Bytes => bytes.ToArray();
         }
-        readonly Part keys = new(), colourKeys = new(), alphaKeys = new(), nodes = new(), moves = new(), bursts = new(), sources = new(), effects = new(), clips = new(), stays = new(), beginnings = new(), leftOut = new();
+        readonly Part keys = new(), colourKeys = new(), alphaKeys = new(), nodes = new(), moves = new(), bursts = new(), sources = new(), effects = new(), clips = new(), stays = new(), beginnings = new(), afterImages = new(), leftOut = new();
 
         readonly Bundles bundles;
         readonly EffectPlaces places;
@@ -505,11 +505,11 @@ static partial class ExtractCharacter
             var w = new BinaryWriter(body);
             var with = materials.Counts;
             foreach (int count in new[] { keys.Count, colourKeys.Count, alphaKeys.Count, with.Textures, with.Meshes, with.Programs, with.Passes, with.Materials, nodes.Count, moves.Count, bursts.Count, sources.Count,
-                         effects.Count, clips.Count, stays.Count, beginnings.Count, leftOut.Count }) w.Write(count);
+                         effects.Count, clips.Count, stays.Count, beginnings.Count, afterImages.Count, leftOut.Count }) w.Write(count);
             foreach (var part in new[] { keys, colourKeys, alphaKeys }) w.Write(part.Bytes);
             materials.Write(w);
-            foreach (var part in new[] { nodes, moves, bursts, sources, effects, clips, stays, beginnings, leftOut }) w.Write(part.Bytes);
-            Console.WriteLine($"  {effects.Count} effects of {sources.Count} sources begin {beginnings.Count} times; {with.Materials} materials, {with.Programs} programs, {with.Textures} textures, {with.Meshes} meshes; {leftOut.Count} things left out");
+            foreach (var part in new[] { nodes, moves, bursts, sources, effects, clips, stays, beginnings, afterImages, leftOut }) w.Write(part.Bytes);
+            Console.WriteLine($"  {effects.Count} effects of {sources.Count} sources begin {beginnings.Count} times, and after-images {afterImages.Count}; {with.Materials} materials, {with.Programs} programs, {with.Textures} textures, {with.Meshes} meshes; {leftOut.Count} things left out");
             return body.ToArray();
         }
     }
@@ -536,21 +536,23 @@ static partial class ExtractCharacter
             Console.WriteLine("Effects");
             var writer = new EffectsWriter(bundles, places);
             var states = movesInFight.Concat(its).Select(s => s.State).ToHashSet();
-            void BeginAll(string who, List<Start> starts, Func<string, IEnumerable<string>> played)
+            void BeginAll(string who, List<Start> starts, List<Images> images, Func<string, IEnumerable<string>> played)
             {
+                foreach (var one in images) writer.Leave(who, one, played);
                 foreach (var start in starts.OrderBy(s => s.State, StringComparer.Ordinal).ThenBy(s => s.Seconds))
                     if (effectsLeftOut.TryGetValue(start.Effect, out var why)) writer.LeaveOut(start.Effect, why);
                     else writer.Begin(who, start, played);
             }
             var settings = bundles.Read(places.Settings).SelectMany(f => f.Objects).OfType<TextAsset>().Select(t => t.m_Name).ToHashSet();
-            var starts = StartsOf(new(wanted, figure.Name, states, PointsOf(figure, bundles)), places, bundles, writer.LeaveOut);
+            var (images, imagesOfCat) = (new List<Images>(), new List<Images>());
+            var starts = StartsOf(new(wanted, figure.Name, states, PointsOf(figure, bundles)), places, bundles, writer.LeaveOut, images);
             if (settings.Contains($"{wanted}_ThemeSpaceStartEffect")) starts.AddRange(AsSpaceOpens(wanted, states, places, bundles));
-            BeginAll(called, starts, state => clips.Where(name => name.EndsWith($"_Ani_{state}")));
+            BeginAll(called, starts, images, state => clips.Where(name => name.EndsWith($"_Ani_{state}")));
             if (cat != null)
             {
                 var plays = CalledStates(wanted, cat, bundles);
-                BeginAll(CatName, StartsOf(new(CatName, cat.Figure.Name, plays.Keys.ToHashSet(), PointsOf(cat.Figure, bundles), true), places, bundles, writer.LeaveOut),
-                    state => plays.TryGetValue(state, out var clip) ? new[] { clip } : Array.Empty<string>());
+                var ofCat = StartsOf(new(CatName, cat.Figure.Name, plays.Keys.ToHashSet(), PointsOf(cat.Figure, bundles), true), places, bundles, writer.LeaveOut, imagesOfCat);
+                BeginAll(CatName, ofCat, imagesOfCat, state => plays.TryGetValue(state, out var clip) ? new[] { clip } : Array.Empty<string>());
             }
             foreach (var (setting, what, why) in settingsLeftOut)
                 if (settings.Contains($"{wanted}_{setting}")) writer.LeaveOut(what, why);

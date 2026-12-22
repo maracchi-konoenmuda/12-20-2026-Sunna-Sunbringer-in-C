@@ -60,6 +60,25 @@ class EffectsOfHerUltimate(Seen):
                 self.assertEqual(seen[2][0], {})
                 self.assertNotEqual(seen[2][1], seen[0][1])
 
+    def test_she_leaves_after_images_behind(self):
+        """In all of her outfits: from one frame of a clip to another, so many seconds apart, each for so long."""
+        for outfit in range(3):
+            for script, clip, start, until, every, lasts in (("press Q\n", "SwitchIn_Attack_Ex", 15, 85, 0.02, 0.2), ("press M\n", "SwitchIn_Attack", 25, 80, 0.05, 0.15)):
+                film = self.film("press V\n" * outfit + f"wait 1.003\n{script}", 5 if "Q" in script else 2, FRAME)
+                since = next(float(re.search(r"since (\S+) s", report["state"])[1]) for report in film if self.state(report) == clip)
+                seen = {}
+                for report in film:
+                    left = [float(says.split()[2]) for line, says in report.items() if line.startswith("after-image")]
+                    self.assertTrue(not left or self.state(report) == clip)
+                    for at in left:
+                        seen.setdefault(at, []).append(float(report["time"].split()[0]))
+                wanted = [since + start / 60 + every * number for number in range(math.ceil((until - start) / 60 / every))]
+                with self.subTest(outfit=outfit, clip=clip):
+                    self.assertEqual(len(seen), len(wanted))
+                    for (at, times), when in zip(sorted(seen.items()), wanted):
+                        self.assertAlmostEqual(at, when, delta=0.002)
+                        self.assertTrue(at <= times[0] + 0.001 and times[-1] < at + lasts + 0.001 and times[-1] - times[0] > lasts - 0.036, (at, times))
+
     def test_what_is_behind_her_moves_and_fills_the_picture(self):
         """At the left edge in its upper half, where nothing of her is: in windows of three shapes, all of them wide. With the effects off it stands still."""
         for size in ("640 360", "860 360", "1280 360"):

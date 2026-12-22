@@ -14,18 +14,19 @@
 //     programs: how many bytes, those, and up to 3 more
 //     passes: PassHead, and for its vertex program and then its pixel program: buffers: BufferHead, its bytes, Moving...; then TextureUse...
 //     EffectMaterial..., nodes: Bone..., NodeMove..., Burst..., Source..., Effect...
-//     names of clips: Words...; numbers of those, for Beginning; Beginning..., LeftOut...
+//     names of clips: Words...; numbers of those, for Beginning; Beginning..., AfterImages..., LeftOut...
 // Who changes any of it raises EFFECTS_VERSION, and follows in tools/extract_character/Effects.cs and tests/made_up_effects.py.
 #pragma once
 
 #include "character.h"
 
-enum { EFFECTS_VERSION = 4 };
+enum { EFFECTS_VERSION = 5 };
 enum { MOST_BUFFERS = 8, MOST_TEXTURES_USED = 16, MOST_STREAMS = 16, MOST_MESHES_USED = 4 };  // of one program; of one source
+enum { MOST_AFTER_IMAGES = 10 };
 
 typedef struct EffectsHead {
     uint32_t keys, colour_keys, alpha_keys, textures, meshes, programs, passes, materials, nodes, moves, bursts, sources, effects, clips, stays,
-        beginnings, left_out;
+        beginnings, after_images, left_out;
 } EffectsHead;
 
 // ---- Numbers and colours that change ----
@@ -343,6 +344,16 @@ typedef struct Beginning {
     uint32_t first_stay, stays;  // it is let go when they go into a clip that is none of these; without any it lasts whatever they do
 } Beginning;
 
+// In a clip somebody leaves behind how they are just then, again and again; and each of those fades where it is.
+typedef struct AfterImages {
+    Name figure;    // whose clip it is
+    uint32_t clip;  // which name
+    float from, until;    // seconds of the clip
+    float every, lasts;   // seconds
+    uint32_t most;        // that there are at a time, up to MOST_AFTER_IMAGES
+    Curve shows;          // how much of one there is, while it lasts: from 0 to 1, by the share of that
+} AfterImages;
+
 typedef struct LeftOut {
     Name what;
     Words why;
@@ -368,6 +379,7 @@ typedef struct EffectsFile {
     const Words *clips;
     const uint32_t *stays;
     const Beginning *beginnings;
+    const AfterImages *after_images;
     const LeftOut *left_out;
 } EffectsFile;
 

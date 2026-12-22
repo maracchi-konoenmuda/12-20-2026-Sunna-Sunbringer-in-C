@@ -1269,7 +1269,7 @@ static void draw_hair_shade(Drawing *drawing, const OnCard *on_card)
     ID3D11DeviceContext_PSSetShaderResources(context, kHairShadeSlot, 1, &drawing->hair_shade);
 }
 
-static void draw_depth(Drawing *drawing, Pass pass)
+static void draw_depth(Drawing *drawing, OnCard *const *seen, size_t count, Pass pass)
 {
     ID3D11DeviceContext *context = drawing->context;
     ID3D11DeviceContext_PSSetShaderResources(context, kDepthSlot, 1, &(ID3D11ShaderResourceView *){nullptr});
@@ -1277,8 +1277,8 @@ static void draw_depth(Drawing *drawing, Pass pass)
     ID3D11DeviceContext_OMSetDepthStencilState(context, nullptr, 0);
     ID3D11DeviceContext_VSSetShader(context, drawing->figure_vs, nullptr, 0);
     ID3D11DeviceContext_PSSetShader(context, nullptr, nullptr, 0);
-    for (size_t i = 0; i < drawing->seen_count; i++)
-        draw_sections(drawing, drawing->seen[i], pass);
+    for (size_t i = 0; i < count; i++)
+        draw_sections(drawing, seen[i], pass);
 }
 
 // Colours that are hidden by what is nearer but hide nothing themselves, and can read the depth. marked: what the state is to ask for.
@@ -1295,15 +1295,15 @@ static void draw_colours(
     ID3D11DeviceContext_OMSetBlendState(context, nullptr, nullptr, 0xffffffff);
 }
 
-static void draw_lines(Drawing *drawing)
+static void draw_lines(Drawing *drawing, OnCard *const *seen, size_t count)
 {
     ID3D11DeviceContext *context = drawing->context;
     ID3D11DeviceContext_PSSetShaderResources(context, kDepthSlot, 1, &(ID3D11ShaderResourceView *){nullptr});
     ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->points_target, drawing->depth);
     ID3D11DeviceContext_OMSetDepthStencilState(context, nullptr, 0);
     ID3D11DeviceContext_VSSetShader(context, drawing->line_vs, nullptr, 0);
-    for (size_t i = 0; i < drawing->seen_count; i++)
-        draw_sections(drawing, drawing->seen[i], PASS_LINES);
+    for (size_t i = 0; i < count; i++)
+        draw_sections(drawing, seen[i], PASS_LINES);
 }
 
 // Puts a figure on the graphics card as it is now.
@@ -1357,7 +1357,27 @@ static void draw_shadows(Drawing *drawing, const Constants *constants)
     }
 }
 
-static void draw_figures(Drawing *drawing)
+static void draw_together(Drawing *drawing, OnCard *const *seen, size_t count)
+{
+    draw_depth(drawing, seen, count, PASS_DEPTH);
+    for (size_t i = 0; i < count; i++) {
+        draw_hair_shade(drawing, seen[i]);
+        draw_colours(drawing, seen[i], PASS_FACE, drawing->marking, 0, nullptr);
+        draw_colours(drawing, seen[i], PASS_EYES, drawing->behind_nothing, 0, drawing->laid_over);
+    }
+    draw_depth(drawing, seen, count, PASS_FADING_DEPTH);
+    for (size_t i = 0; i < count; i++) {
+        draw_colours(drawing, seen[i], PASS_COLOURS, drawing->behind_nothing, 0, nullptr);
+        draw_colours(drawing, seen[i], PASS_FADING, drawing->where_unmarked, seen[i]->mark, nullptr);
+        draw_colours(drawing, seen[i], PASS_FADING_THROUGH, drawing->where_marked, seen[i]->mark, drawing->laid_over);
+    }
+    draw_lines(drawing, seen, count);
+    for (size_t i = 0; i < count; i++)
+        draw_colours(drawing, seen[i], PASS_LAID_OVER, drawing->behind_nothing, 0, drawing->laid_over);
+}
+
+// Each after-image goes onto the graphics card in the place of who left it, once they are drawn: so it takes no room there of its own.
+static void draw_figures(Drawing *drawing, const Frame *frame)
 {
     ID3D11DeviceContext *context = drawing->context;
     ID3D11DeviceContext_ClearDepthStencilView(context, drawing->depth, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1, 0);
@@ -1367,23 +1387,13 @@ static void draw_figures(Drawing *drawing)
     ID3D11DeviceContext_PSSetConstantBuffers(context, kHeadSlot, 1, &drawing->head);
     ID3D11DeviceContext_PSSetSamplers(context, 0, ARRAYSIZE(samplers), samplers);
 
-    OnCard *const *seen = drawing->seen;
-    size_t count = drawing->seen_count;
-    draw_depth(drawing, PASS_DEPTH);
-    for (size_t i = 0; i < count; i++) {
-        draw_hair_shade(drawing, seen[i]);
-        draw_colours(drawing, seen[i], PASS_FACE, drawing->marking, 0, nullptr);
-        draw_colours(drawing, seen[i], PASS_EYES, drawing->behind_nothing, 0, drawing->laid_over);
+    draw_together(drawing, drawing->seen, drawing->seen_count);
+    for (size_t i = 0; i < frame->after_image_count; i++) {
+        OnCard *on_card = on_card_of(drawing, frame->after_images[i].character);
+        on_card->figure = &frame->after_images[i];
+        pose_figure(drawing, on_card);
+        draw_together(drawing, &on_card, 1);
     }
-    draw_depth(drawing, PASS_FADING_DEPTH);
-    for (size_t i = 0; i < count; i++) {
-        draw_colours(drawing, seen[i], PASS_COLOURS, drawing->behind_nothing, 0, nullptr);
-        draw_colours(drawing, seen[i], PASS_FADING, drawing->where_unmarked, seen[i]->mark, nullptr);
-        draw_colours(drawing, seen[i], PASS_FADING_THROUGH, drawing->where_marked, seen[i]->mark, drawing->laid_over);
-    }
-    draw_lines(drawing);
-    for (size_t i = 0; i < count; i++)
-        draw_colours(drawing, seen[i], PASS_LAID_OVER, drawing->behind_nothing, 0, drawing->laid_over);
     ID3D11DeviceContext_RSSetState(context, drawing->within_bounds);
     ID3D11DeviceContext_VSSetShader(context, drawing->full_vs, nullptr, 0);
 }
@@ -1483,7 +1493,7 @@ bool drawing_draw(Drawing *drawing, const Frame *frame, Reason *why)
     ID3D11DeviceContext_Draw(context, 3, 0);
 
     if (drawing->seen_count)
-        draw_figures(drawing);
+        draw_figures(drawing, frame);
 
     ID3D11DeviceContext_ResolveSubresource(
         context, (ID3D11Resource *)drawing->picture, 0, (ID3D11Resource *)drawing->points, 0, kColourFormat);

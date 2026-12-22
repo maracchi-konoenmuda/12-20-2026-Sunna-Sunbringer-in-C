@@ -992,6 +992,21 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
     return count;
 }
 
+// Gives how they were a moment ago, as far as that is to be seen, and how many of those there are.
+static size_t put_after_images(Viewer *viewer, Figure figures[MOST_AFTER_IMAGES])
+{
+    Somebody *them = &viewer->them;
+    if (!somebody_is_there(them))
+        return 0;
+    somebody_show_after_images(them);
+    for (size_t i = 0; i < them->after_image_count; i++) {
+        const Pose *pose = &them->shown->before[i];
+        figures[i] = (Figure){.character = &them->shown->character, .places = pose->places, .shapes = pose->shapes, .seen = pose->seen, .too = somebody_seen_too(them),
+            .faded = 1 - them->after_images[i].shows};
+    }
+    return them->after_image_count;
+}
+
 // What is to be seen of their effects, from where the camera is.
 static const EffectsSeen *show_effects(Viewer *viewer)
 {
@@ -1012,6 +1027,8 @@ Frame viewer_frame(Viewer *viewer)
         .sight = viewer->sight,
         .figures = viewer->figures,
         .figure_count = put_on_stage(viewer, viewer->figures),
+        .after_images = viewer->after_images,
+        .after_image_count = put_after_images(viewer, viewer->after_images),
         .middle = stands_at(viewer),
         .marks = viewer->them.seen->under_way,
         .effects = effects ? &viewer->them.effects.file : nullptr,
