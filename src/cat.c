@@ -4,7 +4,8 @@
 
 static const int64_t kAtOnce = 16000;  // microseconds that pass at once, at most, while they fight: they may go over into another clip at any time
 static const float kStep = SWING_STEP / 1e6f;  // seconds from one time it is asked what it is to do to the next: theirs, so that each time they are where they are
-static const float kGivesWayIn = 0.1f;         // seconds until it gives way as fast as it can
+static const float kGivesWayIn = 0.06f;       // seconds until it gives way as fast as it can
+static const float kThrown = 0.05f;           // metres that an attack still takes it
 
 // ---- What it plays ----
 
@@ -35,6 +36,17 @@ static Spot where(const Cat *cat, int64_t time, Pose *pose)
     Spot spot = take_run(cat, &cat->run, time, pose);
     float since = (float)(time - cat->drifts_since) / 1e6f;
     return (Spot){spot.x + cat->drifts.x * since, spot.z + cat->drifts.z * since, spot.turned};
+}
+
+// Where the middle of it is: its clips have it sway about where it stands.
+static Vector body_of(Cat *cat, int64_t time)
+{
+    const Character *character = &cat->file.character;
+    Spot spot = where(cat, time, &cat->other);
+    pose_turn(character, cat->run.from.turned, &cat->other);
+    pose_place(character, &cat->other);
+    const Matrix *body = &cat->other.places[cat->file.head->body];
+    return (Vector){spot.x + body->row[0][3], 0, spot.z + body->row[2][3]};
 }
 
 static float share_of_run(const Cat *cat, int64_t time)  // or else it is still mixed with what it played before
@@ -111,7 +123,8 @@ static void take_way(Cat *cat, const CatWay *way, int64_t time, Spot them)
         cat->came++;
     }
     begin(cat, way->to, into, time, way->with ? beside(them, rules->right, rules->ahead, 0) : where(cat, time, &cat->other), way->blend);
-    cat->called = false;
+    if (way->with)
+        cat->body = body_of(cat, time);
     if (way->when == WAY_TOO_FAR)
         cat->following.at_once = false;
 }
@@ -137,8 +150,6 @@ static bool they_move(const Cat *cat, const Playing *them)
     return false;
 }
 
-static Vector limited(Vector a, float most) { return length_of(a) > most ? scaled(a, most / length_of(a)) : a; }
-
 // How fast the clip takes it over the stage in the next step.
 static Vector speed_of(Cat *cat, const CatRun *run, int64_t time)
 {
@@ -146,40 +157,62 @@ static Vector speed_of(Cat *cat, const CatRun *run, int64_t time)
     return (Vector){(then.x - now.x) / kStep, 0, (then.z - now.z) / kStep};
 }
 
+// Whether an attack still takes it somewhere: then nothing else does.
+static bool is_thrown(Cat *cat, int64_t time)
+{
+    const Clip *clip = cat->run.clip;
+    Spot now = take_run(cat, &cat->run, time, &cat->other), end = take_run(cat, &cat->run, cat->run.began + clip_length(clip), &cat->other);
+    return !clip->head->goes_round && hypotf(end.x - now.x, end.z - now.z) > kThrown;
+}
+
+// It goes over into another state if it is to and may; and by that may be with them.
+static void change_state(Cat *cat, int64_t time, Goes goes, Spot them)
+{
+    if (share_of_run(cat, time) < 1)
+        return;
+    const CatWay *way = cat->following.at_once ? way_for(cat, WAY_TOO_FAR) : nullptr;
+    way = way ? way : way_for(cat, !goes.goes ? WAY_STANDS : goes.runs ? WAY_RUNS : WAY_WALKS);
+    if (way)
+        take_way(cat, way, time, them);
+}
+
+// How fast it drifts until the next step: as it gives way to them, and as far as what it played before still has a share in where it goes.
+static void drift(Cat *cat, int64_t time, Vector body_goes, Spot them, Vector they_go)
+{
+    const CatFollows *rules = &cat->file.head->follows;
+    Vector change = from_to(cat->gives_way, following_give_way(rules, cat->body, body_goes, them, they_go));
+    float at_once = rules->aside_at_most * kStep / kGivesWayIn, by = length_of(change);
+    cat->gives_way = cat->drifts = sum(cat->gives_way, by > at_once ? scaled(change, at_once / by) : change);
+    float share = share_of_run(cat, time + SWING_STEP / 2);
+    if (share < 1)
+        cat->drifts = sum(cat->drifts, scaled(from_to(speed_of(cat, &cat->run, time), speed_of(cat, &cat->before, time)), 1 - share));
+}
+
 // The next step begins, with them where they are now.
 static void step(Cat *cat, int64_t time, const Playing *them)
 {
     const CatFollows *rules = &cat->file.head->follows;
-    Spot at = where(cat, time, &cat->other);
-    Goes goes = following_step(rules, at, them->spot, they_move(cat, them), SWING_STEP, &cat->following);
-    Vector they_go = scaled((Vector){them->spot.x - cat->them.x, 0, them->spot.z - cat->them.z}, 1 / kStep);
+    Vector they_go = {(them->spot.x - cat->them.x) / kStep, 0, (them->spot.z - cat->them.z) / kStep}, body = body_of(cat, time);
+    Vector body_goes = from_to(cat->gives_way, scaled(from_to(cat->body, body), 1 / kStep));  // by itself, also as it comes round
     cat->them = them->spot;
+    cat->body = body;
     cat->stepped = time;
-    if (cat->called)
+    Goes goes = following_step(rules, where(cat, time, &cat->other), them->spot, they_move(cat, them), SWING_STEP, &cat->following);
+    if (is_thrown(cat, time))
         return;
-    if (share_of_run(cat, time) >= 1) {
-        const CatWay *way = cat->following.at_once ? way_for(cat, WAY_TOO_FAR) : nullptr;
-        way = way ? way : way_for(cat, !goes.goes ? WAY_STANDS : goes.runs ? WAY_RUNS : WAY_WALKS);
-        if (way) {
-            take_way(cat, way, time, them->spot);
-            at = where(cat, time, &cat->other);
-        }
-    }
-    if (goes.goes && (way_for(cat, WAY_STANDS) || way_for(cat, WAY_RUNS))) {
-        float turn = way_round(goes.way - at.turned) * fminf(rules->quickly * kStep, 1);
+    uint32_t came = cat->came;
+    change_state(cat, time, goes, them->spot);
+    if (cat->came != came)
+        body_goes = (Vector){};
+    Spot at = where(cat, time, &cat->other);
+    if (goes.goes && way_for(cat, WAY_STANDS)) {  // it walks or runs
+        float turn = following_turn(rules, at, goes.way, them->spot) * fminf(rules->quickly * kStep, 1);
         turn = between(-rules->at_most * kStep, turn, rules->at_most * kStep);
         at.turned += turn;
         cat->before.from.turned += turn;
     }
     lay_from(cat, time, at);
-    Vector goes_by = speed_of(cat, &cat->run, time);
-    float share = share_of_run(cat, time + SWING_STEP / 2);
-    if (share < 1)
-        goes_by = mixed_vector(speed_of(cat, &cat->before, time), goes_by, share);
-    Vector gives_way = following_give_way(rules, at, goes_by, them->spot, they_go);
-    Vector change = limited(from_to(cat->gives_way, gives_way), rules->aside_at_most * kStep / kGivesWayIn);
-    cat->gives_way = sum(cat->gives_way, change);
-    cat->drifts = sum(cat->gives_way, from_to(speed_of(cat, &cat->run, time), goes_by));
+    drift(cat, time, body_goes, them->spot, they_go);
 }
 
 static int64_t next_step(const Cat *cat) { return cat->file.can_follow ? (cat->stepped / SWING_STEP + 1) * SWING_STEP : INT64_MAX; }
@@ -224,7 +257,7 @@ static void come(Cat *cat, const CatCall *call, int64_t time, Spot them)
     cat->them = them;
     cat->stepped = time;
     begin(cat, call->state, call->into, time, beside(them, call->right, call->ahead, call->turned), 0);
-    cat->called = true;
+    cat->body = body_of(cat, time);
     cat->there = true;
     cat->goes = false;
     cat->came++;

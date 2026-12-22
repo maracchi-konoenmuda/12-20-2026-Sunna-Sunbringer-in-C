@@ -49,6 +49,7 @@ typedef struct CatFollows {
 typedef struct CatHead {
     uint32_t calls, states, ways, moves;  // how many
     float fades;                          // seconds in which it goes once their fight is over
+    uint32_t body;                        // the bone that is in the middle of it: that is what keeps clear of them
     CatFollows follows;                   // for one that has a way into walking or running
 } CatHead;
 

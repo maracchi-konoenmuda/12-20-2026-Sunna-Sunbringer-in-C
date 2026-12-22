@@ -2,7 +2,8 @@
 
 enum { RUNS, STANDS, WALKS };  // the order in which the rules of going to them are asked
 
-static const float kThere = 0.15f;  // metres from the place it wanders to
+static const float kThere = 0.15f;     // metres from the place it wanders to
+static const float kPassesBy = 1.15f;  // times as far as it is to keep from them it aims to pass them by, and so seldom has to give way
 
 static int64_t microseconds(float seconds) { return llroundf(seconds * 1e6f); }
 
@@ -69,6 +70,17 @@ static Goes go_beside(const CatFollows *rules, Vector to, float apart, Spot them
     return (Goes){.goes = true, .runs = apart >= rules->aside_runs_from, .way = way_round(them.turned + (length_of(way) > 1e-3f ? way_of(way) : 0))};
 }
 
+// The way to a place, but round them where they stand in between: past them on the side that is nearer.
+static float way_round_them(const CatFollows *rules, Spot cat, Spot them, Vector to)
+{
+    Vector to_them = across(cat, them);
+    float way = way_of(to), apart = length_of(to_them), keeps = rules->clear * kPassesBy;
+    float off = way_round(way - way_of(to_them)), clears = apart > keeps ? asinf(keeps / apart) : kHalfRound / 2;
+    if (fabsf(off) >= clears || along(to, to_them) <= 0 || length_of(to) < apart * cosf(clears))
+        return way;
+    return way_round(way_of(to_them) + (off > 0 ? clears : -clears));
+}
+
 static Goes wander(const CatFollows *rules, Spot cat, Spot them, int64_t step, CatFollowing *following)
 {
     following->for_now -= step;
@@ -84,7 +96,7 @@ static Goes wander(const CatFollows *rules, Spot cat, Spot them, int64_t step, C
         following->z = them.z + far * cosf(round);
         to = (Vector){following->x - cat.x, 0, following->z - cat.z};
     }
-    return (Goes){.goes = following->wanders, .way = way_of(to)};
+    return (Goes){.goes = following->wanders, .way = way_round_them(rules, cat, them, to)};
 }
 
 Goes following_step(const CatFollows *rules, Spot cat, Spot them, bool they_move, int64_t step, CatFollowing *following)
@@ -110,9 +122,17 @@ int64_t following_at_once_in(const CatFollows *rules, const CatFollowing *follow
     return following->at_once ? 0 : following->far && left > 0 ? left : INT64_MAX;
 }
 
-Vector following_give_way(const CatFollows *rules, Spot cat, Vector goes, Spot them, Vector they_go)
+float following_turn(const CatFollows *rules, Spot cat, float way, Spot them)
 {
-    Vector from_them = across(them, cat), goes_by = from_to(they_go, goes);  // it, as seen by them
+    Vector to_them = across(cat, them);
+    float turn = way_round(way - cat.turned), faces_them = way_round(way_of(to_them) - cat.turned);
+    bool by_them = turn * faces_them > 0 && fabsf(faces_them) < fabsf(turn) && length_of(to_them) < 2 * rules->clear;
+    return !by_them ? turn : turn > 0 ? turn - 2 * kHalfRound : turn + 2 * kHalfRound;
+}
+
+Vector following_give_way(const CatFollows *rules, Vector body, Vector goes, Spot them, Vector they_go)
+{
+    Vector from_them = {body.x - them.x, 0, body.z - them.z}, goes_by = from_to(they_go, goes);  // it, as seen by them
     float square = along(goes_by, goes_by);
     float nearest_in = square > 1e-6f ? between(0, -along(from_them, goes_by) / square, rules->looks_ahead) : 0;
     Vector nearest = sum(from_them, scaled(goes_by, nearest_in));

@@ -260,13 +260,13 @@ FOLLOWS = {"aside_after": 0.25, "around_after": 0.5, "around_from": 5, "runs_fro
            "quickly": 10, "at_most": 6, "clear": 0.7, "looks_ahead": 0.5, "aside_at_most": 6}
 
 
-def cat(of_cat, calls=(), ways=(), fades=0.5, version=2, states=None, moves=(), **follows):
+def cat(of_cat, calls=(), ways=(), fades=0.5, version=2, states=None, moves=(), body=0, **follows):
     """The file of somebody's cat, as src/cat_file.h describes it, around that of the cat itself, which is a character's. Of its states each says which clip that is; left as it
-    is, there is one for each clip. The moves are the states of theirs in which they get somewhere."""
+    is, there is one for each clip. The moves are the states of theirs in which they get somewhere, and the body is the bone in the middle of it."""
     clips = struct.unpack_from("<I", of_cat, HEAD.size + 2 * 64 + 6 * 4)[0] if len(of_cat) > 300 else 0
     states = [(f"state {i}", i) for i in range(clips)] if states is None else states
     numbers = [x for number in {**FOLLOWS, **follows}.values() for x in (number if isinstance(number, list) else [number])]
-    return sealed(struct.pack(f"<4I{1 + len(numbers)}f", len(calls), len(states), len(ways), len(moves), fades, *numbers) + b"".join(calls) +
+    return sealed(struct.pack(f"<4IfI{len(numbers)}f", len(calls), len(states), len(ways), len(moves), fades, body, *numbers) + b"".join(calls) +
                   b"".join(name(called) + struct.pack("<I", of_clip) for called, of_clip in states) + b"".join(ways) + b"".join(map(name, moves)) + of_cat, version, b"CAT FILE")
 
 

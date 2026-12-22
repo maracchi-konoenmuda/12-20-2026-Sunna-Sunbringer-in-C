@@ -46,14 +46,14 @@ typedef struct Cat {
     int64_t after_since;  // since then
 
     bool there;
-    uint32_t state;       // which one of its controller it is in,
-    bool called;          // whether that is the one it came into, which nothing but its clip moves it in;
+    uint32_t state;       // which one of its controller it is in;
     CatRun run, before;   // what it plays; and what it played before, which is mixed into that
     float blend;          // over so many seconds
     uint32_t came;
     int64_t stepped;      // their time up to which it was asked what it is to do; and how that is:
     CatFollowing following;
     Spot them;            // where they were then,
+    Vector body;          // and the middle of it,
     Vector gives_way;     // and how fast it was giving way to them, in metres to the second
     Vector drifts;        // beside the way its clip takes it, also in metres to the second,
     int64_t drifts_since; // since then

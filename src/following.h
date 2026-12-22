@@ -38,5 +38,8 @@ Goes following_step(const CatFollows *rules, Spot cat, Spot them, bool they_move
 // In how long it is to be with them at once: 0 if it is now, INT64_MAX if it is not to be.
 int64_t following_at_once_in(const CatFollows *rules, const CatFollowing *following);
 
-// How fast it has to give way, in metres to the second, so that they do not come nearer to each other than they are to, as both go on now.
-Vector following_give_way(const CatFollows *rules, Spot cat, Vector goes, Spot them, Vector they_go);
+// How far it has to come round to go that way, to the right: the short way, but close to them never by way of facing them, or it would turn into them.
+float following_turn(const CatFollows *rules, Spot cat, float way, Spot them);
+
+// How fast it has to give way, in metres to the second, so that its body does not come nearer to them than it is to, as both go on now.
+Vector following_give_way(const CatFollows *rules, Vector body, Vector goes, Spot them, Vector they_go);

@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static_assert(sizeof(CatHead) == 192 && sizeof(CatCall) == 160 && sizeof(CatState) == 68 && sizeof(CatWay) == 32);
+static_assert(sizeof(CatHead) == 196 && sizeof(CatCall) == 160 && sizeof(CatState) == 68 && sizeof(CatWay) == 32);
 
 enum { MOST_OF_A_KIND = 256 };
 static const float kFurthest = 100;     // metres from them
@@ -82,6 +82,8 @@ static bool read_rules(CatFile *cat, Reason *why)
     for (uint32_t i = 0; i < cat->head->states; i++)
         if (!memchr(cat->states[i].name.text, 0, NAME_SIZE) || cat->states[i].clip >= cat->character.clip_count || !clip_of(cat, i)->head->frames)
             return refuse(why, "what it does makes no sense, in number %u.", i);
+    if (cat->head->body >= cat->character.bone_count)
+        return refuse(why, "it has no such bone in the middle of it.");
     for (uint32_t i = 0; i < cat->head->calls; i++)
         if (!good_call(cat, &cat->calls[i]))
             return refuse(why, "when it comes makes no sense, in number %u.", i);

@@ -422,7 +422,7 @@ class WhatCannotBeUsed(WithBoth):
         for number in range(60):
             body = bytearray(good[made_up.HEAD.size:])
             for _ in range(lots.randint(1, 3)):
-                at = lots.randrange(0, len(body) - 4) & ~3 if number % 3 else lots.randrange(0, 192 + 3 * 160 + 4 * 68 + 3 * 32) & ~3
+                at = lots.randrange(0, len(body) - 4) & ~3 if number % 3 else lots.randrange(0, 196 + 3 * 160 + 4 * 68 + 3 * 32) & ~3
                 body[at:at + 4] = lots.choice([b"\0\0\0\0", b"\xff\xff\xff\xff", b"\xff\xff\xff\x7f", b"\0\0\xc0\x7f", bytes(lots.randrange(256) for _ in range(4))])
             report = self.after("press E\nwait 0.6\npress Z\nwait 2.2\n" + pick("ride") + "wait 0.2\npress F\nwait 1.2\n", cat=made_up.sealed(bytes(body), 2, b"CAT FILE"))
             self.assertEqual(report["game data"], "found")

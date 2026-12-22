@@ -22,9 +22,10 @@ static partial class ExtractCharacter
 
     // How it goes along with them (CatFollows in src/cat_file.h has what each is), but for how it comes round and gives way. All of these numbers are those of
     // the tree, in the part for when there is no enemy. A curve is one of AnimationCurveLibrary: pairs of a place and what it gives there.
-    // Of the two curves the game says what they give, but not what they go by. That it is how far the cat is to their side and how far ahead of them is concluded:
-    // the pair for whoever walks beside one in town (Avatar_Date_Aside_X/Y_Curve) has another for where there is little room (..._Obstacle), and that one
-    // brings X to nothing within 0.8 m, so that they walk one behind the other, and Y at 6 m. From which way the angle counts is not said either: here it is theirs.
+    // The tree calls the two AsideHorizontalCurveKey and AsideVerticalCurveKey: the one says how much of its way goes to the side, the other how much goes on. What they
+    // go by it does not say. That it is how far the cat is to their side and how far ahead of them is concluded: the pair for whoever walks beside one in town
+    // (Avatar_Date_Aside_X/Y_Curve) has another for where there is little room (..._Obstacle), and that one brings the first to nothing within 0.8 m, so that
+    // they walk one behind the other, and the second at 6 m. From which way the angle of wandering counts is not said either: here it is the way they face.
     sealed record FollowsAsInGame(float AsideAfter, float AroundAfter, float AroundFrom, float RunsFrom, float StandsTo, float WalksFrom, float WalksTo, float UpTo,
         float AsideRunsFrom, (float At, float Gives)[] Sidewards, (float At, float Gives)[] Onwards, float AroundLeast, float AroundMost, float AroundDegrees,
         float WalksLeast, float WalksMost, float WaitsLeast, float WaitsMost, float TooFar, float TooFarFor, float NotAgainFor, float Right, float Ahead, float Fades);
@@ -33,11 +34,11 @@ static partial class ExtractCharacter
     // most; how far it keeps from them; how many seconds it looks ahead for that; and how fast it gives way at most, in metres to the second.
     sealed record FollowsAsWeHaveIt(float Quickly, float DegreesAtMost, float Clear, float LooksAhead, float AsideAtMost);
 
-    static readonly FollowsAsWeHaveIt catFollowsAsWeHaveIt = new(10, 360, .8f, .5f, 6);
+    static readonly FollowsAsWeHaveIt catFollowsAsWeHaveIt = new(10, 360, .8f, .5f, 9);
 
-    // Shows: the clips in which the cat in their own model is seen. The menus and the signal search show it in those that pose it; others leave it lying
+    // Body: the bone in the middle of it, which keeps clear of them. Shows: the clips in which the cat in their own model is seen. The menus and the signal search show it in those that pose it; others leave it lying
     // where it was built, or beneath the ground.
-    sealed record CatRules(CallOfCat[] Calls, float Fades, string[] Shows, FollowsAsInGame Follows);
+    sealed record CatRules(CallOfCat[] Calls, float Fades, string[] Shows, string Body, FollowsAsInGame Follows);
 
     static readonly Dictionary<string, CatRules> catRules = new()
     {
@@ -51,7 +52,7 @@ static partial class ExtractCharacter
         {
             "UI_CharacterSelect_Start", "UI_CharacterSelect_Loop", "UI_MainPage_02", "UI_Equipment", "UI_DtoE", "UI_StoE", "UI_EtoD", "UI_EtoS",
             "Gacha_Start", "Gacha_Loop", "Gacha_Loop_02", "QuestStart", "SwitchIn_Attack_Ex_Start", "SwitchIn_Attack_Ex", "SwitchIn_Attack",
-        }, new(AsideAfter: .25f, AroundAfter: .5f, AroundFrom: 5, RunsFrom: 4.5f, StandsTo: 3, WalksFrom: 2, WalksTo: 5.5f, UpTo: 2, AsideRunsFrom: 3.5f,
+        }, "Skn_Elf_Body_01", new(AsideAfter: .25f, AroundAfter: .5f, AroundFrom: 5, RunsFrom: 4.5f, StandsTo: 3, WalksFrom: 2, WalksTo: 5.5f, UpTo: 2, AsideRunsFrom: 3.5f,
             Sidewards: new[] { (0f, 1f), (2, 0), (4, -1), (6, -2) }, Onwards: new[] { (0f, 1.75f), (1, 1.75f), (4, -1.75f) }, AroundLeast: 1, AroundMost: 3, AroundDegrees: 100,
             WalksLeast: 1, WalksMost: 1.5f, WaitsLeast: 1, WaitsMost: 1.5f, TooFar: 25, TooFarFor: 1, NotAgainFor: 1, Right: -1, Ahead: -1, Fades: .1f)),
     };
@@ -86,6 +87,7 @@ static partial class ExtractCharacter
         var moves = StatesTagged("Move", ControllerOf(figure.InFight, bundles) ?? throw Wrong("they have no controller of a fight"));
         foreach (int count in new[] { rules.Calls.Length, states.Count, ways.Count, moves.Count }) w.Write(count);
         WriteNumbers(w, rules.Fades);
+        w.Write(cat.Bones.FindIndex(b => NameOf(b) == rules.Body) is >= 0 and var middle ? middle : throw Wrong($"the cat has no bone {rules.Body}, which Cat.cs has"));
         WriteFollows(w, rules.Follows, catFollowsAsWeHaveIt);
         foreach (var call in rules.Calls)
         {
