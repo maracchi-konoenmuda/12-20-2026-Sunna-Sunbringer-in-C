@@ -120,7 +120,7 @@ typedef struct Program {  // as Direct3D takes it
 
 // The numbers of a program that are not the same in every picture. The rest stand in its buffers.
 typedef enum MovingKind {
-    MOVING_VIEW = 0,             // a matrix, from the stage to who looks. All matrices lie column after column
+    MOVING_VIEW = 0,             // a matrix, from the stage to who looks, against z: some fade by that. All matrices lie column after column
     MOVING_PROJECTION = 1,       // from there to the picture
     MOVING_TO_PICTURE = 2,       // both
     MOVING_FROM_PICTURE = 3,     // and back
@@ -166,7 +166,7 @@ typedef struct ProgramUse {
 
 typedef enum PassKind {
     PASS_LIGHT = 0,  // laid over or added to the picture
-    PASS_BENDS = 1,  // moves what is seen behind it
+    PASS_BENDS = 1,  // moves what is seen behind it; its program finds out by itself what is before it
 } PassKind;
 
 // How it is laid over what is there, by Direct3D's numbers (D3D11_BLEND, _BLEND_OP, _COLOR_WRITE_ENABLE, _COMPARISON_FUNC, _CULL_MODE).

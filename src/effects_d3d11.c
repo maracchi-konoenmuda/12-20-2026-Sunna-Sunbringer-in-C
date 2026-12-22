@@ -363,7 +363,7 @@ static HRESULT fit_picture(EffectsCard *card, const Canvas *canvas)
         target->width = max(canvas->width >> halved, 1);
         target->height = max(canvas->height >> halved, 1);
         D3D11_TEXTURE2D_DESC wanted = {.Width = (UINT)target->width, .Height = (UINT)target->height, .MipLevels = 1, .ArraySize = 1,
-            .Format = i == TARGET_DEPTH ? DXGI_FORMAT_R32_FLOAT : kLight, .SampleDesc.Count = i == TARGET_POINTS ? (UINT)canvas->points : 1,
+            .Format = i == TARGET_DEPTH ? DXGI_FORMAT_R32G32_FLOAT : kLight, .SampleDesc.Count = i == TARGET_POINTS ? (UINT)canvas->points : 1,
             .BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE};
         result = ID3D11Device_CreateTexture2D(canvas->device, &wanted, nullptr, &target->texture);
         if (SUCCEEDED(result))
@@ -419,13 +419,13 @@ static Numbers numbers_of(const Canvas *canvas, const Frame *frame)
     float high = 1 / tanf(sight->height_of_view / 2), across = high * h / w, a = f / (f - n), b = -n * f / (f - n);
     Vector e = sight->position;
     float x = -along(right, e), y = -along(up, e), z = -along(ahead, e);
-    float view[4][4] = {{right.x, right.y, right.z, x}, {up.x, up.y, up.z, y}, {ahead.x, ahead.y, ahead.z, z}, {0, 0, 0, 1}};
-    float projection[4][4] = {{across, 0, 0, 0}, {0, high, 0, 0}, {0, 0, a, b}, {0, 0, 1, 0}}, both_of[4][4], back_of[4][4];
+    float view[4][4] = {{right.x, right.y, right.z, x}, {up.x, up.y, up.z, y}, {-ahead.x, -ahead.y, -ahead.z, -z}, {0, 0, 0, 1}};
+    float projection[4][4] = {{across, 0, 0, 0}, {0, high, 0, 0}, {0, 0, -a, b}, {0, 0, -1, 0}}, both_of[4][4], back_of[4][4];
     for (int k = 0; k < 4; k++) {
         both_of[0][k] = across * view[0][k];
         both_of[1][k] = high * view[1][k];
-        both_of[2][k] = a * view[2][k] + (k == 3 ? b : 0);
-        both_of[3][k] = view[2][k];
+        both_of[2][k] = b * (k == 3) - a * view[2][k];
+        both_of[3][k] = -view[2][k];
     }
     // From the picture (x, y, depth, 1): the place in the view is (x / across, y / high, 1), all over (depth - a) / b.
     const float *r = &right.x, *u = &up.x, *d = &ahead.x, *at = &e.x;

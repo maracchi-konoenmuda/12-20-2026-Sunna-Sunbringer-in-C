@@ -16,6 +16,10 @@ static partial class ExtractCharacter
     // The passes that are drawn, and what becomes of them (PassKind).
     static readonly Dictionary<string, int> passes = new() { ["TransparentFullRes"] = 0, ["ForwardLit"] = 0, ["Distortion"] = 1 };
 
+    // The game can draw a material at the full size of the picture, or at half of it. The two do the same, but only the second fades what is
+    // near the camera. So it is taken for each material that asks for that, and is drawn at the full size here.
+    const string AtFullSize = "TransparentFullRes", AtHalfSize = "TransparentHalfRes";
+
     // By MovingKind, with how many bytes into the number it stands and how many numbers it is; 0 for all.
     static readonly Dictionary<string, (int Kind, int[] Into, int Numbers)> moving = new()
     {
@@ -38,6 +42,8 @@ static partial class ExtractCharacter
         ["_SceneWeatherParamsPart1"] = new[] { 0f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1 },              // how much colour there is
         ["_SceneWeatherParamsPart6"] = new[] { 0f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1e5f },    // no effect is seen below this height
         ["_NapEffectBrightnessParams4"] = new[] { 1, 0, 1, 1e9f }, ["_NapEffectBrightnessExtraParams"] = new[] { 1e9f },
+        // By kind of effect: how opaque it is in the light, how much it takes on the light's colour there, and both again for in the shadow.
+        ["_VfxShadowInfoMatrix"] = new[] { 1f, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0 },
         ["unity_WorldTransformParams"] = new[] { 0f, 0, 0, 1 }, ["_AvatarPosition0"] = new[] { 0f, -1000, 0, 0 },
     };
 
@@ -96,12 +102,15 @@ static partial class ExtractCharacter
             var shader = bundles.Follow(m, m.m_Shader) ?? throw Wrong($"{m.m_Name}: its shader is missing");
             var off = held.List("Off").Select(x => x.Text("it")).ToHashSet();
             var its = shader.m_ParsedForm.m_SubShaders.SelectMany(s => s.m_Passes).Where(p => !off.Contains(p.m_State.m_Name)).ToList();
-            var drawn = its.Where(p => passes.ContainsKey(p.m_State.m_Name)).ToList();
+            var asked = held.Text("keywords").Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+            var atHalfSize = its.Find(p => p.m_State.m_Name == AtHalfSize);
+            var drawn = its.Where(p => passes.ContainsKey(p.m_State.m_Name))
+                .Select(p => p.m_State.m_Name == AtFullSize && atHalfSize != null && Answers(atHalfSize) > Answers(p) ? atHalfSize : p).ToList();
+            int Answers(SerializedPass p) { Best(p.progFragment, shader, asked, out _, out int fits); return fits; }
             if (drawn.Count == 0)
                 throw new NotTaken(its.Any(p => p.m_State.m_Name.Contains("Decal")) ? "is a crack in the floor. The game's program for it needs all of the game's lit scene."
                     : $"is drawn by a program for which there is no place here ({shader.Name}).");
-            var asked = held.Text("keywords").Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
-            if (asked.Contains("_VFX_VOLUMETRIC_SHADOW")) leaveOut("Shadows on smoke", "The game darkens some smoke by its shadow map. Here none falls on it.");
+            if (asked.Contains("_VFX_VOLUMETRIC_SHADOW")) leaveOut("Shadows on smoke", "Some smoke is darker or thinner in the shadow. How much, the game's scenes set, which is not known. Here it is as in the light.");
 
             var values = ValuesOf(m, shader);
             int first = passCount;
@@ -150,7 +159,7 @@ static partial class ExtractCharacter
             int Whole(SerializedShaderFloatValue v) => (int)Number(v);
             var blend = p.m_State.rtBlend[0];
             int mask = Whole(blend.colMask);
-            w.Write(passes[p.m_State.m_Name]);
+            w.Write(passes[p.m_State.m_Name == AtHalfSize ? AtFullSize : p.m_State.m_Name]);
             w.Write(blends[Whole(blend.srcBlend)]);
             w.Write(blends[Whole(blend.destBlend)]);
             w.Write(Whole(blend.blendOp) + 1);
@@ -164,7 +173,7 @@ static partial class ExtractCharacter
             var uses = new MemoryStream();
             foreach (var of in new[] { p.progVertex, p.progFragment })
             {
-                var best = Best(of, shader, asked, out var code);
+                var best = Best(of, shader, asked, out var code, out _);
                 var slots = best.m_ConstantBufferBindings.ToDictionary(b => b.m_NameIndex, b => b.m_Index);
                 var buffers = best.m_ConstantBuffers.Where(b => slots.ContainsKey(b.m_NameIndex)).ToList();
                 w.Write(PlaceOf(programs, code, x => x.AsSpan().SequenceEqual(code)));
@@ -191,12 +200,12 @@ static partial class ExtractCharacter
             return at < 0 || c.m_ProgramCode.AsSpan(at).IndexOf("DXIL"u8) >= 0 ? null : c.m_ProgramCode[at..];
         }
 
-        SerializedSubProgram Best(SerializedProgram of, Shader shader, HashSet<string> asked, out byte[] code)
+        SerializedSubProgram Best(SerializedProgram of, Shader shader, HashSet<string> asked, out byte[] code, out int most)
         {
             if (!compiled.TryGetValue(shader, out var all)) compiled[shader] = all = Enumerable.Range(0, shader.platforms.Length).Select(i => ProgramsOf(shader, i)).ToArray();
             SerializedSubProgram best = null;
             ShaderSubProgram its = null;
-            int most = int.MinValue;
+            most = int.MinValue;
             foreach (var one in of.m_SubPrograms)
                 foreach (var platform in all)
                 {

@@ -24,8 +24,8 @@ float4 take_up_ps(float4 at : SV_Position, uint which : SV_SampleIndex) : SV_Tar
     return float4(points.Load(int2(at.xy), which).rgb, 1);
 }
 
-// The nearest at any point of a pixel.
-float take_depth_ps(float4 at : SV_Position) : SV_Target
+// The nearest at any point of a pixel. The game's programs look for it in the first number or in the second.
+float2 take_depth_ps(float4 at : SV_Position) : SV_Target
 {
     uint width, height, count;
     points.GetDimensions(width, height, count);
