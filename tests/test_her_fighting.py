@@ -1,4 +1,4 @@
-"""Sunna's normal attacks and evades, held against what her controller of a fight says, as it was read from the game: which state follows
+"""Sunna's attacks and evades, held against what her controller of a fight says, as it was read from the game: which state follows
 which, from which frame on, and at which frames her clips have her weapons at a size. Only who has her can run these."""
 
 import itertools
@@ -64,6 +64,12 @@ class HerFighting(HiddenRun):
             with self.subTest(attack=state):
                 script = "".join(again.split("press F")[i] and "press F" + again.split("press F")[i] for i in range(1, presses + 1))
                 self.assert_leaves(script.rsplit("wait", 1)[0] + "wait 0.35\n", 6, [(state, over), (f"{state}_End", ends), ("Idle", None)])
+
+    def test_her_special_attacks_and_her_counter_each_end_by_their_own_clip_too(self):
+        for key, state, over, ends in (("E", "Attack_Special_01", 80, 102), ("Z", "Attack_ExSpecial_01", 92, 156), ("K", "Attack_ExSpecial_02", 136, 152),
+                                       ("8", "Attack_Counter", 120, 204)):
+            with self.subTest(attack=state):
+                self.assert_leaves(f"press {key}\nwait {FRAME}\n", 6, [(state, over), (f"{state}_End", ends), ("Idle", None)])
 
     def test_she_evades_and_goes_on_from_there_as_the_controller_says(self):
         for script, seconds, expected in (

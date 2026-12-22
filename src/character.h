@@ -398,11 +398,15 @@ typedef enum Wish {
     WISH_TURN_RIGHT = 64,
 } Wish;
 
-// What can be asked of them by a key that is pressed once: each is a trigger of the game's controller.
+// What can be asked of them by a key that is pressed once. What each says to the game's controller is in tools/extract_character/Fighting.cs.
 typedef enum Press {
     PRESS_ATTACK = 1,
     PRESS_EVADE = 2,
-    PRESS_ALL = 3,
+    PRESS_SPECIAL = 4,
+    PRESS_EX_SPECIAL = 8,
+    PRESS_SECOND_EX_SPECIAL = 16,
+    PRESS_COUNTER = 32,
+    PRESS_ALL = 63,
 } Press;
 
 // A place where one of the driven clips can be left for another. They stand by the clip they leave, and by the pose they leave it at.

@@ -249,7 +249,7 @@ class Damaged(HiddenRun):
         good = fighter()
         attack, last_pressed = good.index(made_up.name("Attack_01")), len(good) - 44 + 20
         for wrong, at, number in (("doing what nobody does", attack + 68, 7), ("standing by what does not go round", attack + 68, 0), ("a state without a name", attack, 0),
-                                  ("a key there is not", last_pressed, 4), ("two keys at once", last_pressed, 3)):
+                                  ("a key there is not", last_pressed, 64), ("two keys at once", last_pressed, 3)):
             with self.subTest(wrong):
                 self.told(sealed(good[HEAD:at] + struct.pack("<I", number) + good[at + 4:]))
 
