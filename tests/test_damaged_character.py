@@ -306,7 +306,7 @@ class ThoseThatAreHere(HiddenRun):
                 done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", ASSETS, "--character", file.stem], cwd=self.folder,
                                       capture_output=True, text=True, encoding="utf-8", timeout=60)
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
-                self.assertEqual(self.report("seen.txt")["character"], file.stem)
+                self.assertEqual(self.report("seen.txt")["character"], file.stem.replace("-", " "))  # a file's name has a dash for a blank
                 left, top, right, bottom = self.picture("seen.png").box_of(lambda *colour: max(colour) < 150)
                 self.assertGreater(bottom - top, 60)
 
