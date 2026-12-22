@@ -24,7 +24,7 @@ static partial class ExtractCharacter
             .Where(m => m.Success).Select(m => m.Groups["outfit"].Value).Where(name => index.ContainsKey(("Animator", $"{figure}_{name}_Model")))
             .Order(StringComparer.Ordinal).ToList();
 
-    static List<Outfit> OutfitsOf(Figure defaults, List<Clip> clips, string wanted, string called, uint checksum, Bundles bundles,
+    static List<Outfit> OutfitsOf(Figure defaults, List<Clip> clips, Dictionary<string, List<Zone>> zones, string wanted, string called, uint checksum, Bundles bundles,
         Dictionary<(string Kind, string Name), List<string>> index)
     {
         var all = new List<Outfit>();
@@ -35,6 +35,7 @@ static partial class ExtractCharacter
             var figure = ReadFigure(defaults.Name + name, bundles, index);
             foreach (var part in figure.Parts) part.IsCat = defaults.Parts.Any(p => p.IsCat && p.Name == part.Name);
             var own = WornIn(clips, figure, defaults, name, bundles, index);
+            SayWhatIsDrawn(figure, own, zones);
             all.Add(OutfitOf(words, figure, defaults, clips, own, wanted, called, checksum, bundles));
         }
         return all;
@@ -166,12 +167,12 @@ static partial class ExtractCharacter
         Console.WriteLine($"  held against {states} states of {seen.Count} controllers of the outfit");
     }
 
-    // What a clip moves on this figure and the default outfit's file does not have of it.
+    // What a clip moves on this figure and the default outfit's file does not have of it, and all it says of its parts, which go by their numbers here.
     static List<Track> OwnTracks(Clip clip, int number, Defaults defaults)
     {
         int InDefault(Track t) => t.Moves == 3 ? defaults.ShapeOf[t.Target] : t.Moves < 3 ? defaults.BoneOf[t.Target] : 0;
         var there = defaults.Clips[defaults.ClipOf[number]].Tracks.ToDictionary(t => (t.Moves, t.Target), t => t.Keys);
-        return clip.Tracks.Where(t => !there.TryGetValue((t.Moves, InDefault(t)), out var keys) || !keys.AsSpan().SequenceEqual(t.Keys)).ToList();
+        return clip.Tracks.Where(t => t.Moves == SeenAtTimes || !there.TryGetValue((t.Moves, InDefault(t)), out var keys) || !keys.AsSpan().SequenceEqual(t.Keys)).ToList();
     }
 
     static string OutfitPath(string path, string name) => Path.Combine(Path.GetDirectoryName(path), $"{Path.GetFileNameWithoutExtension(path)}.{name.Replace(' ', '-')}.outfit");
