@@ -290,13 +290,31 @@ static bool asks_for_bones(const Effects *effects, const Playing *playing)
     return false;
 }
 
+static void stop_showing(Shown *shown)
+{
+    played_free(&shown->steps);
+    played_free(&shown->now);
+}
+
+// Nothing is left but the file.
+static void forget_all(Effects *effects)
+{
+    for (int i = 0; i < MOST_AT_ONCE; i++)
+        stop_showing(&effects->shown[i]);
+    free(effects->past.spots);
+    free(effects->past.begun);
+    free(effects->past.hung);
+    free(effects->hangs);
+    free(effects->bones);
+    pose_free(&effects->pose);
+    *effects = (Effects){.file = effects->file, .lent = effects->lent, .figure = effects->figure};
+}
+
+// The file stays, as others may have borrowed it.
 static bool no_memory(Effects *effects)
 {
-    Reason why = {};
-    refuse(&why, "there is no memory for it.");
-    effects_free(effects);
-    effects->why_not = why;
-    return false;
+    forget_all(effects);
+    return refuse(&effects->why_not, "there is no memory for it.");
 }
 
 static void note(Effects *effects, Playing *playing)
@@ -396,12 +414,6 @@ static Shown *shown_of(Effects *effects, uint32_t number)
             is_free = shown;
     }
     return is_free;
-}
-
-static void stop_showing(Shown *shown)
-{
-    played_free(&shown->steps);
-    played_free(&shown->now);
 }
 
 // Has it be as it was at that time, while they did this, looked at from there. False if there is no memory for it.
@@ -587,14 +599,7 @@ bool effects_can_be_seen(const Effects *effects) { return effects->past.spots; }
 
 void effects_free(Effects *effects)
 {
-    for (int i = 0; i < MOST_AT_ONCE; i++)
-        stop_showing(&effects->shown[i]);
-    free(effects->past.spots);
-    free(effects->past.begun);
-    free(effects->past.hung);
-    free(effects->hangs);
-    free(effects->bones);
-    pose_free(&effects->pose);
+    forget_all(effects);
     if (!effects->lent)
         effects_unload(&effects->file);
     *effects = (Effects){};
