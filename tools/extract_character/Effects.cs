@@ -110,8 +110,9 @@ static partial class ExtractCharacter
             Only(s.Whole("where") is 0 or 1 && s.Whole("scaled") is >= 0 and <= 2, "goes with something else");
             Only(s.Number("turned_both_ways") == 0, "turns both ways");
             foreach (var (module, what) in new[] { ("Wind", "is blown by a wind"), ("Size_by_speed", "is as large as it is fast"), ("Turns_by_speed", "turns as it is fast"),
-                         ("Fades_by_speed", "is coloured as it is fast"), ("Strikes", "strikes things"), ("Triggers", "is triggered"), ("Children", "begins others") })
+                         ("Fades_by_speed", "is coloured as it is fast"), ("Strikes", "strikes things"), ("Triggers", "is triggered") })
                 Only(!s.On(module), what);
+            if (s.On("Children")) throw new NotTaken("has its particles bear others as they fly. Nothing here is born so.");
             if (s.On("Force"))
             {
                 var pushes = new[] { "force_x", "force_y", "force_z" }.Select(s.Changes).ToArray();

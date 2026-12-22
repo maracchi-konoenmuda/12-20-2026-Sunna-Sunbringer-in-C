@@ -51,7 +51,7 @@ class Shot(Fighting):
                 self.do(f"resize 480 360\n{before}press Q\nwait 0.85\nreport shot.txt\nwait 0.06\nreport after.txt\nwait 2\nreport ready.txt\nhold W\nwait 1\nreport goes.txt\n", character=in_a_shot())
                 shot, after, ready, goes = (self.report(f"{name}.txt") for name in ("shot", "after", "ready", "goes"))
                 self.assertEqual((shot["clip"], shot["seen through"], after["clip"], after["seen through"]), ("begin", "the game's camera", "smash", "the owner's camera"))
-                self.assertEqual((after["camera leans over"], after["height of view"]), ("0.0 degrees", "35.0 degrees"))
+                self.assertEqual((after["camera leans over"], after["height of view"]), ("0.0", "35.0 degrees"))
                 (x, z), (at_x, up, at_z) = numbers(after["place"]), numbers(after["camera"])
                 faces, looks = numbers(after["facing"].split()[0])[0], math.degrees(math.atan2(x - at_x, z - at_z))
                 self.assertAlmostEqual((looks - faces + 180) % 360 - 180, -15, delta=1)

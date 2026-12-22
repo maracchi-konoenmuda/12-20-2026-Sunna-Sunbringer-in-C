@@ -158,13 +158,13 @@ class HerOutfits(HiddenRun):
 
     def test_each_has_all_of_her_and_nothing_of_another(self):
         """In its file. Whatever of her has something on it in the default outfit has so in each, but for bones that this one has not, which are counted. Of the parts that the default
-        outfit has too, her face is to be seen and what is on her belt, and no other. And nothing that is to be seen lacks a texture."""
+        outfit has too, her face is to be seen and what is on her belt, and no other. And nothing that is to be seen lacks a texture but the screen of her phone, which is off."""
         for file in FOLDER.glob("*.character"):
             default = OutfitFile(file)
-            self.assertEqual(default.untextured, [])
+            self.assertEqual(default.untextured, ["Summer_Phone_Screen"])
             for outfit in map(OutfitFile, FOLDER.glob(f"{file.stem}.*.outfit")):
                 with self.subTest(outfit=outfit.outfit):
-                    self.assertEqual(outfit.untextured, [])
+                    self.assertEqual(outfit.untextured, ["Summer_Phone_Screen"])
                     self.assertEqual(default.carry & set(outfit.bones) - outfit.carry, set())
                     if outfit.outfit in self.NOT_THERE:
                         self.assertEqual({part for part in outfit.seen if part in default.parts}, {"Summer_Eyebrow", "Summer_Face", "Summer_Shy", "Summer_Weapon_3"})
