@@ -7,7 +7,8 @@
 #include <string.h>
 
 // The file holds these as they are, so none may have gaps, and all begin at a multiple of 4.
-static_assert(sizeof(EffectsHead) == 68 && sizeof(CurveKey) == 28 && sizeof(ColourKey) == 16 && sizeof(AlphaKey) == 8 && sizeof(Changing) == 28 && sizeof(Tint) == 76);
+static_assert(sizeof(EffectsHead) == 68 && sizeof(CurveKey) == 28 && sizeof(ColourKey) == 16 && sizeof(AlphaKey) == 8 &&
+              sizeof(Changing) == 28 && sizeof(Tint) == 76);
 static_assert(sizeof(TextureEdges) == 12 && sizeof(EffectCorner) == 72 && sizeof(EffectMeshHead) == 84 && sizeof(BufferHead) == 12 && sizeof(Moving) == 12 &&
               sizeof(TextureUse) == 12 && sizeof(PassHead) == 64 && sizeof(EffectMaterial) == 76);
 static_assert(sizeof(NodeMove) == 20 && sizeof(Burst) == 44 && sizeof(Effect) == 124 && sizeof(Beginning) == 108 && sizeof(LeftOut) == 192);
@@ -35,7 +36,8 @@ static bool good_curve(const EffectsFile *effects, Curve curve)
 
 static bool good_changing(const EffectsFile *effects, const Changing *changing)
 {
-    return changing->by <= CHANGES_BETWEEN && within(&changing->most, 2, kFurthest) && good_curve(effects, changing->high) && good_curve(effects, changing->low);
+    return changing->by <= CHANGES_BETWEEN && within(&changing->most, 2, kFurthest) &&
+           good_curve(effects, changing->high) && good_curve(effects, changing->low);
 }
 
 static bool good_gradient(const EffectsFile *effects, const Gradient *gradient)

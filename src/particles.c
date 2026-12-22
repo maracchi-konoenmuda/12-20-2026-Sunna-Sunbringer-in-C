@@ -322,8 +322,8 @@ static void fly(const Played *played, const Source *source, const NodePlace *nod
     Vector down = {0, kFalls * number(played, source, LIFE_FALLS, at, drawn_by_lot(seed, LOT_FALLS)) * seconds, 0};
     going = sum(going, source->on_stage ? down : way_into_node(node, down));
 
-    Vector pushed = {number(played, source, LIFE_PUSH, at, drawn_by_lot(seed, LOT_PUSH)), number(played, source, LIFE_PUSH + 1, at, drawn_by_lot(seed, LOT_PUSH + 1)),
-        number(played, source, LIFE_PUSH + 2, at, drawn_by_lot(seed, LOT_PUSH + 2))};
+    Vector pushed = {number(played, source, LIFE_PUSH, at, drawn_by_lot(seed, LOT_PUSH)),
+        number(played, source, LIFE_PUSH + 1, at, drawn_by_lot(seed, LOT_PUSH + 1)), number(played, source, LIFE_PUSH + 2, at, drawn_by_lot(seed, LOT_PUSH + 2))};
     Vector orbit = numbers(played, source, LIFE_ORBIT, at, drawn_by_lot(seed, LOT_ORBIT));
     if (source->on_stage) {
         pushed = way_out_of_node(node, pushed);
@@ -380,7 +380,8 @@ static void flow_on(const Played *played, const Source *source, Flow *flow, floa
         }
         *one = flow->particles[--flow->count];  // the last takes its place
         if (flow->ribbons)
-            memcpy(flow->ribbons + (size_t)i * MOST_RIBBON_PLACES, flow->ribbons + (size_t)flow->count * MOST_RIBBON_PLACES, MOST_RIBBON_PLACES * sizeof *flow->ribbons);
+            memcpy(flow->ribbons + (size_t)i * MOST_RIBBON_PLACES, flow->ribbons + (size_t)flow->count * MOST_RIBBON_PLACES,
+                MOST_RIBBON_PLACES * sizeof *flow->ribbons);
     }
     float before = flow->seconds - flow->delay;
     flow->seconds += seconds;

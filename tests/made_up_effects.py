@@ -80,7 +80,8 @@ class Effects:
 
     # ---- What they are drawn with ----
 
-    def material(self, function="flat_ps", kind=LIGHT, own=SOURCE_ALPHA, there=REST_OF_ALPHA, nearer=4, sides=1, queue=3000, painting=None, called="stuff", hides=0):
+    def material(self, function="flat_ps", kind=LIGHT, own=SOURCE_ALPHA, there=REST_OF_ALPHA, nearer=4, sides=1, queue=3000, painting=None,
+                 called="stuff", hides=0):
         """Nearer is how its depth is compared: 4 where it is not behind what is there, 0 always. Sides 1 is both."""
         moving = [(TO_PICTURE, 0, 16), (SHOWS, 64, 1), (SECONDS, 68, 1), (DEPTH, 80, 4), (SIZE, 96, 4),
                   (TO_WHO_LOOKS, 112, 16)]
@@ -104,7 +105,8 @@ class Effects:
             x, y, z, u, v = struct.unpack_from("<5f", vertex)
             corners.append(struct.pack("<18f", x, y, z, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, u, v, u, v))
         size = [b - a for a, b in zip(low, high)]
-        return self.add("meshes", name("box") + struct.pack("<2I3f", len(corners), len(indices), *size) + b"".join(corners) + struct.pack(f"<{len(indices)}I", *indices))
+        return self.add("meshes", name("box") + struct.pack("<2I3f", len(corners), len(indices), *size) + b"".join(corners) +
+                         struct.pack(f"<{len(indices)}I", *indices))
 
     # ---- What they are made of ----
 
@@ -140,7 +142,8 @@ class Effects:
     def begin(self, effect, clip, seconds=0.0, stays=(), from_there=(0, 0, 0), flies=0, slows=0, flight=0):
         """It begins at that time of the clip; it is let go in any that is none of those it stays in, if there are any."""
         first = self.add("stays", *[struct.pack("<I", self.clip(one)) for one in stays])
-        self.add("beginnings", name(self.figure) + struct.pack("<IfI6f2I", self.clip(clip), seconds, effect, *from_there, flies, slows, flight, first, len(stays)))
+        self.add("beginnings", name(self.figure) + struct.pack("<IfI6f2I", self.clip(clip), seconds, effect,
+                                                                         *from_there, flies, slows, flight, first, len(stays)))
 
     def leave_out(self, what, why):
         self.add("left_out", name(what) + name(why, 128))

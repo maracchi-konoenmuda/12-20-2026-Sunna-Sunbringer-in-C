@@ -149,7 +149,8 @@ static HRESULT make_no_shadow(ID3D11Device *device, CardTexture *shadow)
 {
     D3D11_TEXTURE2D_DESC wanted = {.Width = 1, .Height = 1, .MipLevels = 1, .ArraySize = 1, .Format = DXGI_FORMAT_R32_FLOAT, .SampleDesc.Count = 1,
         .Usage = D3D11_USAGE_IMMUTABLE, .BindFlags = D3D11_BIND_SHADER_RESOURCE};
-    D3D11_SHADER_RESOURCE_VIEW_DESC layers = {.Format = wanted.Format, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY, .Texture2DArray = {.MipLevels = 1, .ArraySize = 1}};
+    D3D11_SHADER_RESOURCE_VIEW_DESC layers = {.Format = wanted.Format, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY,
+        .Texture2DArray = {.MipLevels = 1, .ArraySize = 1}};
     D3D11_SAMPLER_DESC light = {.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_MIP_POINT, .AddressU = D3D11_TEXTURE_ADDRESS_CLAMP,
         .AddressV = D3D11_TEXTURE_ADDRESS_CLAMP, .AddressW = D3D11_TEXTURE_ADDRESS_CLAMP, .ComparisonFunc = D3D11_COMPARISON_ALWAYS};
     static const float kFurthest = 1;
@@ -231,7 +232,8 @@ static HRESULT take_pass(ID3D11Device *device, const EffectsFile *file, const Ef
         .RenderTargetWriteMask = (UINT8)head->channels}};
     if (SUCCEEDED(result))
         result = ID3D11Device_CreateBlendState(device, &blend, &to->blend);
-    D3D11_DEPTH_STENCIL_DESC hidden = {.DepthEnable = head->nearer > 0, .DepthWriteMask = head->hides ? D3D11_DEPTH_WRITE_MASK_ALL : D3D11_DEPTH_WRITE_MASK_ZERO,
+    D3D11_DEPTH_STENCIL_DESC hidden = {.DepthEnable = head->nearer > 0,
+        .DepthWriteMask = head->hides ? D3D11_DEPTH_WRITE_MASK_ALL : D3D11_DEPTH_WRITE_MASK_ZERO,
         .DepthFunc = (D3D11_COMPARISON_FUNC)(head->nearer ? head->nearer : D3D11_COMPARISON_ALWAYS)};
     if (SUCCEEDED(result))
         result = ID3D11Device_CreateDepthStencilState(device, &hidden, &to->hidden);
@@ -381,7 +383,8 @@ static HRESULT lay_list(const Canvas *canvas, UINT kind, const void *list, size_
         RELEASE(*buffer);
         *room = 0;
         size_t wanted = count + count / 2 + 4096;
-        D3D11_BUFFER_DESC large = {.ByteWidth = (UINT)(wanted * size), .Usage = D3D11_USAGE_DYNAMIC, .BindFlags = kind, .CPUAccessFlags = D3D11_CPU_ACCESS_WRITE};
+        D3D11_BUFFER_DESC large = {.ByteWidth = (UINT)(wanted * size), .Usage = D3D11_USAGE_DYNAMIC, .BindFlags = kind,
+            .CPUAccessFlags = D3D11_CPU_ACCESS_WRITE};
         result = ID3D11Device_CreateBuffer(canvas->device, &large, nullptr, buffer);
         if (FAILED(result))
             return result;
@@ -489,7 +492,8 @@ static void set_textures(const EffectsCard *card, const EffectPass *pass, ID3D11
         for (uint32_t i = 0; i < pass->head->uses[k].textures; i++) {
             const TextureUse *use = &pass->textures[k][i];
             CardTexture depth = {card->targets[TARGET_DEPTH].view, card->single};
-            const CardTexture *texture = use->texture == TEXTURE_IS_DEPTH ? &depth : use->texture == TEXTURE_IS_SHADOW ? &card->no_shadow : &card->textures[use->texture];
+            const CardTexture *texture = use->texture == TEXTURE_IS_DEPTH ? &depth
+                                       : use->texture == TEXTURE_IS_SHADOW ? &card->no_shadow : &card->textures[use->texture];
             if (k)
                 ID3D11DeviceContext_PSSetShaderResources(context, use->slot, 1, &texture->view);
             else
@@ -574,8 +578,10 @@ static void draw_all(EffectsCard *card, const Canvas *canvas, const Frame *frame
     Numbers numbers = numbers_of(canvas, frame);
 
     unset_all(canvas);
-    draw_whole(card, canvas, card->take_up, targets[TARGET_POINTS].target, w, h, (ID3D11ShaderResourceView *[]){canvas->before, nullptr, nullptr}, pixel, nullptr);
-    draw_whole(card, canvas, card->take_depth, targets[TARGET_DEPTH].target, w, h, (ID3D11ShaderResourceView *[]){canvas->depth, nullptr, nullptr}, pixel, nullptr);
+    draw_whole(card, canvas, card->take_up, targets[TARGET_POINTS].target, w, h,
+        (ID3D11ShaderResourceView *[]){canvas->before, nullptr, nullptr}, pixel, nullptr);
+    draw_whole(card, canvas, card->take_depth, targets[TARGET_DEPTH].target, w, h,
+        (ID3D11ShaderResourceView *[]){canvas->depth, nullptr, nullptr}, pixel, nullptr);
     ID3D11DeviceContext_OMSetRenderTargets(context, 1, &targets[TARGET_POINTS].target, canvas->hides);
     draw_pieces(card, canvas, frame->effects_seen, &numbers, PASS_LIGHT);
     unset_all(canvas);

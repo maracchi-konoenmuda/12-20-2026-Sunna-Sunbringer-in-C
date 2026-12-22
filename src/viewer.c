@@ -296,7 +296,8 @@ static void tell_of_effects(const Viewer *viewer, Reason *told)
     for (uint32_t i = 0; i < character->clip_count; i++)
         fights = fights || character->clips[i].head->fights;
     if (*effects->why_not.text)
-        tell_more(told, "The file of the effects cannot be used, so there are none:\n%s\nWhat is wrong: %.1000s\n%s", effects->file.path, effects->why_not.text, kMakeAnew);
+        tell_more(told, "The file of the effects cannot be used, so there are none:\n%s\nWhat is wrong: %.1000s\n%s", effects->file.path,
+            effects->why_not.text, kMakeAnew);
     else if (!effects_can_be_seen(effects) && fights)
         tell_more(told, "The file of the effects is not there, so there are none:\n%s\n%s", effects->file.path, kMakeAnew);
 }
@@ -826,7 +827,8 @@ void viewer_tell_of_refused(Viewer *viewer, int refused, const Reason *why)
         return;
     viewer->refused = refused;
     viewer->card.text = (Reason){};
-    tell_more(&viewer->card.text, "The graphics card does not take %d of what the effects are drawn with, so that is not seen. The first: %.1000s", refused, why->text);
+    tell_more(&viewer->card.text, "The graphics card does not take %d of what the effects are drawn with, so that is not seen. The first: %.1000s",
+        refused, why->text);
     tell(viewer, kNoEffects, kToldAtFirst);
     repaint(viewer);
 }

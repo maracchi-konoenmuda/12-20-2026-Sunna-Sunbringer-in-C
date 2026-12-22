@@ -12,7 +12,8 @@ enum { SMALLEST_SIDE = 64, LARGEST_SIDE = 8192 };  // that a script can ask for,
 enum { LONGEST_DRAG = 10000, MOST_NOTCHES = 200 };
 
 typedef struct Step {
-    enum { WAIT, PLAY, PRESS, HOLD, LET_GO, TYPE, SEND, POINT, CLICK, TOUCH, DRAG, SCROLL, LOOK, LOOK_AWAY, RESIZE, FIGURE, HIDE, SAVE_PICTURE, SAVE_REPORT, WATCH } kind;
+    enum { WAIT, PLAY, PRESS, HOLD, LET_GO, TYPE, SEND, POINT, CLICK, TOUCH, DRAG, SCROLL, LOOK, LOOK_AWAY, RESIZE, FIGURE, HIDE,
+        SAVE_PICTURE, SAVE_REPORT, WATCH } kind;
     int64_t microseconds;
     Key key;
     unsigned code;  // of a key, as Windows has it

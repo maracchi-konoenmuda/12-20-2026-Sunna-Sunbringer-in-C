@@ -30,7 +30,8 @@ def is_body(red, green, blue):
 
 def sheet(effects, place=(0, 1.2, 0), tint=RED, material=None, **more):
     """A plain sheet half a metre large that faces the camera, a little above her head."""
-    return effects.source(effects.material() if material is None else material, tints={"colour": tint}, shape_place=place, **{"size": 0.5, "lasts": 5, **FACES, **more})
+    return effects.source(effects.material() if material is None else material, tints={"colour": tint}, shape_place=place,
+                          **{"size": 0.5, "lasts": 5, **FACES, **more})
 
 
 FROM_THE_LIST = "press L\ntype strike one\npress Enter\npress L\npress H\n"  # there they stay in the middle
@@ -179,11 +180,13 @@ def lively(covered=False):
         cover = sheet(effects, tint=(0, 0, 0, 1), material=effects.material(own=ONE, there=made_up_effects.ZERO, nearer=0, queue=2000), size=50)
         effects.begin(effects.effect("cover", cover, seconds=9), "strike one", 0)
     stuff = effects.material()
-    many = effects.source(stuff, (0, 6), (0.1, (2, 6)), on_stage=1, shape=made_up_effects.CONE, angle=30, radius=0.3, a_second=40, tints={"colour": (0.4, 0.05, 0.05, 0.7)},
+    many = effects.source(stuff, (0, 6), (0.1, (2, 6)), on_stage=1, shape=made_up_effects.CONE, angle=30, radius=0.3, a_second=40,
+                          tints={"colour": (0.4, 0.05, 0.05, 0.7)},
                           lasts=(0.2, 0.6), speed=(1, 5), size=(0.02, 0.2), falls=0.5, damp=0.4, fastest=1.5, octaves=2, noise=0.6, often=2, turns=(1, 4),
                           has_ribbon=1, ribbon_material=stuff, ribbon=0.3, along=[(0, 1), (1, 0)], carried=0.5)
     with_her = effects.source(stuff, (0, 4), shape=made_up_effects.BALL, radius=0.4, tints={"colour": [(0, (0.1, 0.4, 0.1, 1)), (1, (0.4, 0.4, 0.1, 0))]},
-                              lasts=0.7, speed=0.5, size=0.2, orbit_y=(2, 6), away=0.4, grows=[(0, 1), (1, 0.2)], node=1, drawn=made_up_effects.STRETCHED, by_speed=0.1)
+                              lasts=0.7, speed=0.5, size=0.2, orbit_y=(2, 6), away=0.4, grows=[(0, 1), (1, 0.2)], node=1,
+                              drawn=made_up_effects.STRETCHED, by_speed=0.1)
     nodes = [bone("root", position=(0, 1, 0)), bone("arm", 0)]
     turns = [(1, made_up_effects.TURN, 1, [(0, 0), (0.6, 300)]), (1, made_up_effects.PLACE, 0, [(0, 0), (0.6, 0.5)])]
     effects.begin(effects.effect("sparks", many, with_her, seconds=1, goes=0.3, with_place=1, with_turn=1, nodes=nodes, moves=turns), "strike one", 0.05)
@@ -348,7 +351,8 @@ class TheButton(Seen):
 
 class Faults(Seen):
     def told(self, effects, script="", **more):
-        self.do(f"resize 640 480\npress F\nwait 0.3\n{script}picture seen.png\nreport seen.txt\n", character=more.pop("character", None) or fighter(), effects=effects)
+        self.do(f"resize 640 480\npress F\nwait 0.3\n{script}picture seen.png\nreport seen.txt\n",
+                character=more.pop("character", None) or fighter(), effects=effects)
         report = self.report("seen.txt")
         self.assertEqual((report["character"], report["clip"]), ("Somebody", "strike one"))
         self.assertIsNotNone(self.picture("seen.png").box_of(is_body))
@@ -359,7 +363,8 @@ class Faults(Seen):
         others.lists["beginnings"].clear()
         others.figure = "Another"
         others.begin(0, "strike one", 0.1)
-        for damaged, why in ((good[:-9], "cut off"), (good[:200] + b"?" + good[201:], "damaged"), (with_sheet().file(version=made_up_effects.VERSION + 1), "version"),
+        for damaged, why in ((good[:-9], "cut off"), (good[:200] + b"?" + good[201:], "damaged"),
+                             (with_sheet().file(version=made_up_effects.VERSION + 1), "version"),
                              (others.file(), "Another")):
             with self.subTest(why=why):
                 report = self.told(damaged)
