@@ -3,6 +3,7 @@ in test_cat.py: in a fight she jogs at 2 m a second. The cat walks at 1 m a seco
 
 import math
 import random
+import time
 import unittest
 
 import test_cat
@@ -307,6 +308,16 @@ class InTime(Follows):
         live, last = self.report("now.txt"), self.report("was 259.txt")  # and live again it goes on from there
         self.assertLess(math.dist([float(x) for x in live["cat's place"].split()], [float(x) for x in last["cat's place"].split()]), 0.5)
 
+    def test_a_long_gap_passes_at_once_and_it_wanders_on(self):
+        """As after a day minimised, and ten times that, for the steps of a made-up cat are quick to take. Nobody has seen where it went meanwhile."""
+        before = time.perf_counter()
+        report = self.after(WITH_HER + "wait 86400\n" * 10 + "report back.txt\nwait 3\n")
+        self.assertLess(time.perf_counter() - before, 5)
+        for seen in (self.report("back.txt"), report):
+            self.assertEqual(seen["cat"], "there")
+            self.assertTrue(0.6 < self.apart(seen) < 3.6, self.apart(seen))
+        self.assertNotEqual(report["cat's place"], self.report("back.txt")["cat's place"])
+
     def test_hidden_and_shown_again_it_is_with_her(self):
         script = "hold W\nwait 4\nlet go W\nwait 3\n"
         never, hidden = self.after(WITH_HER + script), self.after(WITH_HER + "press C\n" + script + "press C\n")
@@ -359,6 +370,13 @@ class HerOwnCatFollows(HiddenRun):
                 self.assertEqual(report["cat"], "there")
                 self.assertTrue(0.6 < self.apart(report) < 4, (key, i, self.apart(report)))
             self.assertEqual({"SwitchIn", "Idle", "Walk"}, {report["cat's state"] for report in reports[back:]}, key)
+
+    def test_a_day_minimised_passes_at_once(self):
+        before = time.perf_counter()
+        report = self.after("press E\nwait 5\nwait 86400\n")
+        self.assertLess(time.perf_counter() - before, 10)
+        self.assertEqual(report["cat"], "there")
+        self.assertTrue(0.6 < self.apart(report) < 4, self.apart(report))
 
     def test_it_catches_up_once_she_stands_again(self):
         """In a fight she runs at 7.4 m a second, and the cat at 6: so it falls behind her a little as long as she runs."""

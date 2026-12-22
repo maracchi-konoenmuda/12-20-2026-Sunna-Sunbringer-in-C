@@ -6,6 +6,7 @@ static const int64_t kAtOnce = 16000;  // microseconds that pass at once, at mos
 static const float kStep = SWING_STEP / 1e6f;  // seconds from one time it is asked what it is to do to the next: theirs, so that each time they are where they are
 static const float kGivesWayIn = 0.06f;       // seconds until it gives way as fast as it can
 static const float kThrown = 0.05f;           // metres that an attack still takes it
+static const int64_t kHeldUp = 1000000;       // microseconds that pass at once only after the viewer was held up for long: else each step is asked for (cat_due_in)
 
 // ---- What it plays ----
 
@@ -217,9 +218,24 @@ static void step(Cat *cat, int64_t time, const Playing *them)
 
 static int64_t next_step(const Cat *cat) { return cat->file.can_follow ? (cat->stepped / SWING_STEP + 1) * SWING_STEP : INT64_MAX; }
 
+// Nobody has seen where it went meanwhile, so it did not go anywhere: it is just as it was, and goes on from there.
+static void skip_ahead(Cat *cat, int64_t time, Spot them)
+{
+    int64_t by = (time - cat->stepped) / SWING_STEP * SWING_STEP;
+    for (CatRun *run = &cat->run; run; run = run == &cat->run ? &cat->before : nullptr) {
+        run->began += by;
+        run->since += by;
+    }
+    cat->drifts_since += by;
+    cat->stepped += by;
+    cat->them = them;
+}
+
 // It goes from state to state as each is left for the next, and does what it is to do, up to that time.
 static void play_until(Cat *cat, int64_t time, const Playing *them)
 {
+    if (cat->file.can_follow && time - cat->stepped > kHeldUp)
+        skip_ahead(cat, time, them->spot);
     for (;;) {
         const CatWay *way = way_for(cat, WAY_AT);
         int64_t left = time_of_way(cat, way), next = next_step(cat);

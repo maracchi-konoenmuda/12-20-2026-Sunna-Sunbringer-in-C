@@ -59,6 +59,8 @@ idles for a second where that has left it, and then goes into the clip it comes 
 The owner chose on 2026-12-22 that it may float about by itself while she stands in a fight, as in the game. Where to is drawn by lot, but from a row of numbers that is the same each time it is called:
 the same keys at the same times always give the same.
 
+After the viewer was held up for long, as after an hour minimised, most of that passes at once: the cat is where it was, and goes on from there.
+
 ## What it looks like
 
 As the rest in the drawn look (`docs/look.md`), with two things that only its material has: its eyes shine by themselves, and it has a light along its edges in a colour of its own.
