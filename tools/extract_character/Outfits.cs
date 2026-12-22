@@ -4,7 +4,8 @@
 //
 // An outfit may have clips of its own besides, named after the default outfit's. Its controllers play both: the default outfit's, and over it, by a second
 // layer that goes along with the first, its own for the bones that only this outfit has. Where an outfit's own clip moves her body as well,
-// they play that one instead. Both are taken so here, and held against what the controllers say.
+// they play that one instead. Both are taken so here, and held against what the controllers say. What is laid over goes by the first layer's time: it is
+// stretched to its length. What is played instead goes by its own.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -84,37 +85,55 @@ static partial class ExtractCharacter
         var ownClips = OwnClips(defaults, outfit, bundles, index);
         var laidOver = new HashSet<string>();
         var instead = new HashSet<string>();
+        var alone = new HashSet<string>();      // of those, such as the default outfit has none of
+        var stretched = new HashSet<string>();  // and of those that are laid over, such as are longer or shorter
         var worn = new List<Clip>();
         foreach (var clip in clips)
         {
             var one = clip.Alike();
             worn.Add(one);
-            if (clip.Why != "") continue;
+            if (clip.Frames == 0) continue;
             foreach (var from in clip.From) Add(one, Read(from, figure));
             if (clip.Made != null) one.Tracks = clip.Made(one.Tracks, figure.Shapes);
-            else if (ownClips.TryGetValue(clip.Rest, out var many))
+            else if (OwnOf(clip) is { } own)
             {
-                var own = many.Select(c => Read(c, figure)).FirstOrDefault(c => (c.Frames, c.Rate, c.Length, c.GoesRound) == (clip.Frames, clip.Rate, clip.Length, clip.GoesRound))
-                    ?? throw Wrong($"{clip.Name} and what the outfit {outfit} has of that name do not go together");
                 bool whole = own.Tracks.Any(Shared);
                 (whole ? instead : laidOver).Add(clip.Rest);
+                if (clip.Of == outfit) alone.Add(clip.Rest);
+                if (whole && own.GoesRound != clip.GoesRound) throw Wrong($"{clip.Name} and what the outfit {outfit} has of that name do not go together");
+                if (whole) (one.Frames, one.Rate, one.Length) = (own.Frames, own.Rate, own.Length);
+                else if (!AsLong(own, clip))
+                {
+                    stretched.Add(clip.Rest);
+                    Console.WriteLine($"  what is laid over {clip.Name} is stretched from {own.Length:0.00} to {clip.Length:0.00} s");
+                    own.Tracks = own.Tracks.Select(t => Stretched(t, own, clip)).ToList();
+                }
                 var others = one.Tracks;
                 one.Tracks = own.Tracks;
                 // Taken whole, it leaves what it does not move as it was built, whatever the default outfit's does there.
                 var left = others.Where(t => !Has(one, t)).ToList();
                 one.Tracks.AddRange(whole ? left.Select(t => AtRest(t, figure)) : left);
-                if (whole && left.Count > 0) Console.WriteLine($"  {many[0].m_Name} leaves {left.Count} things as built that the default outfit's moves");
+                if (whole && left.Count > 0) Console.WriteLine($"  {outfit}'s {clip.Rest} leaves {left.Count} things as built that the default outfit's moves");
             }
             else if (ownClips.Count > 0 && clip.Use != Expression) one.LeavesOutfit = !one.Tracks.Any(t => !Shared(t));
         }
         foreach (var one in worn.Where(c => c.Of == outfit))
-            one.Why = instead.Contains(one.Rest) ? "In this outfit it is played instead of the default outfit's, as the clip of that name."
+            one.Why = one.Frames > 0 ? "" : instead.Contains(one.Rest) ? "In this outfit it is played instead of the default outfit's, as the clip of that name."
                 : laidOver.Contains(one.Rest) ? "It moves this outfit alone, and is played as a part of the clip of that name."
                 : throw Wrong($"{one.Name} goes with no clip of the default outfit");
-        CheckLayers(figure, defaults, outfit, laidOver, instead, bundles, index);
+        CheckLayers(figure, defaults, outfit, laidOver, instead, alone, stretched, bundles, index);
         if (ownClips.Count > 0)
-            Console.WriteLine($"  of its own {ownClips.Count} clips, {laidOver.Count} are laid over the default outfit's, and {instead.Count} are played instead: {string.Join(", ", instead.Order())}");
+            Console.WriteLine($"  of its own {ownClips.Count} clips, {laidOver.Count} are laid over the default outfit's, and {instead.Count - alone.Count} are played instead: " +
+                $"{string.Join(", ", instead.Except(alone).Order())}{(alone.Count == 0 ? "" : $"; the default outfit has none of {string.Join(", ", alone.Order())}")}");
         return worn;
+
+        // What the outfit has of its own for a clip; null for nothing. If there are two versions of the clip, it goes with the one that is as long.
+        Clip OwnOf(Clip clip)
+        {
+            if (!ownClips.TryGetValue(clip.Rest, out var many)) return null;
+            var all = many.Select(c => Read(c, figure)).ToList();
+            return all.FirstOrDefault(own => AsLong(own, clip)) ?? (clips.Any(c => c.Rest == clip.Rest && c.Frames > 0 && all.Any(own => AsLong(own, c))) ? null : all[0]);
+        }
     }
 
     static Clip Read(AnimationClip from, Figure figure)
@@ -122,6 +141,27 @@ static partial class ExtractCharacter
         var read = new Clip();
         ReadTracks(read, from, figure.Movable);
         return read;
+    }
+
+    static bool AsLong(Clip a, Clip b) => (a.Frames, a.Rate, a.Length, a.GoesRound) == (b.Frames, b.Rate, b.Length, b.GoesRound);
+
+    // The same from a clip's beginning to its end in the frames of another.
+    static Track Stretched(Track track, Clip from, Clip to)
+    {
+        int n = track.Numbers;
+        if (track.Keys.Length == n) return track;
+        var keys = new float[to.Frames * n];
+        for (int f = 0; f < to.Frames; f++)
+        {
+            float at = MathF.Min(f / (to.Length * to.Rate), 1) * from.Length * from.Rate;
+            int before = Math.Min((int)at, from.Frames - 1), after = Math.Min(before + 1, from.Frames - 1);
+            var (a, b) = (track.Keys.AsSpan(before * n, n).ToArray(), track.Keys.AsSpan(after * n, n).ToArray());
+            float near = n == 4 && a.Zip(b, (x, y) => x * y).Sum() < 0 ? -1 : 1;  // a rotation and its negative are the same
+            var key = a.Zip(b, (x, y) => x + (at - before) * (near * y - x)).ToArray();
+            float whole = n == 4 ? MathF.Sqrt(key.Sum(x => x * x)) : 1;
+            for (int i = 0; i < n; i++) keys[f * n + i] = key[i] / whole;
+        }
+        return track with { Keys = keys };
     }
 
     static bool Has(Clip clip, Track track) => clip.Tracks.Any(t => (t.Moves, t.Target) == (track.Moves, track.Target));
@@ -139,16 +179,15 @@ static partial class ExtractCharacter
 
     // Holds what was taken for laid over, or for played instead, against each state of the outfit's controllers: which clip its first layer
     // plays, and which the layer that goes along with that one. Where one plays otherwise, nothing is written: the files that are there stay as they are.
-    static void CheckLayers(Figure figure, Figure defaults, string outfit, HashSet<string> laidOver, HashSet<string> instead, Bundles bundles,
+    static void CheckLayers(Figure figure, Figure defaults, string outfit, HashSet<string> laidOver, HashSet<string> instead, HashSet<string> alone, HashSet<string> stretched, Bundles bundles,
         Dictionary<(string Kind, string Name), List<string>> index)
     {
         int states = 0, otherwise = 0;
-        var seen = new HashSet<AnimatorController>();
-        foreach (var name in new[] { "_MainCity", "_UI", "_NPC", "" }.Select(which => figure.Name + which).Where(name => index.ContainsKey(("Animator", name))))
+        var controllers = ControllersOf(figure.Name, bundles, index);
+        foreach (var controller in controllers)
         {
-            var animator = bundles.Read(index[("Animator", name)][0]).SelectMany(f => f.Objects).OfType<Animator>().First(a => a.Name == name);
-            var controller = bundles.Follow<AnimatorController>(animator, animator.m_Controller.Cast<AnimatorController>());
-            if (controller == null || !seen.Add(controller)) continue;
+            if (stretched.Count > 0 && controller.m_Controller.m_LayerArray.Any(layer => layer.m_SyncedLayerAffectsTiming))
+                throw Wrong($"in {controller.m_Name} what is laid over a clip changes its time");
             foreach (var state in controller.m_Controller.m_StateMachineArray[0].m_StateConstantArray)
             {
                 // The clips of a layer's tree, each as whether it is the outfit's own, and its name without the figure's.
@@ -163,16 +202,23 @@ static partial class ExtractCharacter
                 var (first, second) = (Played(0), Played(1));
                 states++;
                 var asTaken = first.Select(c => (instead.Contains(c.Name), c.Name)).ToList();
-                var over = first.Where(c => instead.Contains(c.Name) || laidOver.Contains(c.Name)).Select(c => (true, c.Name)).ToList();
-                if (first.SequenceEqual(asTaken) && second.SequenceEqual(over)) continue;
+                var over = first.Where(c => (instead.Contains(c.Name) || laidOver.Contains(c.Name)) && !alone.Contains(c.Name)).Select(c => (true, c.Name)).ToList();
+                if (first.SequenceEqual(asTaken) && second.Where(c => !alone.Contains(c.Name)).SequenceEqual(over)) continue;
                 otherwise++;
                 Console.WriteLine($"  {controller.m_Name} plays otherwise in {(controller.m_TOS.TryGetValue(state.m_NameID, out var called) ? called : state.m_NameID)}: {string.Join(" + ", first)}, and over it {string.Join(" + ", second)}");
             }
         }
         if (otherwise > 0) throw Wrong($"the outfit {outfit} is played otherwise in {otherwise} of {states} states of its controllers than its clips were taken here");
         if (states == 0 && laidOver.Count + instead.Count > 0) throw Wrong($"the outfit {outfit} has clips of its own, and no controller says how they are played");
-        Console.WriteLine($"  held against {states} states of {seen.Count} controllers of the outfit");
+        Console.WriteLine($"  held against {states} states of {controllers.Count} controllers of the outfit");
     }
+
+    // The controllers of a figure in town, in the menus, standing about and in battle.
+    static List<AnimatorController> ControllersOf(string figure, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index) =>
+        new[] { "_MainCity", "_UI", "_NPC", "" }.Select(which => figure + which).Where(name => index.ContainsKey(("Animator", name)))
+            .Select(name => bundles.Read(index[("Animator", name)][0]).SelectMany(f => f.Objects).OfType<Animator>().First(a => a.Name == name))
+            .Select(animator => bundles.Follow<AnimatorController>(animator, animator.m_Controller.Cast<AnimatorController>())).Where(controller => controller != null)
+            .Select(bundles.Newest).Distinct().ToList();
 
     // What a clip moves on this figure and the default outfit's file does not have of it.
     static List<Track> OwnTracks(Clip clip, int number, Defaults defaults)

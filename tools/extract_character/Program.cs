@@ -18,6 +18,7 @@ using System.Text.RegularExpressions;
 using AnimeStudio;
 using K4os.Hash.xxHash;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 static partial class ExtractCharacter
 {
@@ -104,6 +105,21 @@ static partial class ExtractCharacter
         }
 
         public T Follow<T>(AnimeStudio.Object from, PPtr<T> to) where T : AnimeStudio.Object => Follow(from.assetsFile, to.m_FileID, to.m_PathID) as T;
+
+        // The base alone may have a cab twice as well, once from an earlier version of the game, and the map names either. The game's list of its bundles has the
+        // newest first. This gives the newest copy of a thing among the bundles that were read: read those first in which it may be.
+        List<string> newestFirst;
+        public T Newest<T>(T thing) where T : AnimeStudio.Object
+        {
+            if (newestFirst == null)
+            {
+                var list = new[] { Path.Combine("Persistent", "res_version_persist"), Path.Combine("StreamingAssets", "res_version") }.Select(name => Path.Combine(data, name)).FirstOrDefault(File.Exists);
+                newestFirst = list == null ? new() : JObject.Parse(File.ReadAllText(list))["files"].Select(file => Path.GetFileName((string)file["remoteName"])).ToList();
+            }
+            var copies = read.SelectMany(r => r.Value.Select(file => (Bundle: Path.GetFileName(r.Key), File: file))).Where(x => x.File.fileName == thing.assetsFile.fileName);
+            int Place(string bundle) => newestFirst.IndexOf(bundle) is var at && at < 0 ? int.MaxValue : at;
+            return copies.OrderBy(x => Place(x.Bundle)).Select(x => x.File.ObjectsDic.GetValueOrDefault(thing.m_PathID)).OfType<T>().FirstOrDefault() ?? thing;
+        }
     }
 
     // The bundles each figure, mesh and clip lies in, by its name, updates first. The index is AnimeStudio's as well.
