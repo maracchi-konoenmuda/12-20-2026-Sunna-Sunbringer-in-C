@@ -981,6 +981,8 @@ static void take_in(Vector *low, Vector *high, const OnCard *on_card)
             for (int axis = 0; axis < 3; axis++)
                 largest = fmaxf(largest, hypotf(hypotf(bone->row[0][axis], bone->row[1][axis]), bone->row[2][axis]));
             Vector place = {bone->row[0][3], bone->row[1][3], bone->row[2][3]};
+            if (!largest)  // it is not there now
+                continue;
             float most = *reach * largest;
             *low = (Vector){fminf(low->x, place.x - most), fminf(low->y, place.y - most), fminf(low->z, place.z - most)};
             *high = (Vector){fmaxf(high->x, place.x + most), fmaxf(high->y, place.y + most), fmaxf(high->z, place.z + most)};
