@@ -87,6 +87,7 @@ void recording_add(Recording *recording, const Playing *playing, const Pose *pos
     now->pose.places = (Matrix *)now->numbers;
     now->pose.shapes = now->numbers + place_floats(character);
     now->pose.placed = nullptr;
+    now->pose.seen = nullptr;
     memcpy(now->pose.places, pose->places, character->bone_count * sizeof *pose->places);
     memcpy(now->pose.shapes, pose->shapes, character->shape_count * sizeof *pose->shapes);
     now->cat = cat->now;
@@ -175,6 +176,9 @@ const Playing *recording_take(Recording *recording, int64_t time, Pose *pose)
     pose->places = own.places;
     pose->shapes = own.shapes;
     pose->placed = own.placed;
+    pose->seen = own.seen;
+    Moment moment = playing_moment(&then->playing);
+    pose_see(character, &moment, pose);
     size_t places = place_floats(character), shapes = character->shape_count;
     if (share > 0) {
         lay_between(&then->pose.places->row[0][0], &after->pose.places->row[0][0], share, places, &pose->places->row[0][0]);

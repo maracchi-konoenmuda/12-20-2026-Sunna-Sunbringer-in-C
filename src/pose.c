@@ -20,10 +20,13 @@ bool pose_create(const Character *character, Pose *pose)
     *pose = (Pose){
         .places = calloc(bones, sizeof *pose->places),
         .shapes = calloc((size_t)character->shape_count + 1, sizeof *pose->shapes),
+        .seen = calloc((size_t)character->part_count + 1, sizeof *pose->seen),
         .placed = calloc(bones, sizeof *pose->placed),
     };
-    if (pose->places && pose->shapes && pose->placed)
+    if (pose->places && pose->shapes && pose->seen && pose->placed) {
+        pose_see(character, &(Moment){}, pose);
         return true;
+    }
     pose_free(pose);
     return false;
 }
@@ -32,6 +35,7 @@ void pose_free(Pose *pose)
 {
     free(pose->places);
     free(pose->shapes);
+    free(pose->seen);
     free(pose->placed);
     *pose = (Pose){};
 }
@@ -91,6 +95,18 @@ void pose_take(const Character *character, const Moment *moment, Pose *pose)
     for (uint32_t i = 0; i < character->bone_count; i++)
         if (character->bones[i].parent < 0)
             pose->placed[i].position = from_to(pose->way, pose->placed[i].position);
+}
+
+void pose_see(const Character *character, const Moment *moment, Pose *pose)
+{
+    memset(pose->seen, true, character->part_count * sizeof *pose->seen);
+    const Clip *clip = moment->clip;
+    for (uint32_t i = 0; clip && i < clip->track_count; i++) {
+        const TrackHead *head = clip->tracks[i].head;
+        double frame = fmin(moment->seconds * clip->head->rate, head->keys - 1);
+        if (head->moves == TRACK_SEEN)
+            pose->seen[head->target] = clip->tracks[i].keys[(uint32_t)frame] > 0;
+    }
 }
 
 void pose_copy(const Character *character, const Pose *from, Pose *to)
@@ -193,7 +209,7 @@ bool pose_box(const Character *character, const Pose *pose, uint32_t number, uin
 bool pose_box_without(const Character *character, const Pose *pose, uint32_t number, uint32_t too, const bool *bones, Box *box)
 {
     const Part *part = &character->parts[number];
-    Vertex *vertices = part_is_there(part, pose->places, too) ? malloc(part->head->vertices * sizeof *vertices) : nullptr;
+    Vertex *vertices = part_is_there(part, pose->seen[number], pose->places, too) ? malloc(part->head->vertices * sizeof *vertices) : nullptr;
     if (!vertices)
         return false;
     shifted_vertices(character, number, pose->shapes, vertices);

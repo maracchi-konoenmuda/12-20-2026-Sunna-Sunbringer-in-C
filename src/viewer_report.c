@@ -7,7 +7,7 @@ static void report_parts(const Character *character, const Pose *pose, uint32_t 
     const char *between = "";
     fprintf(out, "%s parts: ", shown ? "shown" : "hidden");
     for (uint32_t i = 0; i < character->part_count; i++)
-        if (part_is_there(&character->parts[i], pose->places, too) == shown) {
+        if (part_is_there(&character->parts[i], pose->seen[i], pose->places, too) == shown) {
             fprintf(out, "%s%s", between, character->parts[i].head->name.text);
             between = ", ";
         }

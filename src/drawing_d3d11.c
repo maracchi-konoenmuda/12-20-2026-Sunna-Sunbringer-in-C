@@ -993,7 +993,7 @@ static void take_in(Vector *low, Vector *high, const OnCard *on_card)
     const float *reach = on_card->reach;
     for (uint32_t i = 0; i < character->part_count; i++) {
         const Part *part = &character->parts[i];
-        bool there = part_is_there(part, on_card->figure->places, on_card->figure->too);
+        bool there = part_is_there(part, on_card->figure->seen[i], on_card->figure->places, on_card->figure->too);
         for (uint32_t k = 0; k < part->head->joints; k++, reach++) {
             if (*reach < 0 || !there)
                 continue;
@@ -1202,7 +1202,7 @@ static void draw_sections(Drawing *drawing, const OnCard *on_card, Pass pass)
     for (uint32_t i = 0; i < character->part_count; i++) {
         const Part *part = &character->parts[i];
         uint32_t too = on_card->figure->too;
-        bool there = part_is_there(part, on_card->figure->places, too);
+        bool there = part_is_there(part, on_card->figure->seen[i], on_card->figure->places, too);
         if (there)
             give_head(drawing, on_card->figure, part->head);
         for (uint32_t k = 0; k < part->head->sections; k++) {

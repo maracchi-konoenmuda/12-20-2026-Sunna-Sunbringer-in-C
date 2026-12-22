@@ -7,6 +7,7 @@
 typedef struct Pose {
     Matrix *places;     // of each bone on the stage
     float *shapes;      // how much of each shape there is, from 0 to 1
+    bool *seen;         // of each part, whether the clip has it seen now
     Placement *placed;  // of each bone as seen from its parent: what places are made of
     float blink;        // how far the eyes are shut by a blink, from 0 to 1
     Vector way;         // where the clip has gone to, which is taken off placed
@@ -16,8 +17,9 @@ typedef struct Pose {
 bool pose_create(const Character *character, Pose *pose);  // false if there is no memory for it
 void pose_free(Pose *pose);
 
-// All of it but places. Between two frames they are in between. Without a clip they are as they were built.
+// All of it but places, and what is seen. Between two frames they are in between. Without a clip they are as they were built.
 void pose_take(const Character *character, const Moment *moment, Pose *pose);
+void pose_see(const Character *character, const Moment *moment, Pose *pose);  // that alone: from a pose's beginning all is seen
 void pose_copy(const Character *character, const Pose *from, Pose *to);
 
 // Turns them round as a whole, in placed, and gives the places that come of placed.

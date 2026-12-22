@@ -950,14 +950,14 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
     for (int i = 0; somebody_is_there(them) && i < them->outfit_count; i++) {
         const Outfit *outfit = &them->outfits[i];
         if (outfit_can_be_worn(outfit) && count < MOST_FIGURES)
-            figures[count++] = (Figure){.character = &outfit->character, .places = outfit->pose.places, .shapes = outfit->pose.shapes,
+            figures[count++] = (Figure){.character = &outfit->character, .places = outfit->pose.places, .shapes = outfit->pose.shapes, .seen = outfit->pose.seen,
                 .hidden = outfit != them->shown, .too = somebody_seen_too(them)};
         if (outfit == them->shown && count && somebody_seen_too(them) & SEEN_CAT)
             figures[count - 1].cat_left_out = cat_left_out(&outfit->character, &outfit->pose, true, viewer->sight.position);
     }
     if (cat_can_come(&them->cat) && count < MOST_FIGURES) {
         const Pose *seen = somebody_cat(them), *pose = seen ? seen : &them->cat.pose;
-        figures[count++] = (Figure){.character = &them->cat.file.character, .places = pose->places, .shapes = pose->shapes, .hidden = !seen,
+        figures[count++] = (Figure){.character = &them->cat.file.character, .places = pose->places, .shapes = pose->shapes, .seen = pose->seen, .hidden = !seen,
             .faded = them->cat_seen.faded, .is_cat = true, .cat_left_out = seen ? cat_left_out(&them->cat.file.character, seen, false, viewer->sight.position) : 0};
     }
     return count;
