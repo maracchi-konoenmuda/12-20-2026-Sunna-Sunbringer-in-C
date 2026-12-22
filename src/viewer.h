@@ -87,6 +87,9 @@ void viewer_resize(Viewer *viewer, int width, int height, float scale);
 // viewer_type, by its number in Unicode.
 void viewer_press(Viewer *viewer, Key key);
 void viewer_release(Viewer *viewer, Key key);
+
+// A button of the mouse goes down while the owner looks round with it: it asks for what act_keys.h has it ask for, and otherwise nothing.
+void viewer_press_mouse(Viewer *viewer, Button button);
 void viewer_type(Viewer *viewer, uint32_t letter);
 bool viewer_is_typing(const Viewer *viewer);
 

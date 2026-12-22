@@ -20,7 +20,7 @@ using Newtonsoft.Json;
 
 static partial class ExtractCharacter
 {
-    const uint Version = 13;
+    const uint Version = 14;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 
@@ -360,7 +360,7 @@ static partial class ExtractCharacter
                 foreach (uint v in mesh.m_Indices.Skip(first).Take(length)) backHasOwnUv[v] = true;
 
         WriteName(w, part.Name);
-        foreach (int x in new[] { part.Shown ? 1 : 0, count, part.Joints.Count, mesh.m_Indices.Count, part.Stuffs.Count }) w.Write(x);
+        foreach (int x in new[] { part.Shown ? 1 : OnlyInFight(part) ? 2 : 0, count, part.Joints.Count, mesh.m_Indices.Count, part.Stuffs.Count }) w.Write(x);
         WriteHead(w, part, heads, bones);
         void Some(float[] from, int vertex, int numbers)
         {
@@ -462,7 +462,7 @@ static partial class ExtractCharacter
     {
         public string Name;       // without "_UI"
         public Transform Top;
-        public Animator InTown;   // the same in town; null if there is none
+        public Animator InTown, InFight;  // the same in town and in a fight; null if there is none
         public List<Part> Parts = new();
         public List<Transform> Bones;
         public List<Stuff> Stuffs;
@@ -498,9 +498,9 @@ static partial class ExtractCharacter
             Parts = figure.Parts,
             Shapes = figure.Shapes,
         };
-        var nameInTown = $"{name}_MainCity";
-        figure.InTown = index.GetValueOrDefault(("Animator", nameInTown))?.Take(1).SelectMany(bundles.Read).SelectMany(f => f.Objects)
-            .OfType<Animator>().First(a => a.Name == nameInTown);
+        Animator Called(string animator) => index.GetValueOrDefault(("Animator", animator))?.Take(1).SelectMany(bundles.Read).SelectMany(f => f.Objects)
+            .OfType<Animator>().First(a => a.Name == animator);
+        (figure.InTown, figure.InFight) = (Called($"{name}_MainCity"), Called(name));
         return figure;
     }
 
@@ -532,13 +532,13 @@ static partial class ExtractCharacter
         foreach (var part in parts)
         {
             WritePart(w, part, heads, bones, stuffs);
-            Console.WriteLine($"  {(part.ShadesFace ? "shade " : part.Shown ? "shown " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
+            Console.WriteLine($"  {(part.ShadesFace ? "shade " : part.Shown ? "shown " : OnlyInFight(part) ? "fight " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
         }
         foreach (var shape in shapes) WriteShape(w, shape);
         for (int i = 0; i < clips.Count; i++) WriteClip(w, clips[i], clips, defaults == null ? clips[i].Tracks : OwnTracks(clips[i], i, defaults));
         w.Write(cloths.ToArray());
         WriteGaze(w, bundles, figure.Top, bones);
-        WriteDriving(w, wanted, clips, bones, bundles, figure.InTown);
+        WriteDriving(w, wanted, clips, bones, bundles, figure);
         w.Flush();
         return body.ToArray();
     }

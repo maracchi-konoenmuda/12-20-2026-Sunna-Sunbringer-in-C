@@ -42,7 +42,8 @@ class HerClips(HiddenRun):
             self.assertLess(float(off["shape Summer_Face Fac_Eye_L_Wink"]), 0.01)
 
     def test_each_is_listed_and_either_plays_or_says_why_not(self):
-        """Each is picked in turn, with the keys, 0.6 s after the one before: often while that one is still passing into its clip."""
+        """Each is picked in turn, with the keys, 0.6 s after the one before: often while that one is still passing into its clip. She is never
+        larger than she can be; her hammer can, in one of the clips of a fight."""
         for file in FILES:
             rows = self.rows(file.stem)
             self.assertEqual(self.report("now.txt")["found"], f"{len(rows)} of {len(rows)}")
@@ -62,8 +63,9 @@ class HerClips(HiddenRun):
                         self.assertIn(name, (picked["clip"], picked["expression"]))
                     before = later
                     for report in (picked, later):
-                        low, high = report["fills"].split(" to ")
-                        self.assertLess(math.dist([float(x) for x in low.split()], [float(x) for x in high.split()]), 4)
+                        ends = [value.split(" to ") for what, value in report.items() if what.startswith("part ") and "_Weapon_" not in what]
+                        low, high = ([limit(float(end[side].split()[axis]) for end in ends) for axis in range(3)] for side, limit in enumerate((min, max)))
+                        self.assertLess(math.dist(low, high), 4)
 
     def test_no_bone_of_what_is_seen_jumps(self):
         """Into both dances and all moods, half way through a passage into another, and through a whole mood; at 240 pictures a second

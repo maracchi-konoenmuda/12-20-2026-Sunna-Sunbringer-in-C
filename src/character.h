@@ -28,7 +28,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 13, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 14, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
 enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
@@ -157,9 +157,15 @@ typedef struct Section {
     uint32_t material;      // or NO_MATERIAL: never seen as it is; or SHADES_FACE: that too, but the hair's shadow on the face has its form
 } Section;
 
+typedef enum PartShown {
+    PART_HIDDEN = 0,
+    PART_SHOWN = 1,
+    PART_IN_FIGHT = 2,  // only in a fight, such as a weapon: how large each clip of one has its bones, down to nothing, says when
+} PartShown;
+
 typedef struct PartHead {
     Name name;
-    uint32_t shown;  // 1 if it is seen while nothing says otherwise; what is only there at times, such as a weapon, is 0
+    uint32_t shown;  // one of PartShown
     uint32_t vertices, joints, indices, sections;  // how many
     uint32_t head;      // the bone that the face it belongs to turns with, or NO_BONE
     Vector faces, top;  // the way that face looks, and the way its top is, as that bone has them
@@ -214,6 +220,7 @@ typedef struct ClipHead {
     float rate;               // frames a second
     float length;             // in seconds; no frame further on than the last one is needed for it
     uint32_t leaves_outfit;   // 1 if the outfit has clips of its own, and none for this one: then what only that outfit has is moved by no key: it swings, or stays as it was built
+    uint32_t fights;          // 1 if the game plays it in a fight
 } ClipHead;
 
 typedef enum TrackMoves {
@@ -357,17 +364,19 @@ typedef struct DrivingHead {
 } DrivingHead;
 
 typedef enum DrivenKind {
-    DRIVEN_STANDS = 0,       // the first of them, and only that one
+    DRIVEN_STANDS = 0,       // the first of them; and of those of a fight, the one they stand by there
     DRIVEN_SETS_OFF = 1,
     DRIVEN_GOES = 2,
     DRIVEN_STOPS = 3,
     DRIVEN_TURNS_BACK = 4,   // in their stride
     DRIVEN_TURNS_ROUND = 5,  // where they stand
+    DRIVEN_ACTS = 6,         // they attack or evade: where that takes them is the clip's alone, but for the way they begin it
 } DrivenKind;
 
 // One of the clips they are driven by. Its marks are one for each pose, and say which feet are down there and stay: 1 for the left, 2 for
 // the right.
 typedef struct DrivenHead {
+    Name state;           // as the game's controller calls it; in a fight and out of one there can be two of a name
     uint32_t clip;
     uint32_t kind, pace;  // what they do in it, and which pace it belongs to
     uint32_t poses;       // of one that goes round, without its last, which is its first again
@@ -389,6 +398,13 @@ typedef enum Wish {
     WISH_TURN_RIGHT = 64,
 } Wish;
 
+// What can be asked of them by a key that is pressed once: each is a trigger of the game's controller.
+typedef enum Press {
+    PRESS_ATTACK = 1,
+    PRESS_EVADE = 2,
+    PRESS_ALL = 3,
+} Press;
+
 // A place where one of the driven clips can be left for another. They stand by the clip they leave, and by the pose they leave it at.
 // Where they leave one clip for another, as the game's controller has it (Unity's transition). Those of one clip are in the order the game
 // tries them: the first that may be taken is.
@@ -396,7 +412,8 @@ typedef struct Crossing {
     uint32_t from;         // which clip,
     uint32_t first, last;  // from which pose of it to which,
     uint32_t played;       // once so many poses of it have been played since they went into it,
-    uint32_t when;         // for which wishes
+    uint32_t when;         // for which wishes,
+    uint32_t pressed;      // and only once this was pressed: one of Press, or 0 for nothing
     uint32_t to;
     uint32_t exits;        // 1: only just as that pose, the first, is passed
     float start, by;       // they go into the other so many seconds in, and so many more for each second they were into this one
@@ -423,6 +440,7 @@ typedef struct Character {
     const DrivingHead *driving;
     Driven *driven;
     const Crossing *crossings;
+    bool *put_away;  // of each bone, whether a clip of a fight puts away by it what is seen in one alone
 } Character;
 
 // What a file is to say of itself in its FileHead, and in words: "a character's".
@@ -446,9 +464,12 @@ uint64_t size_of_texture(const TextureHead *head);
 bool character_load(const char *path, const Character *defaults, Character *character, Reason *why);
 void character_free(Character *character);
 
-// Whether that section of a part is seen, and whether anything of the part is.
-bool section_is_seen(const Part *part, const Section *section);
-bool part_is_seen(const Part *part);
+// Whether that section of a part is ever seen, and whether anything of the part is: in a fight, or out of one.
+bool section_is_seen(const Part *part, const Section *section, bool fights);
+bool part_is_seen(const Part *part, bool fights);
+
+// Whether it is seen with its bones there: one that is seen in a fight alone is not while none of them has any size.
+bool part_is_there(const Part *part, const Matrix *places, bool fights);
 
 // Whether any shape is of that part, and a copy of the part's vertices, shifted by so much of each of the character's shapes.
 bool part_has_shapes(const Character *character, uint32_t part);

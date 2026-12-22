@@ -227,13 +227,17 @@ static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l
         on_mouse_input(window, (HRAWINPUT)l);
         return DefWindowProcW(handle, message, w, l);
     case WM_LBUTTONDOWN:
-        if (window->has_mouse)
+        if (window->has_mouse || window->viewer->takes_mouse) {
+            viewer_press_mouse(window->viewer, BUTTON_LEFT);
             return 0;
+        }
         on_left_button(window, (POINT){GET_X_LPARAM(l), GET_Y_LPARAM(l)});
         return 0;
     case WM_RBUTTONDOWN:
-        if (window->has_mouse)
+        if (window->has_mouse || window->viewer->takes_mouse) {
+            viewer_press_mouse(window->viewer, BUTTON_RIGHT);
             return 0;
+        }
         window->dragging = true;
         window->mouse = (POINT){GET_X_LPARAM(l), GET_Y_LPARAM(l)};
         SetCapture(handle);  // so that a drag goes on beyond the edge

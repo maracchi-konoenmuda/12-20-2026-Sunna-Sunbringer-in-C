@@ -12,12 +12,13 @@ typedef struct Outside {
     Vector *places;    // on the stage, of the vertices of all that is seen
     Vertex *shifted;   // to work with: room for the vertices of any part that has shapes
     bool known;        // whether the places are those of now
+    bool fights;       // they are in a fight now
 } Outside;
 
 bool outside_create(const Character *character, Outside *outside);  // false if there is no memory for it
 void outside_free(Outside *outside);
 
-void outside_moved(Outside *outside);  // they are no longer as they were
+void outside_moved(Outside *outside, bool fights);  // they are no longer as they were
 
 // How far that way from the point it has to be; nothing less than wanted.
 float outside_distance(Outside *outside, const Pose *pose, Vector point, Vector way, float wanted);

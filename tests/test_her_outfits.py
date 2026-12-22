@@ -46,9 +46,9 @@ class OutfitFile:
         self.materials = at
         at += self.material_count * len(made_up.material())
         self.parts = {}       # where the number of each material of a part stands,
-        self.seen = []        # which of them are to be seen,
+        self.seen = []        # which of them are to be seen, but for what is seen in a fight alone,
         self.carry = set()    # the bones on which something of those hangs,
-        self.untextured = []  # and their materials that lack a texture
+        self.untextured = []  # and the materials of all of these that lack a texture
         for _ in range(parts):
             at = self.read_part(at)
         for _ in range(shapes):
@@ -70,9 +70,10 @@ class OutfitFile:
         first_section = first_joint + joints * len(made_up.joint()) + 4 * indices
         numbers = [first_section + 12 * i + 8 for i in range(sections)]
         self.parts[called] = [number for number in numbers if self.numbers("I", number)[0] != made_up.NO_MATERIAL]
-        if shown and self.parts[called]:
-            self.seen.append(called)
+        if shown:
             self.untextured += [called for number in self.parts[called] if self.lacks_a_texture(self.numbers("I", number)[0])]
+        if shown == 1 and self.parts[called]:
+            self.seen.append(called)
             bones = [self.bones[self.numbers("I", first_joint + i * len(made_up.joint()))[0]] for i in range(joints)]
             for carried in struct.iter_unpack(f"<28x4H4f{size - 52}x", self.data[first_vertex:first_joint]):
                 self.carry.update(bones[joint] for joint, weight in zip(carried[:4], carried[4:]) if weight)
@@ -106,7 +107,7 @@ class OutfitFile:
         for _ in range(self.clip_count):
             name, why_not = self.name(at, 128), self.name(at + 320, 128)
             tracks, leaves = self.numbers("I", at + 464)[0], self.numbers("I", at + 476)[0]
-            at += 480
+            at += 484
             shared = False
             for _ in range(tracks):
                 moves, target, keys = self.numbers("3I", at)
