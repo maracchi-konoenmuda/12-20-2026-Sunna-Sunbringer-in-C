@@ -21,6 +21,9 @@ typedef struct Framing {
     float round;     // as below
     float above;
     float distance;
+    bool closely;    // it falls hardly behind that, however fast it goes
+    bool rises;      // it goes up with them as they leap
+    float leap;      // how high they are in one, in metres; below 0 if they are in none
 } Framing;
 
 typedef struct Camera {
@@ -30,6 +33,7 @@ typedef struct Camera {
     View view;       // whose point it looks at
     Vector at;       // that point, less shaken than they are
     Vector there;    // where it was when it was looked at last
+    float leap;      // and how high they were
     float lift;      // the owner looks so much higher than that, in metres
     bool moved;      // by the owner, since the view was picked
 

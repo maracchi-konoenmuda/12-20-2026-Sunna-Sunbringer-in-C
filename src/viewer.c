@@ -328,16 +328,19 @@ static Framing framing(const Viewer *viewer, View view)
 {
     // It goes up with a leap in a fight. A dance has a leap or two as well, and is seen from one height.
     const Outfit *shown = viewer->them.shown;
-    float lift = playing_fights(viewer->them.seen) ? frames_lift(&shown->frames, &shown->pose) : 0;
+    bool fights = playing_fights(viewer->them.seen);
+    float leap = frames_leap(&shown->frames, &shown->pose);
     if (view == VIEW_STAGE) {
         Vector at = stands_at(viewer);
-        at.y = camera_create().at.y + lift;
-        return (Framing){.at = at};
+        at.y = camera_create().at.y;
+        return (Framing){.at = at, .rises = fights, .leap = leap};
     }
     float shape = viewer->height ? (float)viewer->width / (float)viewer->height : 1;
     Framing now = frames_take(&shown->frames, &shown->pose, &viewer->them.seen->gazed, view, shape);
-    if (view == VIEW_WHOLE || view == VIEW_BACK)  // the others go with what they show
-        now.at.y += lift;
+    bool whole = view == VIEW_WHOLE || view == VIEW_BACK;
+    now.rises = fights && whole;
+    now.closely = fights && !whole;  // these go with what they show, and are so near that it would be out of the picture at once
+    now.leap = leap;
     return now;
 }
 
