@@ -10,7 +10,7 @@ both her dances and her moods among them, without a song yet, and you can look a
 ## Build
 
 You need 64-bit Windows 10 (1903 or later) or 11, and for the tests and the check of commits
-[Python](https://www.python.org/) 3.12 or newer. Fetch the compiler once; it is Clang, goes into `tools\llvm-mingw` (740 MB)
+[Python](https://www.python.org/) 3.12 or newer. Fetch the compiler once (a git worktree uses that of the main checkout); it is Clang, goes into `tools\llvm-mingw` (740 MB)
 and installs nothing. In PowerShell or a Command Prompt, in the project's folder:
 
 ```
@@ -114,7 +114,7 @@ The same check holds back a commit that changes the number of a limit in a test 
 .\build.cmd test NAME
 ```
 
-The second runs only the tests with NAME in their names, and lists them. Every test of the viewer runs it as it is, hidden, with a
+The second runs only the tests with NAME in their names, and lists them. Several run at once, and it ends with 1 if any fails (`tools/run_tests.py`). Every test of the viewer runs it as it is, hidden, with a
 script of what the owner would do, and looks at the picture and the report it gives back. They draw on the processor alone, so no graphics
 card is needed, and use characters made up of a few boxes (`tests/made_up.py`), so no game data is either. GitHub runs them too, for each pull request and on `main`
 (`.github/workflows/tests.yml`). Those in `tests/test_window.py` open the viewer's real window, which is never shown: nothing appears on your screen while they run.
@@ -187,6 +187,7 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 |---|---|
 | `get_compiler.ps1` | fetches the compiler |
 | `compile_shader.c` | compiles the shaders while the viewer is built |
+| `run_tests.py` | runs the tests, several at once |
 | `check_commit.py` | keeps game data out of commits, and has changed limits of tests told |
 | `extract_character.cmd`, `extract_character/` | take a character out of the game, into a data file; print a controller |
 | `compare_with_blender.py` | holds how a character moves against Blender |
