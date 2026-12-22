@@ -2,7 +2,8 @@
 
 The viewer stays with what the game's creators made. Sunna's seven faces in the game keep her eyes open; only her Happy mood, a clip that
 moves her arms as well, shuts them in a smile. The owner decided on 2026-12-20 to add an eighth face for her: her own Happy face, with
-both of her own wink shapes (`Fac_Eye_L_Wink`, `Fac_Eye_R_Wink`) shut.
+both of her own wink shapes (`Fac_Eye_L_Wink`, `Fac_Eye_R_Wink`) shut. Sunbringer has one made in the same way, of her own Happy face and
+wink shapes, which is not the game's either (#32).
 
 ## Considered options
 

@@ -99,7 +99,7 @@ static bool is_on(const Viewer *viewer, const Control *control)
     case DO_OUTFIT:
         return viewer->them.shown != viewer->them.outfits;
     case DO_STAGE:
-        return viewer->stage != STAGE_DREAM_WORLD || ((viewer->card.title == kOneStage || viewer->card.title == kBadStage) && card_is_seen(viewer));
+        return viewer->stage != STAGE_DREAM_WORLD || (viewer->card.of_stage && card_is_seen(viewer));
     case DO_SEE_WHOLE:
     case DO_SEE_UPPER:
     case DO_SEE_FACE:
@@ -164,6 +164,7 @@ static void tell(Viewer *viewer, const char *title, int64_t how_long)
 {
     viewer->card.title = title;
     viewer->card.until = viewer->time + how_long;
+    viewer->card.of_stage = false;
     if (viewer->width)  // or else once it is known how large everything is
         write_card(viewer);
 }
@@ -483,6 +484,7 @@ static void say_there_is_one_stage(Viewer *viewer)
         tell_more(&viewer->card.text, "It would be the background of an ultimate, and there is none for %s here.\n"
             "Who has one, and why not everybody: README.md, under \"Game data\".", viewer->them.worn->character.name);
     tell(viewer, bad ? kBadStage : kOneStage, kTold);
+    viewer->card.of_stage = true;
 }
 
 static void go_to_next_stage(Viewer *viewer)

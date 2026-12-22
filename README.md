@@ -5,7 +5,7 @@ you pick, and nothing by their own choice: how they look, move and sound comes f
 
 It is at its beginning: Sunna stands on a bright stage, in her default outfit, in Cuteness or in Tea Break, and does what you pick from all the clips the game has for her,
 both her dances and her moods among them, without a song yet, and you can look at her from any side. Sunbringer has a room of her own, in her default outfit or in Moonlit: her clips, moods and expressions are the game's too, and it has no
-dances for her. What it is to become is in
+dances for her. One expression is not the game's: "Happy, eyes shut" (**J**) is made here for each of them, out of their own happy face ([why](docs/adr/0002-a-happy-face-with-eyes-shut.md)). What it is to become is in
 [the spec](docs/spec-sunna-and-sunbringer-viewer.md); the words used for it are in [the glossary](GLOSSARY.md).
 
 ## Build

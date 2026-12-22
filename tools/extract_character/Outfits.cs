@@ -49,6 +49,20 @@ static partial class ExtractCharacter
         return all;
     }
 
+    // A clip made for an outfit that was left out does not say to wear that, and nobody goes along in it. Whether that is news.
+    static bool SayWhatIsNotThere(List<Clip> clips, List<Outfit> outfits)
+    {
+        var leftOut = clips.Where(c => c.Of != "" && c.Why != "" && !outfits.Any(o => o.Name == Words(c.Of))).ToList();
+        foreach (var clip in leftOut)
+        {
+            clip.Why = $"It is made for the {Words(clip.Of)} outfit, which could not be taken out of the game.";
+            clip.Of = "";
+            (clip.Frames, clip.GoesRound, clip.Rate, clip.Length) = (0, false, 0, 0);
+            clip.Tracks = [];
+        }
+        return leftOut.Count > 0;
+    }
+
     static Outfit OutfitOf(string name, Figure figure, Figure defaults, List<Clip> clips, List<Clip> own, string wanted, string called, uint checksum, Bundles bundles)
     {
         // The same thing is what the clips call the same: a bone by its path, a shape by its part's path and its own name.
