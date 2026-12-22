@@ -79,11 +79,11 @@ class RealWindow(HiddenRun):
         def late(report):
             count, of, longest = re.fullmatch(r"(\d+) of (\d+), longest (\S+) ms", self.report(report)["pictures late"]).groups()
             return int(count), int(of), float(longest)
-        self.do_in_window("resize 3840 2160\nreport before.txt\nplay 1.5\nreport after.txt\n")
+        self.do_in_window("resize 3840 2160\nreport before.txt\nplay 3\nreport after.txt\n")
         self.assertEqual(late("before.txt"), (0, 0, 0))
         self.assertNotIn("late", self.report("before.txt")["window title"])
         count, of, longest = late("after.txt")
-        self.assertGreater(count, 2)
+        self.assertGreater(count, 0)  # how many there are goes by the machine: with one or two processors, four pictures in all were seen
         self.assertLess(count, of)  # there is nothing the first could be late after
         self.assertGreater(longest, 25)
         self.assertRegex(self.report("after.txt")["window title"], rf"{count} of {of} pictures came late")
