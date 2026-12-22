@@ -233,9 +233,10 @@ static partial class ExtractCharacter
         a.Tracks.OrderBy(t => (t.Moves, t.Target)).Zip(b.Tracks.OrderBy(t => (t.Moves, t.Target)))
             .All(x => (x.First.Moves, x.First.Target) == (x.Second.Moves, x.Second.Target) && x.First.Keys.AsSpan().SequenceEqual(x.Second.Keys));
 
-    // Whether all that the one moves the other moves just so, and more besides. The game has some clips twice, and one of the two moves next to nothing of this figure.
+    // Whether all that the one moves the other moves just so, and more besides. The game has some clips twice, and one of the two moves next to nothing of this figure. The two
+    // are packed each by itself, so they may differ by a rounding.
     static bool IsPartOf(Clip one, Clip other) => one.Frames > 0 && AsLong(one, other) && one.Tracks.Count < other.Tracks.Count &&
-        one.Tracks.All(t => other.Tracks.Any(x => (x.Moves, x.Target) == (t.Moves, t.Target) && x.Keys.AsSpan().SequenceEqual(t.Keys)));
+        one.Tracks.All(t => other.Tracks.Any(x => (x.Moves, x.Target) == (t.Moves, t.Target) && x.Keys.Length == t.Keys.Length && x.Keys.Zip(t.Keys).All(k => MathF.Abs(k.First - k.Second) < 1e-6f)));
 
     static Clip ReadClip(string name, string rest, AnimationClip clip, Movable figure)
     {

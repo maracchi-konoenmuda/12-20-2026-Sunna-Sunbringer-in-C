@@ -75,11 +75,11 @@ static partial class ExtractCharacter
     {
         if (figure.InMenusAlone.Count == 0) return new();
         var needed = new HashSet<Transform>();
-        foreach (var joint in figure.Parts.Except(figure.InMenusAlone).SelectMany(x => x.Joints))
+        foreach (var joint in figure.Parts.Where(x => x.Shown).SelectMany(x => x.Joints))
             for (var at = joint; at != null && needed.Add(at); at = Parent(at)) { }
         var own = Enumerable.Range(0, figure.Bones.Count).Where(i => !needed.Contains(figure.Bones[i])).ToHashSet();
         var first = own.Where(i => !own.Contains(figure.Bones.IndexOf(Parent(figure.Bones[i])))).ToList();
-        if (figure.InMenusAlone.Any(part => !part.Joints.All(joint => own.Contains(figure.Bones.IndexOf(joint))))) throw Wrong("what she has in the menus alone hangs on her as well");
+        if (figure.InMenusAlone.Any(part => !part.Joints.All(joint => own.Contains(figure.Bones.IndexOf(joint))))) throw Wrong("something that is always seen hangs on what she has in the menus alone");
         var parents = ParentsOf(figure.Bones);
         var look = figure.InMenusAlone.SelectMany(x => x.Joints).Select(joint => figure.Bones.IndexOf(joint)).Distinct().ToArray();
         var seen = Enumerable.Range(0, clips.Count).Where(c => clips[c].Group == "In menus" && clips[c].Frames > 0 && PlacesIn(clips[c], figure.Bones, parents, look).Any(pose => pose.Any(at => at.Y > 0))).ToList();
