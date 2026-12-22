@@ -28,36 +28,60 @@ static bool outfit_create(const char *file, const Character *defaults, Outfit *o
 }
 
 // What "NAME.Some-Dress.outfit" has is called "Some Dress".
-static void name_by_file(Outfit *outfit, size_t stem)
+static void name_by_file(const char *file, Name *called)
 {
-    const char *name = outfit->file + stem + 1;
-    int length = (int)(strrchr(name, '.') - name);
-    snprintf(outfit->name.text, NAME_SIZE, "%.*s", length, name);
-    for (char *letter = outfit->name.text; *letter; letter++)
+    const char *end = strrchr(file, '.'), *name = end;
+    while (name[-1] != '.')
+        name--;
+    snprintf(called->text, NAME_SIZE, "%.*s", (int)(end - name), name);
+    for (char *letter = called->text; *letter; letter++)
         *letter = *letter == '-' ? ' ' : *letter;
+}
+
+// One more form, with all her outfits. False if she cannot be used; her default outfit then says why.
+static bool form_create(const char *file, Somebody *them)
+{
+    Form *form = &them->forms[them->form_count++];
+    Outfit *defaults = form->outfits = &them->outfits[them->outfit_count++];
+    form->outfit_count = 1;
+    defaults->form = form;
+    if (!outfit_create(file, nullptr, defaults))
+        return false;
+    snprintf(form->name.text, NAME_SIZE, "%s", defaults->character.name);
+    int files = game_data_outfits(file, form->outfit_files, &them->left_out);
+    for (int i = 0; i < files; i++) {
+        Outfit *outfit = &form->outfits[form->outfit_count++];
+        them->outfit_count++;
+        if (outfit_create(form->outfit_files[i], &defaults->character, outfit))
+            playing_join(&defaults->playing, &outfit->playing);
+        else
+            name_by_file(form->outfit_files[i], &outfit->name);
+        outfit->form = form;
+    }
+    return true;
 }
 
 bool somebody_create(const char *assets, const char *character, Somebody *them)
 {
-    *them = (Somebody){.worn = them->outfits, .shown = them->outfits, .outfit_count = 1, .seen = &them->outfits[0].playing, .game_data = game_data_find(assets, character)};
+    memset(them, 0, sizeof *them);  // it is too large to be made elsewhere first
+    them->worn = them->shown = them->outfits;
+    them->seen = &them->outfits[0].playing;
+    them->game_data = game_data_find(assets, character);
     if (!them->game_data.found)
         return false;
-    Outfit *defaults = &them->outfits[0];
-    if (!outfit_create(them->game_data.file, nullptr, defaults)) {
-        Reason why = defaults->why_not;
+    if (!form_create(them->game_data.file, them)) {
+        Reason why = them->outfits[0].why_not;
         somebody_refuse(them, why.text);
         return false;
     }
-    size_t largest = recording_size(&defaults->character);
-    int files = game_data_outfits(&them->game_data, them->outfit_files, &them->left_out);
-    for (int i = 0; i < files; i++) {
-        Outfit *outfit = &them->outfits[them->outfit_count++];
-        if (!outfit_create(them->outfit_files[i], &defaults->character, outfit)) {
-            name_by_file(outfit, strlen(them->game_data.file) - strlen(".character"));
-            continue;
-        }
-        playing_join(&defaults->playing, &outfit->playing);
-        if (recording_size(&outfit->character) > largest)
+    int files = game_data_forms(them->game_data.file, them->form_files, &them->left_out);
+    for (int i = 0; i < files; i++)
+        if (!form_create(them->form_files[i], them))
+            name_by_file(them->form_files[i], &them->forms[them->form_count - 1].name);
+    size_t largest = 0;
+    for (int i = 0; i < them->outfit_count; i++) {
+        const Outfit *outfit = &them->outfits[i];
+        if (outfit_can_be_worn(outfit) && recording_size(&outfit->character) > largest)
             largest = recording_size(&outfit->character);
     }
     if (!replay_create(largest, &them->replay)) {
@@ -72,7 +96,7 @@ void somebody_free(Somebody *them)
 {
     backdrop_free(&them->backdrop);
     replay_free(&them->replay);
-    for (int i = them->outfit_count; i-- > 0;)  // the default one last, as the others have much of it
+    for (int i = them->outfit_count; i-- > 0;)  // a default one after the others, as they have much of it
         outfit_free(&them->outfits[i]);
 }
 
@@ -86,24 +110,52 @@ void somebody_refuse(Somebody *them, const char *why)
 
 Outfit *somebody_next_outfit(Somebody *them)
 {
-    int now = (int)(them->worn - them->outfits), next = now;
+    const Form *form = them->worn->form;
+    int next = (int)(them->worn - form->outfits);
     do
-        next = (next + 1) % them->outfit_count;
-    while (!outfit_can_be_worn(&them->outfits[next]));
-    return &them->outfits[next];
+        next = (next + 1) % form->outfit_count;
+    while (!outfit_can_be_worn(&form->outfits[next]));
+    return &form->outfits[next];
 }
 
-Outfit *somebody_outfit_named(Somebody *them, const char *name)
+static Outfit *outfit_named(const Form *form, const char *name)
 {
-    for (int i = 0; i < them->outfit_count; i++)
-        if (!strcmp(them->outfits[i].name.text, name))
-            return &them->outfits[i];
+    for (int i = 0; i < form->outfit_count; i++)
+        if (!strcmp(form->outfits[i].name.text, name))
+            return &form->outfits[i];
+    return nullptr;
+}
+
+Outfit *somebody_outfit_named(Somebody *them, const char *name) { return outfit_named(them->worn->form, name); }
+
+static Outfit *dressed_alike(const Somebody *them, const Form *form)
+{
+    Outfit *alike = outfit_named(form, them->worn->name.text);
+    return alike && outfit_can_be_worn(alike) ? alike : form->outfits;
+}
+
+Outfit *somebody_next_form(Somebody *them)
+{
+    int now = (int)(them->worn->form - them->forms), next = now;
+    do
+        next = (next + 1) % them->form_count;
+    while (!outfit_can_be_worn(them->forms[next].outfits));
+    return next == now ? them->worn : dressed_alike(them, &them->forms[next]);
+}
+
+Outfit *somebody_form_named(Somebody *them, const char *name)
+{
+    for (int i = 0; i < them->form_count; i++)
+        if (!strcmp(them->forms[i].name.text, name))
+            return dressed_alike(them, &them->forms[i]);
     return nullptr;
 }
 
 void somebody_wear(Somebody *them, Outfit *outfit)
 {
-    if (outfit != them->worn)
+    if (outfit->form != them->worn->form)
+        playing_become(&them->worn->playing, &outfit->playing);
+    else if (outfit != them->worn)
         playing_dress(&them->worn->playing, &outfit->playing);
     them->worn = outfit;
     somebody_show(them);

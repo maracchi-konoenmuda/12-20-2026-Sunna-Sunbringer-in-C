@@ -86,32 +86,44 @@ void game_data_refuse(GameData *data, const char *why)
         data->file, why);
 }
 
-int game_data_outfits(const GameData *data, char files[MOST_OUTFITS][LONGEST_FILE], Reason *left_out)
+// Those are called an outfit or a form, and the first of them, which is that file's own, the default one or their own.
+static int find_beside(const char *whose, const char *called, const char *first, int most, char files[][LONGEST_FILE], Reason *left_out)
 {
     char wanted[LONGEST_FILE + 16];
-    int folder = (int)(strrchr(data->file, '\\') + 1 - data->file), stem = (int)(strrchr(data->file, '.') - data->file), count = 0;
-    snprintf(wanted, sizeof wanted, "%.*s.*.outfit", stem, data->file);
+    int folder = (int)(strrchr(whose, '\\') + 1 - whose), stem = (int)(strrchr(whose, '.') - whose), count = 0;
+    snprintf(wanted, sizeof wanted, "%.*s.*.%s", stem, whose, called);
     WIN32_FIND_DATAA file;
     HANDLE search = FindFirstFileA(wanted, &file);
     if (search == INVALID_HANDLE_VALUE)
         return 0;
     do {
-        if (file.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+        const char *rest = file.cFileName + stem - folder + 1;
+        if (file.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY || strchr(rest, '.') != strrchr(rest, '.'))  // that is of one of their forms
             continue;
         if (folder + strlen(file.cFileName) >= LONGEST_FILE) {
-            tell_more(left_out, "The outfit in %s is left out: with its folder that name is too long, by %d letters.", file.cFileName,
+            tell_more(left_out, "The %s in %s is left out: with its folder that name is too long, by %d letters.", called, file.cFileName,
                 folder + (int)strlen(file.cFileName) - LONGEST_FILE + 1);
             continue;
         }
-        if (count == MOST_OUTFITS) {
-            tell_more(left_out, "The outfit in %s is left out: there is room for no more than %d outfits besides the default one.", file.cFileName, MOST_OUTFITS);
+        if (count == most) {
+            tell_more(left_out, "The %s in %s is left out: there is room for no more than %d %ss besides %s one.", called, file.cFileName, most, called, first);
             continue;
         }
         int at = count++;
         for (; at && _stricmp(files[at - 1] + folder, file.cFileName) > 0; at--)
             strcpy(files[at], files[at - 1]);
-        snprintf(files[at], LONGEST_FILE, "%.*s%s", folder, data->file, file.cFileName);
+        snprintf(files[at], LONGEST_FILE, "%.*s%s", folder, whose, file.cFileName);
     } while (FindNextFileA(search, &file));
     FindClose(search);
     return count;
+}
+
+int game_data_outfits(const char *whose, char files[MOST_OUTFITS][LONGEST_FILE], Reason *left_out)
+{
+    return find_beside(whose, "outfit", "the default", MOST_OUTFITS, files, left_out);
+}
+
+int game_data_forms(const char *whose, char files[MOST_FORMS - 1][LONGEST_FILE], Reason *left_out)
+{
+    return find_beside(whose, "form", "their own", MOST_FORMS - 1, files, left_out);
 }

@@ -465,3 +465,29 @@ void playing_dress(const Playing *worn, Playing *playing)
     driving_follow(worn->drives, playing->drives);
     playing->driven = driving_moment(&playing->driving, playing->shown);
 }
+
+void playing_become(Playing *worn, Playing *playing)
+{
+    float facing = facing_now(worn);
+    bool looks = worn->gaze.on && gaze_is_possible(playing->character);
+    for (Playing *one = playing; one; one = outfit_after(one, playing)) {
+        // How it hung on her as she was seen last goes with her to where she is now.
+        stand_there(one, one->time, &one->seen);
+        swing_show(&one->swing, one->clip, one->swung, one->time, &one->seen);
+        swing_let_go(&one->swing, one->clip, &one->seen, one->swung);
+        memcpy(one, worn, offsetof(Playing, character));
+        one->swung->step = worn->swung->step;
+        one->picked = one->arrived = one->began = one->time;
+        one->held = one->leaves = one->cut_short = false;
+        one->down[0] = one->down[1] = true;
+        one->spot.turned = facing;
+        one->gaze = looks ? worn->gaze : (Gaze){};
+        one->is_driven = worn->is_driven && driving_go_on(&one->driving, &worn->driving, worn->drives, one->drives);
+        one->clip = one->is_driven ? driving_clip(&one->driving, one->drives) : clip_find(one->character, CLIP_STAND, 0);
+        const Clip *expression = alike_clip(worn->character, one->character, worn->expression.clip);
+        expression_begin(one->character, expression, worn->expression.since, &one->expression);
+        arrive(one);
+    }
+    if (playing->is_driven)
+        show_driven(playing);
+}

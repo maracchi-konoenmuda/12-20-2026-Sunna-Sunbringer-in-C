@@ -73,6 +73,10 @@ bool driving_can(const Character *character);           // whether they can be d
 // Begins, at that spot: they are in that pose, and were in the other so many seconds ago, both neither turned nor moved.
 void driving_begin(Driving *driving, Spot spot, const Pose *now, const Pose *near, float apart, DrivingState *state);
 
+// Goes on where somebody else was driven, by clips of their own, and as was asked of them: at that pace, and as far into a stride as they were. False if they
+// were not to go on, or there is no clip for it: then nobody is driven.
+bool driving_go_on(Driving *driving, const Driving *others, const DrivingState *was, DrivingState *state);
+
 void driving_ask(DrivingState *state, Asked asked);
 
 // In how many seconds they are to go over into another clip, as things are now, and by which crossing. Whoever lets something swing on them lets go

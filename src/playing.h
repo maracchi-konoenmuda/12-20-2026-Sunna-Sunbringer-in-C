@@ -76,3 +76,7 @@ void playing_take(Playing *playing, Pose *pose);  // how they are now
 
 // They change from the outfit that is worn into another that was joined to it: that has done all of it too, so it is as if it had been worn all along.
 void playing_dress(const Playing *worn, Playing *playing);
+
+// They change into another form in one of her outfits, who shares no clip with them and did nothing meanwhile. She stands where they are and faces as they do; or, if they are driven,
+// she is where they are and as fast. She has the same expression, if there is one of that name for her, and looks at the camera if they do.
+void playing_become(Playing *worn, Playing *playing);

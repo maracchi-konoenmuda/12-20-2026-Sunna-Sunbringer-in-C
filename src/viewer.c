@@ -34,6 +34,11 @@ static void outfit_label(const Viewer *viewer, char label[NAME_SIZE])
     snprintf(label, NAME_SIZE, "Outfit: %.*s", NAME_SIZE - 9, viewer->them.shown->name.text);
 }
 
+static void form_label(const Viewer *viewer, char label[NAME_SIZE])
+{
+    snprintf(label, NAME_SIZE, "Form: %.*s", NAME_SIZE - 7, viewer->them.shown->form->name.text);
+}
+
 static void add_controls(Viewer *viewer)
 {
     Controls *controls = &viewer->controls;
@@ -62,6 +67,11 @@ static void add_controls(Viewer *viewer)
         char label[NAME_SIZE];
         outfit_label(viewer, label);
         controls_add(controls, nullptr, label, 'V', DO_OUTFIT, nullptr);
+    }
+    if (somebody_next_form(&viewer->them) != viewer->them.worn) {
+        char label[NAME_SIZE];
+        form_label(viewer, label);
+        controls_add(controls, nullptr, label, 'Q', DO_FORM, nullptr);
     }
     controls_add(controls, nullptr, viewer_has_stage(viewer, STAGE_ULTIMATE) ? "Ultimate stage" : "One stage only", 'B', DO_STAGE, nullptr);
     controls_add(controls, nullptr, "All clips", 'L', DO_LIST, nullptr);
@@ -97,7 +107,9 @@ static bool is_on(const Viewer *viewer, const Control *control)
     case DO_LOOK:
         return viewer->them.seen->gaze.on;
     case DO_OUTFIT:
-        return viewer->them.shown != viewer->them.outfits;
+        return viewer->them.shown != viewer->them.shown->form->outfits;
+    case DO_FORM:
+        return viewer->them.shown->form != viewer->them.forms;
     case DO_STAGE:
         return viewer->stage != STAGE_DREAM_WORLD || (viewer->card.of_stage && card_is_seen(viewer));
     case DO_SEE_WHOLE:
@@ -177,16 +189,23 @@ static void fit_card(Viewer *viewer)
         write_card(viewer);
 }
 
-// Its button says which outfit is seen.
-static void name_outfit(Viewer *viewer)
+static void name_control(Viewer *viewer, Key key, const char *label)
 {
-    char label[NAME_SIZE];
-    Control *control = controls_by_key(&viewer->controls, 'V');
-    outfit_label(viewer, label);
+    Control *control = controls_by_key(&viewer->controls, key);
     if (control && strcmp(control->label.text, label)) {
         strcpy(control->label.text, label);
         lay_out(viewer);
     }
+}
+
+// Their buttons say which outfit and which form is seen.
+static void name_what_is_seen(Viewer *viewer)
+{
+    char label[NAME_SIZE];
+    outfit_label(viewer, label);
+    name_control(viewer, 'V', label);
+    form_label(viewer, label);
+    name_control(viewer, 'Q', label);
 }
 
 // Sees to it that the buttons, the list and the card show what is so.
@@ -195,7 +214,7 @@ static void repaint(Viewer *viewer)
     if (!somebody_is_there(&viewer->them))
         return;
     Controls *controls = &viewer->controls;
-    name_outfit(viewer);
+    name_what_is_seen(viewer);
     for (int i = 0; i < controls->count; i++)
         controls->all[i].on = is_on(viewer, &controls->all[i]);
     bool over_list = area_holds(viewer->list.area, viewer->mouse_x, viewer->mouse_y);
@@ -218,10 +237,10 @@ static const Clip *clip_named(const Character *character, const char *name)
     return nullptr;
 }
 
-// Each choice is this character's own.
+// Each choice is this character's own, whichever form they are.
 static void name_choice(const Viewer *viewer, const char *what, char name[CHOICE_SIZE])
 {
-    snprintf(name, CHOICE_SIZE, "%s of %s", what, viewer->them.worn->character.name);
+    snprintf(name, CHOICE_SIZE, "%s of %s", what, somebody_name(&viewer->them));
 }
 
 static void choose(Viewer *viewer, const char *what, const char *value)
@@ -249,7 +268,17 @@ static void remember(Viewer *viewer)
     choose(viewer, "list", viewer->list.open ? "open" : "shut");
 }
 
-// Has them go on in that outfit, and the buttons and the list be for it.
+// The list says of a clip what becomes of it in each outfit of the form that they are.
+static void have_list_know_outfits(Viewer *viewer)
+{
+    const Form *form = viewer->them.worn->form;
+    viewer->list.outfit_count = 0;
+    for (int i = 0; i < form->outfit_count; i++)
+        if (outfit_can_be_worn(&form->outfits[i]))
+            clip_list_knows_outfit(&viewer->list, &form->outfits[i].playing.swing);
+}
+
+// Has them go on in that outfit, be it another form's, and the buttons and the list be for it.
 static void wear(Viewer *viewer, Outfit *outfit)
 {
     if (outfit == viewer->them.worn)
@@ -262,12 +291,33 @@ static void wear(Viewer *viewer, Outfit *outfit)
         return;
     }
     somebody_wear(&viewer->them, outfit);
+    have_list_know_outfits(viewer);
     controls_clear(&viewer->controls);
     add_controls(viewer);
     lay_out(viewer);
 }
 
-// Which one they are to wear, and if that is not there, or any cannot be used, what of it the owner is told.
+// Which form they are to be, and if she is not there, or any cannot be used, what of it the owner is told.
+static void take_up_form(Viewer *viewer, Reason *told)
+{
+    Somebody *them = &viewer->them;
+    char name[CHOICE_SIZE];
+    name_choice(viewer, "form", name);
+    const char *chosen = choices_get(&viewer->choices, name);
+    Outfit *there = *chosen ? somebody_form_named(them, chosen) : them->worn;
+    for (int i = 0; i < them->form_count; i++) {
+        const Outfit *defaults = them->forms[i].outfits;
+        if (!outfit_can_be_worn(defaults))
+            tell_more(told, "The file of the form %s cannot be used:\n%s\nWhat is wrong: %.300s\nHow to make it anew: README.md, under \"Game data\".",
+                them->forms[i].name.text, defaults->file, defaults->why_not.text);
+    }
+    if (!there)
+        tell_more(told, "The file of the form %s is not there any more. How to make it anew: README.md, under \"Game data\".", chosen);
+    if (there && outfit_can_be_worn(there))
+        wear(viewer, there);
+}
+
+// Which one they are to wear, and the same of that.
 static void take_up_outfit(Viewer *viewer, Reason *told)
 {
     Somebody *them = &viewer->them;
@@ -276,7 +326,7 @@ static void take_up_outfit(Viewer *viewer, Reason *told)
     const char *chosen = choices_get(&viewer->choices, name);
     Outfit *outfit = *chosen ? somebody_outfit_named(them, chosen) : them->worn;
     for (int i = 0; i < them->outfit_count; i++)
-        if (!outfit_can_be_worn(&them->outfits[i]))
+        if (!outfit_can_be_worn(&them->outfits[i]) && &them->outfits[i] != them->outfits[i].form->outfits)
             tell_more(told, "The file of the outfit %s cannot be used:\n%s\nWhat is wrong: %.300s\nHow to make it anew: README.md, under \"Game data\".",
                 them->outfits[i].name.text, them->outfits[i].file, them->outfits[i].why_not.text);
     if (*them->left_out.text)
@@ -509,6 +559,15 @@ static void go_to_next_outfit(Viewer *viewer)
     choose(viewer, "outfit", viewer->them.worn->name.text);
 }
 
+// The other form comes in the outfit that is called as theirs, if she has one.
+static void go_to_next_form(Viewer *viewer)
+{
+    go_live(viewer);
+    wear(viewer, somebody_next_form(&viewer->them));
+    choose(viewer, "form", viewer->them.worn->form->name.text);
+    choose(viewer, "outfit", viewer->them.worn->name.text);
+}
+
 static void do_deed(Viewer *viewer, const Control *control, Key by)
 {
     switch (control->deed) {
@@ -527,6 +586,9 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         break;
     case DO_OUTFIT:
         go_to_next_outfit(viewer);
+        break;
+    case DO_FORM:
+        go_to_next_form(viewer);
         break;
     case DO_STAGE:
         go_to_next_stage(viewer);
@@ -712,7 +774,9 @@ bool viewer_touch(Viewer *viewer, int x, int y)
 
 void viewer_create(Viewer *viewer, const char *assets, const char *character, const char *choices)
 {
-    *viewer = (Viewer){.camera = camera_create(), .mouse_x = -1, .mouse_y = -1};
+    memset(viewer, 0, sizeof *viewer);  // it is too large to be made elsewhere first
+    viewer->camera = camera_create();
+    viewer->mouse_x = viewer->mouse_y = -1;
     choices_read(choices, &viewer->choices);
     Somebody *them = &viewer->them;
     bool there = somebody_create(assets, character, them);
@@ -720,16 +784,16 @@ void viewer_create(Viewer *viewer, const char *assets, const char *character, co
         somebody_refuse(them, "there is no memory for it.");
         there = false;
     }
-    for (int i = 0; there && i < them->outfit_count; i++)
-        if (outfit_can_be_worn(&them->outfits[i]))
-            clip_list_knows_outfit(&viewer->list, &them->outfits[i].playing.swing);
     look(viewer);
     if (!there)
         return;
+    have_list_know_outfits(viewer);
     Reason told = {};
     add_controls(viewer);
+    take_up_form(viewer, &told);
+    bool no_form = *told.text;
     take_up_outfit(viewer, &told);
-    const char *title = *told.text ? "An outfit cannot be worn" : kBadStage;
+    const char *title = no_form ? "A form is not there" : *told.text ? "An outfit cannot be worn" : kBadStage;
     if (*them->no_backdrop.text)
         say_what_is_wrong_with_the_stage(viewer, &told);
     if (*told.text) {
