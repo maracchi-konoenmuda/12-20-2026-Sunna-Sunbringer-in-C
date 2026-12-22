@@ -412,9 +412,11 @@ void playing_take(Playing *playing, Pose *pose)
 
 // ---- In another outfit ----
 
-// As stand_there has them, so many microseconds ago.
+// As stand_there has them, so many microseconds ago; if they were not there yet, as they were at first.
 static void stood_there(Playing *playing, int64_t ago, Pose *pose)
 {
+    if (ago > playing->time)
+        ago = playing->time;
     if (playing->is_driven) {
         driving_take(&playing->driving, playing->drives, (float)ago / 1e6f, pose);
     } else {
@@ -459,12 +461,34 @@ static float recall_driven(Playing *playing, float apart)
     return (float)kNear / 1e6f;
 }
 
-// What swung in the one clip and is keyed in the next, which neither can tell, is in now and near as it hangs at rest. That takes a while: so only if
-// it is anything that the other outfit has not.
-static void hang_over(Playing *playing, const Alike *alike, const Clip *clip, const Clip *next)
+// What swings in that clip and was keyed in one that they left, before the one of that number, hangs where it came to rest as this clip began. Where something is in its way
+// that has it stay on one side: a strap that her arm is pressed against hangs before the arm or behind it. The other outfit cannot tell, if it has no such thing.
+static void hang_as_it_began(Playing *playing, const Alike *alike, const Clip *clip, int before)
 {
+    const Swing *swing = &playing->swing;
+    bool any = false;
+    for (int i = MOST_LEFT; i-- > before;) {
+        const Moment *moment = &playing->left[i].moment;
+        if (!moment->clip || !swing_hands_over(swing, clip, moment->clip, alike))
+            continue;
+        pose_take(playing->character, moment, &playing->next);
+        swing_recall(swing, moment->clip, &playing->next, playing->swung);
+        any = true;
+    }
+    if (!any)
+        return;
+    pose_take(playing->character, &(Moment){.clip = clip, .round = 1}, &playing->next);
+    swing_rest(swing, clip, &playing->next, &playing->seen, playing->swung);
+}
+
+// What swung in the clip they left, by its number, and is keyed in the next, which neither can tell, is in now and near as it hangs at rest. That takes a while: so only
+// if it is anything that the other outfit has not.
+static void hang_over(Playing *playing, const Alike *alike, int which, const Clip *next)
+{
+    const Clip *clip = playing->left[which].moment.clip;
     if (!swing_hands_over(&playing->swing, clip, next, alike))
         return;
+    hang_as_it_began(playing, alike, clip, which + 1);
     pose_copy(playing->character, &playing->now, &playing->next);
     swing_rest(&playing->swing, clip, &playing->next, &playing->seen, playing->swung);
     swing_hand_over(&playing->swing, clip, next, &playing->next, &playing->now);
@@ -489,7 +513,7 @@ static float as_they_left(Playing *playing, const Alike *alike)
         apart = recall_driven(playing, apart);
     for (; which; which--) {
         const Left *then = &left[which - 1];
-        hang_over(playing, alike, left[which].moment.clip, which - 1 == driven ? clip_find(character, CLIP_STAND, 0) : then->moment.clip);
+        hang_over(playing, alike, which, which - 1 == driven ? clip_find(character, CLIP_STAND, 0) : then->moment.clip);
         if (which - 1 == driven) {
             apart = recall_driven(playing, apart);
             continue;
@@ -499,7 +523,7 @@ static float as_they_left(Playing *playing, const Alike *alike)
         passage_take(character, &playing->passage, then->into, &playing->now);
         passage_take(character, &playing->passage, then->into - apart, &playing->near);
     }
-    hang_over(playing, alike, left[0].moment.clip, playing->clip);
+    hang_over(playing, alike, 0, playing->clip);
     return apart;
 }
 
@@ -520,9 +544,9 @@ void playing_dress(Playing *from, Playing *to)
     for (int i = 0; i < MOST_LEFT; i++)
         to->left[i].moment.clip = alike_clip(from->character, character, from->left[i].moment.clip);
 
+    to->swung->step = from->swung->step;
     // If they were in this outfit since the passage began, it has been laid there already, and knows more than the clips.
     if (is_passing(from) && !same_passage) {
-        to->swung->step = from->swung->step;
         float apart = as_they_left(to, &alike);
         if (to->is_driven) {
             driving_begin(&to->driving, to->spot, &to->now, &to->near, apart, to->drives);
@@ -531,8 +555,10 @@ void playing_dress(Playing *from, Playing *to)
             lay_passage(to, apart, clip, from->passage.seconds);
         }
     }
-    if (!same_passage)
+    if (!same_passage) {
         passage_dress(&alike, &from->passage, &to->passage);
+        hang_as_it_began(to, &alike, clip, 0);
+    }
     expression_dress(&alike, &from->expression, &to->expression);
     if (to->is_driven) {
         driving_dress(&to->driving, &alike, from->drives, same_passage, to->drives);

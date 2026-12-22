@@ -14,8 +14,8 @@ import test_gaze
 import test_playing
 import test_time
 from hidden_run import VIEWER, HiddenRun
-from made_up import (DANCE, NO_BONE, POSITION, ROTATION, SHAPE, STAND, bone, box, character, clip, cloth, joint, material, part, plain, point,
-                     sealed, shape, track, with_tracks, worn)
+from made_up import (DANCE, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SHAPE, STAND, body, bone, box, character, clip, cloth, joint, material, part, plain,
+                     point, sealed, shape, track, with_tracks, worn)
 
 RED, BLUE = (255, 0, 0), (0, 0, 255)
 SAME = ("clip", "moment", "passing into it", "facing", "place", "driven", "marks on the ground", "looks at the camera", "expression")
@@ -82,6 +82,36 @@ def with_pendants():
                       cloths=[cloth("second", [point(3, to_pose=0), point(3, 0, end, to_pose=0)], **hangs), swings],
                       outfit="Blue", over=(default, [[0, 1, 2, -1, -1], [0], [], [0, 1]]))
     return default, other
+
+
+def with_rails():
+    """In her outfit Blue two pendants hang from her, each where a rail is in its way; as she stands, to the left of it. The first rail is on her arm. Each of two moods begins by taking
+    the first pendant into it, a little to one side: the one to the left and the other to the right. Then it lets go of it, so that it is pressed out there, and her arm follows by
+    5 cm, which is further than the mood had taken it. As the mood ends it takes it further to that side. The second pendant is touched only as the mood to the right begins: that
+    takes it to the right of its rail. Her dance leaves both where they are. From each clip to the next her hand goes half a metre, so that every passage takes as long as any does,
+    whichever outfit she wears."""
+    end, small, hand = (0, -0.3, 0), box((-0.02, -0.02, -0.02), (0.02, 0.02, 0.02)), lambda up: track(POSITION, 1, (0.6, 0.5 * up, 0))
+    into, out, over = (30, 5, 5, 5, 5, 5), (60, 60, 60, 40, 20, 0), (30, 20, 20, 20, 20, 20)
+    clips, held = [clip("stand", STAND, [hand(0)], 2), clip("dance", DANCE, [hand(1)], 2)], [[track(ROTATION, strap, turn(-30)) for strap in (3, 5)], []]
+
+    def taken(strap, side, angles):
+        return track(ROTATION, strap, *[turn(side * angle) for angle in angles])
+    for name, side in (("left", -1), ("right", 1)):
+        follows = track(POSITION, 2, *[(side * far, 0.75, 0) for far in (0, 0.02, 0.05, 0.05, 0.02, 0)])
+        clips += [clip(f"{name}, start", MOOD, [hand(1)], 6, goes_round=0, then=len(clips) + 1), clip(f"{name}, loop", OTHER, [hand(0), follows], 6, rate=2.5, then=len(clips) + 2),
+                  clip(f"{name}, end", OTHER, [hand(1)], 6, goes_round=0)]
+        held += [[taken(3, side, into), *[taken(5, 1, over)] * (side > 0)], [], [taken(3, side, out)]]
+    bones = [bone("hip", -1, (0, 0.5, 0)), bone("hand", 0, (0.6, 0, 0)), bone("arm", 0, (0, 0.75, 0))]
+    parts = [part("glove", *small, joints=[joint(1)])]
+    default = character(bones=bones, parts=parts, clips=clips)
+
+    def pendant(strap, on, x, y):
+        return cloth(f"pendant {strap}", [point(strap), point(strap, 0, end)], [body(on, (x, y, -0.3), 0.1, (x, y, 0.3), 0.1)], weight=1)
+    blue = character(textures=[], bones=[*bones, bone("strap", 0, (0, 1, 0)), bone("bell", 3, end), bone("second strap", 0, (-0.6, 1, 0)), bone("second bell", 5, end)],
+                     parts=[*parts, part("bell", *small, joints=[joint(4)]), part("second bell", *small, joints=[joint(6)])],
+                     clips=[worn(one, *keys) for one, keys in zip(clips, held)], cloths=[pendant(3, 2, -0.01, 0), pendant(5, 0, -0.61, 0.75)],
+                     outfit="Blue", over=(default, [[0, 1, 2, -1, -1, -1, -1], [0], [], range(len(clips))]))
+    return default, blue
 
 
 def with_a_tie():
@@ -317,10 +347,10 @@ class WhatTheOutfitLeftHasNot(Outfits):
 
 
 class WhatSwings(Outfits):
-    def film(self, script, seconds, who):
+    def film(self, script, seconds, who, *options, outfit=None):
         names = range(round(seconds * 100) + 1)
-        self.after(script + "".join(f"report {i}.txt\nwait 0.01\n" for i in names), who)
-        self.assertEqual(self.report("now.txt")["outfit"], "Blue" if "press V" in script else "Default")
+        self.after(script + "".join(f"report {i}.txt\nwait 0.01\n" for i in names), who, *options)
+        self.assertEqual(self.report("now.txt")["outfit"], outfit or ("Blue" if "press V" in script else "Default"))
         return [self.report(f"{i}.txt") for i in names]
 
     def test_what_both_have_swings_on_as_it_did(self):
@@ -339,6 +369,34 @@ class WhatSwings(Outfits):
         for before, now in zip(film, film[1:]):
             self.assertLess(math.dist(self.at(before, "second bell"), self.at(now, "second bell")), 0.04)  # she goes at 1.9 m/s at most
             self.assertLess(self.at(now, "second bell")[1], 1.45)
+
+    def test_nothing_flies_off_as_the_viewer_opens_in_an_outfit(self):
+        """It opens in the one that was worn last. Nor if she is changed in the very first moment, which has none before it that tells how fast she goes."""
+        who = with_rails()
+        self.after("press V\n", who, "--choices", "kept.txt")
+        for script, *options in (("", "--choices", "kept.txt"), ("press V\n",), ("wait 0.003\npress V\n",)):
+            with self.subTest(script=script, options=options):
+                for report in self.film(script, 0.5, who, *options, outfit="Blue"):
+                    for bell, x in (("bell", 0), ("second bell", -0.6)):
+                        self.assertLess(math.dist(self.at(report, bell), (x - 0.1455, 1.2376, 0)), 0.002, bell)
+
+    def test_what_she_puts_on_hangs_on_the_side_to_which_the_last_clip_took_it(self):
+        """As if she had worn it all along: in the midst of a mood; as that ends, when it sets out from where it hung; after the other mood, which had taken it to the
+        other side; and in a dance that comes after the mood and does not touch it. What the mood does not touch is where the one before had taken it."""
+        who = with_rails()
+        for key, other, side in (("3", "4", -1), ("4", "3", 1)):
+            mood = f"hold {key}\nwait 2.3\n"
+            for clip, asked in (("loop", mood), ("end", f"{mood}let go {key}\nwait 0.95\n"), ("loop", f"hold {other}\nwait 2\nlet go {other}\n{mood}"),
+                                ("dance", f"{mood}press 1\nwait 2\n")):
+                with self.subTest(asked=asked):
+                    all_along, changed = self.film("press V\nwait 1\n" + asked, 0.25, who), self.film("wait 1\n" + asked + "press V\n", 0.25, who)
+                    self.assertEqual((all_along[0]["clip"].split(", ")[-1], "passing into it" in all_along[0]), (clip, clip == "end"))
+                    self.assertGreater(side * self.at(all_along[0], "bell")[0], 0.09)
+                    self.assertGreater((1 if "hold 4" in asked else -1) * (self.at(all_along[0], "second bell")[0] + 0.6), 0.09)
+                    for a, b in zip(all_along, changed):
+                        self.assertEqual(a["moment"], b["moment"])
+                        for bell in ("bell", "second bell"):
+                            self.assertLess(math.dist(self.at(a, bell), self.at(b, bell)), 0.002, bell)
 
 
 class Remembered(Outfits):

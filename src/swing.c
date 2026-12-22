@@ -356,6 +356,17 @@ static void settle(const Swing *swing, const Clip *clip, const Pose *now, Pose *
     }
 }
 
+void swing_recall(const Swing *swing, const Clip *clip, const Pose *pose, SwingState *state)
+{
+    const Character *character = &swing->character;
+    const bool *loose = loose_in(swing, clip);
+    SwingPoint *point = state->points;
+    for (uint32_t i = 0; i < character->cloth_count; i++)
+        for (uint32_t k = 0; k < character->cloths[i].head->points; k++, point++, loose++)
+            if (!*loose)
+                point->now = pose->placed[character->cloths[i].points[k].bone].rotation;
+}
+
 void swing_rest(const Swing *swing, const Clip *clip, Pose *pose, Pose *work, SwingState *state)
 {
     int64_t step = state->step;
