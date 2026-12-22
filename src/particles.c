@@ -492,7 +492,7 @@ float played_shows(const Played *played)
         float part = seconds_of(played->time) / effect->comes;
         shows = effect->coming.count ? curve_at(played->effects, effect->coming, part) : part;
     }
-    if (played->time >= played->let_go) {
+    if (played->time > played->let_go) {
         float part = effect->goes > 0 ? seconds_of(played->time - played->let_go) / effect->goes : 1;
         shows *= part >= 1 ? 0 : effect->going.count ? curve_at(played->effects, effect->going, part) : 1 - part;
     }

@@ -79,8 +79,8 @@ void somebody_wait(Somebody *them, int64_t microseconds);
 // Has them be seen as they are, or as they were at the moment that is looked back at, in the outfit they wore then.
 void somebody_show(Somebody *them);
 
-// And what is to be seen of the effects then, looked at from there.
-const EffectsSeen *somebody_show_effects(Somebody *them, const Eye *eye);
+// And what is to be seen of the effects then, looked at from there (effects_show).
+const EffectsSeen *somebody_show_effects(Somebody *them, const Eye *eye, float larger);
 
 // Finds which after-images of them are to be seen then (after_images). They are among the effects: with those off there are none.
 void somebody_show_after_images(Somebody *them);

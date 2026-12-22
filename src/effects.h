@@ -31,6 +31,9 @@ typedef struct Begun {
     uint32_t number;     // from the first on, for what is drawn by lot
     int64_t at, let_go;  // in their time
     int64_t left;        // since then it stays behind, where it was at the last step
+    int64_t since;       // when they went into the clip that has it (Doing)
+    bool of_shot;        // that clip has the game's camera,
+    int64_t left_shot;   // and since then they do something that the game never has after it
     Matrix from;         // where they were, as far as it goes by that
 } Begun;
 
@@ -92,8 +95,8 @@ void effects_note(Effects *effects, const Acts *acts);
 
 Acts effects_acts(const Playing *playing, const Pose *pose);  // what somebody does who is so then; null if it does not matter where their bones are
 
-// Adds what is to be seen of them, looked at from there, as they were while they did this.
-void effects_show(Effects *effects, const Acts *acts, const Eye *eye, EffectsSeen *seen);
+// Adds what is to be seen of them, looked at from there, as they were while they did this. What a shot has behind them is so many times as large as the game has it.
+void effects_show(Effects *effects, const Acts *acts, const Eye *eye, float larger, EffectsSeen *seen);
 
 // Whether there are any, each that was seen last, and what is left out of them: "name: value" on each line.
 void effects_report(const Effects *effects, FILE *out);

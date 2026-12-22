@@ -8,6 +8,13 @@ static const Track *track_of(const Clip *clip, TrackMoves moves)
     return nullptr;
 }
 
+// The game's backgrounds reach to both sides of such a window as the camera sees most. In a wider one they would end before it does: that is ours.
+static const float kWidest = 21.f / 9;
+
+float shot_enlarges(float shape) { return fmaxf(shape / kWidest, 1); }
+
+bool shot_has_camera(const Clip *clip) { return track_of(clip, TRACK_CAMERA); }
+
 bool shot_take(const Playing *playing, Sight *sight)
 {
     Moment now = playing_moment(playing);

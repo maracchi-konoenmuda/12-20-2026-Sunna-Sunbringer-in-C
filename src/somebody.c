@@ -196,18 +196,18 @@ void somebody_wait(Somebody *them, int64_t microseconds)
     } while (passed < microseconds);
 }
 
-const EffectsSeen *somebody_show_effects(Somebody *them, const Eye *eye)
+const EffectsSeen *somebody_show_effects(Somebody *them, const Eye *eye, float larger)
 {
     const Replay *replay = &them->replay;
     Acts acts = effects_acts(them->seen, &them->shown->pose);
     acts.time = replay->looking ? replay->at : acts.time;
     seen_forget(&them->effects_seen);
-    effects_show(&them->effects, &acts, eye, &them->effects_seen);
+    effects_show(&them->effects, &acts, eye, larger, &them->effects_seen);
     acts = cat_acts(&them->cat, &them->cat_seen, replay->looking ? &them->cat_then : &them->cat.pose, acts.time);
     if (acts.places)
         acts.seen *= 1 - cat_left_out(&them->cat.file.character, replay->looking ? &them->cat_then : &them->cat.pose, false, eye->at);
     them->cat_effects.off = them->effects.off || them->cat.hidden;
-    effects_show(&them->cat_effects, &acts, eye, &them->effects_seen);
+    effects_show(&them->cat_effects, &acts, eye, larger, &them->effects_seen);
     seen_put_in_order(&them->effects_seen);
     return &them->effects_seen;
 }

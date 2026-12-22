@@ -1012,7 +1012,7 @@ static const EffectsSeen *show_effects(Viewer *viewer)
 {
     Somebody *them = &viewer->them;
     Eye eye = eye_of(&viewer->sight);
-    return somebody_show_effects(them, &eye);
+    return somebody_show_effects(them, &eye, viewer->height ? shot_enlarges((float)viewer->width / (float)viewer->height) : 1);
 }
 
 Frame viewer_frame(Viewer *viewer)
