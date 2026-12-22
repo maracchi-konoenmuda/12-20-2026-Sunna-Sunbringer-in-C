@@ -45,10 +45,10 @@ did, for some 0.3 s, and the other waits under the ground for it. While somebody
 | as she stands, comes to rest, dances or is in a mood or any other clip | they change by the clip; what she did ends |
 | while she is driven | the other is there at once and goes on, at a pace of her own: the clip stands still |
 | again while the other is still leaving | the next form is there at once |
-| in a form without such a clip, or into one | she is there at once, and does the same clip if she has it; else she stands |
+| in a form without such a clip, or into one | the other is there at once and stands, whatever was done before; driven, she goes on |
 | paused or looked back at | she is live again, and changes |
 
-The viewer never begins with the clip. A view of her body or face (**F1** to **F4**) waits until the other is gone, and then goes over to her.
+The viewer never begins with the clip. A view of her body or face (**F1** to **F4**) waits until the other is gone, and then goes over to her, also if it is picked meanwhile.
 
 **Into Campus Lead and out of her there is no such clip**: none of the game's turns another form into her alone, or her into another. So she is there at once, where the other stood, and stands.
 
@@ -74,7 +74,9 @@ The fights have clips for it as well, `P1SwitchToP2` and `P2SwitchToP1`. In them
 
 ## What is not there
 
-- **Lindverne's weapon.** It is seen in fights alone, as Sunbringer's lance is, and goes with her attacks (#38). In the menus the game has it switched off.
+- **Sunbringer's lance and Lindverne's weapon.** Here both are hidden everywhere until the attacks are built (#38), and that differs from the game: it shows the lance in nearly all of Sunbringer's clips of the menus as well.
+  Lindverne's weapon is switched on in the figure of the menus that she shares with Sunbringer, and off in the one of her own, which is taken here. In town neither has one.
+- **Lindverne's third normal attack and its end.** The game's names for these two clips are broken, and the tool goes by names: so they are not even in the list. They come with her attacks (#38).
 - **A background of their ultimates**: the game has no flat picture for one.
 - `Gal_Facial_Angry` with the body cannot be unpacked for either of them, nor Lindverne's `SL_Attack_Execute_02`; the list says so.
 - Some pieces for Lindverne's chest that would have to be moved, and not only turned; two strings there swing in Moonlit alone.

@@ -96,13 +96,14 @@ For Sunbringer it is `tools\extract_character.cmd Sunbringer Sunbringer`, which 
 Beside it goes a file for each other outfit: `Sunna.Cuteness.outfit` (29 MB), `Sunna.Tea-Break.outfit` (126 MB) and `Sunbringer.Moonlit.outfit` (69 MB); it holds only what the outfit does not share with the default one, so the two are
 always made together. If one is missing or damaged, the others can be worn all the same.
 Her forms are taken along: Lindverne into `Sunbringer.Lindverne.form` (214 MB) and `Sunbringer.Lindverne.Moonlit.outfit` (52 MB), Campus Lead into `Sunbringer.Campus-Lead.form` (144 MB) and
-`Sunbringer.Campus-Lead.Moonlit.outfit` (142 MB), all laid out as the others are. If one of them is missing or damaged, the others can be chosen all the same; without any, **F5** says so on a card.
+`Sunbringer.Campus-Lead.Moonlit.outfit` (142 MB), all laid out as the others are. If one of them is missing or damaged, the others can be chosen all the same; without any there is no button for it, and **F5** does nothing.
 What is in such files is written down in `src\character.h`, and how an outfit is put on in `docs\outfits.md`.
 Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage, and **B** says so on a card;
 if it is damaged, a card says that for a while, with the reason. Only a character whose ultimate has a flat picture behind it in the game can have one, as Sunna's
 has. Sunbringer's plays in a space of its own, built of things and effects, with no such picture: so there is none for her.
-All clips that bear the character's name are in it; of those that cannot be played, such as those laid over another in one outfit, only the name and the
-reason. One that is made for one outfit alone can be picked in that. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Nothing in the tool is for one of the two alone.
+All clips that bear the character's name are in it, but for Lindverne's third normal attack and its end, whose names are broken in the game (#38); of those that cannot be played, such as those laid over another in one outfit, only the name and the
+reason. One that is made for one outfit alone can be picked in that. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Two things alone in the tool go
+by who it is: the numbers by which each is driven (`Driving.cs`), and which two clips have Sunbringer and Lindverne change into one another (`Forms.cs`).
 
 `tools\extract_character.cmd Summer --controller` prints how the game goes from clip to clip: of each state of a controller its clip, and each way
 into another, from which frame, for what, into which frame and over how long. It takes the figure in town; name another after it, such as one of

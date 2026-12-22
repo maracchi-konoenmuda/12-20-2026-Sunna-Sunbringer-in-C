@@ -1,6 +1,7 @@
 // Takes one character out of the game into a data file for the viewer. Started by tools/extract_character.cmd, which says how.
 //
-// Nothing here is about any one character. The figure is the one the game's menus show, and the game's
+// Nothing here is about any one character, but for two tables: the numbers by which each is driven (Driving.cs), and the two clips by which
+// Sunbringer and Lindverne change into one another (Forms.cs). The figure is the one the game's menus show, and the game's
 // own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it. With it go all its clips
 // (Clips.cs), what swings on it (Cloths.cs), how it looks at something (Gaze.cs), and how it is driven by keys (Driving.cs).
 // Each other outfit has a figure of its own, and is taken into a file of its own (Outfits.cs). So is each other form (Forms.cs).
