@@ -33,14 +33,6 @@ typedef struct LeftOver {
     Apart by, changing;  // and how fast that was changing, to the second
 } LeftOver;
 
-// One of the clips that a pose which is held was mixed from: so far into it, and so much of it against what had been mixed before it.
-typedef struct Mixed {
-    uint32_t clip;
-    float seconds, share;
-} Mixed;
-
-enum { MOST_MIXED = 4 };
-
 typedef struct DrivingState {
     Asked asked;
     float let_go;     // seconds since they were no longer asked to go
@@ -58,8 +50,6 @@ typedef struct DrivingState {
     float blend;
     int32_t from;         // which, or -1 if they were still mixing two then: then it is how they were, held
     float from_seconds;   // how far into it they are
-    Mixed mixed[MOST_MIXED];  // what is held then, for what only another outfit has; the earliest first
-    uint32_t mixed_count;
     float passing;    // seconds since they were first asked, in the midst of something else: what is left over of that goes away
     Feet feet;
     // Of each bone what is left over; then two numbers for each shape. Then how they were as they left the last clip: of each bone, and how
@@ -85,10 +75,11 @@ void driving_begin(Driving *driving, Spot spot, const Pose *now, const Pose *nea
 
 void driving_ask(DrivingState *state, Asked asked);
 
-// In how many seconds they are to go over into another clip, as things are now. Whoever lets something swing on them lets go of it before,
-// and takes it up after.
+// In how many seconds they are to go over into another clip, as things are now, and by which crossing. Whoever lets something swing on them lets go
+// of it before, and takes it up after.
 float driving_due_in(const Driving *driving, DrivingState *state);
-void driving_cross(Driving *driving, const Swing *swing, const Pose *seen, DrivingState *state);
+const Crossing *driving_crossing(const Driving *driving, const DrivingState *state);
+void driving_cross(Driving *driving, const Crossing *crossing, const Swing *swing, const Pose *seen, DrivingState *state);
 
 // So much time passes: no more than one step, nor than there is until they are to go over.
 void driving_pass(Driving *driving, float seconds, DrivingState *state);
@@ -96,19 +87,8 @@ void driving_pass(Driving *driving, float seconds, DrivingState *state);
 // Whether they are getting somewhere, or are asked to: not while they only play out how they came to stand.
 bool driving_goes(const Driving *driving, const DrivingState *state);
 
-// Has the state be as the other is, of which nothing is known that is of each bone: what was held is mixed anew by the clips, and what is left over stays as
-// it is here.
-void driving_recall(Driving *driving, const DrivingState *other, DrivingState *state);
-
 // Whether they only stand, nothing is asked, and nothing is left over.
 bool driving_is_over(const Driving *driving, const DrivingState *state);
-
-// Whether something is still left over of what was seen as they were first asked, or was so many seconds ago.
-bool driving_is_passing(const DrivingState *state, float ago);
-
-// The same moment of being driven, in another outfit: which clips they are driven by is the same in all (character.c sees to that). If
-// they were driven there from the first, all that is left over is known already, and stays; or else only what the first outfit has not stays as it is.
-void driving_dress(Driving *driving, const Alike *alike, const DrivingState *from, bool from_the_first, DrivingState *to);
 
 const Clip *driving_clip(const Driving *driving, const DrivingState *state);
 bool driving_has_down(const Driving *driving, const DrivingState *state, int side);  // whether it has their left foot (0) or right (1) down, and they take no step with it
@@ -117,3 +97,7 @@ Moment driving_moment(const Driving *driving, const DrivingState *state);
 
 // How they are on the stage, or were a moment ago, when their feet are where they are now; all of the pose but its places.
 void driving_take(Driving *driving, const DrivingState *state, float ago, Pose *pose);
+
+// Another of their outfits, which is not worn and goes along: it is where the one that is worn is, in the same clip, and as far into it. Which clips they are driven by is the
+// same in all of them (character.c sees to that). What is of each bone it has of its own: so it has to be begun, and to cross by the same crossings, at the same times.
+void driving_follow(const DrivingState *worn, DrivingState *state);

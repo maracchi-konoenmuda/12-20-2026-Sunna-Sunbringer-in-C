@@ -18,7 +18,7 @@ typedef struct Outfit {
     const char *file;     // where it comes from
     Reason why_not;       // it cannot be worn; empty if it can
     Character character;  // without bones if nobody is there
-    Playing playing;      // what they do; that of an outfit they do not wear waits
+    Playing playing;      // what they do; an outfit they do not wear goes along
     Pose pose;            // how they are in what is seen; without places if nobody is there
     Frames frames;        // how each view has them
     Outside outside;      // of them the camera stays

@@ -1,5 +1,6 @@
 #include "viewer.h"
 
+#include "alike.h"
 #include "notice.h"
 
 #include <stdlib.h>

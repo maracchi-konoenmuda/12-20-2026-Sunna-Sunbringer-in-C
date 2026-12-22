@@ -153,7 +153,7 @@ python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.ani
 | `main.c` | the command line |
 | `viewer.c` | what the owner asked for, and what comes of it; `viewer_report.c` writes it down for a script |
 | `somebody.c` | all that belongs to one character who is on the stage, in each of their outfits ([how](docs/outfits.md)) |
-| `alike.c` | what of one outfit is what of another |
+| `alike.c` | which clip of one outfit is which of another |
 | `window.c`, `script.c` | the two that run the viewer: the window, and a script without one |
 | `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and the `.hlsl` files are it for Direct3D 11 |
 | `drawing.hlsl`, `view.hlsl` | the two stages, and what all shaders need |

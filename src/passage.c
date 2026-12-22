@@ -1,7 +1,6 @@
 #include "passage.h"
 
 #include <stdlib.h>
-#include <string.h>
 
 static const float kLongest = 0.35f;   // seconds
 static const float kFarApart = 1;      // radians that a bone turns by; what is at least so far apart takes the longest
@@ -127,20 +126,4 @@ void passage_take(const Character *character, const Passage *passage, float seco
     pose->blink = passage->blink * (1 - share);
     pose->turn = 0;
     pose->way = (Vector){};
-}
-
-void passage_dress(const Alike *alike, const Passage *from, Passage *to)
-{
-    to->seconds = from->seconds;
-    to->blink = from->blink;
-    for (uint32_t i = 0; i < alike->to->bone_count; i++) {
-        int32_t same = alike->bones[i];
-        if (same < 0)
-            continue;
-        to->from[i] = from->from[same];
-        memcpy(to->bones[i], from->bones[same], sizeof to->bones[i]);
-    }
-    for (uint32_t i = 0; i < alike->to->shape_count; i++)
-        if (alike->shapes[i] >= 0)
-            to->shapes[i] = from->shapes[alike->shapes[i]];
 }

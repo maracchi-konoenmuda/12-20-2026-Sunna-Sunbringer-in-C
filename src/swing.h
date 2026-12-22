@@ -10,7 +10,6 @@
 // It feels her move by where her bones are on the stage, which is why whoever sets her down elsewhere needs to say no more.
 #pragma once
 
-#include "alike.h"
 #include "pose.h"
 
 #include <stdio.h>
@@ -64,30 +63,8 @@ void swing_take_up(const Swing *swing, const Clip *clip, Pose *pose, SwingState 
 
 // Has what swings in the one clip and is keyed in the other be in the pose as it was seen, so that a passage can begin there.
 void swing_hand_over(const Swing *swing, const Clip *from, const Clip *to, const Pose *seen, Pose *pose);
-bool swing_hands_over(const Swing *swing, const Clip *from, const Clip *to, const Alike *alike);  // whether there is any that the other outfit has not
 // Marks those bones, of all: what swings in the one clip and is keyed in the other.
 void swing_handed_over(const Swing *swing, const Clip *from, const Clip *to, bool *bones);
-
-// Has what is keyed in that clip hang as it does in this pose of it: from there it can come to rest in another.
-void swing_recall(const Swing *swing, const Clip *clip, const Pose *pose, SwingState *state);
-
-// Has the pose, as that clip has it, as it is once all that swings there has come to rest from how it hung, and gives its places. The state is to work with, but its step
-// tells what sways where it is; so is the other pose.
-void swing_rest(const Swing *swing, const Clip *clip, Pose *pose, Pose *work, SwingState *state);
-
-// They go over from one outfit into another, in the same clip and at the same time. What both have hangs on just as it was seen, and goes on as
-// fast as it did. What swings only in the other has come to rest from how it hung on them last, and goes along with them.
-typedef struct Undressed {  // how they were in the one
-    const Alike *alike;
-    const Swing *swing;
-    const Clip *clip;
-    const SwingState *state;
-    const Pose *seen;
-} Undressed;
-
-// Both poses are as the clip has the other: now, and so many seconds before. The third is to work with.
-void swing_dress(const Swing *swing, const Clip *clip, const Undressed *from, const Pose *now, const Pose *before, float apart, Pose *work,
-    SwingState *state);
 
 // One step further: she is now in this pose of that clip, as the clip has it.
 void swing_step(const Swing *swing, const Clip *clip, Pose *pose, SwingState *state);

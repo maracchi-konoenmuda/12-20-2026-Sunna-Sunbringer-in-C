@@ -52,9 +52,12 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
     int files = game_data_outfits(&them->game_data, them->outfit_files, &them->left_out);
     for (int i = 0; i < files; i++) {
         Outfit *outfit = &them->outfits[them->outfit_count++];
-        if (!outfit_create(them->outfit_files[i], &defaults->character, outfit))
+        if (!outfit_create(them->outfit_files[i], &defaults->character, outfit)) {
             name_by_file(outfit, strlen(them->game_data.file) - strlen(".character"));
-        else if (recording_size(&outfit->character) > largest)
+            continue;
+        }
+        playing_join(&defaults->playing, &outfit->playing);
+        if (recording_size(&outfit->character) > largest)
             largest = recording_size(&outfit->character);
     }
     if (!replay_create(largest, &them->replay)) {

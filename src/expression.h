@@ -2,7 +2,6 @@
 // it is there the character blinks when their clip has them blink, as that expression blinks.
 #pragma once
 
-#include "alike.h"
 #include "pose.h"
 
 typedef struct Expression {
@@ -22,6 +21,3 @@ int64_t expression_ends(const Expression *expression);  // INT64_MAX if it does 
 
 // Lays it over a pose as it is at that time, which is not before it was chosen.
 void expression_lay(const Character *character, int64_t time, Expression *expression, Pose *pose);
-
-// The same expression in another outfit, as far as it has come.
-void expression_dress(const Alike *alike, const Expression *expression, Expression *to);
