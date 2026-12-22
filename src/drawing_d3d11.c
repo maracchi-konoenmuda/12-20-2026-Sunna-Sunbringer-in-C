@@ -3,6 +3,8 @@
 #define COBJMACROS
 #include "drawing.h"
 
+#include "effects_d3d11.h"
+
 #include <windows.h>
 
 #include <d3d11.h>
@@ -206,6 +208,7 @@ struct Drawing {
     ID3D11RenderTargetView *picture_target;
     ID3D11Texture2D *points;  // the picture before the points of each pixel are made one
     ID3D11RenderTargetView *points_target;
+    ID3D11ShaderResourceView *points_view;
     ID3D11DepthStencilView *depth, *depth_to_read;  // both of the points; the second lets it be read while it hides things
     ID3D11ShaderResourceView *depth_view;
 
@@ -216,6 +219,8 @@ struct Drawing {
     size_t on_card_count;
     OnCard **seen;    // those of them who are seen in the picture that is being drawn
     size_t seen_count;
+
+    EffectsCard *effects;
 
     const Texture *backdrop_of;  // what is on the card of it
     ID3D11ShaderResourceView *backdrop;
@@ -610,10 +615,12 @@ static void let_go_of_picture(Drawing *drawing)
         RELEASE(drawing->glows[i].texture);
     }
     drawing->glow_count = 0;
+    effects_let_go_of_picture(drawing->effects);
     RELEASE(drawing->picture_view);
     RELEASE(drawing->depth_view);
     RELEASE(drawing->depth_to_read);
     RELEASE(drawing->depth);
+    RELEASE(drawing->points_view);
     RELEASE(drawing->points_target);
     RELEASE(drawing->points);
     RELEASE(drawing->picture_target);
@@ -633,6 +640,7 @@ void drawing_free(Drawing *drawing)
     free(drawing->on_card);
     free(drawing->seen);
     let_go_of_picture(drawing);
+    effects_let_go(drawing->effects);
     RELEASE(drawing->hair_shade);
     RELEASE(drawing->hair_shade_target);
     RELEASE(drawing->where_unmarked);
@@ -744,6 +752,8 @@ static bool fit_picture(Drawing *drawing, int width, int height, Reason *why)
     HRESULT result = create_target(drawing->device, wanted, 1, &drawing->picture, &drawing->picture_target);
     if (SUCCEEDED(result))
         result = create_target(drawing->device, wanted, POINTS_IN_PIXEL, &drawing->points, &drawing->points_target);
+    if (SUCCEEDED(result))
+        result = ID3D11Device_CreateShaderResourceView(drawing->device, (ID3D11Resource *)drawing->points, nullptr, &drawing->points_view);
     if (SUCCEEDED(result))
         result = create_depth(drawing, wanted);
     if (SUCCEEDED(result))
@@ -1379,6 +1389,34 @@ static void draw_glow(Drawing *drawing)
     ID3D11DeviceContext_PSSetShaderResources(drawing->context, 0, 1, &(ID3D11ShaderResourceView *){nullptr});
 }
 
+// For what is laid over the whole picture, or a part of it.
+static void set_up(Drawing *drawing, const Frame *frame)
+{
+    ID3D11DeviceContext *context = drawing->context;
+    D3D11_VIEWPORT view = {0, 0, (float)frame->width, (float)frame->height, 0, 1};
+    D3D11_RECT everywhere = {0, 0, frame->width, frame->height};
+    ID3D11Buffer *buffers[] = {drawing->constants, drawing->place};
+    ID3D11DeviceContext_RSSetState(context, drawing->within_bounds);
+    ID3D11DeviceContext_RSSetViewports(context, 1, &view);
+    ID3D11DeviceContext_RSSetScissorRects(context, 1, &everywhere);
+    ID3D11DeviceContext_VSSetShader(context, drawing->full_vs, nullptr, 0);
+    ID3D11DeviceContext_PSSetConstantBuffers(context, 0, 2, buffers);
+}
+
+// They are laid over all that stands there, and what glows of that goes on glowing.
+static bool draw_effects(Drawing *drawing, const Frame *frame, Reason *why)
+{
+    Canvas canvas = {.device = drawing->device, .context = drawing->context, .width = frame->width, .height = frame->height, .points = POINTS_IN_PIXEL,
+        .picture = drawing->picture_target, .before = drawing->points_view, .depth = drawing->depth_view, .hides = drawing->depth,
+        .nearest = 0.02f, .furthest = 100};  // as figure.hlsl has them
+    bool drawn;
+    if (!effects_draw(&drawing->effects, &canvas, frame, &drawn, why))
+        return false;
+    if (drawn)
+        set_up(drawing, frame);
+    return true;
+}
+
 bool drawing_draw(Drawing *drawing, const Frame *frame, Reason *why)
 {
     if (!fit_picture(drawing, frame->width, frame->height, why) ||
@@ -1397,18 +1435,11 @@ bool drawing_draw(Drawing *drawing, const Frame *frame, Reason *why)
         surround(&constants, drawing);
     fill(drawing, drawing->constants, &constants);
 
-    D3D11_VIEWPORT view = {0, 0, (float)frame->width, (float)frame->height, 0, 1};
-    D3D11_RECT everywhere = {0, 0, frame->width, frame->height};
-    ID3D11Buffer *buffers[] = {drawing->constants, drawing->place};
     ID3D11DeviceContext_ClearState(context);
     ID3D11DeviceContext_IASetPrimitiveTopology(context, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     draw_shadows(drawing, &constants);
     ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->points_target, nullptr);
-    ID3D11DeviceContext_RSSetState(context, drawing->within_bounds);
-    ID3D11DeviceContext_RSSetViewports(context, 1, &view);
-    ID3D11DeviceContext_RSSetScissorRects(context, 1, &everywhere);
-    ID3D11DeviceContext_VSSetShader(context, drawing->full_vs, nullptr, 0);
-    ID3D11DeviceContext_PSSetConstantBuffers(context, 0, 2, buffers);
+    set_up(drawing, frame);
 
     ID3D11ShaderResourceView *shadows[] = {drawing->from_light.view, drawing->from_below.view};
     ID3D11DeviceContext_PSSetShaderResources(context, kShadowSlot, ARRAYSIZE(shadows), shadows);
@@ -1427,6 +1458,8 @@ bool drawing_draw(Drawing *drawing, const Frame *frame, Reason *why)
 
     ID3D11DeviceContext_ResolveSubresource(
         context, (ID3D11Resource *)drawing->picture, 0, (ID3D11Resource *)drawing->points, 0, kColourFormat);
+    if (!draw_effects(drawing, frame, why))
+        return false;
     if (!frame->without_glow)
         draw_glow(drawing);
     ID3D11DeviceContext_OMSetRenderTargets(context, 1, &drawing->picture_target, nullptr);
@@ -1509,3 +1542,5 @@ size_t drawing_taken(const Drawing *drawing, const Character **characters, size_
         characters[i] = drawing->on_card[i].character;
     return drawing->on_card_count;
 }
+
+int drawing_refused(const Drawing *drawing, const Reason **why) { return effects_refused(drawing->effects, why); }

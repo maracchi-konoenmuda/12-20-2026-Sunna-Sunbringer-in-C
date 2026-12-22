@@ -1,0 +1,428 @@
+// Takes the effects that a character's clips begin (light, smoke, dust) out of the game, into a file of their own beside the character's. It is
+// written as src/effects_file.h describes it. When each begins is in EventTables.cs, and what they are drawn with in EffectMaterials.cs.
+//
+// An effect is a prefab of the game's: nodes, on some of them a particle system, a clip that moves the nodes, and scripts that say how long it
+// lasts and what it goes with. What of it is not known here is left out, and the file says what and why.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using AnimeStudio;
+
+static partial class ExtractCharacter
+{
+    const uint EffectsVersion = 1;
+    const int PlayerClass = 111;
+    const string OlderSystem = "887CD9A3", OlderDrawn = "59ABFCDA", NewerDrawn = "AC829B6F";  // the layouts of each, by the game's hash
+
+    sealed class EffectsWriter
+    {
+        // Each list of the file, and how many are in it.
+        sealed class Part
+        {
+            readonly MemoryStream bytes = new();
+            public readonly BinaryWriter W;
+            public int Count;
+            public Part() => W = new(bytes);
+            public byte[] Bytes => bytes.ToArray();
+        }
+        readonly Part keys = new(), colourKeys = new(), alphaKeys = new(), nodes = new(), moves = new(), bursts = new(), sources = new(), effects = new(), clips = new(), stays = new(), beginnings = new(), leftOut = new();
+
+        readonly Bundles bundles;
+        readonly EffectPlaces places;
+        readonly EffectMaterials materials;
+        readonly Dictionary<string, int> known = new();
+        readonly Dictionary<string, HashSet<string>> livesIn = new();  // the states in which each effect may live; not there if in all
+        readonly HashSet<(string, string)> told = new();
+
+        public EffectsWriter(Bundles bundles, EffectPlaces places)
+        {
+            (this.bundles, this.places) = (bundles, places);
+            materials = new(bundles, LeaveOut);
+        }
+
+        public void LeaveOut(string what, string why)
+        {
+            if (!told.Add((what, why))) return;
+            WriteName(leftOut.W, what);
+            WriteWords(leftOut.W, why, NoteSize);
+            Console.WriteLine($"  left out: {what}: {why}");
+            leftOut.Count++;
+        }
+
+        // ---- What changes ----
+
+        void WriteCurve(BinaryWriter w, Key[] curve)
+        {
+            w.Write(keys.Count);
+            w.Write(curve.Length);
+            float Slope(float x) => float.IsFinite(x) ? x : 0;
+            for (int i = 0; i < curve.Length; i++)
+            {
+                var k = curve[i];
+                bool stays = float.IsInfinity(k.After) || i + 1 < curve.Length && float.IsInfinity(curve[i + 1].Before);  // then it jumps to the next
+                WriteNumbers(keys.W, k.At, k.Value, Slope(k.Before), Slope(k.After));
+                keys.W.Write(k.Weighs & 3 | (stays ? 4 : 0));
+                WriteNumbers(keys.W, k.WeightBefore, k.WeightAfter);
+            }
+            keys.Count += curve.Length;
+        }
+
+        void WriteChanging(BinaryWriter w, Changing c)
+        {
+            w.Write(c.By);
+            WriteNumbers(w, c.Most, c.Least);
+            WriteCurve(w, c.High);
+            WriteCurve(w, c.Low);
+        }
+
+        void WriteShades(BinaryWriter w, Shades s, bool used)
+        {
+            var (colours, alphas) = used ? (s.Colours, s.Alphas) : (Array.Empty<float[]>(), Array.Empty<float[]>());
+            foreach (int x in new[] { used ? s.Kind : 0, colourKeys.Count, colours.Length, alphaKeys.Count, alphas.Length }) w.Write(x);
+            foreach (var c in colours) WriteNumbers(colourKeys.W, c);
+            foreach (var a in alphas) WriteNumbers(alphaKeys.W, a);
+            (colourKeys.Count, alphaKeys.Count) = (colourKeys.Count + colours.Length, alphaKeys.Count + alphas.Length);
+        }
+
+        void WriteTint(BinaryWriter w, Tint t)
+        {
+            w.Write(t.By);
+            WriteNumbers(w, t.From);
+            WriteNumbers(w, t.To);
+            WriteShades(w, t.High, t.By is 1 or 3 or 4);
+            WriteShades(w, t.Low, t.By == 3);
+        }
+
+        // ---- A particle system ----
+
+        static readonly float[] white = { 1, 1, 1, 1 };
+        static readonly Tint plain = new(0, white, white, null, null);
+
+        void WriteSource(BinaryWriter w, string name, int node, SerializedFile file, Held s, Held d)
+        {
+            void Only(bool so, string what) { if (!so) throw new NotTaken($"{what}, which is not known here."); }
+            var never = Changing.Always(0);
+            var once = Changing.Always(1);
+            Changing If(string module, string number, Changing otherwise = null) => s.On(module) ? s.Changes(number) : otherwise ?? never;
+
+            Only(s.On("Many"), "bears nothing");
+            Only(s.Number("speed") == 1 && !s.On("begun_before"), "does not begin at its beginning");
+            Only(s.Whole("where") is 0 or 1 && s.Whole("scaled") is >= 0 and <= 2, "goes with something else");
+            Only(s.Number("turned_both_ways") == 0, "turns both ways");
+            Only(s.Changes("a_metre").Is(0), "bears as it moves");
+            foreach (var (module, what) in new[] { ("Force", "is pushed by a force"), ("Wind", "is blown by a wind"), ("Size_by_speed", "is as large as it is fast"), ("Turns_by_speed", "turns as it is fast"),
+                         ("Fades_by_speed", "is coloured as it is fast"), ("Strikes", "strikes things"), ("Triggers", "is triggered"), ("Children", "begins others") })
+                Only(!s.On(module), what);
+            bool shaped = s.On("Shape");
+            int shape = s.Whole("shape");
+            if (shaped)
+            {
+                Only(shape is 0 or 2 or 4 or 5 or 8 or 12, $"is born in a shape of number {shape}");
+                Only(s.Numbers("astray").All(x => x == 0), "is born going astray");
+                Only(s.Number("along_steps") == 0 && s.Number("round_steps") == 0, "is born in steps");
+                Only(s.Whole("along") == 0 || shape is 12 or 4 or 5 or 8 or 0 or 2, "is born along something");
+            }
+            if (s.On("Sheet")) Only(s.Whole("sheet_of") == 0 && s.Whole("sheet_by") == 0 && s.Whole("rows") == 0 && s.Number("flip_u") == 0 && s.Number("flip_v") == 0, "has a sheet of pictures of another kind");
+            if (s.On("Pushed")) Only(!s.On("pushed_on_stage") && new[] { "middle_x", "middle_y", "middle_z" }.All(m => s.Changes(m).Is(0)), "is pushed in another way");
+            if (s.On("Carried")) Only(s.Whole("carried_how") == 0 && s.Changes("carried").By == 0, "is carried along in another way");
+            if (s.On("Slowed")) Only(!s.On("slowed_apart") && s.Changes("drag").Is(0), "is slowed in another way");
+            if (s.On("Noise")) Only(!s.On("noise_apart") && s.On("noise_damped") && !s.On("noise_mapped") && s.Changes("noise_turns").Is(0), "is blown about in another way");
+            if (s.On("Ribbon"))
+                Only(s.Whole("ribbon_of") == 0 && s.Number("ribbon_share") == 1 && s.Whole("ribbon_painted") == 0 && s.On("ribbon_dies") && !s.On("ribbon_on_stage") && !s.On("ribbon_by_size") &&
+                    !s.On("ribbon_coloured") && !s.On("ribbon_fixed"), "has a ribbon of another kind");
+            Only(d.Numbers("flipped").All(x => x == 0), "is flipped");
+            int mode = d.Whole("drawn");
+            Only(mode is >= 0 and <= 6, $"is drawn in a way of number {mode}");
+            Only(d.Whole("sorted") is 0 or 1, "is drawn in another order");
+
+            // Any material that cannot be had says so first.
+            bool drawn = mode < 5, ribbon = s.On("Ribbon");
+            int MaterialAt(int at)
+            {
+                var its = d.List("Materials");
+                var (from, number) = at < its.Length ? its[at].Reference("it") : default;
+                return bundles.Follow(file, from, number) is Material m ? materials.MaterialOf(m) : throw new NotTaken("has no material.");
+            }
+            int material = drawn ? MaterialAt(0) : -1, ribbonMaterial = ribbon ? MaterialAt(1) : -1;
+            var meshes = new List<int>();
+            if (mode == 4)
+                foreach (var (from, number) in Enumerable.Range(0, 4).Select(i => d.Reference($"mesh_{i}")).Where(r => r.Number != 0))
+                    meshes.Add(bundles.Follow(file, from, number) is Mesh mesh ? materials.MeshOf(mesh) : throw new NotTaken("has a mesh that is not in the game's files."));
+            var streams = d.On("own_streams") ? d.List("Streams").Select(x => x.Whole("it")).ToList() : new List<int> { 0, 1, 3, 4 };
+            Only(streams.Count <= 16, "gives its program more than there is place for");
+
+            WriteName(w, name);
+            w.Write(node);
+            w.Write(s.Number("seconds"));
+            var its = s.List("Bursts");
+            foreach (int x in new[] { s.Whole("loops"), s.Whole("where"), s.Whole("scaled"), Math.Min(s.Whole("most"), 2000), s.Whole("sized_apart"), s.Whole("turned_apart"), bursts.Count, its.Length, shaped ? shape : 100 }) w.Write(x);
+            WriteNumbers(w, s.Number("angle"), s.Number("length"), s.Number("radius"), s.Number("thick"), s.Number("arc"));
+            w.Write(s.Whole("round"));
+            w.Write(s.Whole("along"));
+            foreach (var three in new[] { "shape_place", "shape_turned", "shape_scale" }) WriteNumbers(w, s.Numbers(three));
+            w.Write(s.On("Carried") ? s.Changes("carried").Most : 0);
+            w.Write(s.On("Slowed") ? s.Number("damp") : 0);
+            w.Write(s.On("Noise") ? s.Whole("octaves") : 0);
+            WriteNumbers(w, s.Number("often"), s.Number("octave_weaker"), s.Number("octave_finer"));
+            foreach (int x in s.On("Sheet") ? new[] { s.Whole("across"), s.Whole("down") } : new[] { 1, 1 }) w.Write(x);
+            w.Write(s.On("Sheet") ? s.Number("rounds") : 1);
+            w.Write(ribbon ? 1 : 0);
+            w.Write(s.Whole("ribbon_as_wide"));
+            w.Write(s.Number("ribbon_least"));
+            foreach (var extra in new[] { "extra_0", "extra_1" }) w.Write(s.On("Extra") ? s.Whole(extra) : 0);
+            foreach (int x in new[] { drawn ? mode : 5, d.Whole("sorted"), d.Whole("faces"), d.Whole("as_light"), d.Whole("order") }) w.Write(x);
+            WriteNumbers(w, d.Number("by_speed"), d.Number("by_length"), d.Number("further"));
+            WriteNumbers(w, d.Numbers("pivot"));
+            w.Write(streams.Count);
+            for (int i = 0; i < 16; i++) w.Write(i < streams.Count ? streams[i] : 0);
+            w.Write(meshes.Count);
+            for (int i = 0; i < 4; i++) w.Write(i < meshes.Count ? meshes[i] : 0);
+            w.Write(material);
+            w.Write(ribbonMaterial);
+
+            // By SourceNumber.
+            bool sizeApart = s.On("Size") && s.On("grows_apart"), turnsApart = s.On("Turns") && s.On("turns_apart"), turned = s.On("turned_apart");
+            var numbers = new List<Changing>
+            {
+                s.Changes("after"), s.Changes("lasts"), s.Changes("goes"), s.Changes("size"), s.Changes("size_y"), s.Changes("size_z"),
+                turned ? s.Changes("turn_x") : never, turned ? s.Changes("turn_y") : never, s.Changes("turn"), s.Changes("a_second"), s.Changes("round_speed"), s.Changes("along_speed"),
+                s.Changes("falls"), If("Size", "grows", once), If("Size", sizeApart ? "grows_y" : "grows", once), If("Size", sizeApart ? "grows_z" : "grows", once),
+                turnsApart ? s.Changes("turns_x") : never, turnsApart ? s.Changes("turns_y") : never, If("Turns", "turns"),
+                If("Pushed", "push"), If("Pushed", "push_y"), If("Pushed", "push_z"), If("Pushed", "orbit"), If("Pushed", "orbit_y"), If("Pushed", "orbit_z"), If("Pushed", "away"), If("Pushed", "times", once),
+                If("Slowed", "fastest"), If("Noise", "noise"), If("Noise", "noise_flows"), If("Noise", "noise_moves"), If("Noise", "noise_sizes"), If("Sheet", "picture"), If("Sheet", "first_picture"),
+                If("Ribbon", "ribbon"), If("Ribbon", "ribbon_width"),
+            };
+            for (int i = 0; i < 2; i++)
+                for (int k = 0; k < 4; k++) numbers.Add(s.On("Extra") && k < s.Whole($"many_{i}") ? s.Changes($"extra_{i}_{k}") : never);
+            foreach (var number in numbers) WriteChanging(w, number);
+            foreach (var tint in new[] { s.Tint("colour"), s.On("Fades") ? s.Tint("fades") : plain, s.On("Extra") ? s.Tint("extra_colour_0") : plain, s.On("Extra") ? s.Tint("extra_colour_1") : plain,
+                         ribbon ? s.Tint("ribbon_fades") : plain, ribbon ? s.Tint("ribbon_colour") : plain }) WriteTint(w, tint);
+
+            foreach (var burst in its)
+            {
+                bursts.W.Write(burst.Number("at"));
+                WriteChanging(bursts.W, burst.Changes("count"));
+                bursts.W.Write(burst.Whole("times"));
+                WriteNumbers(bursts.W, burst.Number("every"), burst.Number("likely"));
+            }
+            bursts.Count += its.Length;
+        }
+
+        // ---- What moves its nodes ----
+
+        static float[] Three(Vector3 v) => new[] { v.X, v.Y, v.Z };
+        static float[] Four(Quaternion q) => new[] { q.X, q.Y, q.Z, q.W };
+
+        static Key[] AxisOf<T>(AnimationCurve<T> curve, Func<T, float[]> parts, int axis) where T : IYAMLExportable => curve.m_Curve.Select(k => new Key(k.time, parts(k.value)[axis],
+            parts(k.inSlope)[axis], parts(k.outSlope)[axis], k.weightedMode, k.weightedMode == 0 ? 0 : parts(k.inWeight)[axis], k.weightedMode == 0 ? 0 : parts(k.outWeight)[axis])).ToArray();
+
+        static float At(Key[] keys, float at)
+        {
+            int next = Array.FindIndex(keys, k => k.At > at);
+            if (next <= 0) return next == 0 ? keys[0].Value : keys[^1].Value;
+            var (a, b) = (keys[next - 1], keys[next]);
+            float span = b.At - a.At, t = (at - a.At) / span, t2 = t * t, t3 = t2 * t;
+            return (2 * t3 - 3 * t2 + 1) * a.Value + (t3 - 2 * t2 + t) * a.After * span + (3 * t2 - 2 * t3) * b.Value + (t3 - t2) * b.Before * span;
+        }
+
+        // How a node is turned is a quaternion, of which each number has a curve. As degrees it is taken at every 240th of a second. All of the
+        // game's turn about one axis only.
+        static Key[] DegreesOf(AnimationCurve<Quaternion> curve)
+        {
+            const float Step = 1 / 240f;
+            var axes = Enumerable.Range(0, 4).Select(i => AxisOf(curve, Four, i)).ToArray();
+            if (axes.SelectMany(k => k).Any(k => k.Weighs != 0 || !float.IsFinite(k.Before) || !float.IsFinite(k.After))) throw new NotTaken("a node of it is turned in jumps, which is not known here.");
+            if (axes[0].Concat(axes[1]).Any(k => MathF.Abs(k.Value) > 1e-3f)) throw new NotTaken("a node of it is turned about more than one axis, which is not known here.");
+            float from = axes[3][0].At, to = axes[3][^1].At, was = 0;
+            int steps = Math.Max(1, (int)MathF.Ceiling((to - from) / Step));
+            var degrees = new (float At, float Value)[steps + 1];
+            for (int i = 0; i <= steps; i++)
+            {
+                float at = i == steps ? to : from + i * Step, now = MathF.Atan2(At(axes[2], at), At(axes[3], at)) * 360 / MathF.PI;
+                if (i > 0) now += MathF.Round((was - now) / 360) * 360;  // on the way it was going
+                degrees[i] = (at, was = now);
+            }
+            float Slope(int i) => i < 0 || i >= steps ? 0 : (degrees[i + 1].Value - degrees[i].Value) / (degrees[i + 1].At - degrees[i].At);
+            return degrees.Select((d, i) => new Key(d.At, d.Value, Slope(i - 1), Slope(i), 0, 0, 0)).ToArray();
+        }
+
+        // By the path of a node below the one that plays the clip.
+        void WriteMoves(AnimationClip clip, Transform player, List<Transform> its)
+        {
+            if (!clip.m_Legacy || clip.m_WrapMode is 2 or 4) throw new NotTaken($"its clip {clip.m_Name} goes round, or is of the newer kind, which is not known here.");
+            if (clip.m_FloatCurves.Count > 0) throw new NotTaken($"its clip {clip.m_Name} moves more than nodes, which is not known here.");
+            void Add(string path, int what, int axis, Key[] curve)
+            {
+                var node = player;
+                foreach (var step in path.Split('/', StringSplitOptions.RemoveEmptyEntries)) node = node?.m_Children.Select(c => c.TryGet(out var t) ? t : null).FirstOrDefault(t => t != null && NameOf(t) == step);
+                if (node == null || !its.Contains(node)) return;  // the game's clips have more than there is
+                foreach (int x in new[] { its.IndexOf(node), what, axis }) moves.W.Write(x);
+                WriteCurve(moves.W, curve);
+                moves.Count++;
+            }
+            foreach (var p in clip.m_PositionCurves) for (int axis = 0; axis < 3; axis++) Add(p.path, 0, axis, AxisOf(p.curve, Three, axis));
+            foreach (var p in clip.m_ScaleCurves) for (int axis = 0; axis < 3; axis++) Add(p.path, 1, axis, AxisOf(p.curve, Three, axis));
+            foreach (var p in clip.m_EulerCurves) for (int axis = 0; axis < 3; axis++) Add(p.path, 2, axis, AxisOf(p.curve, Three, axis));
+            foreach (var p in clip.m_RotationCurves) Add(p.path, 2, 2, DegreesOf(p.curve));
+        }
+
+        // ---- An effect ----
+
+        // What a script of the game's is called.
+        string ScriptOf(MonoBehaviour b) => bundles.Follow(b, b.m_Script)?.m_ClassName ?? "";
+
+        // What a node of an effect has of the kinds that AnimeStudio does not read.
+        static byte[] Component(Transform t, int kind, out string hash)
+        {
+            var file = t.assetsFile;
+            var numbers = Object(t).m_Components.Select(c => c.m_PathID).ToHashSet();
+            var info = file.m_Objects.FirstOrDefault(o => o.classID == kind && numbers.Contains(o.m_PathID));
+            hash = info == null ? "" : Convert.ToHexString(info.serializedType.m_OldTypeHash)[..8];
+            return info == null ? null : BytesOf(file, info);
+        }
+
+        int EffectOf(string name)
+        {
+            if (known.TryGetValue(name, out int number)) return number;
+            var top = places.Prefabs.SelectMany(bundles.Read).SelectMany(f => f.Objects).OfType<GameObject>().FirstOrDefault(o => o.m_Name == name)?.m_Transform
+                ?? throw Wrong($"{name} is in none of the game's bundles {string.Join(" and ", places.Prefabs)}, where the effects were");
+            var its = Tree(top).ToList();
+            bool Seen(Transform t) { for (var at = t; ; at = Parent(at)) { if (!IsOn(at)) return false; if (at == top) return true; } }
+
+            var scripts = Components(top).OfType<MonoBehaviour>().GroupBy(ScriptOf).ToDictionary(g => g.Key, g => g.First());
+            Held Script(string script, string layout) => scripts.TryGetValue(script, out var s) ? Held.Read(s.GetRawData(), layout, whole: false) : null;
+            var goesWith = Script("MonoEffectPluginFollow", GoesWithLayout);
+            var fade = Script("MonoEffectPluginFade", FadeLayout);
+            float seconds = Script("NapEffectSimulatorMgr", LastsLayout)?.Number("seconds") ?? LastsByList(name, places, bundles);
+            if (scripts.TryGetValue("MonoEffectPluginDestroy", out var ends))
+            {
+                var states = Odin.Read(ends).List("animatorLayerStateDict").SelectMany(layer => (layer.Under("$v") ?? layer).Items.OfType<Table>()).Select(s => s.Text("$k")).Where(s => s != "").ToHashSet();
+                if (states.Count > 0) livesIn[name] = states;
+            }
+            foreach (var script in scripts.Keys)
+                if (scriptsLeftOut.TryGetValue(script, out var why)) LeaveOut(name, why);
+
+            // All is read before any of it is written.
+            var (firstNode, firstMove, firstSource) = (nodes.Count, moves.Count, sources.Count);
+            for (int i = 0; i < its.Count; i++) WriteBone(nodes.W, its[i], i == 0 ? -1 : its.IndexOf(Parent(its[i])));
+            nodes.Count += its.Count;
+            foreach (var t in its.Where(Seen))
+            {
+                if (Component(t, PlayerClass, out _) is { } player && Held.Read(player, PlayerLayout) is var plays && plays.On("on") && plays.On("by_itself") && plays.Reference("clip") is var (from, clip) &&
+                    bundles.Follow(t.assetsFile, from, clip) is AnimationClip its_clip)
+                    try { WriteMoves(its_clip, t, its); }
+                    catch (NotTaken e) { LeaveOut(name, e.Message); }
+
+                var system = Component(t, ParticleSystemClass, out var laidOut);
+                var drawing = Component(t, ParticleRendererClass, out var drawnBy);
+                if (system == null || drawing == null) continue;
+                try
+                {
+                    if (laidOut != LayoutKnown && laidOut != OlderSystem || drawnBy != NewerDrawn && drawnBy != OlderDrawn) throw Wrong($"{NameOf(t)} of {name} has a layout that is not known ({laidOut}, {drawnBy})");
+                    var s = Held.Read(system, SystemLayout, laidOut == LayoutKnown);
+                    var d = Held.Read(drawing, DrawnLayout, drawnBy == NewerDrawn);
+                    if (s.On("Lamps")) LeaveOut(name, "A lamp in it lights the figure and the floor in the game. Here it lights nothing.");
+                    if (!d.On("on") || d.Whole("drawn") > 4 && !s.On("Ribbon")) continue;  // it is there for its nodes, or has been switched off
+                    var bytes = new MemoryStream();
+                    WriteSource(new BinaryWriter(bytes), NameOf(t), its.IndexOf(t), t.assetsFile, s, d);
+                    sources.W.Write(bytes.ToArray());
+                    sources.Count++;
+                }
+                catch (NotTaken e) { LeaveOut(name, $"Its part \"{NameOf(t).Trim()}\" {e.Message}"); }
+            }
+
+            var w = effects.W;
+            WriteName(w, name);
+            WriteNumbers(w, seconds, fade != null && fade.On("comes") ? fade.Number("come_seconds") : 0, fade != null && fade.On("goes") ? fade.Number("go_seconds") : 0);
+            WriteCurve(w, fade?.Curve("coming") ?? Array.Empty<Key>());
+            WriteCurve(w, fade?.Curve("going") ?? Array.Empty<Key>());
+            foreach (var what in new[] { "place", "turn" }) w.Write((goesWith?.Whole(what) ?? 2) == 2 ? 1 : 0);  // 2: all the time, 0: only as it begins
+            foreach (int x in new[] { firstNode, its.Count, firstMove, moves.Count - firstMove, firstSource, sources.Count - firstSource }) w.Write(x);
+            Console.WriteLine($"  {name}: {seconds} s, {sources.Count - firstSource} of {its.Count} nodes bear particles, {moves.Count - firstMove} moves");
+            return known[name] = effects.Count++;
+        }
+
+        // What of an effect the scripts on it do that is not done here.
+        static readonly Dictionary<string, string> scriptsLeftOut = new()
+        {
+            ["MonoEffectPluginScreenEffect"] = "It blurs the picture outwards in the game. The values of that were not found.",
+        };
+
+        // ---- When they begin ----
+
+        readonly Dictionary<string, int> clipNumbers = new();
+        int ClipOf(string name)
+        {
+            if (clipNumbers.TryGetValue(name, out int number)) return number;
+            WriteWords(clips.W, name, NoteSize);
+            return clipNumbers[name] = clips.Count++;
+        }
+
+        // An outfit may have a clip of its own for a state.
+        static IEnumerable<string> ClipsOf(string state, List<string> all) => all.Where(name => name.EndsWith($"_Ani_{state}"));
+
+        public void Begin(string figure, Start start, List<string> all)
+        {
+            int effect = EffectOf(start.Effect);
+            int firstStay = stays.Count;
+            foreach (var name in livesIn.TryGetValue(start.Effect, out var states) ? states.SelectMany(s => ClipsOf(s, all)) : Array.Empty<string>())
+            {
+                stays.W.Write(ClipOf(name));
+                stays.Count++;
+            }
+            foreach (var name in ClipsOf(start.State, all))
+            {
+                var w = beginnings.W;
+                var flight = start.Flight ?? new(new float[3], 0, 0, 0);
+                WriteName(w, figure);
+                w.Write(ClipOf(name));
+                w.Write(start.Seconds);
+                w.Write(effect);
+                WriteNumbers(w, flight.FromThere);
+                WriteNumbers(w, flight.Ahead, flight.Slows, flight.Seconds);
+                w.Write(firstStay);
+                w.Write(stays.Count - firstStay);
+                beginnings.Count++;
+            }
+        }
+
+        public byte[] Body()
+        {
+            var body = new MemoryStream();
+            var w = new BinaryWriter(body);
+            var with = materials.Counts;
+            foreach (int count in new[] { keys.Count, colourKeys.Count, alphaKeys.Count, with.Textures, with.Meshes, with.Programs, with.Passes, with.Materials, nodes.Count, moves.Count, bursts.Count, sources.Count,
+                         effects.Count, clips.Count, stays.Count, beginnings.Count, leftOut.Count }) w.Write(count);
+            foreach (var part in new[] { keys, colourKeys, alphaKeys }) w.Write(part.Bytes);
+            materials.Write(w);
+            foreach (var part in new[] { nodes, moves, bursts, sources, effects, clips, stays, beginnings, leftOut }) w.Write(part.Bytes);
+            Console.WriteLine($"  {effects.Count} effects of {sources.Count} sources begin {beginnings.Count} times; {with.Materials} materials, {with.Programs} programs, {with.Textures} textures, {with.Meshes} meshes; {leftOut.Count} things left out");
+            return body.ToArray();
+        }
+    }
+
+    // Beside the character's file. Without it the character is still whole.
+    static int ExtractEffects(string wanted, string called, string character, string figure, List<string> clips, Bundles bundles)
+    {
+        if (!effectPlaces.TryGetValue(wanted, out var places) || !attacks.TryGetValue(wanted, out var its)) return 0;
+        try
+        {
+            Console.WriteLine("Effects");
+            var writer = new EffectsWriter(bundles, places);
+            var states = movesInFight.Concat(its).Select(s => s.State).ToHashSet();
+            foreach (var start in StartsOf(wanted, figure, places, states, bundles, writer.LeaveOut).OrderBy(s => s.State, StringComparer.Ordinal).ThenBy(s => s.Seconds)) writer.Begin(called, start, clips);
+            if (bundles.Read(places.Settings).SelectMany(f => f.Objects).OfType<TextAsset>().Any(t => t.m_Name == $"{wanted}_SignatureWeapon"))
+                writer.LeaveOut("Glow of the weapon", "The weapon made for them glows in a fight, with three small sparkles. Here it is as any other.");
+            var path = Path.ChangeExtension(character, ".effects");
+            Replace(path, writer.Body(), "EFFECTS!", EffectsVersion);
+            Console.WriteLine($"  {new FileInfo(path).Length / 1e6:F0} MB in {path}");
+            return 0;
+        }
+        catch (Exception e)
+        {
+            Console.Error.WriteLine($"The effects of {called} were not taken out of the game, and their file was not changed: {Reason(e)}");
+            return 1;
+        }
+    }
+}

@@ -65,11 +65,13 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
         return false;
     }
     backdrop_load(them->game_data.file, &them->backdrop, &them->no_backdrop);
+    effects_create(them->game_data.file, defaults->character.name, &them->effects);
     return true;
 }
 
 void somebody_free(Somebody *them)
 {
+    effects_free(&them->effects);
     backdrop_free(&them->backdrop);
     replay_free(&them->replay);
     for (int i = them->outfit_count; i-- > 0;)  // the default one last, as the others have much of it

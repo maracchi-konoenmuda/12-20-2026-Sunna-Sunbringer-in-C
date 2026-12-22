@@ -359,7 +359,7 @@ static void go_live(Viewer *viewer)
 static void go_on(Viewer *viewer, int64_t microseconds)
 {
     playing_look(&viewer->them.worn->playing, viewer->them.worn->playing.gaze.on, viewer->sight.position);
-    playing_wait(&viewer->them.worn->playing, microseconds);
+    effects_wait(&viewer->them.effects, &viewer->them.worn->playing, microseconds);
 }
 
 // Has them go where the keys say.
@@ -885,8 +885,19 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
     return count;
 }
 
+// What is to be seen of their effects, from where the camera is.
+static const EffectsSeen *show_effects(Viewer *viewer)
+{
+    Somebody *them = &viewer->them;
+    const Sight *sight = &viewer->sight;
+    Vector ahead = normalized(from_to(sight->position, sight->target)), right = normalized(cross((Vector){0, 1, 0}, ahead));
+    int64_t now = them->replay.looking ? them->replay.at : them->seen->time;
+    return effects_show(&them->effects, them->seen, now, &(Eye){sight->position, ahead, right, cross(ahead, right)});
+}
+
 Frame viewer_frame(Viewer *viewer)
 {
+    bool effects = somebody_is_there(&viewer->them) && effects_can_be_seen(&viewer->them.effects);
     const Picture *notice = &viewer->notice;
     int left = (viewer->width - notice->width) / 2, top = (viewer->height - notice->height) / 2;
     return (Frame){
@@ -897,6 +908,8 @@ Frame viewer_frame(Viewer *viewer)
         .figure_count = put_on_stage(viewer, viewer->figures),
         .middle = stands_at(viewer),
         .marks = viewer->them.seen->under_way,
+        .effects = effects ? &viewer->them.effects.file : nullptr,
+        .effects_seen = effects ? show_effects(viewer) : nullptr,
         .without_glow = viewer->without_glow,
         .light_on_stage = viewer->light_on_stage,
         .backdrop = viewer->stage == STAGE_ULTIMATE ? &viewer->them.backdrop.texture : nullptr,
