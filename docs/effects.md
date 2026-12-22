@@ -37,6 +37,19 @@ programs have it. A sheet that bends and stands in the floor therefore ends in a
 A file that is damaged or missing is told on a card as the viewer starts, and she is seen without effects. The report of a script (`src/script.h`) says what is seen of each effect,
 and names each that is left out, with the reason: `effect 0: ...`, `left out 1: ...`.
 
+Of the effects of her normal attacks, the rush and the evades, these fourteen things are left out:
+
+| What | Why |
+|---|---|
+| The effects of her other clips in a fight | There is no key for those clips yet. The effects come with it |
+| The camera shakes or comes closer in the third and fourth attack and in the rush | Our camera is the owner's: it does not yet do what the game's tables ask of it |
+| Smoke that is darker or thinner in the shadow | Each of the game's scenes sets how much, and ours is none of them |
+| The picture is blurred outwards in the fourth attack | How strongly was not found |
+| A lamp in the blow of the fourth attack, and one in that of the rush | It would light her and the floor, which our light does not take in |
+| A crack in the floor in the fourth attack, and two in the rush | The game's program for them needs its whole lit scene |
+| The glow of the weapon made for her, with three small sparkles | It belongs to the weapon and to no clip; here that is lit as any other |
+| Four of the game's scripts on some of the effects: `MonoEffectPluginHitWallScratch`, `MonoEffectPluginDither`, `MonoEffectPluginTransform`, `MonoEffectSelfAttachPoint` | What they do there is not known |
+
 ## What differs from the game
 
 - How much light spreads, and from which brightness on, is set by eye beside footage (`kSpreadsFrom`, `kSpreadsMuch`, `kWider`). The curve that holds it back is the game's.
