@@ -4,6 +4,7 @@ looked for in the pictures of a hidden run, and what the report says of them in 
 import math
 import re
 import struct
+import time
 import unittest
 
 import made_up
@@ -387,6 +388,20 @@ class Drawn(Seen):
         plain, bent = seen(buttons=True), seen(1, buttons=True)  # over black alone, which looks the same bent
         self.assertIsNotNone(plain.box_of(lambda *colour: max(colour) > 100), "no button is seen")
         self.assertEqual(plain.rows, bent.rows)
+
+
+class HeldUp(Seen):
+    def test_however_long_the_viewer_was_held_up_it_goes_on_at_once(self):
+        """As after a day minimised. What came in the last seconds of that is there, and what is long over is not."""
+        effects = with_sheet("ready", 0.3, seconds=1.9)
+        for script in ("press L\ntype ready\npress Enter\n", "press F\n"):
+            with self.subTest(script=script):
+                began = time.monotonic()
+                report, _ = self.after(f"{script}wait 4\nwait 86400\n", effects)
+                self.assertLess(time.monotonic() - began, 10)
+                now, into = float(report["their time"].split()[0]), float(report["moment"].split()[0])  # of a clip two seconds long
+                (one,) = self.effects_of(report).values()
+                self.assertAlmostEqual(one["began"], now - (into - 0.3) % 2, delta=0.002)
 
 
 class TheButton(Seen):
