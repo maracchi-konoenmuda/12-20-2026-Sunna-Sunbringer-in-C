@@ -111,7 +111,7 @@ sealed partial class DrawnLook
     static readonly (string Names, float? Off, string Why)[] LeftOut =
     {
         // It would change the picture, and is not there yet or is somebody else's to say.
-        ("_MatCapRefract#", 0, "gems that bend what is behind them: no material she is seen in has it on"),
+        ("_MatCapRefract#", 0, "gems that bend what is behind them: on for one stuff of Moonlit's skirt, belt and boots alone"),
         ("_MatCap[UV]Speed#", 0, "a matcap that moves"),
         ("_RefractParam#|_RefractDepth#", null, "how gems bend what is behind them; counts only with _MatCapRefract"),
         ("_SymmetryUV", 0, "a second half of the texture's coordinates for mirrored clothes"),

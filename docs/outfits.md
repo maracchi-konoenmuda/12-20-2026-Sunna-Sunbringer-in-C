@@ -51,6 +51,8 @@ have none there to go with. In four things its data differs from Tea Break's. Ea
 The game has two copies of Moonlit's controller for the menus, one with fewer clips than the other. The extractor takes the one from the bundle that the game's own list of its files names as the newer
 (`Newest` in `tools/extract_character/Program.cs`).
 
+One thing of its look is not drawn: a stuff of its skirt, belt and boots is to bend what is behind it, as a gem does (`_MatCapRefract`). From near nothing was seen to lack; it was not held against the game.
+
 `MC_AFK_Start` goes over into `MC_AFK` in the game. Picked from the list each is played by itself, and she stands again after it.
 
 ## In the viewer
