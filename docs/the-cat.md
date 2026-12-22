@@ -30,7 +30,8 @@ is a `CatNow` with the places of its bones, and that is recorded with hers (`src
 ## How it goes along with her
 
 `src/following.c` says what it is to do, 125 times a second in her time: to run, walk or stand, and which way. `src/cat.c` has it do that by its own clips, at their speed.
-There are no numbers in either: they are in its file (`CatFollows` in `src/cat_file.h` says what each is), and `Cat.cs` puts them there, those of the game apart from ours.
+The numbers are in its file (`CatFollows` in `src/cat_file.h` says what each is), and `Cat.cs` puts them there, those of the game apart from ours. Only what belongs to the method is in the code,
+such as how soon it counts as being at a place.
 
 **From the game's behaviour tree for it**, in the part for when there is no enemy:
 
@@ -56,7 +57,7 @@ idles for a second where that has left it, and then goes into the clip it comes 
 - how it keeps clear of her: the middle of its body is to stay 0.8 m from the middle of her. It looks half a second ahead and gives way to the side, by 9 m/s at most; floating to a place behind her it goes round her;
   and near her it does not turn by way of facing her. If she runs or strikes right at it, it can still be nearer for a moment.
 
-The owner chose on 2026-12-22 that it may float about by itself while she stands in a fight, as in the game. Where to is drawn by lot, but from a row of numbers that is the same each time it is called:
+The owner chose on 2026-12-22 that it may float about by itself while she stands in a fight, as in the game. Where to is drawn by lot, but from a row of numbers that is always the same:
 the same keys at the same times always give the same.
 
 After the viewer was held up for long, as after an hour minimised, most of that passes at once: the cat is where it was, and goes on from there.
