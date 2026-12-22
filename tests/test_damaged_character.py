@@ -312,11 +312,12 @@ class ThoseThatAreHere(HiddenRun):
         for file in sorted((ROOT / "assets" / "characters").glob("*.character")):
             for key in "12":
                 self.see(file.stem, f"press {key}\nreport begin.txt\n")
+                if not any(name.startswith("button Dance - Dance") and f", key {key}," in about for name, about in self.report("begin.txt").items()):
+                    continue  # the game has none for them
                 length = float(self.report("begin.txt")["moment"].split()[2])
                 passage = self.report("begin.txt")["passing into it"].split()[2]
                 self.see(file.stem, f"press {key}\nwait {passage}\nwait {length - 0.0001:.4f}\nreport before.txt\nwait 0.0002\nreport after.txt\n")
-                if "Dancing" not in self.report("begin.txt")["clip"]:
-                    continue
+                self.assertIn("Dancing", self.report("begin.txt")["clip"])
                 before, after = self.report("before.txt"), self.report("after.txt")
                 self.assertTrue(after["moment"].endswith("round 2"), after["moment"])
                 lengths.setdefault(file.stem, []).append(length)
