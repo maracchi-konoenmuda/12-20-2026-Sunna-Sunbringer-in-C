@@ -79,7 +79,7 @@ class Data:
         at += 488
         for _ in range(tracks):
             moves, target, keys = struct.unpack_from("<3I", self.data, at)
-            size = keys * 4 * (3, 4, 3, 1, 3, 4, 1)[moves]
+            size = keys * 4 * (3, 4, 3, 1, 3, 4, 1, 1)[moves]
             clip["tracks"][moves, target] = (at + 12, keys)
             at += 12 + size
         self.clips.append(clip)

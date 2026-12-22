@@ -13,7 +13,7 @@ HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all t
 VERSION = 16
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
-POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK = range(7)  # what a track moves
+POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK, SEEN = range(8)  # what a track moves, or says of a part
 
 AS_PAINTED, DRAWN, FACE, EYES = 0, 1, 2, 3  # how a material is drawn
 

@@ -12,7 +12,7 @@ import made_up
 from hidden_run import ROOT, VIEWER, HiddenRun
 from test_driving import walker
 from test_fighting import fighter
-from made_up import (BLINK, DANCE, EXPRESSION, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SCALE, SHAPE, STAND, TURN, WAY, body, bone, box, character, clip,
+from made_up import (BLINK, DANCE, EXPRESSION, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SCALE, SEEN, SHAPE, STAND, TURN, WAY, body, bone, box, character, clip,
                      clip_not_to_be_played, cloth, gaze, joint, material, part, plain, point, sealed, shape, spring, stuff,
                      sway, texture, track, vertex)
 
@@ -187,7 +187,9 @@ class Damaged(HiddenRun):
             "a clip of no speed at all": dict(clips=[clip("c", STAND, [], 2, rate=NAN, length=1)]),
             "a bone that is not there, moved": dict(clips=[clip("c", STAND, [track(POSITION, 1, (0, 0, 0))], 2)]),
             "a shape that is not there, moved": dict(clips=[clip("c", STAND, [track(SHAPE, 0, (0,))], 2)]),
-            "something else moved": dict(clips=[clip("c", STAND, [track(7, 0, (0,))], 2)]),
+            "something else moved": dict(clips=[clip("c", STAND, [track(8, 0, (0,))], 2)]),
+            "a part that is not there, seen": dict(clips=[clip("c", STAND, [track(SEEN, 1, (0,))], 2)]),
+            "a part that is half seen": dict(clips=[clip("c", STAND, [track(SEEN, 0, (0.5,))], 2)]),
             "too few keys": dict(clips=[clip("c", STAND, [track(POSITION, 0, (0, 0, 0), (0, 0, 0))], 3)]),
             "no key": dict(clips=[clip("c", STAND, [track(POSITION, 0)], 3)]),
             "a key nowhere": dict(clips=[clip("c", STAND, [track(POSITION, 0, (0, 0, 0), (0, NAN, 0))], 2)]),

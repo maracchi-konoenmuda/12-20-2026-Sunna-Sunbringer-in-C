@@ -7,7 +7,7 @@ import math
 import unittest
 
 import made_up
-from made_up import DANCE, OTHER, POSITION, SCALE, STAND, WAY, bone, character, clip, joint, part, track
+from made_up import DANCE, OTHER, POSITION, SCALE, SEEN, STAND, WAY, bone, character, clip, joint, part, track
 from made_up_effects import Effects
 from test_driving import ALL, DOWN, GOES, STANDS, STOPS, TO_RUN, TO_STAND, Driving, walker
 
@@ -26,14 +26,14 @@ HIGH = {TWO: [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]}  # she leaps, so many metres
 BLADE = {ONE: [0, 0, 1, 1, 1, 0, 0, 0, 0, 0], TWO: [2, 2, 2, 0, 0, 0, 0, 0, 0, 0]}
 
 
-def fighter(bones=(), parts=(), clips=(), moves=(), late=0, leap=None, **more):
-    """With more bones, parts and clips, if any; those that are not her own do not move but by these tracks, in every clip of hers.
-    And if that is said, she comes out of the evade back into her second attack so many seconds late; or that takes her so far up and ahead."""
+def fighter(bones=(), parts=(), clips=(), moves=(), own={}, late=0, leap=None, **more):
+    """With more bones, parts and clips, if any; those that are not her own do not move but by these tracks, in every clip of hers,
+    or by its own, for some of her attacks, each by its number. And if that is said, she comes out of the evade back into her second attack so many seconds late; or that takes her so far up and ahead."""
     def doing(name, number, use=OTHER, goes_round=0, fights=1):
         high, ways = leap if leap and number == TWO else (HIGH.get(number, [0] * 10), AHEAD[number])
         sizes = BLADE.get(number, [0])
         return clip(name, use, [track(POSITION, 0, *[(0, up, way) for up, way in zip(high, ways)]), track(WAY, 0, *[(0, 0, way) for way in ways]),
-                                track(SCALE, 10, *[(size,) * 3 for size in sizes]), *moves], len(ways), goes_round=goes_round, fights=fights)
+                                track(SCALE, 10, *[(size,) * 3 for size in sizes]), *moves, *own.get(number, ())], len(ways), goes_round=goes_round, fights=fights)
 
     def round_and_round(name, speed, frames, use=OTHER, fights=0):
         ways = [(0, 0, speed * frame / 10) for frame in range(frames)]
@@ -238,6 +238,42 @@ class Weapons(Fighting):
 
     def test_an_attack_picked_from_the_list_shows_them_too(self):
         self.assertTrue(self.sees_blade(self.after("press L\ntype strike one\npress Enter\nwait 0.3\n")))
+
+
+class SeenInSomeFrames(Fighting):
+    """A clip can say of a part in which of its frames it is seen at all: a charm of hers that is not there while she holds her blade."""
+    BLADE, CHARM = 1, 2  # by their numbers among her parts
+
+    def hers(self):
+        charm = part("charm", *made_up.box((-0.5, 0.2, -0.05), (-0.3, 0.4, 0.05)), joints=[joint(1)])
+        return fighter(parts=[charm], own={ONE: [track(SEEN, self.CHARM, *[(frame not in (2, 3, 4, 5),) for frame in range(10)]),
+                                                 track(SEEN, self.BLADE, *[(frame in (0, 1, 2, 5, 6),) for frame in range(10)])]})
+
+    def test_it_is_seen_in_those_and_in_no_others(self):
+        """And in every clip that says nothing of it. The blade has a size from the third frame to the fifth: it is seen where both are so."""
+        film = self.film("press F\nwait 0.01\n", 1.4, character=self.hers())
+        for report in film:
+            now, parts = float(report["moment"].split()[0]), report["shown parts"].split(", ")
+            if report["clip"] == "strike one":
+                self.assertEqual("charm" in parts, not 0.2 <= now < 0.6, now)
+                if not 0.1 < now < 0.2:  # where the blade grows
+                    self.assertEqual("blade" in parts, 0.2 <= now < 0.3, now)
+            else:
+                self.assertIn("charm", parts)
+        self.assertEqual(self.in_turn(film), ["strike one", "strike, end", "ready"])
+
+    def test_the_picture_goes_by_it_and_what_is_looked_back_at_too(self):
+        """The charm stands out to one side of her: live, and 90 pictures later, back at the same one."""
+        def width(name):
+            left, _, right, _ = self.picture(name).box_of(lambda r, g, b: b > 120 and r < 150 and g < 110)
+            return right - left
+        self.do("resize 480 360\npress F\n" + "wait 0.02\n" * 5 + "picture with.png\n" + "wait 0.02\n" * 11 + "picture without.png\nreport live.txt\n" +
+                "wait 0.02\n" * 90 + "report later.txt\npress Space\n" + "press Comma\n" * 90 + "picture back.png\nreport back.txt\n" +
+                "press Comma\n" * 11 + "picture before.png\nreport before.txt\n", character=self.hers(), effects=Effects().file())
+        live, later, back, before = (self.report(f"{name}.txt")["shown parts"] for name in ("live", "later", "back", "before"))
+        self.assertEqual((live, later, back, before), ("body", "body, charm", "body", "body, charm"))
+        self.assertGreater(width("with.png"), width("without.png") + 10)
+        self.assertGreater(width("before.png"), width("back.png") + 10)  # the camera has gone along with her since
 
 
 class WhatSheIsDoing(Fighting):

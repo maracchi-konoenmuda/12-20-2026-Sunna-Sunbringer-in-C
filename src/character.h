@@ -166,7 +166,7 @@ typedef struct Section {
 typedef enum PartShown {
     PART_HIDDEN = 0,
     PART_SHOWN = 1,
-    PART_IN_FIGHT = 2,  // only in a fight, such as a weapon: how large each clip of one has its bones, down to nothing, says when
+    PART_IN_FIGHT = 2,  // only in a fight, such as a weapon: which frames of a clip have it (TRACK_SEEN), and how large its bones are there, down to nothing
     PART_CAT = 3,       // the cat in their own model, only in clips that show it: these too have its bones at no size while it is not there
 } PartShown;
 
@@ -239,11 +239,12 @@ typedef enum TrackMoves {
     TRACK_WAY = 4,       // where the figure as a whole has gone to on the stage: 3. This and the turn are in the bones as well
     TRACK_TURN = 5,      // how it has turned as a whole: 4
     TRACK_BLINK = 6,     // how far the eyes are shut by a blink, from 0 to 1: 1
+    TRACK_SEEN = 7,      // whether a part is seen, from each frame until the next: 1, which is 1 or 0. Without one it is, if it is ever seen in such a clip
 } TrackMoves;
 
 typedef struct TrackHead {
     uint32_t moves;   // one of TrackMoves
-    uint32_t target;  // which bone or shape; 0 for the others
+    uint32_t target;  // which bone, shape or part; 0 for the others
     uint32_t keys;    // one for each frame, or a single one that holds for all
 } TrackHead;
 
@@ -490,8 +491,8 @@ bool section_is_seen(const Part *part, const Section *section, uint32_t too);
 bool part_is_seen(const Part *part, uint32_t too);
 bool character_has_cat(const Character *character);  // in their own model
 
-// Whether it is seen with its bones there: one that is not always seen is not while none of them has any size.
-bool part_is_there(const Part *part, const Matrix *places, uint32_t too);
+// Whether it is seen with its bones there, if the clip has it seen now: one that is not always seen is not while none of them has any size.
+bool part_is_there(const Part *part, bool seen, const Matrix *places, uint32_t too);
 
 // Whether any shape is of that part, and a copy of the part's vertices, shifted by so much of each of the character's shapes.
 bool part_has_shapes(const Character *character, uint32_t part);
