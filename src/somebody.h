@@ -6,6 +6,7 @@
 #pragma once
 
 #include "backdrop.h"
+#include "effects.h"
 #include "framing.h"
 #include "game_data.h"
 #include "outside.h"
@@ -38,6 +39,7 @@ typedef struct Somebody {
     const Playing *seen;  // what they do in it, or did then
     Backdrop backdrop;    // without a file if there is none
     Reason no_backdrop;   // why, if there is one that cannot be used
+    Effects effects;      // of their clips
 } Somebody;
 
 // With the game data of that folder, and of it that character, as game_data_find has it. False if nobody comes of it; game_data then says why. They

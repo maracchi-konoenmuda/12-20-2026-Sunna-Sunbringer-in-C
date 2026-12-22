@@ -14,6 +14,7 @@ Window *window_open(Viewer *viewer, bool by_script, bool on_processor, Reason *w
 void window_close(Window *window);
 
 bool window_resize(Window *window, int width, int height);  // what is inside its frame
+bool window_play(Window *window, int64_t microseconds);     // by the clock after all: as many pictures as there can be
 bool window_hold(Window *window, Key key);     // the key goes down
 bool window_release(Window *window, Key key);  // and up
 bool window_type(Window *window, unsigned letter);

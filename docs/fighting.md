@@ -42,7 +42,7 @@ Her phone stays hidden. The clips of her EX special attacks have it at full size
 ## What she is doing
 
 `playing_doing` in `src/playing.h` says it in one place, now or at a moment that is looked back at: which state she is in and by which clip, since when, at which frame she came into it and
-at which she is, which key it answers, and which one waits. Two attacks of the same name one after the other differ in since when. A script's report has it in the line `state`.
+at which she is, which key it answers, and which one waits. Two attacks of the same name one after the other differ in since when. A script's report has it in the line `state`. Her effects go by it: `docs/effects.md`.
 
 ## What differs from the game
 

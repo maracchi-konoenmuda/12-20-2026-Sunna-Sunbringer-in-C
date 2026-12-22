@@ -2,7 +2,7 @@
 // knows nothing of clips or keys. drawing_d3d11.c is it for Direct3D 11; another graphics interface would be another such file.
 #pragma once
 
-#include "character.h"
+#include "effects_seen.h"
 #include "picture.h"
 
 // Where the picture is seen from.
@@ -38,6 +38,8 @@ typedef struct Frame {
     const Texture *backdrop;  // behind them instead of the plain stage; null for that. Stays as it is for as long as anything is drawn
     Vector middle;  // of the stage, on its ground: there is its ring
     float marks;    // how strong the marks on the ground are, which stay where they are: from 0 to 1
+    const EffectsFile *effects;      // all that there can be, seen or not; null for none. Stays as it is for as long as anything is drawn
+    const EffectsSeen *effects_seen; // and what is to be seen of them now
     bool without_glow;
     bool light_on_stage;  // the light stays where it is on the stage, and does not go round with the camera
     Overlay overlays[MOST_OVERLAYS];  // each over those before it
@@ -64,3 +66,6 @@ bool drawing_is_on_processor(const Drawing *drawing);
 
 // Who is on the graphics card, in the order they were taken: as many as there is room for. Gives how many there are.
 size_t drawing_taken(const Drawing *drawing, const Character **characters, size_t room);
+
+// How many materials of the effects it could not take, and of the first of them which it was and why. They are not drawn.
+int drawing_refused(const Drawing *drawing, const Reason **why);
