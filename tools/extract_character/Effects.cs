@@ -99,21 +99,27 @@ static partial class ExtractCharacter
         static readonly float[] white = { 1, 1, 1, 1 };
         static readonly Tint plain = new(0, white, white, null, null);
 
-        void WriteSource(BinaryWriter w, string name, int node, SerializedFile file, Held s, Held d)
+        void WriteSource(BinaryWriter w, string effect, string name, int node, SerializedFile file, Held s, Held d)
         {
             void Only(bool so, string what) { if (!so) throw new NotTaken($"{what}, which is not known here."); }
             var never = Changing.Always(0);
             var once = Changing.Always(1);
             Changing If(string module, string number, Changing otherwise = null) => s.On(module) ? s.Changes(number) : otherwise ?? never;
 
-            Only(s.On("Many"), "bears nothing");
             Only(s.Number("speed") == 1 && !s.On("begun_before"), "does not begin at its beginning");
             Only(s.Whole("where") is 0 or 1 && s.Whole("scaled") is >= 0 and <= 2, "goes with something else");
             Only(s.Number("turned_both_ways") == 0, "turns both ways");
             Only(s.Changes("a_metre").Is(0), "bears as it moves");
-            foreach (var (module, what) in new[] { ("Force", "is pushed by a force"), ("Wind", "is blown by a wind"), ("Size_by_speed", "is as large as it is fast"), ("Turns_by_speed", "turns as it is fast"),
+            foreach (var (module, what) in new[] { ("Wind", "is blown by a wind"), ("Size_by_speed", "is as large as it is fast"), ("Turns_by_speed", "turns as it is fast"),
                          ("Fades_by_speed", "is coloured as it is fast"), ("Strikes", "strikes things"), ("Triggers", "is triggered"), ("Children", "begins others") })
                 Only(!s.On(module), what);
+            if (s.On("Force"))
+            {
+                var pushes = new[] { "force_x", "force_y", "force_z" }.Select(s.Changes).ToArray();
+                float strong = MathF.Sqrt(pushes.Sum(p => p.Most * p.Most)), life = s.Changes("lasts").Most;
+                Only(pushes.All(p => p.By == 0) && strong * life * life / 2 < 0.05f, "is pushed by a force");
+                LeaveOut(effect, $"A force pushes its part \"{name.Trim()}\" a little, by less than 5 cm in all. Here nothing does.");
+            }
             bool shaped = s.On("Shape");
             int shape = s.Whole("shape");
             if (shaped)
@@ -226,25 +232,65 @@ static partial class ExtractCharacter
             return (2 * t3 - 3 * t2 + 1) * a.Value + (t3 - 2 * t2 + t) * a.After * span + (3 * t2 - 2 * t3) * b.Value + (t3 - t2) * b.Before * span;
         }
 
-        // How a node is turned is a quaternion, of which each number has a curve. As degrees it is taken at every 240th of a second. All of the
-        // game's turn about one axis only.
-        static Key[] DegreesOf(AnimationCurve<Quaternion> curve)
+        // About z first, then x, then y.
+        static float[] QuaternionOf(float[] degrees)
         {
-            const float Step = 1 / 240f;
+            var (sx, cx) = MathF.SinCos(degrees[0] * MathF.PI / 360);
+            var (sy, cy) = MathF.SinCos(degrees[1] * MathF.PI / 360);
+            var (sz, cz) = MathF.SinCos(degrees[2] * MathF.PI / 360);
+            return new[] { cy * sx * cz + sy * cx * sz, sy * cx * cz - cy * sx * sz, cy * cx * sz - sy * sx * cz, cy * cx * cz + sy * sx * sz };
+        }
+
+        // The same turn can be said by two sets of degrees, and each of them any number of rounds further on: the one nearest to what it was.
+        static float[] DegreesNear(float[] q, float[] was)
+        {
+            const float Degree = MathF.PI / 180;
+            var (x, y, z, w) = (q[0], q[1], q[2], q[3]);
+            var one = new[] { MathF.Asin(Math.Clamp(2 * (w * x - y * z), -1, 1)) / Degree, MathF.Atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)) / Degree,
+                MathF.Atan2(2 * (x * y + w * z), 1 - 2 * (x * x + z * z)) / Degree };
+            if (was == null) return one;
+            float[] Near(float[] degrees) => degrees.Select((d, i) => d + MathF.Round((was[i] - d) / 360) * 360).ToArray();
+            float Off(float[] degrees) => degrees.Select((d, i) => MathF.Abs(d - was[i])).Sum();
+            var (near, other) = (Near(one), Near(new[] { 180 - one[0], one[1] + 180, one[2] + 180 }));
+            return Off(near) <= Off(other) ? near : other;
+        }
+
+        // How a node is turned is a quaternion, of which each number has a curve. As degrees it is taken at every 240th of a second, and more often
+        // where halfway between two of them it would be half a degree off.
+        static Key[][] DegreesOf(AnimationCurve<Quaternion> curve)
+        {
+            const float Step = 1 / 240f, Finest = 1 / 7680f, MostOff = 0.5f;
             var axes = Enumerable.Range(0, 4).Select(i => AxisOf(curve, Four, i)).ToArray();
             if (axes.SelectMany(k => k).Any(k => k.Weighs != 0 || !float.IsFinite(k.Before) || !float.IsFinite(k.After))) throw new NotTaken("a node of it is turned in jumps, which is not known here.");
-            if (axes[0].Concat(axes[1]).Any(k => MathF.Abs(k.Value) > 1e-3f)) throw new NotTaken("a node of it is turned about more than one axis, which is not known here.");
-            float from = axes[3][0].At, to = axes[3][^1].At, was = 0;
-            int steps = Math.Max(1, (int)MathF.Ceiling((to - from) / Step));
-            var degrees = new (float At, float Value)[steps + 1];
-            for (int i = 0; i <= steps; i++)
+            float[] TurnedAt(float at)
             {
-                float at = i == steps ? to : from + i * Step, now = MathF.Atan2(At(axes[2], at), At(axes[3], at)) * 360 / MathF.PI;
-                if (i > 0) now += MathF.Round((was - now) / 360) * 360;  // on the way it was going
-                degrees[i] = (at, was = now);
+                var q = axes.Select(keys => At(keys, at)).ToArray();
+                float length = MathF.Sqrt(q.Sum(x => x * x));
+                return q.Select(x => x / length).ToArray();
             }
-            float Slope(int i) => i < 0 || i >= steps ? 0 : (degrees[i + 1].Value - degrees[i].Value) / (degrees[i + 1].At - degrees[i].At);
-            return degrees.Select((d, i) => new Key(d.At, d.Value, Slope(i - 1), Slope(i), 0, 0, 0)).ToArray();
+            float from = axes[3][0].At, to = axes[3][^1].At;
+            var found = new List<(float At, float[] Degrees)> { (from, DegreesNear(TurnedAt(from), null)) };
+            void GoTo(float at)
+            {
+                var (before, was) = found[^1];
+                var next = DegreesNear(TurnedAt(at), was);
+                float middle = (before + at) / 2, alike = MathF.Abs(TurnedAt(middle).Zip(QuaternionOf(next.Zip(was, (a, b) => (a + b) / 2).ToArray()), (a, b) => a * b).Sum());
+                if (at - before > Finest && MathF.Acos(MathF.Min(1, alike)) * 360 / MathF.PI > MostOff)
+                {
+                    GoTo(middle);
+                    GoTo(at);
+                }
+                else
+                    found.Add((at, next));
+            }
+            int steps = Math.Max(1, (int)MathF.Ceiling((to - from) / Step));
+            for (int i = 1; i <= steps; i++) GoTo(i == steps ? to : from + i * Step);
+            Key[] Axis(int axis)
+            {
+                float Slope(int i) => i < 0 || i + 1 >= found.Count ? 0 : (found[i + 1].Degrees[axis] - found[i].Degrees[axis]) / (found[i + 1].At - found[i].At);
+                return found.Select((d, i) => new Key(d.At, d.Degrees[axis], Slope(i - 1), Slope(i), 0, 0, 0)).ToArray();
+            }
+            return new[] { Axis(0), Axis(1), Axis(2) };
         }
 
         // By the path of a node below the one that plays the clip.
@@ -264,7 +310,12 @@ static partial class ExtractCharacter
             foreach (var p in clip.m_PositionCurves) for (int axis = 0; axis < 3; axis++) Add(p.path, 0, axis, AxisOf(p.curve, Three, axis));
             foreach (var p in clip.m_ScaleCurves) for (int axis = 0; axis < 3; axis++) Add(p.path, 1, axis, AxisOf(p.curve, Three, axis));
             foreach (var p in clip.m_EulerCurves) for (int axis = 0; axis < 3; axis++) Add(p.path, 2, axis, AxisOf(p.curve, Three, axis));
-            foreach (var p in clip.m_RotationCurves) Add(p.path, 2, 2, DegreesOf(p.curve));
+            foreach (var p in clip.m_RotationCurves)
+            {
+                var degrees = DegreesOf(p.curve);
+                for (int axis = 0; axis < 3; axis++)
+                    if (axis == 2 || degrees[axis].Any(k => MathF.Abs(k.Value) > 0.1f)) Add(p.path, 2, axis, degrees[axis]);
+            }
         }
 
         // ---- An effect ----
@@ -323,9 +374,9 @@ static partial class ExtractCharacter
                     var s = Held.Read(system, SystemLayout, laidOut == LayoutKnown);
                     var d = Held.Read(drawing, DrawnLayout, drawnBy == NewerDrawn);
                     if (s.On("Lamps")) LeaveOut(name, "A lamp in it lights the figure and the floor in the game. Here it lights nothing.");
-                    if (!d.On("on") || d.Whole("drawn") > 4 && !s.On("Ribbon")) continue;  // it is there for its nodes, or has been switched off
+                    if (!d.On("on") || !s.On("Many") || d.Whole("drawn") > 4 && !s.On("Ribbon")) continue;  // it is there for its nodes, or has been switched off
                     var bytes = new MemoryStream();
-                    WriteSource(new BinaryWriter(bytes), NameOf(t), its.IndexOf(t), t.assetsFile, s, d);
+                    WriteSource(new BinaryWriter(bytes), name, NameOf(t), its.IndexOf(t), t.assetsFile, s, d);
                     sources.W.Write(bytes.ToArray());
                     sources.Count++;
                 }
@@ -366,7 +417,9 @@ static partial class ExtractCharacter
         {
             int effect = EffectOf(start.Effect);
             int firstStay = stays.Count;
-            foreach (var name in livesIn.TryGetValue(start.Effect, out var states) ? states.SelectMany(s => ClipsOf(s, all)) : Array.Empty<string>())
+            // Some were made for another state, and still name that alone. It is let go as it leaves a state it may live in, and theirs is never left.
+            bool leaves = livesIn.TryGetValue(start.Effect, out var states) && states.Contains(start.State);
+            foreach (var name in leaves ? states.SelectMany(s => ClipsOf(s, all)) : Array.Empty<string>())
             {
                 stays.W.Write(ClipOf(name));
                 stays.Count++;
@@ -402,6 +455,14 @@ static partial class ExtractCharacter
         }
     }
 
+    // What the game's settings for a fight bring about by themselves, and is not done here.
+    static readonly (string Setting, string What, string Why)[] settingsLeftOut =
+    {
+        ("SignatureWeapon", "Glow of the weapon", "The weapon made for them glows in a fight, with three small sparkles. Here it is as any other."),
+        ("ThemeSpaceStartEffect", "Rings before the camera", "They spread 1.2 s into the second EX special attack. An effect that goes with the camera is not built."),
+        ("CatManager", "Wind about the figure", "In the second EX special attack, while the cat strikes. What it moves is not known. It comes with the cat."),
+    };
+
     // Beside the character's file. Without it the character is still whole.
     static int ExtractEffects(string wanted, string called, string character, string figure, List<string> clips, Bundles bundles)
     {
@@ -412,8 +473,9 @@ static partial class ExtractCharacter
             var writer = new EffectsWriter(bundles, places);
             var states = movesInFight.Concat(its).Select(s => s.State).ToHashSet();
             foreach (var start in StartsOf(wanted, figure, places, states, bundles, writer.LeaveOut).OrderBy(s => s.State, StringComparer.Ordinal).ThenBy(s => s.Seconds)) writer.Begin(called, start, clips);
-            if (bundles.Read(places.Settings).SelectMany(f => f.Objects).OfType<TextAsset>().Any(t => t.m_Name == $"{wanted}_SignatureWeapon"))
-                writer.LeaveOut("Glow of the weapon", "The weapon made for them glows in a fight, with three small sparkles. Here it is as any other.");
+            var settings = bundles.Read(places.Settings).SelectMany(f => f.Objects).OfType<TextAsset>().Select(t => t.m_Name).ToHashSet();
+            foreach (var (setting, what, why) in settingsLeftOut)
+                if (settings.Contains($"{wanted}_{setting}")) writer.LeaveOut(what, why);
             var path = Path.ChangeExtension(character, ".effects");
             Replace(path, writer.Body(), "EFFECTS!", EffectsVersion);
             Console.WriteLine($"  {new FileInfo(path).Length / 1e6:F0} MB in {path}");

@@ -189,10 +189,11 @@ static partial class ExtractCharacter
     static List<Start> StartsOf(string wanted, string figure, EffectPlaces places, HashSet<string> states, Bundles bundles, Action<string, string> leaveOut)
     {
         var starts = new List<Start>();
-        int others = 0;
+        int others = 0, changed = 0;
         foreach (var state in Odin.Read(Named<MonoBehaviour>(bundles, places.Effects, $"AnimatorEventPattern_{figure}_Effect")).List("patterns"))
         {
             var its = state.Text("name")[(wanted.Length + 1)..];
+            if (states.Contains(its)) changed += state.List("entries").Count(e => e.Text("EffectPatternName") == "" && e.Text("Key") != "");
             foreach (var entry in state.List("entries").Where(e => e.Text("EffectPatternName") != ""))
             {
                 var effect = entry.Text("EffectPatternName");
@@ -205,6 +206,7 @@ static partial class ExtractCharacter
             }
         }
         if (others > 0) leaveOut("Effects of what she is not driven by yet", $"There are {others} beginnings in clips for which there is no key. They come with it.");
+        if (changed > 0) leaveOut("Materials of the figure", $"In {changed} of these clips the game changes them for a time, or marks them for its effects.");
 
         var ofCamera = new HashSet<string>();
         foreach (var state in Odin.Read(Named<MonoBehaviour>(bundles, places.Fight, $"AnimatorEventPattern_{figure}_Battle")).List("patterns"))
@@ -217,7 +219,7 @@ static partial class ExtractCharacter
                 if (entry.Text("AbilityName") is not ("" or null) and var ability) starts.AddRange(SentOut(ability, places, bundles).Select(s => s with { State = its, Seconds = entry.Number("frame") / FramesASecond }));
             }
         }
-        if (ofCamera.Count > 0) leaveOut("Camera", $"It shakes or comes closer in the game at {string.Join(", ", ofCamera.Order())}.");
+        if (ofCamera.Count > 0) leaveOut("Camera", $"It shakes, comes closer or goes back in the game in {ofCamera.Count} of these clips.");
         return starts;
     }
 
