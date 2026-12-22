@@ -255,8 +255,9 @@ class HerOutfits(HiddenRun):
             self.assertEqual(len(left_out[outfit]), all_left_out[outfit])
         self.assertGreater(len(clips), 150)
         script, at = "press L\ntype _\n", 1
+        seen = "wait 0.01\nreport c{}.txt\nwait 0.59\n" if self.AFTER_SHORT_CLIPS else "wait 0.6\n"
         for number, (row, name) in enumerate(clips):
-            picks, a, b = "press Down\n" * (row - at) + f"press Enter\nwait 0.01\nreport c{number}.txt\nwait 0.59\n", f"report a{number}.txt\n", f"report b{number}.txt\n"
+            picks, a, b = "press Down\n" * (row - at) + f"press Enter\n{seen.format(number)}", f"report a{number}.txt\n", f"report b{number}.txt\n"
             script += f"{picks}{a}{{change}}{b}{{back}}" if name in in_default else f"{{change}}{picks}{b}{{back}}{a}"
             at = row
         # The key that changes writes no letter once a clip has been picked.
