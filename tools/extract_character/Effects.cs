@@ -300,8 +300,7 @@ static partial class ExtractCharacter
                 var states = Odin.Read(ends).List("animatorLayerStateDict").SelectMany(layer => (layer.Under("$v") ?? layer).Items.OfType<Table>()).Select(s => s.Text("$k")).Where(s => s != "").ToHashSet();
                 if (states.Count > 0) livesIn[name] = states;
             }
-            foreach (var script in scripts.Keys)
-                if (scriptsLeftOut.TryGetValue(script, out var why)) LeaveOut(name, why);
+            foreach (var t in its.Where(Seen)) TellOfUnknown(name, t);
 
             // All is read before any of it is written.
             var (firstNode, firstMove, firstSource) = (nodes.Count, moves.Count, sources.Count);
@@ -348,6 +347,22 @@ static partial class ExtractCharacter
         {
             ["MonoEffectPluginScreenEffect"] = "It blurs the picture outwards in the game. The values of that were not found.",
         };
+
+        // Those that are read above, or only have the effect played; and the shadows on smoke, of which its materials tell.
+        static readonly HashSet<string> scriptsKnown = new() { "NapEffectSimulatorMgr", "NapEffectSimulatorComponent", "MonoEffect", "MonoEffectPluginFollow",
+            "MonoEffectPluginFade", "MonoEffectPluginDestroy", "VfxVolumetricShadow" };
+        static readonly HashSet<int> kindsKnown = new() { (int)ClassIDType.Transform, (int)ClassIDType.MonoBehaviour, PlayerClass, ParticleSystemClass, ParticleRendererClass };
+
+        // Of each script, and of each other thing on a node, that nothing here knows: once for all effects that have it.
+        void TellOfUnknown(string name, Transform t)
+        {
+            foreach (var script in Components(t).OfType<MonoBehaviour>().Select(ScriptOf).Where(s => !scriptsKnown.Contains(s)))
+                if (scriptsLeftOut.TryGetValue(script, out var why)) LeaveOut(name, why);
+                else LeaveOut($"Script {script}", "It is on some of these effects in the game. What it does there is not known, and nothing is done for it here.");
+            var numbers = Object(t).m_Components.Select(c => c.m_PathID).ToHashSet();
+            foreach (var other in t.assetsFile.m_Objects.Where(o => numbers.Contains(o.m_PathID) && !kindsKnown.Contains((int)o.classID)))
+                LeaveOut($"{(ClassIDType)other.classID}", "It is on a node of some of these effects in the game. Nothing here shows it.");
+        }
 
         // ---- When they begin ----
 

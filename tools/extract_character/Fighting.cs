@@ -9,7 +9,7 @@ using AnimeStudio;
 
 static partial class ExtractCharacter
 {
-    const int Acts = 6;  // DriveKind in src/character.h
+    const int Acts = 6;  // DrivenKind in src/character.h
 
     // The triggers that a key of the viewer pulls (Press in src/character.h).
     static readonly Dictionary<string, int> presses = new() { ["Trigger_PressAttackA"] = 1, ["Trigger_PressEvade"] = 2 };
