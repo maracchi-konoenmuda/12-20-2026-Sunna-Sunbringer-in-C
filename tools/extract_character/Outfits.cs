@@ -241,7 +241,7 @@ static partial class ExtractCharacter
         int InDefault(Track t) => t.Moves == 3 ? defaults.ShapeOf[t.Target] : t.Moves < 3 ? defaults.BoneOf[t.Target] : 0;
         var was = defaults.Clips[defaults.ClipOf[number]];
         var there = was.Tracks.ToDictionary(t => (t.Moves, t.Target), t => t.Keys);
-        // What is worked out here for each outfit by itself differs by rounding, which is no difference.
+        // What is made here for each outfit by itself, a borrowed dance and the face with its eyes shut, differs by rounding, which is no difference.
         bool Same(float[] a, float[] b) => was.Made == null ? a.AsSpan().SequenceEqual(b) : a.Length == b.Length && a.Zip(b).All(x => MathF.Abs(x.First - x.Second) < 5e-4f);
         return clip.Tracks.Where(t => !there.TryGetValue((t.Moves, InDefault(t)), out var keys) || !Same(keys, t.Keys)).ToList();
     }

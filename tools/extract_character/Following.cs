@@ -24,6 +24,9 @@ static partial class ExtractCharacter
         ("_Wristband", 25, .45f, .5f, 14, false, 0),
         ("_Hair[FLRTB]", 32, .95f, 1.4f, 21, false, 0),
     };
+    // Bones that the settings do not name, though her animators moved them by hand as they did those round them: which, and by which of the settings above they go along.
+    static readonly (string Bone, string Settings)[] unnamed = { ("_Cpl_F_Hair[CD]_01$", "_Hair[FLRTB]") };
+    const float unnamedLength = .05f;                  // metres, as long as the ends of those round them; all of them lie along x, away from where they hang
     const int stepsAFrame = 4, times = 8, rounds = 3;  // it goes round so often until each round is like the one before; the last is written
     const float slips = 1.5f;                          // frames over which what slips is evened out
     const int joined = 18;                             // over so many frames the end is led to where the round began
@@ -84,6 +87,18 @@ static partial class ExtractCharacter
                     Length = tip.Length(), Thick = end.Radius, Furthest = end.Furthest, Bodies = bodies,
                 });
             }
+        }
+        for (int bone = 0; bone < figure.Bones.Count; bone++)
+        {
+            int which = Array.FindIndex(unnamed, x => Regex.IsMatch(NameOf(figure.Bones[bone]), x.Bone)), parent = parents[bone];
+            if (which < 0 || found.Any(h => h.Bone == bone)) continue;
+            int kind = Array.FindIndex(follows, x => x.Settings == unnamed[which].Settings), above = found.FindIndex(h => h.Bone == parent);
+            var (tip, like) = (new Vector3(-unnamedLength, 0, 0), found.Where(h => h.Kind == kind).ToList());
+            found.Add(new()
+            {
+                Bone = bone, Parent = parent, Above = above, Strip = strips++, Kind = kind, Place = pose.Place[bone], Tip = tip, Rest = pose.Turn[bone], Leans = pose.Round[parent],
+                At = pose.At[bone] + Turned(pose.Round[bone], tip), Length = unnamedLength, Furthest = like.Average(h => h.Furthest), Bodies = new(),
+            });
         }
         return (found, SpotsOf(found, pose.At, pose.Round));
     }
@@ -158,8 +173,9 @@ static partial class ExtractCharacter
         }
     }
 
-    // Where a bone begins: on what it hangs on.
-    static Vector3 Hangs(Hanging h, Vector3[] at, Quaternion[] round) => aboveOf.TryGetValue(h, out var above) ? above.At : at[h.Parent] + Turned(round[h.Parent], h.Place);
+    // Where a bone begins: on what it hangs on. That is the end of the one above, but for one that branches off.
+    static Vector3 Hangs(Hanging h, Vector3[] at, Quaternion[] round) =>
+        !aboveOf.TryGetValue(h, out var above) ? at[h.Parent] + Turned(round[h.Parent], h.Place) : (above.Tip - h.Place).Length() < 1e-4f ? above.At : Hangs(above, at, round) + Turned(above.Round, h.Place);
     static readonly Dictionary<Hanging, Hanging> aboveOf = new();
 
     // How a bone is drawn to be turned on the stage. A strip of a skirt goes to how all of it hangs, by the game's settings: not on in the line of the piece above, or it stands out like a board

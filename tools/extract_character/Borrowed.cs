@@ -40,7 +40,8 @@ static partial class ExtractCharacter
             other.Bones = Tree(other.Top).Where(t => t != other.Top).ToList();  // also what carries nothing on the other, and may on her
             other.Movable.BoneOf = other.Bones.Select((bone, i) => (bone, i)).ToDictionary(x => x.bone, x => x.i);
             var clips = FindClips(bundles, index, name, other.Movable, null, whose, $"{Regex.Escape(rest)}|(?:MainCity|MC)_Idle_Loop");
-            var (dance, stands) = (clips.Single(c => c.Rest == rest && c.Frames > 0), clips.First(c => c.Use == Stand));
+            var (dance, stands) = (clips.Find(c => c.Rest == rest && c.Frames > 0), clips.Find(c => c.Use == Stand));
+            if (dance == null || stands == null) throw Wrong($"{called}'s dance, which she is to have, cannot be read");
             var hers = all.First(c => c.Use == Stand);
             var hangs = new Dictionary<string, (Vector3 Place, Quaternion[] Turns)>();  // the same in all her outfits, as what her own clips key is
             all.Insert(0, new Clip
