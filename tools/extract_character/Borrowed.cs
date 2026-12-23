@@ -9,6 +9,7 @@
 //   - Her shoulders and arms are others. Where the hands come near one another, the arms are bent so that they are as near as in the clip, or as much further apart as her hands are larger.
 //   - Her hands turn less far about the forearm, and not as fast: on bare arms the flick of the other's hands looks as if the wrist went round (Following.cs).
 //   - The other's eyes are shut in a way that does not suit every face: Lindverne shuts hers as in a mood of her own (BorrowedFace.cs).
+//   - Sunbringer's two straps are taken off while she dances. The game never does that: the owner chose it.
 //   - What the clip moves of the other's hair and clothes has no place on her. How her own hair, skirt and wristbands go along is worked out (Following.cs).
 //     What only another outfit of hers has is left still, and so swings by the game's settings, as it does in nearly all her clips.
 using System;
@@ -20,12 +21,13 @@ using AnimeStudio;
 static partial class ExtractCharacter
 {
     // Who dances, and what stands in the names of her bones where the other's have nothing; whose dance it is, what they are called here, and which clip; and the clip of a mood of
-    // her own that has her eyes shut as they are to be in the dance, or nothing if they are shut as the other's (BorrowedFace.cs).
-    static readonly (string Wanted, string Mark, string Whose, string Called, string Clip, string ShutsAsIn)[] borrowed =
+    // her own that has her eyes shut as they are to be in the dance, or nothing if they are shut as the other's (BorrowedFace.cs); and the bones that have no size in the dance, so that nothing
+    // of what hangs on them is seen, if any: from Sunbringer's on hang the chain and the strap at each of the clasps at her collar, and nothing else. The clasps hang on the ones above.
+    static readonly (string Wanted, string Mark, string Whose, string Called, string Clip, string ShutsAsIn, string TakenOff)[] borrowed =
     {
-        ("CampusLead", "Cpl", "Summer", "Sunna", "MainCity_Stand_Dancing01_Loop", ""),
-        ("Sunbringer", "", "Summer", "Sunna", "MainCity_Stand_Dancing01_Loop", ""),
-        ("Lindverne", "Wis", "Summer", "Sunna", "MainCity_Stand_Dancing01_Loop", "Gal_Happy_Loop"),
+        ("CampusLead", "Cpl", "Summer", "Sunna", "MainCity_Stand_Dancing01_Loop", "", ""),
+        ("Sunbringer", "", "Summer", "Sunna", "MainCity_Stand_Dancing01_Loop", "", "^Skn_[LR]_Cape_B_03$"),
+        ("Lindverne", "Wis", "Summer", "Sunna", "MainCity_Stand_Dancing01_Loop", "Gal_Happy_Loop", ""),
     };
 
     const float likePlace = .08f, likeTurn = 25;    // metres, degrees: what lies under her skin and is built no further apart than this is the same thing on both
@@ -45,7 +47,7 @@ static partial class ExtractCharacter
     // Lists it first of all her clips, as her dances are.
     static void AddBorrowed(List<Clip> all, string wanted, Figure figure, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
     {
-        foreach (var (_, mark, whose, called, rest, shutsAsIn) in borrowed.Where(x => x.Wanted == wanted))
+        foreach (var (_, mark, whose, called, rest, shutsAsIn, takenOff) in borrowed.Where(x => x.Wanted == wanted))
         {
             Console.WriteLine($"  {called}'s dance for her, which the game has not. From {called}:");
             var name = FigureOf(whose, index);
@@ -63,7 +65,7 @@ static partial class ExtractCharacter
             {
                 Name = dance.Name, Rest = dance.Rest, Plain = $"{called}'s dance (chosen, the game has none for her)", Group = dance.Group, Button = $"{called}'s dance", Use = Dance, Order = dance.Order,
                 Frames = dance.Frames, Rate = dance.Rate, Length = dance.Length, GoesRound = dance.GoesRound,
-                Made = (_, on) => Carried(dance, stands, other, Read(hers.From[0], on), on, mark, mood == null ? null : Read(mood.From[0], on), moved, hangs, bundles),
+                Made = (_, on) => Carried(dance, stands, other, Read(hers.From[0], on), on, mark, mood == null ? null : Read(mood.From[0], on), takenOff, moved, hangs, bundles),
             });
         }
     }
@@ -218,7 +220,7 @@ static partial class ExtractCharacter
     }
 
     // The tracks by which one figure does what the other does in the clip. How each stands says how thick their soles are; in the mood, if there is one, her eyes are shut as they are to be.
-    static List<Track> Carried(Clip clip, Clip stands, Figure from, Clip ownStands, Figure to, string mark, Clip mood,
+    static List<Track> Carried(Clip clip, Clip stands, Figure from, Clip ownStands, Figure to, string mark, Clip mood, string takenOff,
         HashSet<(int Moves, string Bone)> moved, Dictionary<string, (Vector3 Place, Quaternion[] Turns)> hangs, Bundles bundles)
     {
         var (fromParents, toParents) = (ParentsOf(from.Bones), ParentsOf(to.Bones));
@@ -365,6 +367,14 @@ static partial class ExtractCharacter
             Add(0, i, 3, _ => new[] { its.Place.X, its.Place.Y, its.Place.Z });
             Add(1, i, 4, f => new[] { its.Turns[f].X, its.Turns[f].Y, its.Turns[f].Z, its.Turns[f].W });
         }
+
+        // What hangs on these goes with them. An outfit that has none of it has not the bones either.
+        for (int i = 0; i < same.Length && takenOff != ""; i++)
+            if (Regex.IsMatch(NameOf(to.Bones[i]), takenOff))
+            {
+                tracks.RemoveAll(t => t.Moves == 2 && t.Target == i);
+                Add(2, i, 3, _ => new float[3]);
+            }
 
         // The face has the same shapes, by their names.
         var missing = new List<string>();

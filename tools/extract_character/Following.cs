@@ -23,7 +23,7 @@ static partial class ExtractCharacter
 
     // Of which settings; how fast it is drawn back (1/s) and how much of its swinging on is taken, how much the air holds it (1/s), how it is drawn down as she leans (m/s2); how it lies, and how
     // far it keeps off a body, beyond what the settings say (m). What none of these names is left to swing by its settings: it is small, or her animators hardly moved it,
-    // or it is wedged in, as the straps at Sunbringer's chest are between that and her cape.
+    // or it is wedged in, as the straps at Sunbringer's chest are between that and her cape: those are not seen in the dance (Borrowed.cs).
     static readonly (string Settings, float Drawn, float Calmed, float Air, float Down, Lies Lies, float Off)[] follows =
     {
         ("^CampusLead_Skirt$", 15, .95f, .3f, 21, Lies.Ring, .012f),

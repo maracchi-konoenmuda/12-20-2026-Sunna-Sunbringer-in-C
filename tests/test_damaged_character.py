@@ -337,7 +337,7 @@ class ThoseThatAreHere(HiddenRun):
             self.skipTest("there is no game data with dances here")
 
     def test_what_hangs_on_them_neither_stretches_nor_trembles(self):
-        """As long as ever, and at rest again soon after they stop dancing. Of Sunna's the animators moved nearly all by hand."""
+        """As long as ever, and at rest again soon after they stop dancing. Sunbringer's two straps, which are taken off in her dance, grow back first, within 0.35 s. Of Sunna's the animators moved nearly all by hand."""
         if not FILES:
             self.skipTest("there is no game data here")
         for file in FILES:
@@ -347,8 +347,11 @@ class ThoseThatAreHere(HiddenRun):
             reports = [self.report(f"{i}.txt") for i in range(len(times))]
             at = [{name[len("end of "):]: [float(x) for x in report[name].split()] for name in report if name.startswith("end of ")}
                   for report in reports]
+            dance = self.report("dance.txt")
+            off = {name for name in at[0] if dance[f"end of {name}"] == dance[f"bone {name}"]}
+            self.assertEqual(off, {"Skn_L_Cape_B_06", "Skn_R_Cape_B_06"} if file.stem == "Sunbringer" else set(), file.stem)
             for name in at[0]:
-                lengths = [math.dist(ends[name], [float(x) for x in report[f"bone {name}"].split()]) for ends, report in zip(at, reports)]
+                lengths = [math.dist(ends[name], [float(x) for x in report[f"bone {name}"].split()]) for when, ends, report in zip(times, at, reports) if name not in off or when > 0.35]
                 self.assertLess(max(lengths) - min(lengths), 0.0004, f"{file.stem} {name}")
                 if name in reports[0]["swings"].split(", "):
                     self.assertLess(max(math.dist(a[name], b[name]) for a, b in zip(at[50:], at[51:])), 0.002, f"{file.stem} {name}")

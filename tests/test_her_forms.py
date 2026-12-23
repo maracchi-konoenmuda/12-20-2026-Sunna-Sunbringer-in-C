@@ -275,7 +275,7 @@ class CampusLead(InHerRoom):
 class SunnasDanceInAnotherSize(InHerRoom):
     """The owner chose that Sunbringer and Lindverne perform it too (docs/adr/0006). They are larger than Sunna, so their steps are larger by as much as their legs are longer."""
     WHO = {"Sunbringer": ("Sunbringer.character", ""), "Lindverne": ("Sunbringer.Lindverne.form", "press F5\nwait 5\n")}
-    # Of all that hangs on them, what is left to swing by the game's settings: the straps at Sunbringer's chest, and what holds Lindverne's hair. One bone of the cape is moved by no clip of hers.
+    # Of all that hangs on them, what is left to swing by the game's settings: the straps at Sunbringer's chest, which are not seen in it, and what holds Lindverne's hair. One bone of the cape is moved by no clip of hers.
     NOT_KEYED = {"Sunbringer": {f"Skn_{side}_Cape_B_0{i}" for side in "LR" for i in (3, 4, 5, 6)} | {"Skn_B_Cape_03"}, "Lindverne": {"Ctr_Wis_L_HairAcc_01", "Ctr_Wis_R_HairAcc_01"}}
 
     def test_they_take_sunnas_steps_as_much_larger_as_their_legs_are_longer(self):
@@ -397,6 +397,52 @@ class SunnasDanceInAnotherSize(InHerRoom):
                     self.assertLess(film[frame][f"Fac_Eye_{is_open}_Wink"], 0.15)
                 now, before = jumps(film), jumps([{name: face.get(name, 0) for name in film[0]} for face in sunnas])
                 self.assertLessEqual(max(now.values()), max(before.values()), now)
+
+    def test_sunbringers_two_straps_are_taken_off_while_she_dances(self):
+        """The owner's choice; the game never hides them. What hangs from the two clasps at her collar, a chain and a strap each, shrinks into the clasp as the dance begins and grows out of it as it ends."""
+        STRAPS = {side: [f"Skn_{side}_Cape_B_0{i}" for i in (3, 4, 5, 6)] for side in "LR"}
+
+        def size(data, clip, bone):
+            which = next(i for i, (name, _, _) in enumerate(data.bones) if name == bone)
+            return [data.key(clip, 2, which, frame, 3) or data.bones[which][2][7:] for frame in range(clip["frames"])]
+
+        def reach(report):
+            """How far each strap goes from its clasp, in metres."""
+            at = {name: [float(x) for x in value.split()] for name, value in report.items() if name.startswith(("bone ", "end of "))}
+            return [max(math.dist(at[f"bone {first}"], at[name]) for name in (*(f"bone {bone}" for bone in others), f"end of {others[-1]}")) for first, *others in STRAPS.values()]
+        data = measured.Data(OWN / "Sunbringer.character")
+        carried = list(data.carried())
+        for first, *others in STRAPS.values():
+            straps = [bones for bones in carried if bones & {first, *others}]
+            self.assertGreater(len(straps), 500)
+            self.assertEqual([bones for bones in straps if not bones <= {first, *others}], [], "with the bones of the straps something else would go")
+            for clip in data.clips:
+                dances = clip["name"].endswith("_Dancing01_Loop")
+                if clip["frames"]:
+                    sizes = size(data, clip, first)
+                    self.assertEqual({sum(map(abs, one)) == 0 for one in sizes}, {dances}, clip["name"])
+                if dances:
+                    for bone in (first[:-1] + "1", first[:-1] + "2", "Ctr_B_Cape_B_01", "Ctr_B_Cape_B_02", "Ctr_B_Cape_B_03"):
+                        self.assertLess(max(abs(x - 1) for one in size(data, clip, bone) for x in one), 0.01, bone)
+
+        frames = "".join(f"report {{0}} {i}.txt\nwait 0.0166667\n" for i in range(40))
+        dance = "".join(f"report during {i}.txt\nwait 0.05\n" for i in range(280))
+        self.after(f"wait 1\n{frames.format('stands')}press 1\n{frames.format('begins')}{dance}press 0\n{frames.format('ends')}wait 2\nreport after.txt\n"
+                   f"press V\npress 1\nwait 5\npress V\n{frames.format('put on')}")
+        begins, ends = ([reach(self.report(f"{when} {i}.txt")) for i in range(40)] for when in ("begins", "ends"))
+        stands, after = reach(self.report("stands 0.txt")), reach(self.report("after.txt"))
+        for side in (0, 1):
+            self.assertGreater(stands[side], 0.25)
+            self.assertAlmostEqual(after[side], stands[side], delta=0.03)
+            for film, sign in ((begins, -1), (ends, 1)):
+                steps = [(b[side] - a[side]) * sign for a, b in zip(film, film[1:])]
+                self.assertGreater(min(steps), -0.01, "it only shrinks as the dance begins, and only grows as it ends")
+                self.assertLess(max(steps), 0.05)
+            self.assertEqual(max(at[side] for at in begins[23:]), 0)
+            self.assertGreater(min(at[side] for at in ends[23:]), stands[side] - 0.03)
+        for name in [f"during {i}.txt" for i in range(280)] + [f"put on {i}.txt" for i in range(40)]:
+            report = self.report(name)
+            self.assertEqual((report["outfit"], max(reach(report))), ("Default", 0), name)
 
     def test_all_that_hangs_on_them_goes_along_and_nothing_jumps_or_goes_into_the_floor(self):
         for who, (file, come) in self.WHO.items():

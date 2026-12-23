@@ -31,6 +31,10 @@ turned about the same axes, so a limb of theirs goes the way hers does.
   alone. So wherever the dance shuts her eyes, her lids are as in the middle of that mood, and where they stay shut so are her brows and her mouth: three
   times, at 0.7, 5 and 6 seconds. Six times both are shut for less than a quarter of a second, and only the lids are taken from it, or her mouth would
   twitch. It comes and goes with the lids of the dance. The face is her own data; that it is used in this dance is ours. Sunbringer's face is Sunna's all through.
+- **Sunbringer's two straps are taken off while she dances.** In the default outfit a chain and a long strap hang from each of the two clasps at her collar. They took the eye off how she
+  moves, and her forearms went through them. The game never hides them: that they are gone in this dance, and in no other clip, is the owner's choice. They hang on bones of their own that carry
+  nothing else, and the dance has keys that leave the first of these no size. So they shrink into the clasp as the dance begins and grow out of it as it ends, within the third of a second that
+  she takes from clip to clip. The clasps stay on, without the ring that the chain hangs by, and so do the straps at her back. Moonlit has none of this.
 - **How softly each thing follows** was found as for Campus Lead: by letting it follow her in clips of her own, and holding that against the
   animators' keys.
 
@@ -40,7 +44,6 @@ turned about the same axes, so a limb of theirs goes the way hers does.
 
 ## Left to the game's settings
 
-- The straps at Sunbringer's chest: they are wedged in between that, her belt and her cape, and flickered.
 - What holds Lindverne's hair, and what only Moonlit has, as in their own clips.
 
 ## Consequences
