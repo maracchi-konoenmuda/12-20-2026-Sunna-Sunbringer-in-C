@@ -26,6 +26,11 @@ turned about the same axes, so a limb of theirs goes the way hers does.
   two tails. If each piece only went on from the one above, as a short lock does, a cape flew up in a turn and stayed there. It keeps off
   the floor.
 - **Their hands turn less far at the wrist** than Sunna's, as Campus Lead's do.
+- **Lindverne shuts her eyes as in her Happy mood.** Sunna's clip shuts them by the two wink shapes and pushes the lower lids all the way up on top of
+  that. On Lindverne's face the eyes got small and thin, which the owner saw in the first version. In her own Happy mood the game shuts them by the wink shapes
+  alone. So wherever the dance shuts her eyes, her lids are as in the middle of that mood, and where they stay shut so are her brows and her mouth: three
+  times, at 0.7, 5 and 6 seconds. Six times both are shut for less than a quarter of a second, and only the lids are taken from it, or her mouth would
+  twitch. It comes and goes with the lids of the dance. The face is her own data; that it is used in this dance is ours. Sunbringer's face is Sunna's all through.
 - **How softly each thing follows** was found as for Campus Lead: by letting it follow her in clips of her own, and holding that against the
   animators' keys.
 
@@ -42,6 +47,8 @@ turned about the same axes, so a limb of theirs goes the way hers does.
 
 - Sunbringer has the dance on key 1, which was free. Lindverne's sixth mood, thinking, moves from key 1 to key 2.
 - Campus Lead dances as before, to the byte: for who is as large as Sunna nothing changes. So her toes are bent up as Sunna's are.
+- The lower lids are one shape for both eyes. So when Lindverne winks, the eye that stays open is opened wider than in Sunna's clip.
+- Twice, at 1.9 and 2.2 seconds, the dance lowers her lids by half or less and does not shut them. There they are as in Sunna's clip.
 - As a foot comes down or leaves the ground it takes a few frames until its toes lie flat, or are bent as Sunna's again.
 - With the heel up, what is under the ball sinks in by up to 1 cm: a part of the sole goes along with the foot and not with the toes, as in their
   own clips: half as much as Lindverne just stands.

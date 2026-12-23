@@ -353,6 +353,51 @@ class SunnasDanceInAnotherSize(InHerRoom):
                     steps = [math.degrees(2 * math.acos(min(1, abs(sum(a * b for a, b in zip(was, now_is)))))) for was, now_is in zip(keys, keys[1:])]
                     self.assertLess(max(abs(b - a) for a, b in zip(steps, steps[1:])), 17, f"{who} in {outfit}: {data.bones[bone][0]}")
 
+    def test_lindverne_shuts_her_eyes_as_in_her_happy_mood_and_sunbringer_as_sunna(self):
+        """In both outfits. The frames are those of Sunna's clip, read off its two wink shapes. The dance pushes the lower lids up on top of those, which suits Sunna's face; Lindverne's own mood does not."""
+        def part(name):
+            return "lids" if name.startswith("Fac_Eye_") else "brows and mouth"
+
+        def faces(data, clip, frames):
+            return [{name: (data.key(clip, 3, i, frame, 1) or (0,))[0] for i, name in enumerate(data.shapes)} for frame in frames]
+
+        def furthest(face, other, which=("lids", "brows and mouth")):
+            return max((abs(value - other.get(name, 0)), name) for name, value in face.items() if part(name) in which)
+
+        def jumps(film):
+            """The most that each shape goes from one frame to the next, also from the last to the first."""
+            return {name: max(abs(now_is[name] - was[name]) for was, now_is in zip(film, film[1:] + film[:1])) for name in film[0]}
+        stay_shut = [*range(41, 50), *range(281, 320), *range(361, 378)]
+        shut_shortly = [163, 210, 468, 548, 579, 713]  # for less than a quarter of a second
+        winks = {249: ("L", "R"), 572: ("R", "L")}  # which eye is shut, and which is not
+        open_between = [*range(0, 20), *range(64, 104), 112, 130, *range(144, 154), 188, *range(224, 232), *range(260, 265), *range(336, 350), *range(390, 420), *range(436, 456), *range(480, 524), *range(590, 700), *range(726, 738)]
+        for who, (file, _) in self.WHO.items():
+            default, sunna = measured.Data(OWN / file), measured.Data(OWN / "Sunna.character")
+            for outfit, data in (("Default", default), ("Moonlit", measured.Data(OWN / f"{file.rsplit('.', 1)[0]}.Moonlit.outfit", default))):
+                hers, theirs = (next(clip for clip in one.clips if clip["name"].endswith("_Dancing01_Loop")) for one in (data, sunna))
+                round_after = round(hers["length"] * hers["rate"])
+                film, sunnas = faces(data, hers, range(round_after)), faces(sunna, theirs, range(round_after))
+                self.assertGreater(len(data.shapes), 40)
+                if who == "Sunbringer":
+                    self.assertEqual([frame for frame in range(round_after) if furthest(film[frame], sunnas[frame])[0] > 0], [], outfit)
+                    continue
+                mood = next(clip for clip in data.clips if clip["name"].endswith("_Gal_Happy_Loop"))
+                happy, = faces(data, mood, [mood["frames"] // 2])
+                for frame in stay_shut + shut_shortly:
+                    self.assertLess(furthest(film[frame], happy, ["lids"])[0], 0.03, f"{outfit}, frame {frame}: {furthest(film[frame], happy, ['lids'])}")
+                for frame in stay_shut:
+                    self.assertLess(furthest(film[frame], happy)[0], 0.03, f"{outfit}, frame {frame}: {furthest(film[frame], happy)}")
+                for frame in shut_shortly + list(winks):
+                    self.assertLess(furthest(film[frame], sunnas[frame], ["brows and mouth"])[0], 0.03, f"{outfit}, frame {frame}")
+                for frame in open_between:
+                    self.assertLess(furthest(film[frame], sunnas[frame])[0], 0.03, f"{outfit}, frame {frame}: {furthest(film[frame], sunnas[frame])}")
+                for frame, (shut, is_open) in winks.items():
+                    for name in ("LowlidUp", "HalfClose", "MidUp", "Sad", f"{shut}_Wink", f"{shut}_Open"):
+                        self.assertAlmostEqual(film[frame][f"Fac_Eye_{name}"], happy[f"Fac_Eye_{name}"], delta=0.03, msg=f"{outfit}, frame {frame}: {name}")
+                    self.assertLess(film[frame][f"Fac_Eye_{is_open}_Wink"], 0.15)
+                now, before = jumps(film), jumps([{name: face.get(name, 0) for name in film[0]} for face in sunnas])
+                self.assertLessEqual(max(now.values()), max(before.values()), now)
+
     def test_all_that_hangs_on_them_goes_along_and_nothing_jumps_or_goes_into_the_floor(self):
         for who, (file, come) in self.WHO.items():
             data = measured.Data(OWN / file)
