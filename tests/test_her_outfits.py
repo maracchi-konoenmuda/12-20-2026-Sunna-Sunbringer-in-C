@@ -44,9 +44,9 @@ class OutfitFile:
         self.materials = at
         at += self.material_count * len(made_up.material())
         self.parts = {}       # where the number of each material of a part stands,
-        self.seen = []        # which of them are to be seen,
+        self.seen = []        # which of them are to be seen, but for what is seen in a fight alone,
         self.carry = set()    # the bones on which something of those hangs,
-        self.untextured = []  # and their materials that lack a texture
+        self.untextured = []  # and the materials of all of these that lack a texture
         for _ in range(parts):
             at = self.read_part(at)
         for _ in range(shapes):
@@ -68,9 +68,10 @@ class OutfitFile:
         first_section = first_joint + joints * len(made_up.joint()) + 4 * indices
         numbers = [first_section + 12 * i + 8 for i in range(sections)]
         self.parts[called] = [number for number in numbers if self.numbers("I", number)[0] != made_up.NO_MATERIAL]
-        if shown and self.parts[called]:
-            self.seen.append(called)
+        if shown:
             self.untextured += [called for number in self.parts[called] if self.lacks_a_texture(self.numbers("I", number)[0])]
+        if shown == 1 and self.parts[called]:
+            self.seen.append(called)
             bones = [self.bones[self.numbers("I", first_joint + i * len(made_up.joint()))[0]] for i in range(joints)]
             for carried in struct.iter_unpack(f"<28x4H4f{size - 52}x", self.data[first_vertex:first_joint]):
                 self.carry.update(bones[joint] for joint, weight in zip(carried[:4], carried[4:]) if weight)
@@ -104,7 +105,7 @@ class OutfitFile:
         for _ in range(self.clip_count):
             name, why_not = self.name(at, 128), self.name(at + 320, 128)
             tracks, leaves = self.numbers("I", at + 464)[0], self.numbers("I", at + 476)[0]
-            at += 548
+            at += 552
             shared = set()
             for _ in range(tracks):
                 moves, target, keys = self.numbers("3I", at)
@@ -136,6 +137,7 @@ class HerOutfits(HiddenRun):
     LOOPS = [f"Galgame_{mood}_Loop" for mood in ("Think", "Surprise", "Sad")] + [f"MainCity_Pose0{pose}_Loop" for pose in (1, 4, 5)]
     CUT_SHORT = 1.6, 0.1  # when to let go as she runs, and how soon to turn her back, for a mixing to be cut short
     MOOD = "press 7\n"  # one that takes as long in all outfits
+    FIGHTS = True  # by keys
     CLIPS, PARTS, BONES = 150, 6, 150  # she has more of each: of clips, parts that are seen, and bones that both outfits have and that do not swing in a clip
     KEYED_ANYWAY = {"else": ()}  # what only an outfit has, and the default one's clips have keys for all the same: in all but those named
     ALIKE = STRINGS_ALIKE = 0.0005  # metres that anything may be off that has hung on her all along or not, and a string at her chest
@@ -346,17 +348,27 @@ class HerOutfits(HiddenRun):
                             self.assertLess(math.dist(was[bone], now[bone]), 0.002, f"changed at {at}, {name}: {bone}")
 
     def test_driven_she_goes_by_the_clips_that_the_outfit_has_of_its_own(self):
-        """As she sets off, runs, sprints, slows down, walks, turns back, stops and stands again, what only that outfit has is where the same clip has it at that moment when it is picked
-        from the list. Seen from her hips and her head, as she is elsewhere then. An outfit without clips of its own has none of that keyed, nor has one whose own are others."""
-        ways = ["hold S\nwait 0.7\n", "wait 1.3\n", "hold Shift\nwait 1.5\n", "let go Shift\nhold Ctrl\nwait 1\n", "wait 2\n",
-                "let go Ctrl\nwait 2\nlet go S\nhold W\nwait 0.7\n", "wait 2\nlet go W\nwait 0.7\n", "wait 5\n"]
+        """As she sets off, runs, sprints, slows down, walks, turns back, stops and stands again."""
+        self.goes_by_its_own_clips(["hold S\nwait 0.7\n", "wait 1.3\n", "hold Shift\nwait 1.5\n", "let go Shift\nhold Ctrl\nwait 1\n", "wait 2\n",
+                "let go Ctrl\nwait 2\nlet go S\nhold W\nwait 0.7\n", "wait 2\nlet go W\nwait 0.7\n", "wait 5\n"])
+
+    def test_she_fights_by_the_clips_that_the_outfit_has_of_its_own(self):
+        """In each of her four attacks, in the end of the last and as she stands in a fight; as she evades back, and in the attack out of it."""
+        if not self.FIGHTS:
+            self.skipTest(f"{self.WHO} fights by no key yet (#38)")
+        self.goes_by_its_own_clips(["press F\nwait 0.25\n", "press F\nwait 0.6\n", "press F\nwait 0.6\n", "press F\nwait 0.8\n", "wait 2.5\n", "wait 4\n",
+                                    "press X\nwait 0.5\n", "press F\nwait 0.4\n"])
+
+    def goes_by_its_own_clips(self, ways):
+        """At the end of each of these what only that outfit has is where the same clip has it at that moment when it is picked from the list. Seen from her hips and her head, as she is
+        elsewhere then. An outfit without clips of its own has none of that keyed, nor has one whose own are others."""
         driven = {outfit: [self.report(f"{i}.txt") for i in range(len(ways))]
                   for outfit in self.each("report default.txt\n{change}wait 0.5\n" + "".join(f"{way}report {i}.txt\n" for i, way in enumerate(ways)))}
         default, script, moments = self.report("default.txt"), "{change}wait 0.5\n", []
         for i, report in enumerate(next(iter(driven.values()))):
             moments.append((report["clip"], float(report["moment"].split()[0])))
             # It begins once she has passed into it, which takes up to 0.35 s.
-            script += f"press L\ntype {moments[i][0].split('_Ani_')[1]}\npress Enter\npress Escape\npress Escape\nwait {moments[i][1]}\n{self.film(f'picked {i} ', 0.4)}press 0\nwait 1\n"
+            script += f"press L\ntype {re.split(r'_Size[0-9]+_', moments[i][0])[1]}\npress Enter\npress Escape\npress Escape\nwait {moments[i][1]}\n{self.film(f'picked {i} ', 0.4)}press 0\nwait 1\n"
         self.assertEqual(len({clip for clip, _ in moments}), len(ways))
         for outfit in self.each(script):
             own_clips = self.file_of(outfit).own_clips()
@@ -491,6 +503,7 @@ class SunbringersOutfits(HerOutfits):
     """All of the above for her. Two clips that go round stand for the dances here, though she has one, which is Sunna's: in the first of them all of her hair swings."""
     WHO = "Sunbringer"
     WORKED_OUT = {dance: f"{those}|_[BLR]_Hair_D_" for dance, those in HerOutfits.BY_ITS_CLOTHES.items()}  # her long hair too: it lies on her clothes, and on a cape in one of them
+    FIGHTS = False
     NOT_COMPARED = {"Moonlit": (2, 24, 53, 1221)}  # in the dance 24 of them those of her chest and elbows, and 29 her long hair
     NOT_THERE = {"Moonlit": 104}
     OF_ITS_OWN_PARTS = {"Moonlit": 4}
@@ -512,6 +525,7 @@ class LindvernesOutfits(HerOutfits):
     that has swings in every clip but two still poses, which are made for it."""
     WHO = "Lindverne"
     WORKED_OUT = HerOutfits.BY_ITS_CLOTHES
+    FIGHTS = False
     NOT_COMPARED = {"Moonlit": (0, 113, 113, 2315)}  # in the dance two of them what holds her hair, and 24 those of her chest and elbows
     MOOD = "press 3\n"
     CLIPS, PARTS, BONES = 130, 5, 130  # there are 136 clips and six parts; and in her still faces and poses all of her hair swings: 113 bones
@@ -535,6 +549,7 @@ class CampusLeadsOutfits(HerOutfits):
     """All of the above for Sunbringer's other form. She has one dance, which is Sunna's: two clips that go round stand for two here as well. Moonlit has a clip of its own for the main page of the menus, a shorter one, which is played instead of the
     default outfit's, and in which her weapon is not seen."""
     WHO = "Campus-Lead"
+    FIGHTS = False
     NOT_COMPARED = {"Moonlit": (1, 103, 60, 1481)}  # two of them her hairpins in the dance
     MOOD = "press 3\n"
     CLIPS, PARTS, BONES = 115, 5, 110  # there are 122 clips and seven parts; and in her still faces and poses all of her hair and skirt swing: 60 bones

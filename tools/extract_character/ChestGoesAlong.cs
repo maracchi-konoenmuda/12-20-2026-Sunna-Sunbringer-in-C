@@ -28,7 +28,7 @@ static partial class ExtractCharacter
     const float turnsFree = .025f, turnsFreeUpper = .05f;  // metres for each radian: where the elbow going out gets less than that out of her, it is left as it is; for the upper arm more is asked
     const float elbowAtOnce = .1f, elbowFurthest = .7f;  // radians that the elbow goes out in one try, and in all
     const int chestEvened = 5, elbowWide = 4, elbowEvened = 7;  // frames over which that comes and goes
-    const int elbowTries = 12, chestTries = 4, chestTriesAtLast = 20, presses = 4;
+    const int elbowTries = 12, chestTries = 4, chestTriesAtLast = 20, pressTries = 4;
 
     sealed class Chest
     {
@@ -441,7 +441,7 @@ static partial class ExtractCharacter
         bool Press(int f, Vector3[] pushed)
         {
             bool any = false;
-            for (int time = 0; time < presses; time++)
+            for (int time = 0; time < pressTries; time++)
             {
                 Set(f, pushed);
                 var pose = poses[f];

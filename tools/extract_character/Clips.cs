@@ -29,6 +29,7 @@ static partial class ExtractCharacter
         public List<AnimationClip> From = new();  // the game's clips that it was read from: what a later one moves as well, the first says
         public Func<List<Track>, Figure, List<Clip>, List<Track>> Made;  // what is ours of it, if anything: made of its own tracks, on that figure, and of all her clips as they are there
         public Clip Then;
+        public bool Fights => Order >= Array.FindIndex(groups, g => g.Group == "Attacks") && Order < groups.Length;  // the game plays it in a fight
         public bool LeavesOutfit;  // the outfit has clips of its own, and none for this one
         public string Becomes = "";  // the form they change into by it (Forms.cs),
         public float GoneAt;         // and until when they are seen in it, in seconds
@@ -394,7 +395,7 @@ static partial class ExtractCharacter
         w.Write(new byte[size - bytes.Length]);
     }
 
-    static void WriteClip(BinaryWriter w, Clip clip, List<Clip> all, List<Track> tracks)
+    static void WriteClip(BinaryWriter w, Clip clip, List<Clip> all, List<Track> tracks, bool fights)
     {
         WriteWords(w, clip.Name, NoteSize);
         WriteName(w, clip.Plain);
@@ -406,6 +407,7 @@ static partial class ExtractCharacter
         w.Write(clip.LeavesOutfit ? 1 : 0);
         WriteWords(w, clip.Becomes, NameSize);
         WriteNumbers(w, clip.GoneAt);
+        w.Write(fights && clip.Fights ? 1 : 0);
         foreach (var track in tracks)
         {
             foreach (int x in new[] { track.Moves, track.Target, track.Keys.Length / track.Numbers }) w.Write(x);

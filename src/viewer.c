@@ -1,5 +1,6 @@
 #include "viewer.h"
 
+#include "act_keys.h"
 #include "alike.h"
 #include "notice.h"
 
@@ -11,6 +12,7 @@ static const float kRoundPerCount = 0.05f / 180;  // half turns for each count o
 
 static const char *const kStages[STAGES] = {[STAGE_DREAM_WORLD] = "dream world", [STAGE_ULTIMATE] = "ultimate background"};
 
+static const char kNoEffects[] = "Effects cannot be shown", kMakeAnew[] = "How to make it anew: README.md, under \"Game data\".";
 static const int64_t kTold = 8 * 1000000, kToldAtFirst = 20 * 1000000;  // microseconds for which a card is seen: of a picture, and of what is wrong at the start
 
 static const char kSaved[] = "The picture is saved", kNotSaved[] = "No picture was saved";
@@ -56,6 +58,11 @@ static void add_controls(Viewer *viewer)
         controls_add(controls, group, "\u2192", 'D', DO_GO, nullptr);
         controls_add(controls, group, "Mouse", KEY_TAB, DO_LOOK_ROUND, nullptr);
     }
+    for (int i = 0; i < kActKeyCount; i++)
+        if (driving_answers(&viewer->them.worn->character, kActKeys[i].press))
+            controls_add(controls, "Fight", kActKeys[i].label, kActKeys[i].key, DO_ACT, nullptr);
+    if (effects_can_be_seen(&viewer->them.effects))
+        controls_add(controls, "Fight", "Effects", 'N', DO_EFFECTS, nullptr);
     controls_add(controls, "Camera", "Whole body", KEY_F1, DO_SEE_WHOLE, nullptr);
     controls_add(controls, "Camera", "Upper body", KEY_F2, DO_SEE_UPPER, nullptr);
     controls_add(controls, "Camera", "Face", KEY_F3, DO_SEE_FACE, nullptr);
@@ -126,6 +133,13 @@ static bool is_on(const Viewer *viewer, const Control *control)
         return false;
     case DO_GO:
         return drive_keys_hold(&viewer->drive_keys, control->key);
+    case DO_ACT: {
+        Doing doing = playing_doing(viewer->them.seen);
+        uint32_t press = act_key_asks(control->key);
+        return doing.answers == press || doing.waits == press;
+    }
+    case DO_EFFECTS:
+        return !viewer->them.effects.off;
     case DO_LOOK_ROUND:
         return viewer->takes_mouse;
     }
@@ -340,6 +354,21 @@ static void take_up_outfit(Viewer *viewer, Reason *told)
         tell_more(told, "%s wears the outfit %s.", them->worn->character.name, them->worn->name.text);
 }
 
+// What is wrong with their effects. That there are none is a fault only with somebody who fights: the game has some with every blow.
+static void tell_of_effects(const Viewer *viewer, Reason *told)
+{
+    const Effects *effects = &viewer->them.effects;
+    const Character *character = &viewer->them.worn->character;
+    bool fights = false;
+    for (uint32_t i = 0; i < character->clip_count; i++)
+        fights = fights || character->clips[i].head->fights;
+    if (*effects->why_not.text)
+        tell_more(told, "The file of the effects cannot be used, so there are none:\n%s\nWhat is wrong: %.1000s\n%s", effects->file.path,
+            effects->why_not.text, kMakeAnew);
+    else if (!effects_can_be_seen(effects) && fights)
+        tell_more(told, "The file of the effects is not there, so there are none:\n%s\n%s", effects->file.path, kMakeAnew);
+}
+
 static void take_up_choices(Viewer *viewer)
 {
     char name[CHOICE_SIZE];
@@ -347,6 +376,7 @@ static void take_up_choices(Viewer *viewer)
         if (is_chosen(viewer, "stage", kStages[stage]))
             viewer_choose_stage(viewer, stage);
     viewer->hidden = is_chosen(viewer, "buttons", "hidden");
+    viewer->them.effects.off = is_chosen(viewer, "effects", "off");
     clip_list_open(&viewer->list, is_chosen(viewer, "list", "open"));
     viewer->list.typing = false;
     name_choice(viewer, "last clip", name);
@@ -363,13 +393,22 @@ static Vector stands_at(const Viewer *viewer) { return (Vector){viewer->them.see
 
 static Framing framing(const Viewer *viewer, View view)
 {
+    // It goes up with a leap in a fight. A dance has a leap or two as well, and is seen from one height.
+    const Outfit *shown = viewer->them.shown;
+    bool fights = playing_fights(viewer->them.seen);
+    float leap = frames_leap(&shown->frames, &shown->pose);
     if (view == VIEW_STAGE) {
         Vector at = stands_at(viewer);
         at.y = camera_create().at.y;
-        return (Framing){.at = at};
+        return (Framing){.at = at, .rises = fights, .leap = leap};
     }
     float shape = viewer->height ? (float)viewer->width / (float)viewer->height : 1;
-    return frames_take(&viewer->them.shown->frames, &viewer->them.shown->pose, &viewer->them.seen->gazed, view, shape);
+    Framing now = frames_take(&shown->frames, &shown->pose, &viewer->them.seen->gazed, view, shape);
+    bool whole = view == VIEW_WHOLE || view == VIEW_BACK;
+    now.rises = fights && whole;
+    now.closely = fights && !whole;  // these go with what they show, and are so near that it would be out of the picture at once
+    now.leap = leap;
+    return now;
 }
 
 // Sees to it that the camera is where it is to be.
@@ -521,7 +560,7 @@ static void show_list(Viewer *viewer, bool open)
 static void say_what_is_wrong_with_the_stage(const Viewer *viewer, Reason *told)
 {
     tell_more(told, "The file of the second stage cannot be used, so there is only the plain one:\n%s\nWhat is wrong: %.1000s\n"
-        "How to make it anew: README.md, under \"Game data\".", viewer->them.backdrop.path, viewer->them.no_backdrop.text);
+        "%s", viewer->them.backdrop.path, viewer->them.no_backdrop.text, kMakeAnew);
 }
 
 static void say_there_is_one_stage(Viewer *viewer)
@@ -583,6 +622,14 @@ static void pick_view(Viewer *viewer, View view)
     camera_pick(camera, view, &now);
 }
 
+// Asks that of them. Nothing is held by it; but what was held is over, such as a gesture.
+static void act(Viewer *viewer, Press press)
+{
+    viewer->held = KEY_NONE;
+    go_live(viewer);
+    playing_press(&viewer->them.worn->playing, press);
+}
+
 static void do_deed(Viewer *viewer, const Control *control, Key by)
 {
     switch (control->deed) {
@@ -630,6 +677,13 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         go_live(viewer);
         drive_keys_touch(&viewer->drive_keys, control->key, camera_looks(&viewer->camera));
         drive(viewer);
+        break;
+    case DO_ACT:
+        act(viewer, act_key_asks(control->key));
+        break;
+    case DO_EFFECTS:
+        viewer->them.effects.off = !viewer->them.effects.off;
+        choose(viewer, "effects", viewer->them.effects.off ? "off" : "on");
         break;
     case DO_LOOK_ROUND:
         viewer->takes_mouse = !viewer->takes_mouse;
@@ -708,6 +762,16 @@ void viewer_release(Viewer *viewer, Key key)
     }
     if (key && key == viewer->held)
         viewer_let_go(viewer);
+}
+
+void viewer_press_mouse(Viewer *viewer, Button button)
+{
+    Press press = act_mouse_asks(button);
+    if (!viewer->takes_mouse || !press || !somebody_is_there(&viewer->them) || !driving_answers(&viewer->them.worn->character, press))
+        return;  // as a key that has no button does nothing
+    act(viewer, press);
+    remember(viewer);
+    follow_clip(viewer);
 }
 
 // With a drag nothing of them was held, and what a key holds goes on.
@@ -807,9 +871,10 @@ void viewer_create(Viewer *viewer, const char *assets, const char *character, co
     take_up_form(viewer, &told);
     bool no_form = *told.text;
     take_up_outfit(viewer, &told);
-    const char *title = no_form ? "A form is not there" : *told.text ? "An outfit cannot be worn" : kBadStage;
+    const char *title = no_form ? "A form is not there" : *told.text ? "An outfit cannot be worn" : *them->no_backdrop.text ? kBadStage : kNoEffects;
     if (*them->no_backdrop.text)
         say_what_is_wrong_with_the_stage(viewer, &told);
+    tell_of_effects(viewer, &told);
     if (*told.text) {
         viewer->card.text = told;
         tell(viewer, title, kToldAtFirst);
@@ -885,6 +950,18 @@ void viewer_tell_of_picture(Viewer *viewer, bool saved, const char *about)
     refuse(&viewer->about_picture, "%s", about);
     viewer->card.text = viewer->about_picture;
     tell(viewer, picture_title(viewer), kTold);
+    repaint(viewer);
+}
+
+void viewer_tell_of_refused(Viewer *viewer, int refused, const Reason *why)
+{
+    if (!refused || viewer->refused)
+        return;
+    viewer->refused = refused;
+    viewer->card.text = (Reason){};
+    tell_more(&viewer->card.text, "The graphics card does not take %d of what the effects are drawn with, so that is not seen. The first: %.1000s",
+        refused, why->text);
+    tell(viewer, kNoEffects, kToldAtFirst);
     repaint(viewer);
 }
 
@@ -973,13 +1050,25 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
         const Outfit *outfit = &them->outfits[i];
         if (outfit_can_be_worn(outfit) && count < MOST_FIGURES)
             figures[count++] = (Figure){.character = &outfit->character, .places = outfit->pose.places, .shapes = outfit->pose.shapes,
-                .hidden = outfit != them->shown && outfit != them->beside};
+                .hidden = outfit != them->shown && outfit != them->beside,
+                .fights = playing_fights(outfit == them->beside ? them->seen_beside : them->seen)};
     }
     return count;
 }
 
+// What is to be seen of their effects, from where the camera is.
+static const EffectsSeen *show_effects(Viewer *viewer)
+{
+    Somebody *them = &viewer->them;
+    const Sight *sight = &viewer->sight;
+    Vector ahead = normalized(from_to(sight->position, sight->target)), right = normalized(cross((Vector){0, 1, 0}, ahead));
+    int64_t now = them->replay.looking ? them->replay.at : them->seen->time;
+    return effects_show(&them->effects, them->seen, now, &(Eye){sight->position, ahead, right, cross(ahead, right)});
+}
+
 Frame viewer_frame(Viewer *viewer)
 {
+    bool effects = somebody_is_there(&viewer->them) && effects_can_be_seen(&viewer->them.effects);
     const Picture *notice = &viewer->notice;
     int left = (viewer->width - notice->width) / 2, top = (viewer->height - notice->height) / 2;
     return (Frame){
@@ -991,6 +1080,8 @@ Frame viewer_frame(Viewer *viewer)
         .middle = stands_at(viewer),
         .marks = viewer->them.seen->under_way,
         .ground_hides = viewer->them.beside,
+        .effects = effects ? &viewer->them.effects.file : nullptr,
+        .effects_seen = effects ? show_effects(viewer) : nullptr,
         .without_glow = viewer->without_glow,
         .light_on_stage = viewer->light_on_stage,
         .backdrop = viewer->stage == STAGE_ULTIMATE ? &viewer->them.backdrop.texture : nullptr,

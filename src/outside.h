@@ -1,5 +1,5 @@
 // How far a camera has to stay from the point it looks at so as not to be inside of whoever it looks at, whatever of them is there now:
-// it goes by every triangle that is drawn.
+// it goes by every triangle that is drawn, but for those of a weapon: swung past the camera it would have that leap out and back.
 //
 // It stays beyond all that lies on its way out from that point, and beside it by as much. What comes from aside, such as an arm, moves it
 // before it is there, and the more the nearer it comes: so it never jumps. That depends on nothing but how they are at that moment.

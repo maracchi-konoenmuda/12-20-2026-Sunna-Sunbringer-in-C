@@ -26,7 +26,7 @@ import made_up  # noqa: E402
 
 VIEWER = ROOT / "build" / "sunna_viewer.exe"
 NUMBERS = 13  # of DrivingHead, that are searched
-CROSSING, CLIP_HEAD = 40, 548  # bytes of each Crossing and ClipHead (src/character.h)
+CROSSING, CLIP_HEAD = 44, 552  # bytes of each Crossing and ClipHead (src/character.h)
 ON_THE_GROUND = 0.045  # metres: no higher is the ball of a foot that stands in any clip
 STILL = 0.3  # metres a second: a foot slower than this is down, as tools/extract_character/Driving.cs has it
 
@@ -58,7 +58,8 @@ class Data:
         at += 844 * counts[2]
         self.parts = []  # whether it is shown, how many vertices and joints, and where they begin
         for _ in range(counts[3]):
-            self.parts.append((*struct.unpack_from("<3I", data, at + 64), at + 112))
+            shown, *numbers = struct.unpack_from("<3I", data, at + 64)
+            self.parts.append((shown == 1, *numbers, at + 112))  # what is seen in a fight alone is 2
             vertices, joints, indices, sections = struct.unpack_from("<4I", data, at + 68)
             at += 112 + 92 * vertices + 52 * joints + 4 * indices + 12 * sections
         self.shapes = []  # what each is called
@@ -78,11 +79,12 @@ class Data:
         driven, crossings, *legs = struct.unpack_from("<10I", data, at)
         self.legs, self.numbers = (legs[:4], legs[4:]), list(struct.unpack_from("<28f", data, at + 40))
         at += 152
-        self.driven = []  # clip, kind, pace, poses, marks
+        self.driven, self.states = [], []  # clip, kind, pace, poses, marks; and what the controller calls each
         for _ in range(driven):
-            head = struct.unpack_from("<4I", data, at)
-            self.driven.append((*head, struct.unpack_from(f"<{head[3]}I", data, at + 16)))
-            at += 16 + 4 * head[3]
+            head = struct.unpack_from("<4I", data, at + 64)  # behind the name of its state
+            self.states.append(self.words(at, 64))
+            self.driven.append((*head, struct.unpack_from(f"<{head[3]}I", data, at + 80)))
+            at += 80 + 4 * head[3]
         self.crossings = data[at:at + CROSSING * crossings]
 
     def words(self, at, size):
@@ -90,7 +92,9 @@ class Data:
 
     def read_clip(self, at):
         use, goes_round, _, frames, tracks, rate, length = struct.unpack_from("<2Ii2I2f", self.data, at + 448)
-        clip = {"name": self.words(at, 128), "becomes": self.words(at + 480, 64), "gone_at": struct.unpack_from("<f", self.data, at + 544)[0], "use": use, "round": goes_round, "frames": frames, "rate": rate, "length": length, "tracks": {}}
+        clip = {"name": self.words(at, 128), "use": use, "round": goes_round, "frames": frames, "rate": rate, "length": length,
+                "becomes": self.words(at + 480, 64), "gone_at": struct.unpack_from("<f", self.data, at + 544)[0],
+                "fights": struct.unpack_from("<I", self.data, at + 548)[0], "tracks": {}}
         at += CLIP_HEAD
         for _ in range(tracks):
             moves, target, keys = struct.unpack_from("<3I", self.data, at)
@@ -680,8 +684,8 @@ def legs_alone(data, numbers=None):
             if moves in (4, 5) or (moves < 3 and target in number):
                 size = keys * 4 * (3, 4, 3, 1, 3, 4)[moves]
                 tracks.append(struct.pack("<3I", moves, number.get(target, 0) if moves < 3 else 0, keys) + data.data[at:at + size])
-        clips.append(made_up.clip(clip["name"], clip["use"], tracks, clip["frames"], clip["rate"], clip["length"], clip["round"], plain=f"{i}"))
-        driven.append(struct.pack(f"<4I{poses}I", i, kind, pace, poses, *marks))
+        clips.append(made_up.clip(clip["name"], clip["use"], tracks, clip["frames"], clip["rate"], clip["length"], clip["round"], plain=f"{i}", fights=clip["fights"]))
+        driven.append(made_up.driven(i, kind, pace, marks, data.states[i]))
     legs = [number[bone] for side in data.legs for bone in side]
     head = struct.pack("<10I28f", len(driven), len(data.crossings) // CROSSING, *legs, *(numbers or data.numbers))
     speck = [made_up.part("speck", *made_up.box((-0.001, 0, -0.001), (0.001, 0.002, 0.001)))]

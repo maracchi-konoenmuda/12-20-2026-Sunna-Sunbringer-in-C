@@ -74,6 +74,7 @@ typedef struct Viewer {
     const char *pictures;  // the folder the owner's pictures are saved in; null for none. It stays for as long as the viewer does
     bool picture_asked;    // for one of what is seen now: saved_picture.h, for whoever runs the viewer, sees to it
     bool picture_saved;    // what came of it last,
+    int refused;  // of the effects' materials, by the graphics card, as far as the owner has been told
     Reason about_picture;  // and where it is, or why there is none
     Card card;             // which says so, or what else there is to be told
 } Viewer;
@@ -90,6 +91,9 @@ void viewer_resize(Viewer *viewer, int width, int height, float scale);
 // viewer_type, by its number in Unicode.
 void viewer_press(Viewer *viewer, Key key);
 void viewer_release(Viewer *viewer, Key key);
+
+// A button of the mouse goes down while the owner looks round with it: it asks for what act_keys.h has it ask for, and otherwise nothing.
+void viewer_press_mouse(Viewer *viewer, Button button);
 void viewer_type(Viewer *viewer, uint32_t letter);
 bool viewer_is_typing(const Viewer *viewer);
 
@@ -116,6 +120,9 @@ Moment viewer_moment(const Viewer *viewer);
 
 // What came of the picture that was asked for: where it is, or why there is none. The owner sees it on a card for a while.
 void viewer_tell_of_picture(Viewer *viewer, bool saved, const char *about);
+
+// The graphics card does not take so many of the effects' materials; that is told once.
+void viewer_tell_of_refused(Viewer *viewer, int refused, const Reason *why);
 
 Area viewer_card_area(const Viewer *viewer);  // where the card is in the picture; empty while it is not seen
 Frame viewer_frame(Viewer *viewer);           // what is to be seen now; it stays until this is asked for again

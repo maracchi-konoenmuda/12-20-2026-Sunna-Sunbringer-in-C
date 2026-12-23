@@ -23,6 +23,8 @@ typedef enum Deed {
     DO_LIST,  // opens the list of clips, or shuts it
     DO_HIDE,  // the buttons, or shows them again
     DO_GO,    // the way of the control's key, for as long as it is held
+    DO_ACT,   // what the control's key asks for once it is pressed: an attack, or to evade
+    DO_EFFECTS,  // of their clips are seen, or no longer
     DO_LOOK_ROUND,  // with the mouse, which is taken for it, or given back
 } Deed;
 
