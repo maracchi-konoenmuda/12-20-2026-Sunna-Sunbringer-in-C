@@ -99,6 +99,13 @@ class Data:
         self.clips.append(clip)
         return at
 
+    def carried(self):
+        """Of each point that is seen, the names of the bones that carry it."""
+        for shown, vertices, joints, at in self.parts:
+            bones = [self.bones[struct.unpack_from("<I", self.data, at + 92 * vertices + 52 * j)[0]][0] for j in range(joints)]
+            for vertex in range(at, at + 92 * vertices if shown else at, 92):
+                yield {bones[j] for j, weight in zip(struct.unpack_from("<4H", self.data, vertex + 28), struct.unpack_from("<4f", self.data, vertex + 36)) if weight > 0}
+
     def key(self, clip, moves, target, pose, numbers):
         """What a clip has of something at one of its poses; None if it has nothing of it."""
         at, keys = clip["tracks"].get((moves, target), (0, 0))
