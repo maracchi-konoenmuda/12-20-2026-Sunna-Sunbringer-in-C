@@ -100,7 +100,7 @@ tools\extract_character.cmd Summer Sunna
 
 This writes `assets\characters\Sunna.character` (287 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
 For Sunbringer it is `tools\extract_character.cmd Sunbringer Sunbringer`, which writes `Sunbringer.character` (268 MB): herself in her default outfit, without Lindverne, who hangs on the same figure in the menus of the game.
-Beside it goes a file for each other outfit: `Sunna.Cuteness.outfit` (29 MB), `Sunna.Tea-Break.outfit` (126 MB) and `Sunbringer.Moonlit.outfit` (69 MB); it holds only what the outfit does not share with the default one, so the two are
+Beside it goes a file for each other outfit: `Sunna.Cuteness.outfit` (29 MB), `Sunna.Tea-Break.outfit` (127 MB) and `Sunbringer.Moonlit.outfit` (69 MB); it holds only what the outfit does not share with the default one, so the two are
 always made together. If one is missing or damaged, the others can be worn all the same.
 Her forms are taken along: Lindverne into `Sunbringer.Lindverne.form` (214 MB) and `Sunbringer.Lindverne.Moonlit.outfit` (52 MB), Campus Lead into `Sunbringer.Campus-Lead.form` (147 MB) and
 `Sunbringer.Campus-Lead.Moonlit.outfit` (142 MB), all laid out as the others are. If one of them is missing or damaged, the others can be chosen all the same; without any there is no button for it, and **F5** does nothing.

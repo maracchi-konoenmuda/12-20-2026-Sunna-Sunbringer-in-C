@@ -225,7 +225,7 @@ static void begin_in(Playing *playing, const Clip *clip, int64_t into, float fac
     pose_take(character, &later, &playing->after);
     pose_see(character, &there, &playing->next);
     hold_weapons(playing);
-    if (clip->head->shows_cat && !playing_shows_cat(playing)) {  // it is there from now on, and does not come from where it lay unseen
+    if (clip && clip->head->shows_cat && !playing_shows_cat(playing)) {  // it is there from now on, and does not come from where it lay unseen
         pose_take_cat(character, &playing->next, &playing->now);
         pose_take_cat(character, &playing->next, &playing->near);
     }

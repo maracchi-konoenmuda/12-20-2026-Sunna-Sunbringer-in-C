@@ -20,7 +20,6 @@ bone was as the part was hung on it is not where it stands in the model then. Su
 import json
 import math
 import pathlib
-import struct
 import subprocess
 import sys
 import tempfile
@@ -199,9 +198,8 @@ def report_of(path):
 def cat_alone(character, folder):
     """Lays the character's file that lies in the cat's (src/cat_file.h) where the viewer finds it as somebody of their own."""
     file = (ROOT / "assets" / "cats" / f"{character}.cat").read_bytes()
-    calls, leaves = struct.unpack_from("<2I", file, 20)
     (folder / "characters").mkdir()
-    (folder / "characters" / "cat.character").write_bytes(file[32 + 160 * calls + 16 * leaves:])
+    (folder / "characters" / "cat.character").write_bytes(file[file.index(b"CHARACTR"):])  # with which every character's file begins
 
 
 def run_viewer(character, folder, script):

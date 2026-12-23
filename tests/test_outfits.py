@@ -74,6 +74,14 @@ def with_a_longer_wave(*more_in_default):
     return default, character(bones=bones, parts=parts, clips=[worn(stand), wave(0.6, 7)], textures=[], outfit="Blue", over=(default, [[0, 1], [0], [], [0, 1]]))
 
 
+def with_a_nod_of_its_own():
+    """Only in her other outfit she has a clip in which she nods."""
+    parts, stand = [part("body", *box((-0.1, -0.1, -0.1), (0.1, 0.1, 0.1)), joints=[joint(0)])], clip("stand", STAND, [], 2)
+    default = character(parts=parts, clips=[stand])
+    return default, character(parts=parts, clips=[worn(stand), clip("nod", OTHER, [track(POSITION, 0, (0, 0, 0), (0, 0.4, 0), (0, 0, 0))], 3)], textures=[], outfit="Blue",
+                              over=(default, [[0], [0], [], [0, -1]]))
+
+
 def turn(degrees):
     half = math.radians(degrees) / 2
     return (0, 0, math.sin(half), math.cos(half))
@@ -284,6 +292,12 @@ class Changing(Outfits):
         rounds = [self.after(f"{on}{pick}{then}", who)["moment"] for on, then in (("press V\n", ""), ("", "press V\n"))]
         self.assertEqual(*rounds)
         self.assertNotEqual(rounds[0], self.after(pick, who)["moment"])
+
+    def test_a_clip_that_only_her_other_outfit_has_is_played_there(self):
+        """In the default one she is in no clip then."""
+        report = self.after("press V\npress L\ntype nod\npress Enter\npress Escape\npress Escape\nwait 0.15\nreport blue.txt\npress V\nwait 0.1\n", with_a_nod_of_its_own())
+        self.assertEqual((self.report("blue.txt")["outfit"], self.report("blue.txt")["clip"]), ("Blue", "nod"))
+        self.assertEqual((report["outfit"], report.get("clip")), ("Default", None))
 
 
 class GoingOn(Outfits):

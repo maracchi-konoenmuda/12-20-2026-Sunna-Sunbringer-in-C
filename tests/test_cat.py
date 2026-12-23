@@ -4,6 +4,7 @@ In both of them a second has ten frames."""
 
 import math
 import random
+import runpy
 import subprocess
 import unittest
 
@@ -535,6 +536,12 @@ class HerOwnCat(HiddenRun):
             self.assertAlmostEqual(float(came["moment"].split()[0]) * 60, frame, delta=0.3)
             her_place, its = ([float(x) for x in came[name].split()] for name in ("place", "cat's place"))
             self.assertAlmostEqual(math.dist(her_place, its), ahead, delta=0.03)
+
+    def test_the_tool_that_holds_it_against_blender_finds_it_in_its_file(self):
+        tool = runpy.run_path(str(ROOT / "tools" / "compare_with_blender.py"))
+        tool["cat_alone"]("Sunna", self.folder)
+        tool["run_viewer"]("Sunna.cat", self.folder, "report now.txt\n")
+        self.assertEqual(self.report("now.txt")["game data"], "found")
 
     def test_as_her_fight_is_over_it_fades_evenly_from_the_key_on(self):
         """She takes up to a third of a second into the clip of every day, and it does not wait for that."""

@@ -275,7 +275,7 @@ static void choose(Viewer *viewer, const char *what, const char *value)
     choices_set(&viewer->choices, name, value);
 }
 
-// Of the stage, the buttons and the list. While the viewer had one character those had no name beside them: that counts until one is chosen anew.
+// Of the stage, the buttons, the list, the effects and the cat. While the viewer had one character those had no name beside them: that counts until one is chosen anew.
 static bool is_chosen(const Viewer *viewer, const char *what, const char *value)
 {
     char name[CHOICE_SIZE];
