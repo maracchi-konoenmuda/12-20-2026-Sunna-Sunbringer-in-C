@@ -27,7 +27,7 @@ static partial class ExtractCharacter
         public float Rate, Length;
         public List<Track> Tracks = new();
         public List<AnimationClip> From = new();  // the game's clips that it was read from: what a later one moves as well, the first says
-        public Func<List<Track>, List<Shape>, List<Track>> Made;  // what is ours of it, if anything
+        public Func<List<Track>, Figure, List<Track>> Made;  // what is ours of it, if anything: made of its own tracks, on that figure
         public Clip Then;
         public bool LeavesOutfit;  // the outfit has clips of its own, and none for this one
         public string Becomes = "";  // the form they change into by it (Forms.cs),
@@ -257,12 +257,12 @@ static partial class ExtractCharacter
 
     // The clips made for the figure itself, or for the outfit it wears; the latter have "Default" or the like after its name. Of a form also her part in those by
     // which she and another change into one another: they are made for the figure of the character, in which she stands as well.
-    static List<Clip> FindClips(Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, string figure, Movable movable, string character, string wanted)
+    static List<Clip> FindClips(Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, string figure, Movable movable, string character, string wanted, string only = ".+")
     {
         const string wears = "Default";
         var hers = changes.Where(c => character != null && (c.From == wanted || c.To == wanted)).Select(c => c.Clip).ToList();
         var changing = hers.Count == 0 ? "" : $"|{Regex.Escape(character)}(?=_Ani_(?:{string.Join('|', hers)})$)";
-        var mine = new Regex($"^(?:{Regex.Escape(figure)}{changing})_(?:(?<of>[A-Za-z0-9_]+?)_)?(?<kind>Ani|Cam)_(?<rest>.+)$");
+        var mine = new Regex($"^(?:{Regex.Escape(figure)}{changing})_(?:(?<of>[A-Za-z0-9_]+?)_)?(?<kind>Ani|Cam)_(?<rest>{only})$");
         var names = index.Keys.Where(k => k.Kind == "AnimationClip").Select(k => mine.Match(k.Name)).Where(m => m.Success).OrderBy(m => m.Value, StringComparer.Ordinal).ToList();
         var restsOf = names.Where(m => m.Groups["kind"].Value == "Ani").ToLookup(m => m.Groups["of"].Value, m => m.Groups["rest"].Value);
         var played = new Lazy<HashSet<string>>(() => ControllersOf(figure, bundles, index).SelectMany(c => c.m_AnimationClips.Select(clip => bundles.Follow<AnimationClip>(c, clip)?.m_Name)).ToHashSet());
@@ -345,7 +345,7 @@ static partial class ExtractCharacter
         {
             Name = happy.Name + "_EyesShut", Rest = happy.Rest + "_EyesShut", Plain = "Happy face, eyes shut (chosen, not the game's)", Group = happy.Group,
             Order = happy.Order, Use = Expression, Button = "Happy, eyes shut", Frames = happy.Frames, Rate = happy.Rate, Length = happy.Length, GoesRound = true,
-            From = happy.From, Made = WithEyesShut, Tracks = WithEyesShut(happy.Tracks, shapes),
+            From = happy.From, Made = (tracks, on) => WithEyesShut(tracks, on.Shapes), Tracks = WithEyesShut(happy.Tracks, shapes),
         };
         all.Insert(all.FindLastIndex(c => c.Use == Expression) + 1, shut);
     }
