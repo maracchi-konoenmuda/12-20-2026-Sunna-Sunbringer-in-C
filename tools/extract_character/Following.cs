@@ -97,7 +97,7 @@ static partial class ExtractCharacter
             found.Add(new()
             {
                 Bone = bone, Parent = parent, Above = above, Strip = strips++, Kind = kind, Place = pose.Place[bone], Tip = tip, Rest = pose.Turn[bone], Leans = pose.Round[parent],
-                At = pose.At[bone] + Turned(pose.Round[bone], tip), Length = unnamedLength, Furthest = like.Average(h => h.Furthest), Bodies = new(),
+                At = pose.At[bone] + Turned(pose.Round[bone], tip), Length = unnamedLength, Furthest = like.Select(h => h.Furthest).Where(far => far < MathF.PI).DefaultIfEmpty(1).Average(), Bodies = new(),
             });
         }
         return (found, SpotsOf(found, pose.At, pose.Round));
