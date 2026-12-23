@@ -19,7 +19,7 @@ static partial class ExtractCharacter
 
     sealed class Clip
     {
-        public string Name, Plain, Group, Button = "", Why = "";  // Why it cannot be played; empty if it can
+        public string Name, Plain, Group, Button = "", Why = "";  // Why it cannot be picked; empty if it can. If it can be in another outfit, it has frames all the same
         public string Rest;  // its name without that of the figure
         public string Of = "";  // the outfit that it is made for, as the game calls it, if it is not to be played but with that
         public int Use = Other, Order, Frames;
@@ -30,7 +30,10 @@ static partial class ExtractCharacter
         public Func<List<Track>, List<Shape>, List<Track>> Made;  // what is ours of it, if anything
         public Clip Then;
         public bool LeavesOutfit;  // the outfit has clips of its own, and none for this one
-        public Clip Alike() => new() { Name = Name, Plain = Plain, Group = Group, Button = Button, Why = Why, Rest = Rest, Of = Of, Use = Use, Order = Order, Frames = Frames, GoesRound = GoesRound, Rate = Rate, Length = Length };
+        public string Becomes = "";  // the form they change into by it (Forms.cs),
+        public float GoneAt;         // and until when they are seen in it, in seconds
+        public Clip Alike() => new() { Name = Name, Plain = Plain, Group = Group, Button = Button, Why = Why, Rest = Rest, Of = Of, Use = Use, Order = Order, Frames = Frames, GoesRound = GoesRound, Rate = Rate, Length = Length,
+            Becomes = Becomes, GoneAt = GoneAt };
         public bool FaceOnly => Frames > 0 && Tracks.Any(t => t.Moves == 3) && Tracks.Where(t => t.Moves < 3).Select(t => t.Target).Distinct().Count() < 10;
     }
 
@@ -54,7 +57,7 @@ static partial class ExtractCharacter
     static readonly (string Word, string Plain)[] words =
     {
         ("^(MainCity|MC|UI|Galgame|Gal)_", ""), ("Stand_Dancing0*", "Dance_"), ("Stand_Idle0*", "Idle_"), ("Surprise$", "Surprised"), ("Think$", "Thinking"),
-        ("Facial_Blink_(.*)", "$1_face,_blinking"), ("Facial_(.*)", "$1_face"), ("Idle_AFK", "Waiting"), ("CoAttack_With", "Attack_with_"),
+        ("Facial_Blink_(.*)", "$1_face,_blinking"), ("Facial_(.*)", "$1_face"), ("Idle_AFK|^AFK", "Waiting"), ("CoAttack_With", "Attack_with_"),
         ("ExSpecial", "EX_special"), ("AssaultAid", "Assist"), ("ParryAid_H", "Hard_parry"), ("ParryAid_L", "Light_parry"), ("ParryAid", "Parry"), ("SwitchIn_Attack", "Coming_in,_attack"), ("SwitchIn_Normal", "Coming_in"), ("SwitchOut_Normal", "Going_out"),
         ("_Ex(?=_|$)", "_EX"), ("HitFly", "Thrown,"), ("Hit_H", "Hit_hard,"), ("Hit_L", "Hit_lightly,"), ("Hit_Shake", "Shaken"), ("RunToWalk", "Run_to_walk"),
         ("TurnBack", "Turn_back"), ("TurnAround", "Turn_around"), ("CharacterSelect", "Chosen"), ("MainPage", "Main_page"), ("DtoE", "Details_to_equipment"),
@@ -230,6 +233,11 @@ static partial class ExtractCharacter
         a.Tracks.OrderBy(t => (t.Moves, t.Target)).Zip(b.Tracks.OrderBy(t => (t.Moves, t.Target)))
             .All(x => (x.First.Moves, x.First.Target) == (x.Second.Moves, x.Second.Target) && x.First.Keys.AsSpan().SequenceEqual(x.Second.Keys));
 
+    // Whether all that the one moves the other moves just so, and more besides. The game has some clips twice, and one of the two moves next to nothing of this figure. The two
+    // are packed each by itself, so they may differ by a rounding.
+    static bool IsPartOf(Clip one, Clip other) => one.Frames > 0 && AsLong(one, other) && one.Tracks.Count < other.Tracks.Count &&
+        one.Tracks.All(t => other.Tracks.Any(x => (x.Moves, x.Target) == (t.Moves, t.Target) && x.Keys.Length == t.Keys.Length && x.Keys.Zip(t.Keys).All(k => MathF.Abs(k.First - k.Second) < 1e-6f)));
+
     static Clip ReadClip(string name, string rest, AnimationClip clip, Movable figure)
     {
         var read = new Clip { Name = name, Rest = rest };
@@ -247,13 +255,17 @@ static partial class ExtractCharacter
         return read;
     }
 
-    // The clips made for the figure itself, or for the outfit it wears; the latter have "Default" or the like after its name.
-    static List<Clip> FindClips(Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, string figure, Movable movable)
+    // The clips made for the figure itself, or for the outfit it wears; the latter have "Default" or the like after its name. Of a form also her part in those by
+    // which she and another change into one another: they are made for the figure of the character, in which she stands as well.
+    static List<Clip> FindClips(Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, string figure, Movable movable, string character, string wanted)
     {
         const string wears = "Default";
-        var mine = new Regex($"^{Regex.Escape(figure)}_(?:(?<of>[A-Za-z0-9_]+?)_)?(?<kind>Ani|Cam)_(?<rest>.+)$");
+        var hers = changes.Where(c => character != null && (c.From == wanted || c.To == wanted)).Select(c => c.Clip).ToList();
+        var changing = hers.Count == 0 ? "" : $"|{Regex.Escape(character)}(?=_Ani_(?:{string.Join('|', hers)})$)";
+        var mine = new Regex($"^(?:{Regex.Escape(figure)}{changing})_(?:(?<of>[A-Za-z0-9_]+?)_)?(?<kind>Ani|Cam)_(?<rest>.+)$");
         var names = index.Keys.Where(k => k.Kind == "AnimationClip").Select(k => mine.Match(k.Name)).Where(m => m.Success).OrderBy(m => m.Value, StringComparer.Ordinal).ToList();
         var restsOf = names.Where(m => m.Groups["kind"].Value == "Ani").ToLookup(m => m.Groups["of"].Value, m => m.Groups["rest"].Value);
+        var played = new Lazy<HashSet<string>>(() => ControllersOf(figure, bundles, index).SelectMany(c => c.m_AnimationClips.Select(clip => bundles.Follow<AnimationClip>(c, clip)?.m_Name)).ToHashSet());
         var all = new List<Clip>();
         foreach (var m in names)
         {
@@ -265,7 +277,15 @@ static partial class ExtractCharacter
             {
                 bool outfit = index.ContainsKey(("Animator", $"{figure}{of}_UI"));  // who else there is has no figure in the menus
                 var whose = outfit ? $"{Words(of)} outfit" : Words(of);
-                read.Add(("", new Clip { Name = name, Rest = rest, Group = whose, Order = outfit ? 1001 : 1002,
+                // One that the default outfit has none of can be picked with that outfit alone, unless the game plays it in the default outfit too.
+                if (outfit && !restsOf[""].Contains(rest))
+                    foreach (var clip in index[("AnimationClip", name)].SelectMany(bundles.Read).SelectMany(f => f.Objects).OfType<AnimationClip>().Where(c => c.m_Name == name))
+                    {
+                        var own = ReadClip(name, rest, clip, movable);
+                        if (own.Frames > 0) (own.Of, own.Why) = (of, played.Value.Contains(name) ? "" : $"It is made for the {whose} alone: wear that, and it can be played.");
+                        read.Add(("", own));
+                    }
+                else read.Add(("", new Clip { Name = name, Rest = rest, Group = whose, Order = outfit ? 1001 : 1002,
                     Of = outfit ? of : "", Why = outfit ? $"It is made for the {whose}: wear that, and it is in the clip of that name." : $"It is made for the {whose.ToLowerInvariant()}, which is not here yet." }));
             }
             else
@@ -285,6 +305,8 @@ static partial class ExtractCharacter
                 }
             var different = new List<Clip>();
             foreach (var (_, clip) in read) if (!different.Any(x => Same(x, clip))) different.Add(clip);
+            bool faces = Regex.IsMatch(rest, "^Gal(game)?_Facial");  // which the game has without her body as well, for any clip
+            different.RemoveAll(clip => different.Any(x => IsPartOf(clip, x) && (x.FaceOnly || !faces)));
             foreach (var clip in different)
             {
                 clip.Plain = PlainName(rest, restsOf[of].Contains);
@@ -343,7 +365,7 @@ static partial class ExtractCharacter
     // Which clip she stands by, which are her dances, moods and expressions, and what comes after what.
     static void SayWhatFor(List<Clip> all)
     {
-        var own = all.Where(c => c.Order < groups.Length && c.Frames > 0).ToList();
+        var own = all.Where(c => c.Order < groups.Length && c.Frames > 0 && c.Why == "").ToList();
         Clip Called(string rest) => own.FirstOrDefault(c => c.Rest == rest);
         var stands = own.Where(c => Regex.IsMatch(c.Rest, "^(MainCity|MC)_Idle_Loop$")).ToList();
         if (stands.Count != 1) throw Wrong($"the index has {(stands.Count == 0 ? "no" : "more than one")} clip to stand by. Was it made with AnimationClip among its types?");
@@ -382,6 +404,8 @@ static partial class ExtractCharacter
         foreach (int x in new[] { clip.Use, clip.GoesRound ? 1 : 0, clip.Then == null ? -1 : all.IndexOf(clip.Then), clip.Frames, tracks.Count }) w.Write(x);
         WriteNumbers(w, clip.Rate, clip.Length);
         w.Write(clip.LeavesOutfit ? 1 : 0);
+        WriteWords(w, clip.Becomes, NameSize);
+        WriteNumbers(w, clip.GoneAt);
         foreach (var track in tracks)
         {
             foreach (int x in new[] { track.Moves, track.Target, track.Keys.Length / track.Numbers }) w.Write(x);

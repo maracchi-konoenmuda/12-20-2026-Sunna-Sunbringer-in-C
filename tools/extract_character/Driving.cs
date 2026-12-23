@@ -35,6 +35,8 @@ static partial class ExtractCharacter
     {
         ["Summer"] = new(new[] { 26f, 18, 17.36f, 16 }, new[] { 11.5f, 8.8f, 11.4f, 10 }, .0546f, .115f, .128f, .15f, .0884f),
         ["Sunbringer"] = new(new[] { 26f, 18, 17.41f, 16 }, new[] { 16.52f, 11, 11.28f, 10 }, .05982f, .06561f, .1462f, .1674f, .03746f),
+        ["Lindverne"] = new(new[] { 26f, 18, 18, 16 }, new[] { 16.34f, 11, 12.77f, 8.79f }, .05899f, .1023f, .16f, .24f, .03f),
+        ["CampusLead"] = new(new[] { 26f, 18, 17.72f, 16 }, new[] { 16.64f, 10.74f, 11.19f, 9.694f }, .07418f, .06643f, .1531f, .1196f, .03112f),
     };
 
     // What goes by their body and their clips beyond that, and was set for them by hand.
@@ -55,6 +57,11 @@ static partial class ExtractCharacter
         // Her legs are a quarter longer, so her steps and her hips go so much further. The ball of her foot lies lower, so it is as far off the
         // ground as it begins to step. Her clips shift a foot that stands by up to 4 cm, so one that is 3 off at rest is not lifted for it.
         ["Sunbringer"] = new(.275f, .8f, .09f, .004f, .05f, .075f, .0625f, .03f, .1f, .3f, 135, 60),
+        // Her legs are a seventh longer than Sunna's, and the ball of her foot lies as low as Sunbringer's. Coming to rest, her clips draw a foot that stands up to 7 cm
+        // along the ground. The viewer has it do so too, a little later: lifted for it, her knee was off by 22 degrees.
+        ["Lindverne"] = new(.25f, .8f, .09f, .004f, .046f, .069f, .057f, .07f, .1f, .3f, 135, 60),
+        // Her legs are as long as Sunna's but for 3 cm. Her clips shift a foot that stands by up to 5 cm as she turns round: lifted for 1.5 at rest, her knee was off by 15 degrees.
+        ["CampusLead"] = new(.22f, .8f, .09f, .004f, .04f, .06f, .05f, .03f, .1f, .3f, 135, 60),
     };
 
     // The states of their controller in town that they are driven by, the one they stand in first: what they do in each and how fast.
@@ -78,7 +85,8 @@ static partial class ExtractCharacter
     };
     const int Moving = ToWalk | ToRun | ToSprint | ToTurnBack, All = Moving | ToStand | ToTurnLeft | ToTurnRight;
 
-    // The bones that are looked at to tell where the feet are, the balls of the feet first. The game calls them so for everybody.
+    // The bones that are looked at to tell where the feet are, the balls of the feet first. The game calls them so for everybody, but for another form, whose skeleton has another
+    // number in its name.
     static readonly string[] watched = { "Bip001 L Toe0", "Bip001 R Toe0", "Bip001 L Foot", "Bip001 R Foot" };
     static readonly string[] legs = { "Bip001 L Thigh", "Bip001 L Calf", "Bip001 L Foot", "Bip001 L Toe0",
         "Bip001 R Thigh", "Bip001 R Calf", "Bip001 R Foot", "Bip001 R Toe0" };
@@ -108,10 +116,9 @@ static partial class ExtractCharacter
 
     const float still = .3f, low = .05f;  // metres a second, metres: a foot slower than this, and with its ball lower, is on the ground
 
-    static DrivenClip Measure(Clip clip, List<Transform> bones, int[] parents, int[] look)
+    // Where a clip has those bones: for each frame of its length all of them, as seen from the middle of the figure.
+    static Vector3[][] PlacesIn(Clip clip, List<Transform> bones, int[] parents, int[] look)
     {
-        var measured = new DrivenClip { Clip = clip };
-        int last = (int)MathF.Round(clip.Length * clip.Rate);
         var tracks = clip.Tracks.Where(t => t.Moves < 3).ToDictionary(t => (t.Target, t.Moves), t => t.Keys);
         float[] Key(int target, int moves, int numbers, int pose, float[] built)
         {
@@ -129,7 +136,14 @@ static partial class ExtractCharacter
             var on = Where(parents[bone], pose);
             return (on.Place + Turned(on.Turn, own), Both(on.Turn, round));
         }
-        var places = Enumerable.Range(0, last + 1).Select(pose => look.Select(bone => Where(bone, pose).Place).ToArray()).ToArray();
+        return Enumerable.Range(0, (int)MathF.Round(clip.Length * clip.Rate) + 1).Select(pose => look.Select(bone => Where(bone, pose).Place).ToArray()).ToArray();
+    }
+
+    static DrivenClip Measure(Clip clip, List<Transform> bones, int[] parents, int[] look)
+    {
+        var measured = new DrivenClip { Clip = clip };
+        var places = PlacesIn(clip, bones, parents, look);
+        int last = places.Length - 1;
         int middle = look.Length - 1;  // their hips
         measured.Poses = clip.GoesRound ? last : last + 1;
         measured.Round = clip.GoesRound ? places[last][middle] - places[0][middle] : Vector3.Zero;
@@ -292,10 +306,19 @@ static partial class ExtractCharacter
         for (int i = 0; i < 2 + legs.Length + 28; i++) w.Write(0);
     }
 
+    static int[] ParentsOf(List<Transform> bones) => bones.Select(b => bones.IndexOf(Parent(b))).ToArray();
+
+    // The bone that is called so on a character's own skeleton; -1 if there is none.
+    static int BoneCalled(string name, List<Transform> bones)
+    {
+        var skeleton = bones.Select(b => Regex.Match(NameOf(b), "^(Bip[0-9]+) Pelvis$")).FirstOrDefault(m => m.Success)?.Groups[1].Value;
+        return bones.FindIndex(b => NameOf(b) == name.Replace("Bip001", skeleton));
+    }
+
     static void WriteDriving(BinaryWriter w, string wanted, List<Clip> all, List<Transform> bones, Bundles bundles, Animator inTown)
     {
-        var parents = bones.Select(b => bones.IndexOf(Parent(b))).ToArray();
-        int Bone(string name) => bones.FindIndex(b => NameOf(b) == name);
+        var parents = ParentsOf(bones);
+        int Bone(string name) => BoneCalled(name, bones);
         var look = watched.Append(hips).Select(Bone).ToArray();
         var leg = legs.Select(Bone).ToArray();
         var controller = inTown == null ? null : bundles.Follow<AnimatorController>(inTown, inTown.m_Controller.Cast<AnimatorController>());

@@ -2,12 +2,12 @@
 
 static const char *const kViews[VIEWS] = {"stage", "whole body", "upper body", "face", "back"};
 
-static void report_parts(const Character *character, bool shown, FILE *out)
+static void report_parts(const Character *character, const Pose *pose, bool shown, FILE *out)
 {
     const char *between = "";
     fprintf(out, "%s parts: ", shown ? "shown" : "hidden");
     for (uint32_t i = 0; i < character->part_count; i++)
-        if (part_is_seen(&character->parts[i]) == shown) {
+        if ((part_is_seen(&character->parts[i]) && pose_has_size(pose, &character->parts[i])) == shown) {
             fprintf(out, "%s%s", between, character->parts[i].head->name.text);
             between = ", ";
         }
@@ -128,8 +128,8 @@ static void report_controls(const Viewer *viewer, FILE *out)
 static void report_character(const Character *character, const Pose *pose, const Swing *swing, const Clip *clip, FILE *out)
 {
     fprintf(out, "character: %s\noutfit: %s\n", character->name, character->outfit);
-    report_parts(character, true, out);
-    report_parts(character, false, out);
+    report_parts(character, pose, true, out);
+    report_parts(character, pose, false, out);
     report_boxes(character, pose, swing, clip, out);
     for (uint32_t i = 0; i < character->shape_count; i++) {
         const ShapeHead *shape = character->shapes[i].head;
@@ -138,6 +138,16 @@ static void report_character(const Character *character, const Pose *pose, const
     for (uint32_t i = 0; i < character->bone_count; i++)
         fprintf(out, "bone %s: %.4f %.4f %.4f\n", character->bones[i].name.text, pose->places[i].row[0][3],
             pose->places[i].row[1][3], pose->places[i].row[2][3]);
+}
+
+// Whoever is leaving while another form comes.
+static void report_beside(const Outfit *beside, const Playing *playing, FILE *out)
+{
+    Moment now = playing_moment(playing);
+    fprintf(out, "leaving: %s in %s\nshe leaves by: %s\nshe is at: %.4f s\n", beside->form->name.text, beside->name.text, now.clip->head->name.text, now.seconds);
+    for (uint32_t i = 0; i < beside->character.bone_count; i++)
+        fprintf(out, "her bone %s: %.4f %.4f %.4f\n", beside->character.bones[i].name.text, beside->pose.places[i].row[0][3], beside->pose.places[i].row[1][3],
+            beside->pose.places[i].row[2][3]);
 }
 
 void viewer_report(const Viewer *viewer, FILE *out)
@@ -171,6 +181,8 @@ void viewer_report(const Viewer *viewer, FILE *out)
         replay_bar_report(&viewer->bar, &viewer->them.replay, out);
         report_character(&viewer->them.shown->character, &viewer->them.shown->pose, &viewer->them.shown->playing.swing, viewer->them.seen->clip, out);
         swing_report(&viewer->them.shown->playing.swing, viewer->them.seen->clip, &viewer->them.shown->pose, out);
+        if (viewer->them.beside)
+            report_beside(viewer->them.beside, viewer->them.seen_beside, out);
     }
 }
 

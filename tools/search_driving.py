@@ -2,7 +2,7 @@
 
     python tools/search_driving.py CHARACTER [TRIES]
 
-CHARACTER is the name of a file in assets/characters, without its ending. Each try changes a few of the numbers and drives them through
+CHARACTER is the name of a file in assets/characters, without its ending, as for measure_driving.py. Each try changes a few of the numbers and drives them through
 the viewer by 24 rows of random keys, and by turns of a known size. What counts against it, in points:
 
     for each centimetre     that a foot shifts at most in a row, as a mean over the rows
@@ -21,7 +21,7 @@ import random
 import sys
 import tempfile
 
-from measure_driving import ROOT, Data, legs_alone, mean, put, row_of_keys, run_all, shifts_in_clips
+from measure_driving import Data, file_of, legs_alone, mean, put, row_of_keys, run_all, shifts_in_clips
 
 ROWS = 24
 NAMES = ["comes round from standing", "walking", "running", "sprinting", "at most from standing", "walking", "running", "sprinting",
@@ -79,7 +79,7 @@ def told(points, parts, furthest):
 def main():
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
-    data = Data(ROOT / "assets" / "characters" / f"{sys.argv[1]}.character")
+    data = Data(file_of(sys.argv[1]))
     if not data.driven:
         sys.exit(f"{sys.argv[1]} cannot be driven.")
     most = max(shift for shifts in shifts_in_clips(data).values() for shift in shifts)

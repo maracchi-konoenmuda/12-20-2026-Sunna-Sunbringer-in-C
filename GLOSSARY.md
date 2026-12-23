@@ -15,7 +15,7 @@ The second character, independent of Sunna.
 _Avoid_: Side character, NPC
 
 **Form**:
-One of the three figures in Sunbringer's model: Sunbringer, Lindverne and Campus Lead, each with a face, hair and weapon of her own.
+One of the three characters Sunbringer can be: Sunbringer, Lindverne and Campus Lead, each with a model, face, hair and weapon of her own.
 _Avoid_: Phase, transformation, variant
 
 **Cat**:
@@ -37,7 +37,7 @@ One complete set of a character's clothes, chosen by the owner.
 _Avoid_: Skin, costume
 
 **Default outfit**:
-Sunna's white shirt, red tie and pink striped sleeves, the one in the trailer.
+The one a character has from the start: Sunna's white shirt, red tie and pink striped sleeves, the one in the trailer; Sunbringer's dark blue suit and long black cape.
 _Avoid_: Base skin
 
 **Tea Break outfit**:
@@ -47,6 +47,10 @@ _Avoid_: Maid skin
 **Cuteness outfit**:
 Sunna's pink top and denim shorts, named after the game's own files.
 _Avoid_: Casual, summer outfit
+
+**Moonlit outfit**:
+Sunbringer's short dark top, blue and white skirt and brown boots, without the cape.
+_Avoid_: Moonlit skin, casual
 
 ### How she is drawn
 

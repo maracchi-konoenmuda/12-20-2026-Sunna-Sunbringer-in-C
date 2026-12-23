@@ -17,6 +17,8 @@ void expression_free(Expression *expression);
 
 // At that time, when a blink of their clip has their eyes shut so far; null takes it off. A clip that does not go round takes itself off at its end: whoever passes the time sees to that.
 void expression_choose(const Character *character, const Clip *clip, int64_t time, float blink, Expression *expression);
+// It is there since that time as if there had been none before; null for none.
+void expression_begin(const Character *character, const Clip *clip, int64_t since, Expression *expression);
 int64_t expression_ends(const Expression *expression);  // INT64_MAX if it does not by itself
 
 // Lays it over a pose as it is at that time, which is not before it was chosen.

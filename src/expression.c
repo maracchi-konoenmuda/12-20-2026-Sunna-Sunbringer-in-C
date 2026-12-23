@@ -112,6 +112,13 @@ void expression_choose(const Character *character, const Clip *clip, int64_t tim
     expression->since = time;
 }
 
+void expression_begin(const Character *character, const Clip *clip, int64_t since, Expression *expression)
+{
+    memset(expression->share_before, 0, ((size_t)character->bone_count + character->shape_count) * sizeof *expression->share_before);
+    expression->clip = clip;
+    expression->since = since;
+}
+
 int64_t expression_ends(const Expression *expression)
 {
     bool ends = expression->clip && !expression->clip->head->goes_round;

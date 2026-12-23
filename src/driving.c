@@ -395,6 +395,33 @@ void driving_begin(Driving *driving, Spot spot, const Pose *now, const Pose *nea
     state->feet = feet_begin(character, &driving->now);
 }
 
+// The clip in which they go round and round at that pace; null if there is none.
+static const Gait *stride_at(const Driving *driving, Pace pace)
+{
+    for (uint32_t i = 0; i < driving->character.driving->clips; i++) {
+        const Gait *gait = &driving->gaits[i];
+        if (gait->driven->head->kind == DRIVEN_GOES && gait->driven->head->pace == pace && gait->clip->head->goes_round)
+            return gait;
+    }
+    return nullptr;
+}
+
+bool driving_go_on(Driving *driving, const Driving *others, const DrivingState *was, DrivingState *state)
+{
+    const Character *character = &driving->character;
+    const Gait *gait = was->asked.goes ? stride_at(driving, was->asked.pace) : nullptr, *left = &others->gaits[was->now];
+    if (!gait)
+        return false;
+    bool strides = left->driven->head->kind == DRIVEN_GOES && left->clip->head->goes_round;
+    memset(state, 0, driving_state_size(character));
+    *state = (DrivingState){.asked = was->asked, .now = (uint32_t)(gait - driving->gaits), .seconds = strides ? was->seconds / end_of(left) * end_of(gait) : 0,
+        .round = 1, .spot = was->spot, .from = -1, .passing = kFadeInPassing};
+    take_pose(driving, gait, state->seconds, &driving->now);
+    set_down(character, state->spot, &driving->now);
+    state->feet = feet_begin(character, &driving->now);
+    return true;
+}
+
 // ---- What they do next ----
 
 void driving_ask(DrivingState *state, Asked asked)

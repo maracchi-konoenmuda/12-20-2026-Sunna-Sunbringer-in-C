@@ -10,7 +10,7 @@ NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
 SHADES_FACE = 0xFFFFFFFE  # instead of a material: what the shadow of the hair on the face has the form of
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 13
+VERSION = 15
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK = range(7)  # what a track moves
@@ -117,19 +117,21 @@ def track(moves, target, *keys):
     return struct.pack("<3I", moves, target, len(keys)) + b"".join(struct.pack(f"<{len(key)}f", *key) for key in keys)
 
 
-def clip(called, use, tracks, frames, rate=10, length=None, goes_round=1, then=-1, plain=None, group="Clips", button=None, leaves_outfit=0):
+def clip(called, use, tracks, frames, rate=10, length=None, goes_round=1, then=-1, plain=None, group="Clips", button=None, leaves_outfit=0, why="", becomes="",
+         gone_at=0):
     """Without a length it ends at its last frame, which is then to be like its first, if it goes round. The number in then is that of the
-    clip that comes after it."""
+    clip that comes after it. If it says why it cannot be played, that is so in this outfit alone. One by which they change into another form says into which, and after how
+    many seconds they are gone; she comes by the clip that is called the same in her file."""
     length = (frames - 1) / rate if length is None else length
     button = called if button is None else button
-    return b"".join([name(called, 128), name(called if plain is None else plain), name(group), name(button), name("", 128),
-                     struct.pack("<2Ii2I2fI", use, goes_round, then, frames, len(tracks), rate, length, leaves_outfit), *tracks])
+    return b"".join([name(called, 128), name(called if plain is None else plain), name(group), name(button), name(why, 128),
+                     struct.pack("<2Ii2I2fI", use, goes_round, then, frames, len(tracks), rate, length, leaves_outfit), name(becomes), struct.pack("<f", gone_at), *tracks])
 
 
 def worn(of_clip, *own_tracks, leaves_outfit=0):
     """A clip in the file of an outfit, which has the rest of it from the default outfit's. It leaves the outfit if that has clips of its own, and none for
     this one."""
-    return of_clip[:464] + struct.pack("<I", len(own_tracks)) + of_clip[468:476] + struct.pack("<I", leaves_outfit) + b"".join(own_tracks)
+    return of_clip[:464] + struct.pack("<I", len(own_tracks)) + of_clip[468:476] + struct.pack("<I", leaves_outfit) + of_clip[480:548] + b"".join(own_tracks)
 
 
 def with_tracks(of_clip, tracks):
@@ -141,7 +143,7 @@ def with_tracks(of_clip, tracks):
 
 def clip_not_to_be_played(called, why, use=OTHER, plain=None, group="Clips", then=-1, frames=0):
     return b"".join([name(called, 128), name(called if plain is None else plain), name(group), name(""), name(why, 128),
-                     struct.pack("<2Ii2I2fI", use, 0, then, frames, 0, 0, 0, 0)])
+                     struct.pack("<2Ii2I2fI", use, 0, then, frames, 0, 0, 0, 0), name(""), struct.pack("<f", 0)])
 
 
 def point(of_bone, hangs_from=-1, tip=None, facing=(0, 0, 1), radius=0.01, mass=0.3, drop=1, slowing=0.2, follows=0.5, to_pose=0.5,

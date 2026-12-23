@@ -33,6 +33,9 @@ Placement pose_bone(const Character *character, const Pose *pose, uint32_t bone)
 // Where on the stage a vertex of a part is.
 Vector pose_point(const Pose *pose, const Part *part, const Vertex *vertex);
 
+// Whether the bones that a part hangs on leave it any size now. One that is there in some clips alone, such as a weapon, is built without size, and has it in those.
+bool pose_has_size(const Pose *pose, const Part *part);
+
 typedef struct Box {
     Vector low, high;
 } Box;

@@ -39,7 +39,7 @@ static void find_places(Outside *outside, const Pose *pose)
     Vector *next = outside->places;
     for (uint32_t i = 0; i < outside->character->part_count; i++) {
         const Part *part = &outside->character->parts[i];
-        if (!part_is_seen(part))
+        if (!part_is_seen(part) || !pose_has_size(pose, part))
             continue;
         const Vertex *vertices = part->vertices;
         if (part_has_shapes(outside->character, i)) {
@@ -91,7 +91,7 @@ float outside_distance(Outside *outside, const Pose *pose, Vector point, Vector 
     const Vector *places = outside->places;
     for (uint32_t i = 0; i < outside->character->part_count; i++) {
         const Part *part = &outside->character->parts[i];
-        if (!part_is_seen(part))
+        if (!part_is_seen(part) || !pose_has_size(pose, part))
             continue;
         for (uint32_t k = 0; k < part->head->sections; k++) {
             const Section *section = &part->sections[k];

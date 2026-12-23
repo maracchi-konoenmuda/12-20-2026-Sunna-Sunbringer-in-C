@@ -6,9 +6,11 @@ import re
 import subprocess
 import unittest
 
-from hidden_run import ROOT, VIEWER, HiddenRun
+from hidden_run import VIEWER, HiddenRun
+from those_here import ASSETS, FILES, of_the_body
 
-FILES = sorted((ROOT / "assets" / "characters").glob("*.character"))
+# Clips of the game's own in which somebody is not whole all the time: Lindverne waits under the ground at the beginning and the end of this one, with her head metres away from her.
+NOT_WHOLE = "Lindverne_Ani_SL_Attack_Execute_03", "Lindverne_Ani_SL_Attack_Execute_03_End"
 
 
 @unittest.skipUnless(FILES, "there is no game data here")
@@ -16,7 +18,7 @@ class HerClips(HiddenRun):
     def after(self, script, character):
         """Her report after a script; it may write others."""
         (self.folder / "script.txt").write_text(f"resize 480 360\n{script}report now.txt\n", encoding="utf-8")
-        done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--character", character], cwd=self.folder,
+        done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", ASSETS, "--character", character], cwd=self.folder,
                               capture_output=True, text=True, encoding="utf-8", timeout=120)
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         return self.report("now.txt")
@@ -25,6 +27,16 @@ class HerClips(HiddenRun):
         """The list with all its groups open: for each clip its row, its plain name, the game's, and why it cannot be played."""
         rows = [v.split(" | ") for k, v in self.after("press L\ntype _\n", character).items() if k.startswith("row ")]
         return [(number, *row[1:]) for number, row in enumerate(rows) if len(row) == 4]  # the others are headings
+
+    def test_no_two_buttons_and_no_two_clips_are_called_alike(self):
+        """The game has some clips twice, one of them with next to nothing in it: such a one is no clip of its own."""
+        for file in FILES:
+            rows = [(plain, name) for _, plain, name, _ in self.rows(file.stem)]
+            self.assertEqual(len(rows), len(set(rows)), file.stem)
+            text = (self.folder / "now.txt").read_text(encoding="utf-8")
+            buttons = [line.split(": ")[0] for line in text.splitlines() if line.startswith("button ")]
+            self.assertGreater(len(buttons), 25)
+            self.assertEqual(len(buttons), len(set(buttons)), file.stem)
 
     def test_her_happy_face_with_eyes_shut_is_on_key_j_and_keeps_them_shut(self):
         """The face the owner chose (docs/adr/0002): her happy face with both wink shapes shut, after her seven faces. Her eyes stay shut
@@ -61,7 +73,7 @@ class HerClips(HiddenRun):
                 script += "press Down\n" * (number - at) + f"press Enter\nreport picked {number}.txt\nwait 0.6\nreport later {number}.txt\n"
                 at = number
             self.after(script, file.stem)
-            before = None
+            before, comes_from = None, ""
             for number, plain, name, why in rows:
                 with self.subTest(clip=name, plain=plain):
                     picked, later = self.report(f"picked {number}.txt"), self.report(f"later {number}.txt")
@@ -72,6 +84,9 @@ class HerClips(HiddenRun):
                         self.assertIn(name, (picked["clip"], picked["expression"]))
                     before = later
                     for report in (picked, later):
+                        comes_from, was = report["clip"], comes_from
+                        if any(clip.endswith(NOT_WHOLE) for clip in (comes_from, was)):
+                            continue
                         low, high = report["fills"].split(" to ")
                         self.assertLess(math.dist([float(x) for x in low.split()], [float(x) for x in high.split()]), 4)
 
@@ -80,7 +95,8 @@ class HerClips(HiddenRun):
         game's settings her neck takes 0.3 of it and her head as much of the rest, both less the further it is."""
         def facing(report):
             """How many degrees her head faces past the camera, seen from above: from the bone of her head to between her eyes."""
-            head, left, right, camera = ([float(x) for x in report[what].split()] for what in ("bone Bip001 Head", "bone Skn_L_Eye", "bone Skn_R_Eye", "camera"))
+            eyes = [next(f"bone Skn_{whose}{side}_Eye" for whose in ("", "Wis_", "Cpl_") if f"bone Skn_{whose}{side}_Eye" in report) for side in "LR"]
+            head, (left, right, camera) = of_the_body(report, "Head"), ([float(x) for x in report[what].split()] for what in (*eyes, "camera"))
             to_face, to_camera = (math.atan2(at[0] - head[0], at[2] - head[2]) for at in ([(a + b) / 2 for a, b in zip(left, right)], camera))
             return abs(math.degrees(math.remainder(to_face - to_camera, math.tau)))
         for file in FILES:
@@ -90,7 +106,7 @@ class HerClips(HiddenRun):
                     self.assertEqual(looks["looks at the camera"], "yes")
                     self.assertTrue(looks["button Look at camera"].endswith(", key G, on"))
                     away = self.after(f"drag {sideways} 0\nwait 2\n", file.stem)
-                    self.assertGreater(facing(away), 45)
+                    self.assertGreater(facing(away), 35 if file.stem == "Campus-Lead" else 45)  # as she stands her head is turned by 20 to 27 degrees already
                     self.assertLess(facing(looks), 0.75 * facing(away))
 
     def test_one_for_another_outfit_says_to_wear_that_only_if_it_is_there(self):

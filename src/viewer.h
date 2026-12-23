@@ -36,7 +36,7 @@ typedef struct Card {
     int width;  // of the room it was written for
 } Card;
 
-enum { MOST_FIGURES = 1 + MOST_OUTFITS };  // everybody in each outfit
+enum { MOST_FIGURES = MOST_WORN };  // everybody in each outfit
 
 typedef struct Viewer {
     int64_t time;  // since the start, in microseconds
@@ -45,6 +45,7 @@ typedef struct Viewer {
     bool full_screen;  // asked for by the owner; whoever runs the viewer sees to it and gives the new size
 
     Camera camera;  // as the owner wants it
+    const Form *framed;  // whom of their forms its view was made for; null for nobody yet
     Sight sight;    // and as it is: it stays outside of whoever is on the stage,
     float distance;  // so far from the point it looks at
 
@@ -64,6 +65,7 @@ typedef struct Viewer {
     bool touching;         // the mouse does so
     bool scrubbing;        // it has hold of the knob of the bar
     DriveKeys drive_keys;     // the keys that drive whoever is there
+    bool shift;            // is down, whoever is there
     bool takes_mouse;      // the owner looks round with it: whoever runs the viewer hides it, and says how far it goes
 
     Picture notice;  // what the owner is to read, if anything

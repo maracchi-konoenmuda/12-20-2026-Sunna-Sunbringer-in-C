@@ -18,7 +18,8 @@
 //     DrivingHead, driven clips: DrivenHead and its marks, Crossing...
 // The character's own file, whose name ends in .character, has the default outfit. Each other one has a file beside it that ends in .outfit
 // (NAME.OUTFIT.outfit) and is of use only together with that: a clip which is in both holds only the tracks that are not in the
-// default outfit's. Whoever loads it has the whole of it again, as if all lay in one file.
+// default outfit's. Whoever loads it has the whole of it again, as if all lay in one file. Such a clip may be of another length than the default outfit's, if that
+// has nothing for it that moves.
 // Who changes any of it raises CHARACTER_VERSION, and follows in tools/extract_character/Program.cs and tests/made_up.py.
 #pragma once
 
@@ -28,7 +29,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 13, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 15, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
 enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
@@ -205,7 +206,8 @@ typedef struct ClipHead {
     Name plain;   // what the owner is to read
     Name group;   // those of one stand one after the other
     Name button;  // what its button says, if it is to have one
-    Words why_not;  // it cannot be played; nothing if it can. It then has neither frames nor tracks
+    Words why_not;  // it cannot be picked in this outfit; nothing if it can. It then has neither frames nor tracks, unless it can be in another: this
+                    // outfit goes along in it (playing.h)
     uint32_t use;
     uint32_t goes_round;  // 1 if at its length it is where it was at 0, and begins again; otherwise it ends there
     int32_t then;         // the clip that comes after it, -1 for none. One that goes round is left for it when she is let go. An expression
@@ -214,6 +216,8 @@ typedef struct ClipHead {
     float rate;               // frames a second
     float length;             // in seconds; no frame further on than the last one is needed for it
     uint32_t leaves_outfit;   // 1 if the outfit has clips of its own, and none for this one: then what only that outfit has is moved by no key: it swings, or stays as it was built
+    Name becomes;             // the form they change into by it, if any: she comes by the clip that is called the same in her file, at the same moment
+    float gone_at;            // of such a clip, in seconds: until then they are seen in it, and then only she is
 } ClipHead;
 
 typedef enum TrackMoves {

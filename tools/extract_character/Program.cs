@@ -1,9 +1,10 @@
 // Takes one character out of the game into a data file for the viewer. Started by tools/extract_character.cmd, which says how.
 //
-// Nothing here is about any one character. The figure is the one the game's menus show, and the game's
+// Nothing here is about any one character, but for two tables: the numbers by which each is driven (Driving.cs), and the two clips by which
+// Sunbringer and Lindverne change into one another (Forms.cs). The figure is the one the game's menus show, and the game's
 // own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it. With it go all its clips
 // (Clips.cs), what swings on it (Cloths.cs), how it looks at something (Gaze.cs), and how it is driven by keys (Driving.cs).
-// Each other outfit has a figure of its own, and is taken into a file of its own (Outfits.cs).
+// Each other outfit has a figure of its own, and is taken into a file of its own (Outfits.cs). So is each other form (Forms.cs).
 //
 // Things in the game's bundles refer to one another by the file they lie in (its "cab") and a number. A bundle is read when
 // something first refers to what is in it.
@@ -18,10 +19,11 @@ using System.Text.RegularExpressions;
 using AnimeStudio;
 using K4os.Hash.xxHash;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 static partial class ExtractCharacter
 {
-    const uint Version = 13;
+    const uint Version = 15;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 
@@ -104,6 +106,21 @@ static partial class ExtractCharacter
         }
 
         public T Follow<T>(AnimeStudio.Object from, PPtr<T> to) where T : AnimeStudio.Object => Follow(from.assetsFile, to.m_FileID, to.m_PathID) as T;
+
+        // The base alone may have a cab twice as well, once from an earlier version of the game, and the map names either. The game's list of its bundles has the
+        // newest first. This gives the newest copy of a thing among the bundles that were read: read those first in which it may be.
+        List<string> newestFirst;
+        public T Newest<T>(T thing) where T : AnimeStudio.Object
+        {
+            if (newestFirst == null)
+            {
+                var list = new[] { Path.Combine("Persistent", "res_version_persist"), Path.Combine("StreamingAssets", "res_version") }.Select(name => Path.Combine(data, name)).FirstOrDefault(File.Exists);
+                newestFirst = list == null ? new() : JObject.Parse(File.ReadAllText(list))["files"].Select(file => Path.GetFileName((string)file["remoteName"])).ToList();
+            }
+            var copies = read.SelectMany(r => r.Value.Select(file => (Bundle: Path.GetFileName(r.Key), File: file))).Where(x => x.File.fileName == thing.assetsFile.fileName);
+            int Place(string bundle) => newestFirst.IndexOf(bundle) is var at && at < 0 ? int.MaxValue : at;
+            return copies.OrderBy(x => Place(x.Bundle)).Select(x => x.File.ObjectsDic.GetValueOrDefault(thing.m_PathID)).OfType<T>().FirstOrDefault() ?? thing;
+        }
     }
 
     // The bundles each figure, mesh and clip lies in, by its name, updates first. The index is AnimeStudio's as well.
@@ -486,7 +503,10 @@ static partial class ExtractCharacter
         public string Name;       // without "_UI"
         public Transform Top;
         public Animator InTown;   // the same in town; null if there is none
+        public IEnumerable<Transform> AllInTown;  // all copies of it, and then of the default outfit's, read as they are asked for
         public List<Part> Parts = new();
+        public List<string> Others = new();  // the models of whoever else is in it
+        public List<Part> InMenusAlone = new();  // of its parts those that would be seen here, and that the same in town has not
         public List<Transform> Bones;
         public List<Stuff> Stuffs;
         public List<Texture2D> Textures;
@@ -506,7 +526,10 @@ static partial class ExtractCharacter
         var renderers = Tree(top).Select(t => (Thing: t, Renderer: Components(t).OfType<SkinnedMeshRenderer>().FirstOrDefault())).Where(x => x.Renderer != null).ToList();
         foreach (var (t, renderer) in renderers.Where(x => IsOf(whose, x.Thing))) figure.Parts.Add(PartOf(bundles, index, top, t, renderer));
         foreach (var other in renderers.Where(x => !IsOf(whose, x.Thing)).GroupBy(x => MeshFile(x.Thing).Groups["model"].Value))
+        {
+            figure.Others.Add(other.Key);
             Console.WriteLine($"  left out, as it is of {other.Key}: {string.Join(", ", other.Select(x => NameOf(x.Thing)))}");
+        }
 
         // The bones are all that carries a vertex, and what that hangs from.
         var needed = new HashSet<Transform>();
@@ -524,15 +547,17 @@ static partial class ExtractCharacter
             Parts = figure.Parts,
             Shapes = figure.Shapes,
         };
-        var nameInTown = $"{name}_MainCity";
-        figure.InTown = index.GetValueOrDefault(("Animator", nameInTown))?.Take(1).SelectMany(bundles.Read).SelectMany(f => f.Objects)
-            .OfType<Animator>().First(a => a.Name == nameInTown);
+        IEnumerable<Animator> InTown(string called) => index.GetValueOrDefault(("Animator", $"{called}_MainCity"), new()).SelectMany(bundles.Read).SelectMany(f => f.Objects)
+            .OfType<Animator>().Where(a => a.Name == $"{called}_MainCity");
+        figure.InTown = InTown(name).FirstOrDefault();
+        figure.AllInTown = InTown(name).Concat(InTown(whose)).Select(a => Object(a).m_Transform);
 
         // They stand and go about as in town. What they have in the menus alone, such as a weapon, is only there at times.
         var inTown = figure.InTown == null ? null : Tree(Object(figure.InTown).m_Transform).Where(t => Components(t).OfType<SkinnedMeshRenderer>().Any()).Select(NameOf).ToHashSet();
         foreach (var part in figure.Parts.Where(x => x.Shown && inTown?.Contains(x.Name) == false))
         {
             part.Shown = false;
+            figure.InMenusAlone.Add(part);
             Console.WriteLine($"  hidden, as the figure in town has it not: {part.Name}");
         }
         return figure;
@@ -571,7 +596,7 @@ static partial class ExtractCharacter
         foreach (var shape in shapes) WriteShape(w, shape);
         for (int i = 0; i < clips.Count; i++) WriteClip(w, clips[i], clips, defaults == null ? clips[i].Tracks : OwnTracks(clips[i], i, defaults));
         w.Write(cloths.ToArray());
-        WriteGaze(w, bundles, figure.Top, figure.InTown == null ? null : Object(figure.InTown).m_Transform, bones);
+        WriteGaze(w, bundles, figure.Top, figure.AllInTown, bones);
         WriteDriving(w, wanted, clips, bones, bundles, figure.InTown);
         w.Flush();
         return body.ToArray();
@@ -584,21 +609,32 @@ static partial class ExtractCharacter
     {
         var figures = index.Keys.Where(k => k.Kind == "Animator" && Regex.IsMatch(k.Name, $"^Avatar_[A-Za-z]+_Size[0-9]+_{Regex.Escape(wanted)}_UI$")).ToList();
         if (figures.Count != 1) throw Wrong($"the game has {(figures.Count == 0 ? "no" : "more than one")} figure in its menus for \"{wanted}\"");
-        var name = figures[0].Name[..^"_UI".Length];
+        var own = Take(figures[0].Name[..^"_UI".Length], wanted, called, path, bundles, index);
+        foreach (var one in FormsOf(own, bundles, index).Prepend(own))
+        {
+            Replace(one.Path, one.Body);
+            SayWhatIsIn(one.Called, one.Figure, one.Clips, one.Path);
+            WriteOutfits(one.Outfits, one.Path);
+        }
+    }
+
+    // All that is to be written of the character with that default figure, or of a form of somebody.
+    static Taken Take(string name, string wanted, string called, string path, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, Taken of = null)
+    {
         var figure = ReadFigure(name, name, bundles, index);
-        var clips = FindClips(bundles, index, figure.Name, figure.Movable);
+        var clips = FindClips(bundles, index, figure.Name, figure.Movable, of?.Figure.Name, wanted);
+        SayWhoComes(clips, figure, wanted, of);
+        var armed = of == null ? null : ShowInMenusAlone(figure, clips, new());
         foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
         byte[] body;
         List<Outfit> outfits;  // all is read before any file is changed
         do
         {
             body = BodyOf(figure, clips, wanted, called, "Default", bundles);
-            outfits = OutfitsOf(figure, clips, wanted, called, Checksum(body), path, bundles, index);
+            outfits = OutfitsOf(figure, clips, wanted, called, Checksum(body), path, bundles, index, armed);
         }
         while (SayWhatIsNotThere(clips, outfits));  // then all are made once more, as each lists the clips of the others
-        Replace(path, body);
-        SayWhatIsIn(called, figure, clips, path);
-        WriteOutfits(outfits, path);
+        return new(wanted, called, path, figure, clips, body, outfits);
     }
 
     static object Reason(Exception e) => e is InvalidDataException or IOException or UnauthorizedAccessException ? e.Message : e;

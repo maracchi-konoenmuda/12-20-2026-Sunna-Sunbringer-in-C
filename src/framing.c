@@ -48,7 +48,8 @@ static int gather(const Built *built, Among among, int every, Sampled *sampled, 
     *box = (Box){{INFINITY, INFINITY, INFINITY}, {-INFINITY, -INFINITY, -INFINITY}};
     for (uint32_t i = 0; i < built->character->part_count; i++) {
         const Part *part = &built->character->parts[i];
-        for (uint32_t k = 0; part_is_seen(part) && k < part->head->vertices; k++) {
+        bool there = part_is_seen(part) && pose_has_size(built->pose, part);
+        for (uint32_t k = 0; there && k < part->head->vertices; k++) {
             Vector at = pose_point(built->pose, part, &part->vertices[k]);
             if (!is_among(built, among, i, at))
                 continue;

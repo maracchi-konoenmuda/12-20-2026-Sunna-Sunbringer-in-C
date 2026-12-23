@@ -8,21 +8,28 @@ import tempfile
 import unittest
 
 from hidden_run import ROOT
+from those_here import ASSETS, FILES, of_the_body
 
 sys.path.insert(0, str(ROOT / "tools"))
 import measure_driving as measured  # noqa: E402
 
-FILES = sorted((ROOT / "assets" / "characters").glob("*.character"))
 ROWS = range(3000, 3012)  # the search has not seen these
 
 # Degrees that a knee may be off from the clip alone: as they come to stand, as they do so from turning round to the side, and by how much more it
 # may change its pace from one 60th of a second to the next; and the same two on their way. Sunbringer's clip of running draws her right foot forward by 2 to
 # 3 cm while it stands. The viewer holds it still, so her knee is off by 7.2 for a moment as it leaves the ground, and changes its pace by 5.3.
-# As she stops from a run it is off by 2.1, and changes its pace by 0.32 more than in the clip.
-KNEES = {"Summer": (2, 3, 0.3, 7, 4), "Sunbringer": (2.5, 3, 0.35, 8, 6)}
+# As she stops from a run it is off by 2.1, and changes its pace by 0.32 more than in the clip. Lindverne's clip of stopping from a run draws her right foot along the ground by 4.7 cm.
+# In the viewer it goes there a little later, so her knee is off by 7.6 for a moment, as that leg is stretched, and
+# bends out of that by 1.1 more to the next 60th of a second. On her way it is off by no more than 1.4.
+# Campus Lead's clip of setting off at a walk draws her right foot along the ground by 2.5 cm before it leaves it. The viewer holds it still, so that leg, which is nearly stretched by then, is off by 13 for a
+# moment, and bends out of it smoothly. From turning round to the side she is off by 3.4.
+# As she stops from a run her left knee changes its pace by 1.17 more than in the clip, 1.34 s into it. It straightens as there, but gets to all but straight, further than which the viewer lets no leg reach, a 60th of
+# a second earlier, and stops there at once, where the clip slows it down. It never goes back, is off by 1.7 at most, and stays so for 0.15 s. The clip itself changes the pace of that knee by 2.35 a little
+# earlier. In pictures from close by, a 60th apart, the two cannot be told apart, so it is left. The knee that the owner saw twitch bent by 15 degrees and straightened again.
+KNEES = {"Summer": (2, 3, 0.3, 7, 4), "Sunbringer": (2.5, 3, 0.35, 8, 6), "Lindverne": (8, 3, 1.2, 2, 2), "CampusLead": (2, 3.5, 1.3, 14, 2)}
 
 # Seconds within which they walk after turning round to the side, and run after turning back. Sunbringer is there after 3.05 and 2.12: her clips for that are longer.
-SOON = {"Summer": (3, 2), "Sunbringer": (3.2, 2.3)}
+SOON = {"Summer": (3, 2), "Sunbringer": (3.2, 2.3), "Lindverne": (3, 2), "CampusLead": (3, 2)}
 
 
 def whose(data, of_each):
@@ -37,7 +44,7 @@ def between(a, b):
 
 def bend(report, side):
     """How far a knee is bent, in degrees."""
-    hip, knee, ankle = ([float(x) for x in report[f"bone Bip001 {side} {joint}"].split()] for joint in ("Thigh", "Calf", "Foot"))
+    hip, knee, ankle = (of_the_body(report, f"{side} {joint}") for joint in ("Thigh", "Calf", "Foot"))
     thigh, calf = [b - a for a, b in zip(hip, knee)], [b - a for a, b in zip(knee, ankle)]
     return math.degrees(math.acos(min(sum(a * b for a, b in zip(thigh, calf)) / math.hypot(*thigh) / math.hypot(*calf), 1)))
 
@@ -73,7 +80,7 @@ class HerDriving(unittest.TestCase):
         """Some of what their controllers in town say, as it was read from the game: by which frame of the run they stop on which foot, and that
         they go into the stopping clip at its beginning, mixing the two for a fifth or a tenth of a second; how far into the end of a walk they go,
         by how far into their stride they are; that a run begins where the clip that sets off leaves it; and that they stand once a stop is over.
-        Sunbringer stops from a run only as certain frames are passed, and walks on from turning round to the side once frame 39 has come."""
+        Sunbringer stops from a run only as certain frames are passed, and walks on from turning round to the side once frame 39 has come; Lindverne and Campus Lead do so too, by frames of their own."""
         def found(data, leaves, wish, at):
             names = [data.clips[clip]["name"].split("_MainCity_")[-1].split("_MC_")[-1] for clip, *_ in data.driven]
             for number in range(len(data.crossings) // measured.CROSSING):
@@ -96,6 +103,24 @@ class HerDriving(unittest.TestCase):
                 ("Run_End_L", STAND, 190): ("Idle_Loop", 1, 0, 0, 0.1), ("Run_Loop", WALK, 24): ("RunToWalk", 1, 0, 0, 0.1),
                 ("TurnAround_L", WALK, 38): None, ("TurnAround_L", WALK, 39): ("Walk_Start", 0, 0, 0, 0.2),
                 ("TurnAround_R", WALK, 38): None, ("TurnAround_R", RUN, 39): ("Run_Start", 0, 0, 0, 0.2),
+            },
+            "Lindverne": {
+                ("Run_Loop", STAND, 2): ("Run_End_R", 0, 0, 0, 0.1), ("Run_Loop", STAND, 17): ("Run_End_L", 1, 0, 0, 0.1),
+                ("Run_Loop", STAND, 18): None, ("Run_Loop", STAND, 37): ("Run_End_R", 1, 0, 0, 0.1),
+                ("Run_Start", STAND, 33): ("Run_End_R", 0, 0, 0, 0.1), ("Run_Start", STAND, 34): ("Run_End_L", 0, 0, 0, 0.1),
+                ("Walk_Loop", STAND, 20): ("Walk_End_R", 0, 0.05, 0.812, 0.1), ("Run_Start", RUN, 84): ("Run_Loop", 1, 0.233, 0, 0.1),
+                ("Run_End_L", STAND, 254): ("Idle_Loop", 1, 0, 0, 0.1), ("Run_Loop", WALK, 3): ("RunToWalk", 1, 0, 0, 0.1),
+                ("TurnAround_L", WALK, 34): None, ("TurnAround_L", WALK, 35): ("Walk_Start", 0, 0, 0, 0.2),
+                ("TurnAround_R", WALK, 34): None, ("TurnAround_R", RUN, 35): ("Run_Start", 0, 0, 0, 0.2),
+            },
+            "CampusLead": {
+                ("Run_Loop", STAND, 14): None, ("Run_Loop", STAND, 15): ("Run_End_L", 1, 0, 0, 0.1), ("Run_Loop", STAND, 36): ("Run_End_R", 1, 0, 0, 0.1),
+                ("Run_Start", STAND, 8): ("Run_Start_End", 0, 0, 0, 0.1), ("Run_Start", STAND, 9): ("Run_End_R", 0, 0, 0, 0.1),
+                ("Run_Start", STAND, 28): ("Run_End_R", 0, 0, 0, 0.1), ("Run_Start", STAND, 29): ("Run_End_L", 0, 0, 0, 0.1), ("Run_Start", STAND, 49): None,
+                ("Walk_Loop", STAND, 26): ("Walk_End_R", 0, 0.069, 0.625, 0.1), ("Walk_Loop", STAND, 27): ("Walk_End_02_L", 0, -0.375, 0.833, 0.1),
+                ("Run_Start", RUN, 104): ("Run_Loop", 1, 0.6, 0, 0.1), ("Run_End_L", STAND, 188): ("Idle_Loop", 1, 0, 0, 0.1),
+                ("Run_Loop", WALK, 38): ("RunToWalk", 1, 0, 0, 0.1), ("TurnAround_L", WALK, 42): None, ("TurnAround_L", WALK, 43): ("Walk_Start", 0, 0, 0, 0.2),
+                ("TurnAround_R", WALK, 42): None, ("TurnAround_R", RUN, 43): ("Run_Start", 0, 0, 0, 0.2),
             },
         }
         for data in self.those:
@@ -164,10 +189,10 @@ class HerDriving(unittest.TestCase):
             for watched in self.each(f"{pace}hold S\nwait 2.5\nlet go S\nwatch 6 watched.txt\n"):
                 self.assertRegex(" ".join(self.clips(watched)), rf"^\S+ {end}\S+ Idle_Loop$")
     def test_turned_round_they_walk_on_as_soon_as_their_controller_lets_them(self):
-        """Sunbringer's names frame 39 of the clip for a turn to the side. Sunna's names none, and she goes on once the clip has turned her, which it has at
+        """Sunbringer's names frame 39 of the clip for a turn to the side, Lindverne's 35, Campus Lead's 43. Sunna's names none, and she goes on once the clip has turned her, which it has at
         48. It is the same for right round, and for a key that is pressed only when that frame is long over."""
         for data, assets in zip(self.those, self.assets):
-            leaves = whose(data, {"Summer": 48, "Sunbringer": 39})
+            leaves = whose(data, {"Summer": 48, "Sunbringer": 39, "Lindverne": 35, "CampusLead": 43})
             for key in "DAW":
                 watched, _ = measured.run(assets, f"press H\nhold Ctrl\nhold {key}\nwatch 1.5 watched.txt\n")
                 frames = [seconds * 60 for name, seconds in zip(watched.names, watched.seconds) if "TurnAround" in name]
@@ -180,13 +205,15 @@ class HerDriving(unittest.TestCase):
 
     def test_a_mixing_cut_short_is_forgotten_as_another_clip_is_picked(self):
         """With all of their clips, as those that only drive them have none to pick: a mood, which each of them has. They stop as they have only just begun to
-        set off, or to sprint."""
+        set off, or to sprint. Campus Lead's controller has no stop at that moment: she runs on until one, so she sprints a little longer first and is watched until then."""
         for file, data in zip(FILES, map(measured.Data, FILES)):
             by = {data.clips[which]["name"] for which, *_ in data.driven}
             if not by:
                 continue
-            for keys, before in (("hold W\nwait 0.02\nlet go W\n", "Run_Start_End"), ("hold W\nwait 1\nhold Shift\nwait 0.05\nlet go Shift\nlet go W\n", "Sprint_Loop")):
-                watched, _ = measured.run(ROOT / "assets", f"press H\n{keys}watch 0.12 watched.txt\npress 3\nwatch 0.5 watched.txt\n", file.stem)
+            sprints, until = whose(data, {"CampusLead": (0.2, 0.22)}) or (0.05, 0.12)
+            for keys, before, until in (("hold W\nwait 0.02\nlet go W\n", "Run_Start_End", 0.12),
+                                        (f"hold W\nwait 1\nhold Shift\nwait {sprints}\nlet go Shift\nlet go W\n", "Sprint_Loop", until)):
+                watched, _ = measured.run(ASSETS, f"press H\n{keys}watch {until} watched.txt\npress 3\nwatch 0.5 watched.txt\n", file.stem)
                 picked = next(i for i, name in enumerate(watched.names) if name not in by)
                 self.assertIn(before, "".join(watched.names[:picked]), file.stem)
                 self.assertTrue(watched.cut_short[picked - 1], f"{file.stem}: no mixing was cut short after {before}")
@@ -304,7 +331,7 @@ class HerDriving(unittest.TestCase):
         for file, data in zip(FILES, map(measured.Data, FILES)):
             if not data.driven:
                 continue
-            seen = measured.reports(ROOT / "assets", script, file.stem)
+            seen = measured.reports(ASSETS, script, file.stem)
             hangs = {name for report in seen for which in ("keyed", "swings") for name in report.get(which, "").split(", ") if name}
             number = {name: i for i, (name, *_) in enumerate(data.bones)}
             hips = data.bones[data.legs[0][0]][1]

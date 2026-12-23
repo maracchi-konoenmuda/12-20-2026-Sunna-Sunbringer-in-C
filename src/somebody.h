@@ -3,6 +3,9 @@
 //
 // They have outfits, and wear one of them. Each is loaded from the first, with all it takes to be worn (docs/outfits.md); to change into it
 // is to go on in it with what they do.
+//
+// They may have other forms too (docs/forms.md). Each is a character by herself, with a skeleton, clips and outfits of her own, and is loaded from the first as well. But who is not
+// there does nothing: she comes where they are as they change into her. If the game has a clip for that, whoever was there is still seen leaving in it.
 #pragma once
 
 #include "backdrop.h"
@@ -12,8 +15,11 @@
 #include "playing.h"
 #include "replay.h"
 
+typedef struct Form Form;
+
 // Them in one outfit.
 typedef struct Outfit {
+    const Form *form;     // whose it is
     Name name;            // as its file has it; of one that cannot be worn, as that is called
     const char *file;     // where it comes from
     Reason why_not;       // it cannot be worn; empty if it can
@@ -26,33 +32,63 @@ typedef struct Outfit {
 
 static inline bool outfit_can_be_worn(const Outfit *outfit) { return !*outfit->why_not.text; }
 
+// One of the characters they can be. If she cannot be used, her default outfit says why, and is all she has.
+typedef struct Form {
+    Name name;            // as her file has it; of one that cannot be used, as that is called
+    Outfit *outfits;      // of all of theirs those that are hers, the default one first
+    int outfit_count;
+    char outfit_files[MOST_OUTFITS][LONGEST_FILE];
+} Form;
+
+enum { MOST_WORN = MOST_FORMS * (1 + MOST_OUTFITS) };  // each form in each of her outfits
+
 typedef struct Somebody {
     GameData game_data;   // where they come from, or why they do not
-    char outfit_files[MOST_OUTFITS][LONGEST_FILE];
-    Outfit outfits[1 + MOST_OUTFITS];  // the default one first
+    char form_files[MOST_FORMS - 1][LONGEST_FILE];
+    Form forms[MOST_FORMS];    // their own first
+    int form_count;
+    Form *in_turn[MOST_FORMS];  // the same: their own, then the others from the tallest to the smallest, as the game counts its figures' sizes
+    Outfit outfits[MOST_WORN];  // of all forms, one after the other
     int outfit_count;
     Reason left_out;      // which more there are, and why they are not here; empty if there are none
-    Outfit *worn;         // now, whatever is looked back at
+    Outfit *worn;         // now, whatever is looked back at; and by it, which form they are
+    Outfit *leaving;      // another form of theirs, who is still seen as she leaves; null for nobody
     Outfit *shown;        // in what is seen: that which they wear, or wore then
+    Outfit *beside;       // and who is leaving in it, or was then
     Replay replay;        // how their time passes, and what is looked back at
-    const Playing *seen;  // what they do in it, or did then
+    const Playing *seen;  // what they do in it, or did then,
+    const Playing *seen_beside;  // and whoever is leaving
     Backdrop backdrop;    // without a file if there is none
     Reason no_backdrop;   // why, if there is one that cannot be used
 } Somebody;
 
 // With the game data of that folder, and of it that character, as game_data_find has it. False if nobody comes of it; game_data then says why. They
-// stay where they are from then on. An outfit that cannot be worn says why itself, and they are there without it.
+// stay where they are from then on. An outfit that cannot be worn, or a form's default one, says why itself, and they are there without it.
 bool somebody_create(const char *assets, const char *character, Somebody *them);
 void somebody_free(Somebody *them);                          // all but their game data
 void somebody_refuse(Somebody *them, const char *why);       // the same, and that says why
 
 static inline bool somebody_is_there(const Somebody *them) { return them->worn && them->worn->pose.places; }
 
+static inline const char *somebody_name(const Somebody *them) { return them->forms[0].name.text; }  // whichever form they are
+
+// Of the form that they are:
 Outfit *somebody_next_outfit(Somebody *them);                // the next that can be worn; that which they wear if there is no other
 Outfit *somebody_outfit_named(Somebody *them, const char *name);  // null if there is none
 
-// Has them wear it and go on with what they do. They are to be live.
+// The next form, or the one of that name, in the outfit that is called as the one they wear, or if she has none of that name in her default one.
+Outfit *somebody_next_form(Somebody *them, bool back);       // or the one before; the one they wear if there is no other
+Outfit *somebody_form_named(Somebody *them, const char *name);    // null if there is none
+
+// Has them wear it and go on with what they do. If it is another form's, she comes instead, just where they are, and is there at once. They are to be live.
 void somebody_wear(Somebody *them, Outfit *outfit);
 
-// Has them be seen as they are, or as they were at the moment that is looked back at, in the outfit they wore then.
+// The same, but another form comes by the clip that the game has for it, while whoever was there leaves. She is there at once all the same if there is no such clip, if they are on their
+// way, as that clip is made for the spot, or if somebody is still leaving.
+void somebody_change(Somebody *them, Outfit *outfit);
+
+void somebody_wait(Somebody *them, int64_t microseconds);  // so much of their time passes
+void somebody_record(Somebody *them);                      // how they are now, to be looked back at
+
+// Has them, and whoever is leaving, be seen as they are, or as they were at the moment that is looked back at, in the outfit they wore then.
 void somebody_show(Somebody *them);

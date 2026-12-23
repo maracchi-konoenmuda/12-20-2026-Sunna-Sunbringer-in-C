@@ -10,11 +10,8 @@ import subprocess
 import unittest
 
 import made_up
-from hidden_run import ROOT, VIEWER, HiddenRun, Picture
-
-FOLDER = ROOT / "assets" / "characters"
-OUTFITS = sorted(FOLDER.glob("*.outfit"))
-
+from hidden_run import VIEWER, HiddenRun, Picture
+from those_here import ASSETS, FOLDER, of_the_body
 
 LET_GO = "".join(f"let go {key}\n" for key in ("S", "W", "A", "Shift", "Ctrl", "3", "4", "7"))
 
@@ -106,7 +103,7 @@ class OutfitFile:
         for _ in range(self.clip_count):
             name, why_not = self.name(at, 128), self.name(at + 320, 128)
             tracks, leaves = self.numbers("I", at + 464)[0], self.numbers("I", at + 476)[0]
-            at += 480
+            at += 548
             shared = False
             for _ in range(tracks):
                 moves, target, keys = self.numbers("3I", at)
@@ -118,18 +115,37 @@ class OutfitFile:
         return found
 
 
-@unittest.skipUnless(OUTFITS, "there is no game data here")
+@unittest.skipUnless(any(FOLDER.glob("Sunna.*.outfit")), "there is no game data here")
 class HerOutfits(HiddenRun):
     # Of her outfits: how many clips it has that are played instead of the default one's, in how many no clip moves what only it has, and how many bones that
     # both have swing in one of the two: in any clip at most, and in all of them together. Each is just as measured.
     NOT_COMPARED = {"Cuteness": (0, 0, 76, 3235), "Tea Break": (7, 44, 79, 3241)}
     # On so many bones something of the default outfit hangs, and the other one has none of that name: most are of what it does not have on, such as a skirt.
     NOT_THERE = {"Cuteness": 42, "Tea Break": 48}
+    # So many parts that the default outfit has not are to be seen, of its clothes and hair.
+    OF_ITS_OWN_PARTS = {"Cuteness": 3, "Tea Break": 3}
+    WHO = "Sunna"
+    # What of the default outfit is to be seen in the others too: her face, and what is on her belt.
+    SEEN_IN_ALL = {"Summer_Eyebrow", "Summer_Face", "Summer_Shy", "Summer_Weapon_3"}
+    ALONE = {}  # the clips that only this outfit has: they are picked in it, and changed into the default one
+    OF_ANOTHER_LENGTH = ()  # those of the clips it has instead that are not as long as the default one's
+    AFTER_SHORT_CLIPS = False  # whether what swung in a clip that is over after 0.6 s may still hang otherwise in the outfit
+    HANGS_OTHERWISE = "-", 0  # what an outfit has settings of its own for though the default one has it too, and how far it may be elsewhere as she changes
+    DANCES = "press 1\n", "press 2\n"
+    LOOPS = [f"Galgame_{mood}_Loop" for mood in ("Think", "Surprise", "Sad")] + [f"MainCity_Pose0{pose}_Loop" for pose in (1, 4, 5)]
+    CUT_SHORT = 1.6, 0.1  # when to let go as she runs, and how soon to turn her back, for a mixing to be cut short
+    MOOD = "press 7\n"  # one that takes as long in all outfits
+    CLIPS, PARTS, BONES = 150, 6, 150  # she has more of each: of clips, parts that are seen, and bones that both outfits have and that do not swing in a clip
+    KEYED_ANYWAY = {"else": ()}  # what only an outfit has, and the default one's clips have keys for all the same: in all but those named
+    ALIKE = STRINGS_ALIKE = 0.0005  # metres that anything may be off that has hung on her all along or not, and a string at her chest
+    COMPARED = 250, 200  # so many bones and loose ends are compared as one outfit is held against itself, and so many bones as two are held against one another
+    HOLDS = ""  # a clip in which something is to be seen of her that is not there in the others
+    OF_ITS_OWN = "UI_Skill", "UI_StoD", "UI_DtoS", "UI_EtoS", "Idle_AFK"  # some in which Tea Break moves her body in its own way
 
     def each(self, script, folder="."):
         """Runs the script for each outfit, with {change} for the keys that change from the default one into it, and {back} for those that change back. What it reports is in
         that folder."""
-        for file in FOLDER.glob("*.character"):
+        for file in FOLDER.glob(f"{self.WHO}.character"):
             outfits = sorted(FOLDER.glob(f"{file.stem}.*.outfit"))
             for number, outfit in enumerate(outfits, 1):
                 keys = script.replace("{change}", "press V\n" * number).replace("{back}", "press V\n" * (len(outfits) + 1 - number))
@@ -137,15 +153,16 @@ class HerOutfits(HiddenRun):
                 yield outfit.name.split(".")[-2].replace("-", " ")
 
     def run_her(self, character, script, folder="."):
+        for key, dance in enumerate(self.DANCES, 1):
+            script = script.replace(f"press {key}\n", dance)
         (self.folder / folder).mkdir(exist_ok=True)
         (self.folder / folder / "script.txt").write_text("resize 480 360\n" + script, encoding="utf-8")
-        done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--character", character], cwd=self.folder / folder,
+        done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", ASSETS, "--character", character], cwd=self.folder / folder,
                               capture_output=True, text=True, encoding="utf-8", timeout=120)
         self.assertEqual((done.returncode, done.stderr), (0, ""))
 
-    @staticmethod
-    def file_of(outfit):
-        return OutfitFile(next(file for file in OUTFITS if file.name.endswith(f".{outfit.replace(' ', '-')}.outfit")))
+    def file_of(self, outfit):
+        return OutfitFile(FOLDER / f"{self.WHO}.{outfit.replace(' ', '-')}.outfit")
 
     @staticmethod
     def places(report, start="bone "):
@@ -157,8 +174,8 @@ class HerOutfits(HiddenRun):
 
     def test_each_has_all_of_her_and_nothing_of_another(self):
         """In its file. Whatever of her has something on it in the default outfit has so in each, but for bones that this one has not, which are counted. Of the parts that the default
-        outfit has too, her face is to be seen and what is on her belt, and no other. And nothing that is to be seen lacks a texture."""
-        for file in FOLDER.glob("*.character"):
+        outfit has too, those are to be seen that are named above, and no other. And nothing that is to be seen lacks a texture."""
+        for file in FOLDER.glob(f"{self.WHO}.character"):
             default = OutfitFile(file)
             self.assertEqual(default.untextured, [])
             for outfit in map(OutfitFile, FOLDER.glob(f"{file.stem}.*.outfit")):
@@ -166,16 +183,19 @@ class HerOutfits(HiddenRun):
                     self.assertEqual(outfit.untextured, [])
                     self.assertEqual(default.carry & set(outfit.bones) - outfit.carry, set())
                     if outfit.outfit in self.NOT_THERE:
-                        self.assertEqual({part for part in outfit.seen if part in default.parts}, {"Summer_Eyebrow", "Summer_Face", "Summer_Shy", "Summer_Weapon_3"})
+                        self.assertEqual({part for part in outfit.seen if part in default.parts}, self.SEEN_IN_ALL)
+                        self.assertEqual(sum(part not in default.parts for part in outfit.seen), self.OF_ITS_OWN_PARTS[outfit.outfit])
                         self.assertEqual(len(default.carry - set(outfit.bones)), self.NOT_THERE[outfit.outfit])
 
     def test_all_that_is_to_be_seen_is_drawn_and_nothing_else(self):
         """Of each part by itself something is seen in one of three pictures: black in a copy of the outfit's file, it changes them. All that is not to be seen changes none. One of the
-        three is of a moment at which her eyes are pressed shut: those are a part that lies in her head at other times (docs/look.md). What lies wholly behind the face
-        may be hidden in all three, and then is seen in a fourth from behind; of Sunna nothing is."""
+        three is of a moment at which her eyes are pressed shut: those are a part that lies in her head at other times (docs/look.md). What lies wholly behind the middle
+        of the face may be hidden in all three, and then is seen in one of two more: from behind, and of her head from the side. Of Sunna nothing is. What she holds in some clips alone
+        is looked for in one of those."""
         script = "resize 480 360\n{change}press L\ntype Gacha_Start\npress Enter\npress Escape\npress Escape\npress H\nwait 2.1\npress Space\npress F3\nwait 1.5\n" \
                  "picture shut.png\npress 0\nwait 3\npress F3\nwait 1.5\npicture face.png\npress F1\nresize 960 720\nwait 1.5\npicture whole.png\n" \
-                 "press F4\nwait 1.5\npicture back.png\nreport back.txt\n"
+                 "press F4\nwait 1.5\npicture back.png\nreport back.txt\npress F3\nwait 1.5\ndrag 360 0\nwait 1.5\npicture side.png\n"
+        script += f"{picked(self.HOLDS)}press F1\nwait 1.5\npicture holds.png\n" if self.HOLDS else ""
 
         def look(character, file):
             outfit, folder = OutfitFile(file), self.folder / file.stem
@@ -188,16 +208,16 @@ class HerOutfits(HiddenRun):
                 (folder / "characters" / file.name).write_bytes(outfit.without(parts))
                 done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", folder], cwd=folder, capture_output=True, text=True, encoding="utf-8", timeout=120)
                 pictures[name] = (done.returncode, done.stderr), *([row for view in views for row in Picture(folder / f"{view}.png").rows]
-                                                                   for views in (("shut", "face", "whole"), ("back",)))
+                                                                   for views in (("shut", "face", "whole", *(["holds"] if self.HOLDS else [])), ("back", "side")))
             fills = {name[len("part "):-len(" fills")]: [[float(x) for x in corner.split()] for corner in about.split(" to ")]
                      for name, about in self.report(folder / "back.txt").items() if name.startswith("part ")}
-            face = next(low[2] for part, (low, _) in fills.items() if part.endswith("_Face"))
+            face = next((low[2] + high[2]) / 2 for part, (low, high) in fills.items() if part.endswith("_Face"))
             return outfit, pictures, {part for part, (_, high) in fills.items() if high[2] < face}
 
         def differs(rows, others):
             return sum(a[x:x + 3] != b[x:x + 3] for a, b in zip(rows, others) if a != b for x in range(0, len(a), 3))
 
-        for character in FOLDER.glob("*.character"):
+        for character in FOLDER.glob(f"{self.WHO}.character"):
             files = [character, *FOLDER.glob(f"{character.stem}.*.outfit")]
             with concurrent.futures.ThreadPoolExecutor(3) as pool:
                 for outfit, pictures, behind in pool.map(look, [character] * len(files), files):
@@ -206,9 +226,9 @@ class HerOutfits(HiddenRun):
                         self.assertEqual(done, (0, ""))
                         changed[name], from_behind[name] = differs(rows, pictures[""][1]), differs(back, pictures[""][2])
                     self.assertEqual(changed.pop("the others") + changed.pop("") + from_behind["the others"], 0, outfit.outfit)
-                    self.assertGreater(len(changed), 6)
+                    self.assertGreater(len(changed), self.PARTS)
                     if character.stem != "Sunna":
-                        changed.update({part: from_behind[part] for part in behind if not changed[part]})
+                        changed.update({part: max(changed[part], from_behind[part]) for part in behind})
                     self.assertGreater(min(changed.values()), 20, f"{outfit.outfit}: {changed}")
 
     def test_every_clip_that_can_be_played_has_her_as_in_the_default_outfit(self):
@@ -222,6 +242,8 @@ class HerOutfits(HiddenRun):
         def rows():
             return [(int(k[4:]), *v.split(" | ")[1:]) for k, v in self.report("list.txt").items() if k.startswith("row ") and v.count(" | ") == 3]
 
+        self.run_her(self.WHO, "press L\ntype _\nreport list.txt\n")
+        in_default = {name for _, _, name, why in rows() if not why}
         instead, left_out, all_left_out = {}, {}, {}
         for outfit in self.each("{change}press L\ntype _\nreport list.txt\n"):
             clips = [(row, name) for row, _, name, why in rows() if not why]
@@ -231,13 +253,16 @@ class HerOutfits(HiddenRun):
             about = {int(k[10:]): v for k, v in self.report("list.txt").items() if k.startswith("about row ")}
             all_left_out[outfit] = sum(leaves for _, leaves in own.values())
             left_out[outfit] = {name for row, _, name, why in rows() if f"what only {outfit}" in about.get(row, "") or f"In {outfit} nothing" in about.get(row, "")}
+            self.assertEqual([name.split("_Ani_")[1] for _, name in clips if name not in in_default], self.ALONE.get(outfit, []))
             if outfit in self.NOT_COMPARED:
                 self.assertEqual((len(instead[outfit]), all_left_out[outfit]), self.NOT_COMPARED[outfit][:2])
             self.assertEqual(len(left_out[outfit]), all_left_out[outfit])
-        self.assertGreater(len(clips), 150)
+        self.assertGreater(len(clips), self.CLIPS)
         script, at = "press L\ntype _\n", 1
-        for number, (row, _) in enumerate(clips):
-            script += "press Down\n" * (row - at) + f"press Enter\nwait 0.6\nreport a{number}.txt\n{{change}}report b{number}.txt\n{{back}}"
+        seen = "wait 0.01\nreport c{}.txt\nwait 0.59\n" if self.AFTER_SHORT_CLIPS else "wait 0.6\n"
+        for number, (row, name) in enumerate(clips):
+            picks, a, b = "press Down\n" * (row - at) + f"press Enter\n{seen.format(number)}", f"report a{number}.txt\n", f"report b{number}.txt\n"
+            script += f"{picks}{a}{{change}}{b}{{back}}" if name in in_default else f"{{change}}{picks}{b}{{back}}{a}"
             at = row
         # The key that changes writes no letter once a clip has been picked.
         for outfit in self.each(script):
@@ -246,17 +271,25 @@ class HerOutfits(HiddenRun):
                 with self.subTest(outfit=outfit, clip=name):
                     default, worn = self.report(f"a{number}.txt"), self.report(f"b{number}.txt")
                     self.assertEqual((default["outfit"], worn["outfit"]), ("Default", outfit))
-                    self.assertEqual([default[k] for k in ("clip", "moment", "expression", "facing")], [worn[k] for k in ("clip", "moment", "expression", "facing")])
+                    self.assertEqual([default[k] for k in ("clip", "expression", "facing")], [worn[k] for k in ("clip", "expression", "facing")])
+                    if name not in in_default:
+                        self.assertEqual(worn["clip"], name)
                     what = name.split("_Ani_")[1]
                     there, own = self.places(worn), what in instead[outfit]
-                    keyed = any(bone and f"bone {bone}" not in default for bone in worn["keyed"].split(", "))
-                    self.assertEqual(keyed, bool(instead[outfit]) and worn["clip"] not in left_out[outfit])
+                    moments = [report["moment"].split(" of ") for report in (default, worn)]
+                    self.assertEqual(moments[0][0], moments[1][0])
+                    self.assertEqual(moments[0][1] == moments[1][1], what not in self.OF_ANOTHER_LENGTH)
+                    keyed = any(bone and f"bone {bone}" not in default and bone not in self.KEYED_ANYWAY.get(what, self.KEYED_ANYWAY["else"]) for bone in worn["keyed"].split(", "))
+                    self.assertEqual(keyed, bool(instead[outfit]) and worn["clip"] not in left_out[outfit] and name in in_default)
                     # What swings need not hang alike: a tie does in one outfit that is keyed in the other, where a clip moves only its end and this one has none.
                     swings = {f"bone {bone}" for bone in f"{default['swings']}, {worn['swings']}".split(", ")}
                     apart = {bone: math.dist(place, there[bone]) for bone, place in self.places(default).items()
                              if bone in there and bone not in swings}
-                    self.assertGreater(len(apart), 150)
+                    self.assertGreater(len(apart), self.BONES)
                     swinging.append(len(self.places(default).keys() & there.keys()) - len(apart))
+                    if self.AFTER_SHORT_CLIPS and worn["clip"] != name:
+                        before = self.report(f"c{number}.txt")["swings"].split(", ")
+                        apart = {bone: far for bone, far in apart.items() if bone[len("bone "):] not in before}
                     if own:
                         self.assertGreater(max(apart.values()), 0.02)
                         continue
@@ -277,9 +310,9 @@ class HerOutfits(HiddenRun):
             for side in "LR":
                 far = []
                 for i in range(40):
-                    report = self.places(self.report(f"{i}.txt"))
+                    report = self.report(f"{i}.txt")
                     if f"bone Skn_{side}_Clavicle_B" in report:
-                        far.append(math.dist(report[f"bone Skn_{side}_Clavicle_B"], report["bone Bip001 Neck"]))
+                        far.append(math.dist(self.places(report)[f"bone Skn_{side}_Clavicle_B"], of_the_body(report, "Neck")))
                 if "Summer" in self.report("0.txt")["clip"]:
                     self.assertGreater(max(far) - min(far), 0.002, f"{outfit} {side}")
 
@@ -287,7 +320,7 @@ class HerOutfits(HiddenRun):
         """Also in the midst of one clip mixed into the next, and of a mixing that another cuts short."""
         film = [f"{i}.txt" for i in range(16)]
         looks = [f"report {name}\nwait 0.04\n" for name in film]
-        keys = "hold S\nwait 0.3\n{0}\nwait 1.6\nlet go S\nwait 0.1\n{1}\nhold W\nwait 0.03\n{2}\n" + "".join(looks[:8]) + \
+        keys = "hold S\nwait 0.3\n{0}\nwait %s\nlet go S\nwait %s\n{1}\nhold W\nwait 0.03\n{2}\n" % self.CUT_SHORT + "".join(looks[:8]) + \
             "wait 0.5\nhold Ctrl\nwait 0.35\n{3}\n" + "".join(looks[8:])
         list(self.each(keys.format("", "", "watch 0.01 cut.txt", "")))
         self.assertTrue((self.folder / "cut.txt").read_text(encoding="utf-8").strip().endswith(" 1"), "no mixing is cut short there")
@@ -306,7 +339,7 @@ class HerOutfits(HiddenRun):
 
     def test_driven_she_goes_by_the_clips_that_the_outfit_has_of_its_own(self):
         """As she sets off, runs, sprints, slows down, walks, turns back, stops and stands again, what only that outfit has is where the same clip has it at that moment when it is picked
-        from the list. Seen from her hips and her head, as she is elsewhere then. An outfit without clips of its own has none of that keyed."""
+        from the list. Seen from her hips and her head, as she is elsewhere then. An outfit without clips of its own has none of that keyed, nor has one whose own are others."""
         ways = ["hold S\nwait 0.7\n", "wait 1.3\n", "hold Shift\nwait 1.5\n", "let go Shift\nhold Ctrl\nwait 1\n", "wait 2\n",
                 "let go Ctrl\nwait 2\nlet go S\nhold W\nwait 0.7\n", "wait 2\nlet go W\nwait 0.7\n", "wait 5\n"]
         driven = {outfit: [self.report(f"{i}.txt") for i in range(len(ways))]
@@ -318,19 +351,21 @@ class HerOutfits(HiddenRun):
             script += f"press L\ntype {moments[i][0].split('_Ani_')[1]}\npress Enter\npress Escape\npress Escape\nwait {moments[i][1]}\n{self.film(f'picked {i} ', 0.4)}press 0\nwait 1\n"
         self.assertEqual(len({clip for clip, _ in moments}), len(ways))
         for outfit in self.each(script):
-            has_its_own = any(leaves for _, leaves in self.file_of(outfit).own_clips().values())
+            own_clips = self.file_of(outfit).own_clips()
+            has_its_own = any(leaves for _, leaves in own_clips.values())
             for i, ((clip, at), report) in enumerate(zip(moments, driven[outfit])):
                 self.assertEqual((report["clip"], float(report["moment"].split()[0])), (clip, at))
                 own = [bone for bone in report["keyed"].split(", ") if bone and f"bone {bone}" not in default]
-                self.assertEqual(bool(own), has_its_own, f"{outfit}: {clip}")
+                self.assertEqual(bool(own), has_its_own and bool(not own_clips[clip][1] or self.KEYED_ANYWAY["else"]), f"{outfit}: {clip}")
                 film = [picked for picked in (self.report(f"picked {i} {n}.txt") for n in range(48)) if picked["clip"] == clip and "passing into it" not in picked]
                 times = [float(picked["moment"].split()[0]) for picked in film]
                 first = next(n for n in range(len(film)) if times[n] <= at <= times[n + 1])
                 share = (at - times[first]) / (times[first + 1] - times[first])
-                here, before, after = (self.places(one) for one in (report, *film[first:first + 2]))
+                moments_of_it = report, *film[first:first + 2]
+                here, before, after = map(self.places, moments_of_it)
                 for bone in own:
-                    for seen_from in ("bone Bip001 Pelvis", "bone Bip001 Head"):
-                        now, a, b = (math.dist(places[f"bone {bone}"], places[seen_from]) for places in (here, before, after))
+                    for seen_from in ("Pelvis", "Head"):
+                        now, a, b = (math.dist(places[f"bone {bone}"], of_the_body(one, seen_from)) for places, one in zip((here, before, after), moments_of_it))
                         self.assertAlmostEqual(now, a + share * (b - a), delta=0.0005, msg=f"{outfit}, {clip}: {bone}")
 
     def assert_alike(self, changed, all_along):
@@ -345,24 +380,22 @@ class HerOutfits(HiddenRun):
         for shape, (share,) in self.places(changed, "shape ").items():
             self.assertAlmostEqual(share, *face[shape], delta=0.0005, msg=shape)
         here, there = places(changed), places(all_along)
-        self.assertGreater(len(here), 250)
+        self.assertGreater(len(here), self.COMPARED[0])
         for what, place in here.items():
-            self.assertLess(math.dist(place, there[what]), 0.0005, what)
+            self.assertLess(math.dist(place, there[what]), self.STRINGS_ALIKE if "CheString" in what else self.ALIKE, what)
 
     def test_a_change_leaves_all_as_if_the_outfit_had_been_worn_all_along(self):
         """Into each outfit, and out of it into the default one; right after the change, and later. The strap at her chest shows best whether that is so: it can rest on either side of
-        her arm, by the way that it came (docs/what-swings.md). Nor is anything seen to jump that both have, but where Tea Break moves her body in its own way."""
-        loops = [f"Galgame_{mood}_Loop" for mood in ("Think", "Surprise", "Sad")] + [f"MainCity_Pose0{pose}_Loop" for pose in (1, 4, 5)]
+        her arm, by the way that it came (docs/what-swings.md). Nor is anything seen to jump that both have, but where an outfit moves her body in its own way."""
         ways = [
-            "press 1\nwait 3.2\n", "press 2\nwait 6.1\n", "press 7\nwait 6\n",  # dances and a mood,
+            "press 1\nwait 3.2\n", "press 2\nwait 6.1\n", f"{self.MOOD}wait 6\n",  # dances and a mood,
             "press 1\nwait 1\nhold 3\nwait 0.08\n", "press 1\nwait 1\npress 0\nwait 0.08\n", "press 1\nwait 2.7\npress 0\nwait 0.02\n",  # passages,
             "press 2\nwait 1\npress 1\nwait 0.08\npress 2\nwait 0.08\n",  # one that cuts another short,
             *(f"{way}wait {at / 1000}\n" for way in ("press 1\n", "press 1\nwait 1\npress 0\n") for at in range(349, 355)),  # one that ends, a millisecond apart,
             "press 1\nwait 1\nhold S\nwait 0.08\n", "hold S\nwait 1.9\nlet go S\nwait 0.1\nhold W\nwait 0.03\n",  # driven,
             "hold S\nwait 1.2\nlet go S\nwait 0.26\nhold W\nwait 0.15\n", "hold Shift\nhold A\nwait 1.45\npress 4\nwait 0.12\n",
-            *(f"wait {stood}\n{picked(name)}wait 2\n" for name in loops for stood in (0.6, 1.6, 2.6))]  # clips picked from the list as she stands,
-        of_its_own = ("UI_Skill", "UI_StoD", "UI_DtoS", "UI_EtoS", "Idle_AFK")  # and into and out of those in which Tea Break moves her body in its own way
-        ways += [way for name in of_its_own for way in (f"press 1\nwait 1\n{picked(name)}wait 0.12\n", f"{picked(name)}wait 1.2\npress 0\nwait 0.08\n")]
+            *(f"wait {stood}\n{picked(name)}wait 2\n" for name in self.LOOPS for stood in (0.6, 1.6, 2.6))]  # clips picked from the list as she stands,
+        ways += [way for name in self.OF_ITS_OWN for way in (f"press 1\nwait 1\n{picked(name)}wait 0.12\n", f"{picked(name)}wait 1.2\npress 0\nwait 0.08\n")]
         looks = {"at once": 0.04, "later": 0.46, "after a while": 0}
         keys = {"worn all along": ("{change}", "", ""), "put on": ("", "{change}", "{back}"),
                 "the default one worn all along": ("", "", ""), "taken off": ("{change}", "{back}", "{change}")}
@@ -379,14 +412,18 @@ class HerOutfits(HiddenRun):
             for what, was in films[all_along].items():
                 with self.subTest(what, changed=changed):
                     self.assert_alike(films[changed][what], was)
+        otherwise, how_far = self.HANGS_OTHERWISE
+        furthest = 0
         for (outfit, way, when), was in films["the default one worn all along"].items():
-            if when == "at once" and not any(name in way for name in of_its_own):
+            if when == "at once" and not any(name in way for name in self.OF_ITS_OWN):
                 before, after = self.places(was), self.places(films["put on"][outfit, way, when])
                 both = [bone for bone in before if bone in after and "Elf" not in bone]
                 with self.subTest(outfit=outfit, way=way):
-                    self.assertGreater(len(both), 200)
+                    self.assertGreater(len(both), self.COMPARED[1])
+                    furthest = max([furthest, *(math.dist(before[bone], after[bone]) for bone in both if otherwise in bone)])
                     for bone in both:
-                        self.assertLess(math.dist(before[bone], after[bone]), 0.0015, bone)
+                        self.assertLess(math.dist(before[bone], after[bone]), how_far if otherwise in bone else 0.0015, bone)
+        self.assertGreaterEqual(furthest, how_far / 2, "it goes by the settings of the default outfit")
 
     def test_it_makes_no_difference_since_when_an_outfit_is_worn(self):
         """Clips from the list, dances, moods, faces, looking at the camera and driving, at random, for a moment each or so long that nobody works out all of it. All of it is asked in one
@@ -405,7 +442,7 @@ class HerOutfits(HiddenRun):
                 self.run_her(character.stem, script + "press V\nreport 0.txt\nwait 0.012\nreport 1.txt\nwait 0.2\nreport 2.txt\n", f"{seed}, {called}")
             return at_the_end
 
-        for character in FOLDER.glob("*.character"):
+        for character in FOLDER.glob(f"{self.WHO}.character"):
             with concurrent.futures.ThreadPoolExecutor(6) as pool:
                 for seed, script in enumerate(pool.map(lived, [character] * 30, range(30))):
                     for i in range(3):
@@ -439,6 +476,70 @@ class HerOutfits(HiddenRun):
                 self.assertEqual(live, again)
             self.assertEqual(worn[:18], ["Default"] * 12 + [outfit] * 6)
             self.assertNotEqual(worn[18], outfit)
+
+
+@unittest.skipUnless(any(FOLDER.glob("Sunbringer.*.outfit")), "there is no game data of Sunbringer's outfits here")
+class SunbringersOutfits(HerOutfits):
+    """All of the above for her. She has no dances: two clips that go round stand for them, and in the first all of her hair swings."""
+    WHO = "Sunbringer"
+    NOT_COMPARED = {"Moonlit": (2, 24, 52, 1168)}
+    NOT_THERE = {"Moonlit": 104}
+    OF_ITS_OWN_PARTS = {"Moonlit": 4}
+    SEEN_IN_ALL = {"Sunbringer_Body_3", "Sunbringer_Eyebrow", "Sunbringer_Face", "Sunbringer_Hair", "Sunbringer_HairShadow"}
+    ALONE = {"Moonlit": ["S3CH04_SquareMusicPose"]}
+    OF_ANOTHER_LENGTH = "UI_MainPage_01",
+    AFTER_SHORT_CLIPS = True
+    HANGS_OTHERWISE = "_Hair_D_", 0.18  # her long hair, in the few clips in which it swings: under it is no cape in Moonlit
+    DANCES = picked("UI_Skill_02"), picked("MC_Sprint_Loop")
+    LOOPS = "Gal_Think_Loop", "Gal_Shy_Loop", "Gal_Special_Loop", "UI_Skill_01", "UI_CharSel_Loop", "S3CH04_SquareSpeechPose"
+    CUT_SHORT = 1.5, 0.15
+    # Not MC_Stand_Photo: out of that she passes in 0.26 s in Moonlit and in 0.31 in the default outfit, as docs/outfits.md says of such clips.
+    OF_ITS_OWN = "UI_MainPage_01",
+
+
+@unittest.skipUnless(any(FOLDER.glob("Lindverne.*.outfit")), "there is no game data of Lindverne's outfits here")
+class LindvernesOutfits(HerOutfits):
+    """All of the above for Sunbringer's form. She has no dances: two clips that go round stand for them. The game has no clips of its own for Moonlit, so what only
+    that has swings in every clip but two still poses, which are made for it."""
+    WHO = "Lindverne"
+    NOT_COMPARED = {"Moonlit": (0, 112, 113, 2289)}
+    MOOD = "press 3\n"
+    CLIPS, PARTS, BONES = 130, 5, 130  # there are 136 clips and six parts; and in her still faces and poses all of her hair swings: 113 bones
+    ENDS = "Ctr_Wis_L_String_C_06", "Ctr_Wis_R_String_C_06"
+    EARS = tuple(f"Ctr_Wis_{side}_Ear_0{i}" for side in "LR" for i in (1, 2))
+    KEYED_ANYWAY = {"else": ENDS, "SwitchIn_Attack": (*ENDS, *EARS, "Ctr_R_Shoes_03"), "SwitchIn_Attack_End": (*ENDS, *EARS)}
+    STRINGS_ALIKE = 0.0015  # one at her chest that is still swinging was 1.1 mm off, once
+    NOT_THERE = {"Moonlit": 29}
+    OF_ITS_OWN_PARTS = {"Moonlit": 2}
+    SEEN_IN_ALL = {"Lindverne_Eyebrow", "Lindverne_Face", "Lindverne_Hair", "Lindverne_HairShadow"}
+    ALONE = {"Moonlit": ["S3CH04_StreetChasePose", "S3CH04_TeaShopTalkPose"]}
+    AFTER_SHORT_CLIPS = True
+    DANCES = picked("UI_CharSel_Loop_03"), picked("MC_Sprint_Loop")
+    LOOPS = "Gal_Think_Loop", "Gal_Sad_Loop", "Gal_Special02_Loop", "MC_Stand_Idle01_Loop", "MC_Stand_Think_Loop", "UI_CharSel_Loop_03"
+    CUT_SHORT = 1.5, 0.15
+    OF_ITS_OWN = ()
+
+
+@unittest.skipUnless(any(FOLDER.glob("Campus-Lead.*.outfit")), "there is no game data of Campus Lead's outfits here")
+class CampusLeadsOutfits(HerOutfits):
+    """All of the above for Sunbringer's other form. She has no dances either. Moonlit has a clip of its own for the main page of the menus, a shorter one, which is played instead of the
+    default outfit's, and in which her weapon is not seen."""
+    WHO = "Campus-Lead"
+    NOT_COMPARED = {"Moonlit": (1, 102, 60, 1479)}
+    MOOD = "press 3\n"
+    CLIPS, PARTS, BONES = 115, 5, 110  # there are 121 clips and seven parts; and in her still faces and poses all of her hair and skirt swing: 60 bones
+    NOT_THERE = {"Moonlit": 11}  # her wristbands and her collar
+    OF_ITS_OWN_PARTS = {"Moonlit": 2}
+    SEEN_IN_ALL = {"CampusLead_Eyebrow", "CampusLead_Face", "CampusLead_Hair", "CampusLead_HairShadow", "CampusLead_Weapon"}
+    ALONE = {"Moonlit": ["S3CH04_CampusPlayPose", "S3CH04_CampusRunPose"]}
+    OF_ANOTHER_LENGTH = "UI_MainPage_01",
+    AFTER_SHORT_CLIPS = True
+    DANCES = picked("UI_CharSel_Loop_02"), picked("MC_Sprint_Loop")
+    LOOPS = "Gal_Think_Loop", "Gal_Sad_Loop", "Gal_Special_Loop", "MC_Stand_Think_Loop", "UI_CharSel_Loop_03", "Gacha_Loop"
+    CUT_SHORT = 1.35, 0.15
+    COMPARED = 220, 170  # she has 190 bones, and 213 in Moonlit
+    HOLDS = "Gacha_Loop"
+    OF_ITS_OWN = "UI_MainPage_01",
 
 
 if __name__ == "__main__":

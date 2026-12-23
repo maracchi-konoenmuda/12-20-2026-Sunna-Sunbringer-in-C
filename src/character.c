@@ -9,7 +9,7 @@
 // The file holds these as they are, so none may have gaps, and all begin at a multiple of 4.
 static_assert(sizeof(FileHead) == 20 && sizeof(Bone) == 108 && sizeof(TextureHead) == 84 && sizeof(Material) == 844);
 static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 12 && sizeof(PartHead) == 112);
-static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 480 && sizeof(TrackHead) == 12);
+static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 548 && sizeof(TrackHead) == 12);
 static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 96 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36 && sizeof(ClothSpring) == 16 &&
               sizeof(ClothSway) == 32);
 static_assert(sizeof(DrivingHead) == 152 && sizeof(DrivenHead) == 16 && sizeof(Crossing) == 40);
@@ -42,17 +42,28 @@ static const void *take(Reader *reader, size_t count, size_t size, const char *w
     return taken;
 }
 
+// Eight bytes at a time, each by a table of its own: byte by byte it took most of the time in which the viewer opens, as the files are large.
 static uint32_t checksum_of(const uint8_t *bytes, size_t size)
 {
-    uint32_t table[256];
+    uint32_t tables[8][256];  // what a byte comes to with so many more after it
     for (uint32_t i = 0; i < 256; i++) {
-        table[i] = i;
+        tables[0][i] = i;
         for (int bit = 0; bit < 8; bit++)
-            table[i] = table[i] >> 1 ^ (table[i] & 1 ? 0xEDB88320u : 0);
+            tables[0][i] = tables[0][i] >> 1 ^ (tables[0][i] & 1 ? 0xEDB88320u : 0);
     }
+    for (int after = 1; after < 8; after++)
+        for (uint32_t i = 0; i < 256; i++)
+            tables[after][i] = tables[after - 1][i] >> 8 ^ tables[0][tables[after - 1][i] & 255];
     uint32_t sum = UINT32_MAX;
-    for (size_t i = 0; i < size; i++)
-        sum = sum >> 8 ^ table[(sum ^ bytes[i]) & 255];
+    size_t at = 0;
+    for (; size - at >= 8; at += 8) {
+        uint32_t next = 0;
+        for (int i = 0; i < 4; i++)
+            next ^= tables[7 - i][(sum >> 8 * i ^ bytes[at + i]) & 255] ^ tables[3 - i][bytes[at + 4 + i]];
+        sum = next;
+    }
+    for (; at < size; at++)
+        sum = sum >> 8 ^ tables[0][(sum ^ bytes[at]) & 255];
     return ~sum;
 }
 
@@ -339,7 +350,8 @@ static bool good_clip(const ClipHead *head)
 {
     return *head->name.text && good_words(head->name.text, WORDS_SIZE) && good_name(&head->plain) && good_name(&head->group) &&
            good_words(head->button.text, NAME_SIZE) && good_words(head->why_not.text, WORDS_SIZE) && head->use >= CLIP_STAND &&
-           head->use <= CLIP_OTHER && head->goes_round <= 1 && head->leaves_outfit <= 1 && (head->use != CLIP_STAND || (head->goes_round && head->then < 0));
+           head->use <= CLIP_OTHER && head->goes_round <= 1 && head->leaves_outfit <= 1 && (head->use != CLIP_STAND || (head->goes_round && head->then < 0)) &&
+           good_words(head->becomes.text, NAME_SIZE) && (*head->becomes.text ? head->gone_at > 0 && head->gone_at <= head->length : head->gone_at == 0);
 }
 
 // Which of the outfit's things each of the default outfit's is; -1 for none.
@@ -362,8 +374,9 @@ static bool has_track(const Clip *clip, uint32_t count, uint32_t moves, uint32_t
     return false;
 }
 
-// Gives the clip of an outfit what the default outfit's has besides, of all that both have. Its tracks come after its own.
-static void borrow_tracks(Clip *clip, const Clip *from, const int32_t *bones, const int32_t *shapes, uint32_t *count, TrackHead **heads)
+// Gives the clip of an outfit what the default outfit's has besides, of all that both have. Its tracks come after its own. False if they have keys for other
+// frames: a clip of another length than the default outfit's has to have all of its own that changes.
+static bool borrow_tracks(Clip *clip, const Clip *from, const int32_t *bones, const int32_t *shapes, uint32_t *count, TrackHead **heads)
 {
     uint32_t own = *count;
     for (uint32_t i = 0; i < from->track_count; i++) {
@@ -372,16 +385,18 @@ static void borrow_tracks(Clip *clip, const Clip *from, const int32_t *bones, co
         int32_t target = head.moves == TRACK_SHAPE ? shapes[head.target] : head.moves < TRACK_SHAPE ? bones[head.target] : (int32_t)head.target;
         if (target < 0 || has_track(clip, own, head.moves, (uint32_t)target))
             continue;
+        if (head.keys > 1 && head.keys != clip->head->frames)
+            return false;
         head.target = (uint32_t)target;
         **heads = head;
         clip->tracks[(*count)++] = (Track){(*heads)++, track->keys};
     }
+    return true;
 }
 
 static bool goes_with(const ClipHead *clip, const ClipHead *other)
 {
-    return clip->frames == other->frames && clip->rate == other->rate && clip->length == other->length && clip->goes_round == other->goes_round &&
-           clip->use == other->use && !strcmp(clip->name.text, other->name.text) && !*clip->why_not.text == !*other->why_not.text;
+    return clip->goes_round == other->goes_round && clip->use == other->use && !strcmp(clip->name.text, other->name.text) && !clip->frames == !other->frames;
 }
 
 // Makes the clips of an outfit whole.
@@ -399,8 +414,8 @@ static bool borrow_clips(Character *character, const Character *defaults, Reason
     int32_t *bones = find_worn(character->bone_in_default, character->bone_count, defaults->bone_count);
     int32_t *shapes = find_worn(character->shape_in_default, character->shape_count, defaults->shape_count);
     TrackHead *heads = character->borrowed = malloc((most + 1) * sizeof *heads);
-    bool good = bones && shapes && heads;
-    for (uint32_t i = 0; good && i < character->clip_count; i++) {
+    bool good = bones && shapes && heads, fits = true;
+    for (uint32_t i = 0; good && fits && i < character->clip_count; i++) {
         Clip *clip = &character->clips[i];
         const Clip *from = character->clip_in_default[i] < 0 ? nullptr : &defaults->clips[character->clip_in_default[i]];
         if (!from || !from->track_count)
@@ -409,11 +424,14 @@ static bool borrow_clips(Character *character, const Character *defaults, Reason
         good = tracks;
         if (good) {
             clip->tracks = tracks;
-            borrow_tracks(clip, from, bones, shapes, &clip->track_count, &heads);
+            fits = borrow_tracks(clip, from, bones, shapes, &clip->track_count, &heads) ||
+                   refuse(why, "clip %s has not all of its own that moves, and is not as long as that of the default outfit.", clip->head->name.text);
         }
     }
     free(bones);
     free(shapes);
+    if (!fits)
+        return false;
     return good || refuse(why, "there is no memory for it.");
 }
 
@@ -442,9 +460,10 @@ static bool read_clips(Character *character, const Character *defaults, Reader *
         if (!good_clip(head))
             return refuse(reader->why, "clip %u makes no sense.", i);
         if (*head->why_not.text) {
-            if (head->frames || head->tracks || head->then != -1 || head->use == CLIP_STAND)
+            if (head->then != -1 || head->use == CLIP_STAND || (head->tracks && !head->frames))
                 return refuse(reader->why, "clip %s cannot be played, and yet can.", head->name.text);
-            continue;
+            if (!head->frames)
+                continue;
         }
         if (!head->frames || !(head->rate > 0 && head->rate <= kFastest) || !(head->length >= kShortest) ||
             !((double)head->length * head->rate < head->frames))

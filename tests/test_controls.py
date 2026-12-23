@@ -16,15 +16,15 @@ from made_up import (DANCE, EXPRESSION, MOOD, OTHER, POSITION, SHAPE, STAND, box
 WHY = "It is made for another outfit, which is not here yet."
 
 
-def somebody(called="Somebody"):
+def somebody(called="Somebody", dances=2, more_moods=()):
     """Two dances, five moods, seven faces and thirty walks, as many as the real one has buttons for."""
-    moods = ["Happy", "Sad", "Shy", "Surprised", "Thinking"]
+    moods = ["Happy", "Sad", "Shy", "Surprised", "Thinking", *more_moods]
     faces = ["Angry", "Happy", "Idle", "Sad", "Shy", "Surprised", "Thinking"]
     still = [track(POSITION, 0, (0, 1, 0))]
     face = [track(SHAPE, 0, (1,))]
     clips = [
         clip("Ani_Idle", STAND, still, 2, plain="Idle", group="In town", button="Stand"),
-        *(clip(f"Ani_Dance0{i}", DANCE, still, 2, plain=f"Dance {i}", group="Dances", button=f"Dance {i}") for i in (1, 2)),
+        *(clip(f"Ani_Dance0{i}", DANCE, still, 2, plain=f"Dance {i}", group="Dances", button=f"Dance {i}") for i in range(1, dances + 1)),
         *(clip(f"Ani_{x}_Start", MOOD, still, 2, plain=f"{x}, start", group="Moods", button=x) for x in moods),
         *(clip(f"Face_{x}", EXPRESSION, face, 2, plain=f"{x} face", group="Faces", button=x) for x in faces),
         *(clip(f"Ani_Walk_{i:02}", OTHER, still, 2, plain=f"Walk {i}", group="Walks", button="") for i in range(1, 31)),
@@ -36,8 +36,8 @@ def somebody(called="Somebody"):
 class Shown(HiddenRun):
     background = made_up.stage(made_up.texture(bytes((230, 60, 120, 255)) * 4, 2, 2))
 
-    def after(self, script, *options, stage=background):
-        done = self.run_viewer(f"{script}report now.txt\n", *options, character=somebody(), stage=stage, buttons=True)
+    def after(self, script, *options, stage=background, who=None):
+        done = self.run_viewer(f"{script}report now.txt\n", *options, character=who or somebody(), stage=stage, buttons=True)
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.now = self.report("now.txt")
         return self.now
@@ -177,6 +177,15 @@ class TheButtons(Shown):
                 left, top, right, bottom = self.button(name)[0]
                 bright = [sum(seen.pixel(x, y)) / 3 for x in range(left + 3, right - 3) for y in range(top + 3, bottom - 3)]
                 self.assertGreater(max(bright) - min(bright), 110, (scale, name))
+
+    def test_a_mood_takes_the_key_of_a_dance_that_is_not_there_but_none_that_is_for_something_else(self):
+        """Keys 3 to 7 are for moods. What is beyond them, 8 and 9 too, is kept for other things."""
+        sixth = ["Angry", "Bored", "Calm"]
+        for dances, wanted in ((0, ["1", "2", "-"]), (2, ["-"] * 3)):
+            with self.subTest(dances=dances):
+                self.after("", who=somebody(dances=dances, more_moods=sixth))
+                self.assertEqual([self.button(f"- {name}")[1] for name in ("Happy", "Thinking", *sixth)], ["3", "7", *wanted])
+        self.assertEqual(self.after("press 1\nwait 0.05\n", who=somebody(dances=0, more_moods=sixth))["clip"], "Ani_Angry_Start")
 
     def test_there_is_a_heading_over_dances_only_if_there_are_any(self):
         """Who has none still can be made to stand, by a button of its own at the top."""

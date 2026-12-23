@@ -3,7 +3,7 @@
 
 #include "reason.h"
 
-enum { MOST_OUTFITS = 8, LONGEST_FILE = 260 };
+enum { MOST_OUTFITS = 8, MOST_FORMS = 4, LONGEST_FILE = 260 };
 
 typedef struct GameData {
     bool found;
@@ -19,6 +19,7 @@ GameData game_data_find(const char *assets, const char *character);
 // Says in told that the file that was found cannot be used, and why.
 void game_data_refuse(GameData *data, const char *why);
 
-// The files of that character's other outfits, which lie beside theirs, in the order of their names; gives how many there are. Those
-// for which there is no room are left out, and that says which and why.
-int game_data_outfits(const GameData *data, char files[MOST_OUTFITS][LONGEST_FILE], Reason *left_out);
+// The files that lie beside a character's, in the order of their names; gives how many there are. Those for which there is no room are left out, and that says which
+// and why. NAME.FORM.form is another form of theirs; NAME.OUTFIT.outfit another outfit, and NAME.FORM.OUTFIT.outfit one of that form.
+int game_data_outfits(const char *whose, char files[MOST_OUTFITS][LONGEST_FILE], Reason *left_out);  // the file of a character, or of a form
+int game_data_forms(const char *whose, char files[MOST_FORMS - 1][LONGEST_FILE], Reason *left_out);

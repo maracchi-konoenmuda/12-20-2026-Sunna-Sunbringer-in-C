@@ -1,0 +1,456 @@
+"""Changing somebody into another of their forms, with made-up characters: each form has a file of her own, with bones and clips that no other has."""
+
+import math
+
+import made_up
+import test_driving
+from hidden_run import HiddenRun
+from made_up import DANCE, EXPRESSION, MOOD, NOT_DRIVEN, OTHER, POSITION, SHAPE, STAND, bone, character, clip, cloth, joint, part, plain, point, track, worn
+from test_outfits import BLUE, RED, dressed, lists_of
+
+GREEN, WHITE = (0, 255, 0), (255, 255, 255)
+
+
+def day(by_clip=False):
+    """Their own form: red, and blue in her outfit Blue, which has a sash. She can be driven, has one dance and one expression, and no mood."""
+    def make():
+        lists = lists_of(test_driving.walker)
+        return character(**{**lists, "clips": [*lists["clips"], *(changing("Night", True) if by_clip else [])]})
+    return dressed(make)
+
+
+UNDER = (0, -2, 0.8)  # where whoever is not there is in a clip in which one form leaves and the other comes
+AWAY, UP = [(-0.4 * i, 0, 0) for i in range(6)], [UNDER, UNDER, (0, -1.4, 0.5), (0, -0.7, 0.2)]  # one goes 2 m aside within half a second, the other is there after 0.4 s
+
+
+def changing(into, first):
+    """Somebody's part in both clips by which the two forms change into one another, each a second long. She leaves by the first of them or by the other."""
+    leaves, comes = [*AWAY, *[UNDER] * 5], [*UP, *[(0, 0, 0)] * 7]
+    clips = [clip("to and fro", OTHER, [track(POSITION, 0, *leaves)], 11, goes_round=0, becomes=into, gone_at=0.5),
+             clip("fro and to", OTHER, [track(POSITION, 0, *comes)], 11, goes_round=0)]
+    if first:
+        return clips
+    return [clip("to and fro", OTHER, [track(POSITION, 0, *comes)], 11, goes_round=0),
+            clip("fro and to", OTHER, [track(POSITION, 0, *leaves)], 11, goes_round=0, becomes=into, gone_at=0.5)]
+
+
+def night(by_clip=False, **more):
+    """Another form: green, and white in her outfit Blue, which has a sash too. She has a mood and no dance; what both have is called alike, though as clips
+    they have other names and stand elsewhere in the list. A bell hangs from her lantern."""
+    lists = lists_of(test_driving.walker)
+    lantern, down = len(lists["bones"]), (0, -0.3, 0)
+    bones = [bone("night root"), bone("night hips", 0, (0, 0.8, 0)), *lists["bones"][2:], bone("lantern", 1, (0.5, 0.2, 0)), bone("bell", lantern, down)]
+    clips = list(lists["clips"])
+    clips[0] = clip("night stand", STAND, [track(POSITION, 0, (0, 0, 0))], 21, plain="stand")
+    clips[7] = clip("night nod, start", MOOD, [track(POSITION, 1, (0, 0.8, 0), (0, 1, 0))], 2, rate=1, goes_round=0, plain="nod, start", button="nod")
+    clips[8:] = [clip("night only", OTHER, [], 2), clip("night face", EXPRESSION, [track(SHAPE, 0, (0.9,))], 2, plain="face"),
+                 *(changing("Somebody", False) if by_clip else [])]
+    small = made_up.box((-0.1, -0.1, -0.1), (0.1, 0.1, 0.1))
+    lists.update({"bones": bones, "clips": clips, "called": "Night", "cloths": [cloth("bell", [point(lantern), point(lantern, 0, down)], weight=1)],
+                  "parts": [*lists["parts"], part("lantern", *small, joints=[joint(lantern)])], **more})
+    default = character(**{**lists, "textures": [plain(*GREEN, 255)]})
+    same = [[*range(len(bones)), -1], [-1], range(len(lists["shapes"])), range(len(clips))]
+    return default, character(**{**lists, "textures": [plain(*WHITE, 255)], "bones": [*bones, bone("night sash", 0, (0, 0.2, 0.1))],
+                                 "parts": [*lists["parts"], part("night sash", *small, joints=[joint(len(bones))])], "clips": [worn(one) for one in clips]},
+                              outfit="Blue", over=(default, same))
+
+
+class Forms(HiddenRun):
+    @classmethod
+    def setUpClass(cls):
+        (cls.day, cls.day_blue), (cls.night, cls.night_blue) = day(), night()
+
+    def after(self, script, *options, **more):
+        """The buttons are there."""
+        given = {"character": self.day, "outfits": {"Blue": self.day_blue, "Night.Blue": self.night_blue}, "forms": {"Night": self.night}, "buttons": True}
+        done = self.run_viewer(f"resize 800 700\n{script}report now.txt\n", *options, **{**given, **more})
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        return self.report("now.txt")
+
+    @staticmethod
+    def button(report, called="Form"):
+        """What that button says, and whether it is on; None if there is none."""
+        says = report.get(f"button {called}")
+        return says and (says.split(": ")[0], says.split(", ")[-1])
+
+    @staticmethod
+    def is_on(report, called):
+        return report[f"button {called}"].endswith(", on")
+
+
+class Changing(Forms):
+    def test_a_key_and_a_button_change_it_and_say_which_is_there(self):
+        before = self.after("")
+        self.assertEqual((before["character"], self.button(before)), ("Somebody", ("Somebody", "off")))
+        there = self.after("press F5\n")
+        self.assertEqual((there["character"], self.button(there)), ("Night", ("Night", "on")))
+        back = self.after("press F5\npress F5\n")
+        self.assertEqual((back["character"], self.button(back)), ("Somebody", ("Somebody", "off")))
+        left, top, right, bottom = map(int, before["button Form"].split(": ")[1].split(",")[0].split())
+        self.assertEqual(self.after(f"click {(left + right) // 2} {(top + bottom) // 2}\n")["character"], "Night")
+
+    def test_all_that_is_seen_is_of_the_form_and_the_outfit_that_is_there(self):
+        """Nothing of the other is left over, in either outfit, there and back."""
+        self.after("press H\n" + "".join(f"picture {i}.png\nreport {i}.txt\npress {key}\n" for i, key in enumerate(["F5", "V", "F5", "V", "F5"])))
+        seen = [("Somebody", "Default", RED), ("Night", "Default", GREEN), ("Night", "Blue", WHITE), ("Somebody", "Blue", BLUE), ("Somebody", "Default", RED)]
+        for i, (form, outfit, colour) in enumerate(seen):
+            report, picture = self.report(f"{i}.txt"), self.picture(f"{i}.png")
+            self.assertEqual((report["character"], report["outfit"]), (form, outfit))
+            self.assertEqual("lantern" in report["shown parts"], form == "Night")
+            self.assertEqual("sash" in report["shown parts"], outfit == "Blue")
+            for other in (RED, GREEN, BLUE):
+                self.assertEqual(picture.box_of(lambda *c: c == other) is not None, other == colour, (i, other))
+        self.assertEqual(self.picture("0.png").rows, self.picture("4.png").rows)
+
+    def test_who_has_one_form_has_no_button_for_it(self):
+        report = self.after("press F5\n", forms={}, outfits={"Blue": self.day_blue})
+        self.assertEqual((report["character"], self.button(report)), ("Somebody", None))
+
+    def test_the_other_form_comes_in_her_default_outfit_if_she_has_none_of_that_name(self):
+        report = self.after("press V\npress F5\n", outfits={"Blue": self.day_blue})
+        self.assertEqual((report["character"], report["outfit"], self.button(report, "Outfit")), ("Night", "Default", None))
+
+    def test_the_graphics_card_has_all_forms_before_another_is_there(self):
+        self.assertEqual(self.after("picture x.png\n")["on the graphics card"], "Somebody, Somebody in Blue, Night, Night in Blue")
+
+    def test_the_buttons_and_the_list_are_for_the_form_that_is_there(self):
+        own, there = self.after("press L\ntype night\n"), self.after("press F5\npress L\ntype night\n")
+        self.assertEqual((own["found"].split()[0], there["found"].split()[0]), ("0", "4"))
+        mood, dance = "button Mood  \u00b7  hold to go on - nod", "button Dance - dance"
+        self.assertEqual([(mood in report, dance in report) for report in (own, there)], [(False, True), (True, False)])
+        self.assertEqual(self.after("press F5\npress 3\nwait 3\n")["clip"], "night stand", "her mood is over")
+        self.assertEqual(self.after("press F5\npress 3\nwait 0.4\n")["clip"], "night nod, start")
+        picked = "press L\ntype only\npress Enter\n"
+        self.assertEqual(self.after("press F5\n" + picked)["clip"], "night only")
+
+    def test_of_a_dance_the_list_names_the_outfits_of_the_form_that_is_there(self):
+        there = self.after("press F5\npress F5\npress L\ntype dance\n")
+        self.assertIn("In the outfits Default and Blue.", [value for name, value in there.items() if name.startswith("about row")])
+
+
+def small(called, high):
+    """One more form, a box so many metres high, who does nothing but stand."""
+    return character(called=called, bones=[bone("root")], parts=[part("body", *made_up.box((-0.1, 0, -0.1), (0.1, high, 0.1)))],
+                     clips=[clip("stand", STAND, [track(POSITION, 0, (0, 0, 0))], 21)])
+
+
+class Several(Forms):
+    """The game has its figures in three sizes, by which the names of the figures count, and F5 goes by them: from the largest to the smallest, whatever their files are called. Their
+    own form is the first all the same."""
+
+    def order(self, press, start="", **more):
+        """Whoever is there after each of so many changes."""
+        self.after(start + "".join(f"{press}\nreport {i}.txt\n" for i in range(5)), **{"forms": {"Night": self.night, "Dawn": small("Dawn", 0.9), "Morning": small("Morning", 1.9)}, **more})
+        return [self.report(f"{i}.txt")["character"] for i in range(5)]
+
+    def test_the_key_goes_from_the_tallest_to_the_smallest_and_with_shift_the_other_way(self):
+        self.assertEqual(self.order("press F5"), ["Morning", "Night", "Dawn", "Somebody", "Morning"])
+        self.assertEqual(self.order("press F5", "hold Shift\n"), ["Dawn", "Night", "Morning", "Somebody", "Dawn"])
+        self.assertEqual(self.order("press F5", "hold Shift\nlet go Shift\n")[0], "Morning")
+        self.assertEqual(self.order("press F5", "hold Shift\nlook away\n")[0], "Morning")
+
+    def test_so_does_the_button(self):
+        left, top, right, bottom = map(int, self.after("")["button Form"].split(": ")[1].split(",")[0].split())
+        click = f"click {left + 5} {(top + bottom) // 2}"
+        self.assertEqual(self.order(click)[0], "Morning")
+        self.assertEqual(self.order(click, "hold Shift\n")[0], "Dawn")
+
+    def test_while_she_sprints_shift_is_for_that_alone(self):
+        self.assertEqual(self.order("press F5", "hold Shift\nhold D\nwait 1\n")[0], "Morning")
+
+    def test_who_is_as_tall_comes_by_the_name_of_her_file_and_who_cannot_be_used_not_at_all(self):
+        forms = {"B": small("B", 1), "A": small("A", 1), "C": small("C", 1.2), "Bad": b""}
+        self.assertEqual(self.order("press F5", forms={k: forms[k] for k in ("B", "A", "Bad")})[:3], ["A", "B", "Somebody"])
+        self.assertEqual(self.order("press F5", forms={k: forms[k] for k in ("B", "Bad", "C")})[:3], ["C", "B", "Somebody"])
+
+
+class GoingOn(Forms):
+    """Whoever comes is where the other was, faces as she did and is as fast."""
+
+    @staticmethod
+    def place(report):
+        return [float(x) for x in (*report["place"].split(), report["facing"].split()[0])]
+
+    @staticmethod
+    def at(report, called):
+        return [float(x) for x in report[f"bone {called}"].split()]
+
+    def test_she_stands_where_the_other_stood_and_faces_as_she_did(self):
+        script = "hold D\nwait 1\nlet go D\nwait 3\npress 1\nwait 0.33\n"
+        before, after = self.after(script), self.after(script + "press F5\n")
+        self.assertEqual((before["clip"], after["clip"], after["moment"].split()[0]), ("dance", "night stand", "0.0000"))
+        self.assertEqual(self.place(before), self.place(after))
+        self.assertGreater(abs(self.place(before)[0]), 1)
+        self.assertGreater(abs(self.place(before)[2]), 45)
+        self.assertEqual(before["their time"], after["their time"])
+
+    def test_driven_she_goes_on_as_fast_and_the_same_way(self):
+        for hold, clip_of_it in (("", "run"), ("hold Ctrl\n", "walk"), ("hold Shift\n", "sprint")):
+            with self.subTest(clip=clip_of_it):
+                script = f"{hold}hold D\nwait 1.5\n"
+                there, at_once = self.after(script), self.after(script + "press F5\n")
+                self.assertEqual((at_once["character"], at_once["clip"], at_once["driven"]), ("Night", clip_of_it, "yes"))
+                for a, b in zip(self.place(there), self.place(at_once)):
+                    self.assertAlmostEqual(a, b, delta=0.03)
+                without, later = self.after(script + "wait 1\n"), self.after(script + "press F5\nwait 1\n")
+                self.assertEqual(later["marks on the ground"], "1.00")
+                for a, b in zip(self.place(without), self.place(later)):
+                    self.assertAlmostEqual(a, b, delta=0.03)
+
+    def test_asked_no_longer_to_go_she_comes_to_stand(self):
+        report = self.after("hold D\nwait 1.5\npress F5\nwait 0.5\nlet go D\nwait 3\n")
+        self.assertEqual((report["clip"], report["driven"]), ("night stand", "no"))
+        braking = self.after("hold D\nwait 1.5\nlet go D\nwait 0.2\npress F5\n")
+        self.assertEqual((braking["clip"], braking["driven"]), ("night stand", "no"))
+
+    def test_who_cannot_be_driven_stands_and_the_other_is_driven_again_after_her(self):
+        still, still_blue = night(driving=NOT_DRIVEN)
+        data = {"forms": {"Night": still}, "outfits": {"Blue": self.day_blue, "Night.Blue": still_blue}}
+        report = self.after("hold D\nwait 1.5\npress F5\nwait 0.5\n", **data)
+        self.assertEqual((report["clip"], report["driven"]), ("night stand", "no"))
+        report = self.after("hold D\nwait 1.5\npress F5\nwait 0.5\npress F5\nwait 1.5\n", **data)
+        self.assertEqual((report["character"], report["clip"], report["driven"]), ("Somebody", "run", "yes"))
+
+    def test_the_expression_of_that_name_stays_on(self):
+        there = self.after("press R\nwait 1\npress F5\n")
+        self.assertEqual((there["expression"], there["shape body smile"]), ("night face", "0.9000"))
+        self.assertTrue(self.is_on(there, "Face, with any clip - night face"))
+        self.assertEqual(self.after("press R\nwait 1\npress F5\nwait 1\npress F5\nwait 1\n")["expression"], "face")
+        self.assertEqual(self.after("press R\nwait 1\npress F5\npress R\npress F5\nwait 1\n")["expression"], "that of the clip")
+
+    def test_a_form_that_comes_again_does_not_bring_what_was_asked_of_her_before(self):
+        report = self.after("press R\npress 1\nwait 1\npress F5\nwait 0.1\npress R\nwait 3\npress F5\n")
+        self.assertEqual((report["clip"], report["moment"].split()[0], report["expression"]), ("stand", "0.0000", "that of the clip"))
+
+    def test_what_hangs_on_her_hangs_as_it_did_wherever_she_comes(self):
+        at_rest = self.after("press F5\nwait 3\n")
+        far = math.dist(self.at(at_rest, "lantern"), self.at(at_rest, "bell"))
+        self.after("hold D\nwait 2\nlet go D\nwait 3\npress F5\n" + "".join(f"report {i}.txt\nwait 0.02\n" for i in range(20)))
+        for i in range(20):
+            report = self.report(f"{i}.txt")
+            lantern, bell = self.at(report, "lantern"), self.at(report, "bell")
+            self.assertAlmostEqual(math.dist(lantern, bell), far, delta=0.001)
+            self.assertLess(math.hypot(lantern[0] - bell[0], lantern[2] - bell[2]), 0.01, "it hangs straight down")
+
+
+class Remembered(Forms):
+    def kept(self, script, **more):
+        return self.after(script, "--choices", "kept.txt", **more)
+
+    def test_the_viewer_starts_with_the_form_that_was_there_last_in_her_outfit(self):
+        self.kept("press V\npress F5\npress R\n")
+        again = self.kept("")
+        self.assertEqual((again["character"], again["outfit"], again["expression"], self.button(again)), ("Night", "Blue", "night face", ("Night", "on")))
+        self.assertNotIn("card", again)
+        self.kept("press F5\n")
+        again = self.kept("")
+        self.assertEqual((again["character"], again["outfit"], again["expression"]), ("Somebody", "Blue", "face"))
+
+    def test_what_is_chosen_holds_whichever_form_is_there(self):
+        self.kept("press F5\npress H\npress L\n")
+        kept = (self.folder / "kept.txt").read_text(encoding="utf-8").splitlines()
+        self.assertTrue(all(" of Somebody: " in line for line in kept), kept)
+        self.assertIn("form of Somebody: Night", kept)
+
+    def test_one_that_is_gone_is_told_and_they_are_their_own_form(self):
+        self.kept("press F5\n")
+        without = self.kept("", forms={})
+        self.assertEqual((without["character"], self.button(without)), ("Somebody", None))
+        for word in ("form Night", "not there any more", "README.md"):
+            self.assertIn(word, without["card"])
+        self.assertEqual(self.kept("")["character"], "Night", "she is back, and so is the choice")
+
+    def test_a_damaged_one_is_told_and_passed_over(self):
+        report = self.after("press F5\n", forms={"Night": self.night[:-1]})
+        self.assertEqual((report["game data"], report["character"], self.button(report)), ("found", "Somebody", None))
+        for word in ("form Night", "somebody.Night.form", "cut off"):
+            self.assertIn(word, report["card"])
+        report = self.after("press F5\n", forms={"Night": self.night, "Dark-Night": b""})
+        self.assertEqual(report["character"], "Night", "the others are there all the same")
+        self.assertIn("form Dark Night", report["card"])
+
+    def test_an_outfit_of_hers_that_is_damaged_leaves_her_the_others(self):
+        report = self.after("press V\npress F5\n", outfits={"Blue": self.day_blue, "Night.Blue": self.night_blue[:-1]})
+        self.assertEqual((report["character"], report["outfit"]), ("Night", "Default"))
+        for word in ("outfit Blue", "somebody.Night.Blue.outfit"):
+            self.assertIn(word, report["card"])
+
+
+class LookingBack(Forms):
+    SEEN = ("character", "outfit", "shown parts", "bone", "shape", "clip", "moment", "expression", "facing", "place", "keyed", "swings")
+
+    def told(self, name):
+        report = self.report(f"{name}.txt")
+        return {k: v for k, v in report.items() if k.startswith(self.SEEN)}, self.button(report), self.button(report, "Outfit")
+
+    def test_what_is_seen_again_is_the_form_that_was_there(self):
+        """Backwards, picture by picture, over two changes of form and one of outfit; and live again, she who was there last goes on."""
+        keys = {5: "F5", 11: "V", 17: "F5"}
+        script = "press R\nhold D\nwait 0.5\n" + "".join(f"wait 0.02\nreport live {i}.txt\n" + (f"press {keys[i]}\n" if i in keys else "") for i in range(24))
+        script += "press Space\n" + "".join(f"report back {i}.txt\npress Comma\n" for i in reversed(range(24))) + "press End\nwait 0.1\n"
+        now = self.after(script)
+        for i in range(24):
+            self.assertEqual(self.told(f"back {i}"), self.told(f"live {i}"), i)
+        self.assertEqual([self.told(f"back {i}")[0]["character"] for i in (5, 6, 17, 18)], ["Somebody", "Night", "Night", "Somebody"])
+        self.assertEqual((now["character"], now["outfit"], now["clip"]), ("Somebody", "Blue", "run"))
+
+    def test_a_change_while_another_is_looked_back_at_is_from_the_one_who_is_there(self):
+        report = self.after("wait 0.5\npress F5\nwait 0.5\npress Backspace\nwait 0.8\nreport then.txt\npress F5\n")
+        self.assertEqual((self.report("then.txt")["character"], report["character"], report["seen"]), ("Somebody", "Somebody", "live"))
+
+    def test_the_buttons_say_what_is_seen_also_of_the_other_form(self):
+        self.after("wait 0.5\npress R\nwait 1\npress F5\npress R\nwait 0.5\npress 3\nwait 0.5\npress Backspace\nwait 0.9\nreport then.txt\n")
+        then = self.report("then.txt")
+        self.assertEqual((then["character"], then["expression"]), ("Somebody", "face"))
+        self.assertTrue(self.is_on(then, "Face, with any clip - night face"))
+        self.assertTrue(self.is_on(then, "Stand"))
+
+
+class ByAClip(Forms):
+    """The game has clips in which one form leaves while the other comes: they are made for the spot, and each has her part of them in her own file."""
+    @classmethod
+    def setUpClass(cls):
+        (cls.day, cls.day_blue), (cls.night, cls.night_blue) = day(by_clip=True), night(by_clip=True)
+
+    def film(self, script, pictures=60, every=0.02, **more):
+        """After that script, what is so at each of so many moments."""
+        self.after(script + "".join(f"report {i}.txt\nwait {every}\n" for i in range(pictures)), **more)
+        return [self.report(f"{i}.txt") for i in range(pictures)]
+
+    @staticmethod
+    def seconds(report, called="moment"):
+        return float(report[called].split()[0])
+
+    def test_both_are_at_the_same_moment_of_it_until_the_one_is_gone(self):
+        for script, whose, other, name in (("", "Night", "Somebody", "to and fro"), ("press F5\nwait 2\n", "Somebody", "Night", "fro and to"),
+                                           ("press 1\nwait 0.33\n", "Night", "Somebody", "to and fro")):  # from standing they need not pass into it, from a dance they do
+            with self.subTest(comes=whose, script=script):
+                film = [report for report in self.film(script + "press F5\n", 80) if report["clip"] == name]
+                self.assertGreater(len(film), 45)
+                self.assertEqual({report["character"] for report in film}, {whose})
+                for report in film:
+                    seconds = self.seconds(report)
+                    self.assertEqual("leaving" in report, seconds < 0.4999, seconds)
+                    if "leaving" in report:
+                        self.assertEqual((report["leaving"], report["she leaves by"], self.seconds(report, "she is at")), (f"{other} in Default", name, seconds))
+
+    def test_both_are_seen_and_then_only_she_who_came(self):
+        self.after("press H\nwait 1\npress F5\npicture before.png\nwait 0.35\npicture amid.png\nreport amid.txt\nwait 0.5\npicture after.png\nwait 2\nreport later.txt\n")
+        there = {name: [self.picture(f"{name}.png").box_of(lambda *c, colour=colour: c == colour) is not None for colour in (RED, GREEN)] for name in ("before", "amid", "after")}
+        self.assertEqual(there, {"before": [True, False], "amid": [True, True], "after": [False, True]})
+        self.assertIn("leaving", self.report("amid.txt"))
+        self.assertEqual(self.report("later.txt")["clip"], "night stand")
+
+    def test_the_ground_hides_what_is_still_under_it(self):
+        """Or whoever comes would be seen before it, wherever the camera looks down on her. She is as high above it as she has come."""
+        self.after("press H\nwait 1\npress F5\npicture before.png\nwait 0.35\nreport amid.txt\npicture amid.png\npress F5\nwait 0.5\npress F5\nwait 2\npicture there.png\n")
+        self.assertIsNone(self.picture("before.png").box_of(lambda *c: c == GREEN))
+        amid, there = (self.picture(f"{name}.png").box_of(lambda *c: c == GREEN) for name in ("amid", "there"))
+        self.assertLess(float(self.report("amid.txt")["bone night root"].split()[1]), -0.3)
+        self.assertLess(amid[3], there[3] + 25, "as she is a little nearer then")
+        self.assertLess(amid[3] - amid[1], 0.8 * (there[3] - there[1]))
+
+    def test_each_wears_her_own_outfit_of_that_name(self):
+        report = self.after("press V\npress F5\nwait 0.3\n")
+        self.assertEqual((report["character"], report["outfit"], report["leaving"]), ("Night", "Blue", "Somebody in Blue"))
+        report = self.after("press F5\nwait 0.2\npress V\nwait 0.1\n")
+        self.assertEqual((report["outfit"], report["leaving"]), ("Blue", "Somebody in Default"))
+
+    def test_wherever_they_stand_it_is_done_there_and_the_way_they_face(self):
+        go = "hold D\nwait 1\nlet go D\nwait 3\n"
+        before, amid, after = self.after(go), self.after(go + "press F5\nwait 0.3\n"), self.after(go + "press F5\nwait 3\n")
+        for report in (amid, after):
+            for a, b in zip(GoingOn.place(before), GoingOn.place(report)):
+                self.assertAlmostEqual(a, b, delta=0.001)
+        root, there = ([float(x) for x in report[f"{which}bone {name}"].split()] for report, which, name in ((amid, "her ", "root"), (before, "", "root")))
+        self.assertGreater(there[2] - root[2], 0.5, "to her right, as she faces to the right of the picture")
+        self.assertAlmostEqual(root[0], there[0], delta=0.01)
+
+    def test_from_a_dance_or_a_mood_they_pass_into_it_without_a_jump(self):
+        def far(a, b):
+            return max(math.dist(*([float(x) for x in value.split()] for value in (a[name], b[f"her {name}"]))) for name in a if name.startswith("bone "))
+        for script, passes in (("press 1\nwait 0.33\n", 0.05), ("press F5\nwait 2\npress 3\nwait 0.4\n", 0.05)):
+            before, first = self.after(script), self.after(script + "press F5\n")
+            self.assertLess(far(before, first), 0.0005)
+            self.assertEqual(self.after(script + f"press F5\nwait {passes}\n")["leaving"], first["leaving"])
+            end = self.after(script + "press F5\nwait 4\n")
+            self.assertIn(end["clip"], ("stand", "night stand"))
+
+    def test_on_her_way_she_is_there_at_once_and_goes_on(self):
+        report = self.after("hold D\nwait 1.5\npress F5\n")
+        self.assertEqual((report["character"], report["clip"], report["driven"], "leaving" in report), ("Night", "run", "yes", False))
+        report = self.after("hold D\nwait 1.5\nlet go D\nwait 0.1\npress F5\nwait 0.1\n")
+        self.assertEqual((report["character"], report["clip"], report["driven"], "leaving" in report), ("Night", "to and fro", "no", True))
+
+    def test_asked_again_amid_it_the_next_form_is_there_at_once(self):
+        report = self.after("press F5\nwait 0.3\npress F5\n")
+        self.assertEqual((report["character"], report["clip"], "leaving" in report), ("Somebody", "stand", False))
+        report = self.after("press F5\nwait 0.7\npress F5\nwait 0.1\n")
+        self.assertEqual((report["character"], report["clip"], report["leaving"]), ("Somebody", "fro and to", "Night in Default"), "nobody was leaving any more")
+
+    def test_whatever_is_asked_amid_it_she_who_comes_does_and_the_other_leaves(self):
+        report = self.after("press F5\nwait 0.3\npress 3\nwait 0.1\n")
+        self.assertEqual((report["clip"], report["leaving"], report["she leaves by"]), ("night nod, start", "Somebody in Default", "to and fro"))
+        self.assertNotIn("leaving", self.after("press F5\nwait 0.3\npress 3\nwait 0.5\n"))
+        report = self.after("press F5\nwait 0.4\nhold D\nwait 1.5\n")
+        self.assertEqual((report["character"], report["clip"], report["driven"]), ("Night", "run", "yes"))
+
+    def test_without_her_part_of_it_she_is_there_at_once(self):
+        still, still_blue = night()
+        report = self.after("press F5\n", forms={"Night": still}, outfits={"Night.Blue": still_blue})
+        self.assertEqual((report["clip"], "leaving" in report), ("night stand", False))
+
+    def test_the_viewer_does_not_begin_with_it(self):
+        self.after("press F5\n", "--choices", "kept.txt")
+        report = self.after("", "--choices", "kept.txt")
+        self.assertEqual((report["character"], report["clip"], "leaving" in report), ("Night", "night stand", False))
+
+    def test_looked_back_at_both_are_as_they_were(self):
+        script = "press V\npress F5\n" + "".join(f"wait 0.02\nreport live {i}.txt\npicture live {i}.png\n" for i in range(40))
+        script += "press Space\n" + "".join(f"report back {i}.txt\npicture back {i}.png\npress Comma\n" for i in reversed(range(40)))
+        self.after("press H\n" + script)
+        amid = 0
+        for i in range(40):
+            live, back = self.report(f"live {i}.txt"), self.report(f"back {i}.txt")
+            of_both = {k: v for k, v in live.items() if k.startswith(("leaving", "she ", "her ", "bone", "character", "outfit", "clip", "moment"))}
+            self.assertEqual({k: v for k, v in back.items() if k in of_both}, of_both, i)
+            self.assertEqual("leaving" in back, "leaving" in live)
+            self.assertEqual(self.picture(f"live {i}.png").rows, self.picture(f"back {i}.png").rows, i)
+            amid += "leaving" in live
+        self.assertGreater(amid, 20)
+
+    def test_in_slow_motion_both_are_seen_between_two_moments(self):
+        """Backwards at a tenth of the speed, so that most of it lies between two pictures: neither stands still."""
+        self.after("press F5\n" + "wait 0.02\n" * 20 + "press Minus\npress Minus\npress Minus\npress Backspace\nwait 0.3\n" +
+                   "".join(f"report {i}.txt\nwait 0.02\n" for i in range(20)))
+        for which in ("bone night root", "her bone root"):
+            places = [self.report(f"{i}.txt")[which] for i in range(20)]
+            self.assertEqual(len(set(places)), 20, which)
+
+    def test_a_view_of_her_waits_until_the_other_is_gone_and_goes_over_to_her(self):
+        """It never follows her under the floor."""
+        film = self.film("press F1\nwait 2\npress F5\n", 100)
+        first, last = film[0], self.after("press F5\nwait 3\npress F1\nwait 3\n")
+        for report in film:
+            if "leaving" in report:
+                self.assertEqual([report[k] for k in ("camera", "camera looks at")], [first[k] for k in ("camera", "camera looks at")])
+            self.assertGreater(float(report["camera looks at"].split()[1]), 0.5)
+        end = self.after("press F1\nwait 2\npress F5\nwait 5\n")
+        for what in ("camera", "camera looks at"):
+            for a, b in zip(end[what].split(), last[what].split()):
+                self.assertAlmostEqual(float(a), float(b), delta=0.01)
+
+    def test_a_view_that_is_picked_amid_it_waits_as_well(self):
+        """Whoever comes is still under the floor when it is picked. Until the other is gone the camera stays as it is, and then goes over to her."""
+        for begin, key in (("", "F1"), ("", "F2"), ("", "F3"), ("", "F4"), ("press F5\nwait 2\n", "F2"), ("press F5\nwait 2\n", "F3"), ("press F1\nwait 2\n", "F3")):
+            with self.subTest(begin=begin, key=key):
+                film = self.film(f"{begin}press F5\nwait 0.1\nreport asked.txt\npress {key}\n", 100)
+                asked, end = self.report("asked.txt"), self.after(f"{begin}press F5\nwait 3\npress {key}\nwait 3\n")
+                self.assertEqual("leaving" in film[0], True)
+                for report in film:
+                    if "leaving" in report:
+                        self.assertEqual([report[k] for k in ("camera", "camera looks at")], [asked[k] for k in ("camera", "camera looks at")])
+                    self.assertGreater(float(report["camera looks at"].split()[1]), 0.5)
+                for what in ("camera", "camera looks at"):
+                    for a, b in zip(film[-1][what].split(), end[what].split()):
+                        self.assertAlmostEqual(float(a), float(b), delta=0.01)

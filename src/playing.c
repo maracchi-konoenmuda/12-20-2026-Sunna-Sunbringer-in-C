@@ -465,3 +465,67 @@ void playing_dress(const Playing *worn, Playing *playing)
     driving_follow(worn->drives, playing->drives);
     playing->driven = driving_moment(&playing->driving, playing->shown);
 }
+
+// As playing_become has it, but if there is a clip she is at the beginning of that.
+static void come(Playing *worn, Playing *playing, const Clip *by)
+{
+    float facing = facing_now(worn);
+    bool looks = worn->gaze.on && gaze_is_possible(playing->character);
+    for (Playing *one = playing; one; one = outfit_after(one, playing)) {
+        // How it hung on her as she was seen last goes with her to where she is now.
+        stand_there(one, one->time, &one->seen);
+        swing_show(&one->swing, one->clip, one->swung, one->time, &one->seen);
+        swing_let_go(&one->swing, one->clip, &one->seen, one->swung);
+        memcpy(one, worn, offsetof(Playing, character));
+        one->swung->step = worn->swung->step;
+        one->picked = one->arrived = one->began = one->time;
+        one->held = one->leaves = one->cut_short = false;
+        one->down[0] = one->down[1] = true;
+        one->spot.turned = facing;
+        one->gaze = looks ? worn->gaze : (Gaze){};
+        one->is_driven = !by && worn->is_driven && driving_go_on(&one->driving, &worn->driving, worn->drives, one->drives);
+        one->clip = one->is_driven ? driving_clip(&one->driving, one->drives) :
+                    by             ? alike_clip(playing->character, one->character, by) :
+                                     clip_find(one->character, CLIP_STAND, 0);
+        const Clip *expression = alike_clip(worn->character, one->character, worn->expression.clip);
+        expression_begin(one->character, expression, worn->expression.since, &one->expression);
+        arrive(one);
+    }
+    if (playing->is_driven)
+        show_driven(playing);
+}
+
+void playing_become(Playing *worn, Playing *playing) { come(worn, playing, nullptr); }
+
+// The clip by which they change into that one, and hers in it; false if either is missing.
+static bool find_change(const Character *from, const Character *to, const Clip **leaves, const Clip **comes)
+{
+    *leaves = *comes = nullptr;
+    for (uint32_t i = 0; i < from->clip_count && !*leaves; i++)
+        if (!strcmp(from->clips[i].head->becomes.text, to->name) && clip_can_be_played(&from->clips[i]))
+            *leaves = &from->clips[i];
+    for (uint32_t i = 0; *leaves && i < to->clip_count && !*comes; i++)
+        if (!strcmp(to->clips[i].head->name.text, (*leaves)->head->name.text) && clip_can_be_played(&to->clips[i]))
+            *comes = &to->clips[i];
+    return *comes;
+}
+
+bool playing_change(Playing *worn, Playing *playing)
+{
+    const Clip *leaves, *comes;
+    if (!find_change(worn->character, playing->character, &leaves, &comes) ||
+        (worn->is_driven && worn->drives->asked.goes && driving_can(playing->character)))
+        return false;
+    come(worn, playing, comes);
+    worn->held = worn->leaves = false;
+    begin(worn, leaves, facing_now(worn));
+    for (Playing *one = playing; one; one = outfit_after(one, playing))
+        one->began = worn->arrived;
+    return true;
+}
+
+bool playing_has_left(const Playing *playing)
+{
+    const ClipHead *head = playing->clip->head;
+    return !*head->becomes.text || playing->time - playing->began >= llround((double)head->gone_at * 1e6);
+}

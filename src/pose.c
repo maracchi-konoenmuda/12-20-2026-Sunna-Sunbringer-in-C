@@ -155,6 +155,17 @@ Vector pose_point(const Pose *pose, const Part *part, const Vertex *vertex)
     return place;
 }
 
+bool pose_has_size(const Pose *pose, const Part *part)
+{
+    for (uint32_t i = 0; i < part->head->joints; i++) {
+        const Matrix *place = &pose->places[part->joints[i].bone];
+        for (int k = 0; k < 9; k++)
+            if (place->row[k / 3][k % 3])
+                return true;
+    }
+    return false;
+}
+
 Box box_round(const Box *a, const Box *b)
 {
     return (Box){
@@ -179,7 +190,7 @@ bool pose_box(const Character *character, const Pose *pose, uint32_t number, Box
 bool pose_box_without(const Character *character, const Pose *pose, uint32_t number, const bool *bones, Box *box)
 {
     const Part *part = &character->parts[number];
-    Vertex *vertices = part_is_seen(part) ? malloc(part->head->vertices * sizeof *vertices) : nullptr;
+    Vertex *vertices = part_is_seen(part) && pose_has_size(pose, part) ? malloc(part->head->vertices * sizeof *vertices) : nullptr;
     if (!vertices)
         return false;
     shifted_vertices(character, number, pose->shapes, vertices);

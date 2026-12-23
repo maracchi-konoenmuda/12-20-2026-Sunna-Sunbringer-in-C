@@ -47,6 +47,36 @@ class Clips(HiddenRun):
             self.assertAlmostEqual(a, b, delta=delta, msg=f"{found}, not {wanted}")
 
 
+class WithoutSize(Clips):
+    """What is there in some clips alone, such as a weapon, is built without size, far under the ground, and those clips give it one."""
+
+    @staticmethod
+    def armed(size=(0, 0, 0), shown=1):
+        small, staff = box((-0.1, -0.1, -0.1), (0.1, 0.1, 0.1)), box((-0.05, -0.5, -0.05), (0.05, 0.5, 0.05))
+        with_it = [track(POSITION, 0, (0, 1, 0)), track(POSITION, 1, (0.5, 0.6, 0)), track(SCALE, 1, (1, 1, 1))]
+        return character(bones=[bone("hip", -1, (0, 1, 0)), bone("staff", -1, (0, -3, 0), scale=size)], textures=[plain(*RED, 255), plain(0, 0, 255, 255)],
+                         materials=[material(0), material(1)], parts=[part("body", *small), part("staff", staff[0], staff[1], [(0, len(staff[1]), 1)], [joint(1)], shown)],
+                         clips=[clip("stand", STAND, [track(POSITION, 0, (0, 1, 0))], 11), clip("with a staff", DANCE, with_it, 11)])
+
+    def test_until_then_all_is_as_if_she_had_none(self):
+        script = "picture stand.png\npress F1\nwait 2\npicture whole.png\n"
+        reports, pictures = [], []
+        for body in (self.armed(), self.armed((1, 1, 1), shown=0)):
+            reports.append(self.after(script, body))
+            pictures.append([self.picture(name).rows for name in ("stand.png", "whole.png")])
+        self.assertEqual(pictures[0], pictures[1])
+        for what in ("shown parts", "hidden parts", "fills", "camera", "camera looks at"):
+            self.assertEqual(reports[0][what], reports[1][what], what)
+
+    def test_in_such_a_clip_it_is_seen_and_no_longer_afterwards(self):
+        def blue(*c):
+            return c[2] > 200 and c[0] < 60
+        self.after("press 1\nwait 1\npicture with.png\nreport with.txt\npress 0\nwait 1\npicture after.png\n", self.armed())
+        self.assertEqual(self.report("with.txt")["shown parts"], "body, staff")
+        self.assertIsNotNone(self.picture("with.png").box_of(blue))
+        self.assertIsNone(self.picture("after.png").box_of(blue))
+
+
 class AsKeyed(Clips):
     def test_at_first_she_stands_in_her_idle_clip(self):
         report = self.after("")

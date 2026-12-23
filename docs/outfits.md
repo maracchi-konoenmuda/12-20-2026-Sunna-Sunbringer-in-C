@@ -1,6 +1,6 @@
 # How an outfit is put on
 
-Each outfit has a figure of its own in the game. She does the same in all of them, so an outfit is a change of body, and not of what is played. Only Tea Break has clips of its own, below.
+Each outfit has a figure of its own in the game. She does the same in all of them, so an outfit is a change of body, and not of what is played. Sunna's Tea Break and Sunbringer's Moonlit have clips of their own, below.
 
 ## In the data
 
@@ -36,6 +36,25 @@ swing, and are kept out of her thighs by the game's settings. Twice in it she li
 12.1 s until the beginning of the next round: then her thigh comes through the lowest frills of the petticoat there. Nowhere else was it seen to, nor in the second dance, where the animators
 turned all of it along. Nothing was done about it: the game's data has no more to say of it, and whether the game ever shows her so is not known.
 
+### Moonlit's
+
+Sunbringer's Moonlit is put on by the same way. It has 118 clips of its own: 113 are laid over the default outfit's, `UI_MainPage_01` and `MC_Stand_Photo` are played instead of them, and three
+have none there to go with. In four things its data differs from Tea Break's. Each has a rule that asks the data, and no name of a clip or an outfit is in it:
+
+| In the data | What becomes of it |
+|---|---|
+| Two clips that are laid over are shorter than the default outfit's: `Dash_Start` and `Idle_AFK` | They are stretched to its length as they are taken out. So does the game: its second layer goes along by the share of the clip that is over, and does not set the time (`m_SyncedLayerAffectsTiming`). Where it did, the extractor would say so and stop |
+| `UI_MainPage_01`, played instead, is shorter than the default outfit's | It goes by its own length, and so must have keys of its own for all that moves in it; else the viewer refuses the outfit. The two outfits then go round at different times: changed in the second round or later, she is at another moment of it |
+| `MC_AFK_Start` and `MC_AFK` have Moonlit's name, and the default outfit has none of that name; but its controller in town plays them | They can be played in both outfits |
+| `S3CH04_SquareMusicPose` is played by a controller of Moonlit's alone | It can be picked in Moonlit, and in the default outfit the list says why not. Changed in the midst of it she goes on with it, as in any clip: so the character's file has its keys as well |
+
+The game has two copies of Moonlit's controller for the menus, one with fewer clips than the other. The extractor takes the one from the bundle that the game's own list of its files names as the newer
+(`Newest` in `tools/extract_character/Program.cs`).
+
+One thing of its look is not drawn: a stuff of its skirt, belt and boots is to bend what is behind it, as a gem does (`_MatCapRefract`). From near nothing was seen to lack; it was not held against the game.
+
+`MC_AFK_Start` goes over into `MC_AFK` in the game. Picked from the list each is played by itself, and she stands again after it.
+
 ## In the viewer
 
 All outfits are loaded as the viewer starts, each with what it takes to be worn (`Outfit` in `src/somebody.h`), and lie on the graphics card from the first picture on. So a change loads nothing.
@@ -46,14 +65,16 @@ at the same time:
 
 | | In all outfits |
 |---|---|
-| Clip, moment, place, gesture that is held, gaze | the same |
+| Clip, moment, place, gesture that is held, gaze | the same; but for the moment in a clip that an outfit has instead at another length |
 | Passage from one clip into another | takes as long as it does in the one she wears |
 | Driven | she goes over into the same clip at the same time |
 | Each bone, her face, and all that hangs on her | as it would be had she worn that one all along |
 
-**Nothing that two of them have is seen to jump**, but in the seven clips in which Tea Break moves her body in its own way, and while she passes into or out of them: there a hand or a foot can be 34 cm elsewhere at
+**Nothing that two of them have is seen to jump**, but in the seven clips in which Tea Break moves her body in its own way, the two in which Moonlit does, and while she passes into or out of them: there a hand or a foot can be 34 cm elsewhere at
 once, as the game's two clips have it. In all else both went through the same, so what they have is in the same place in both. In 448 random changes it was 6.5 mm apart at most, which was the strap at her chest in an
 attack, and in 9 of 10 less than 0.01 mm. That strap can rest on either side of her arm (`docs/what-swings.md`): it was on the same side in both outfits that have it, all 900 times that this was looked at.
+Sunbringer's long hair is the other exception. Where it is keyed it stays where it is; but in the seven clips in which it swings it hangs nearer to her in Moonlit, by the game's settings for that outfit, and its ends are up to
+17 cm elsewhere at once.
 
 **She may be a little earlier or later in a clip** than had she worn the outfit all along. A passage takes the longer, the further apart its two poses are in the outfit she wears as it begins, and that stays so
 after a change. So she may be that much behind or ahead until another clip is picked. It was seen as a mood ends, and where a dance is picked anew in the midst of itself: by up to 0.09 s between Tea Break and the
