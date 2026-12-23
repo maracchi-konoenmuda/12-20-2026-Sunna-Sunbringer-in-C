@@ -197,6 +197,12 @@ class GoingOn(Forms):
                 for a, b in zip(self.place(without), self.place(later)):
                     self.assertAlmostEqual(a, b, delta=0.03)
 
+    def test_driven_she_is_in_her_clip_only_since_she_came(self):
+        """Also if the other came the same way just before, and is in the clip of that number."""
+        report = self.after("hold D\nwait 1.5\npress F5\nwait 0.3\npress F5\n")
+        since, now = report["state"].split(", since ")[1].split(" s")[0], report["their time"].split()[0]
+        self.assertAlmostEqual(float(since), float(now), delta=0.002)
+
     def test_asked_no_longer_to_go_she_comes_to_stand(self):
         report = self.after("hold D\nwait 1.5\npress F5\nwait 0.5\nlet go D\nwait 3\n")
         self.assertEqual((report["clip"], report["driven"]), ("night stand", "no"))

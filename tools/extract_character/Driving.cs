@@ -107,7 +107,7 @@ static partial class ExtractCharacter
     sealed class DrivenClip
     {
         public Clip Clip;
-        public string Name;            // of its state in the controller
+        public string Name;            // of its state in the controller, that of town or, if the clip is of one, that of a fight
         public int Kind, Pace, Poses, Frames;  // of one that goes round, without its last, which is its first again
         public Vector3 Round;          // how far a round of it goes
         public bool[][] Down;          // for each pose, whether each foot is on the ground and stays there
@@ -176,17 +176,27 @@ static partial class ExtractCharacter
     // ---- The controller: where one clip is left for another ----
 
     // How the game compares a number with a condition's (AnimatorConditionMode, and the game's own 9).
-    const int If = 1, IfNot = 2, Greater = 3, Less = 4, AtLeast = 9;
+    const int If = 1, IfNot = 2, Greater = 3, Less = 4, NotEqual = 7, AtLeast = 9;
 
     // What a condition of the controller asks of the one who drives them: for which wishes it holds, and from which frame of the clip they
     // are in to which, and after how many frames in it.
     sealed class Asks
     {
-        public int When = All, First, Last = int.MaxValue, Played;
+        public int When = All, First, Last = int.MaxValue, Played, Pressed;
     }
 
-    static void Ask(Asks asks, string what, int mode, float than)
+    static void Ask(Asks asks, string what, int mode, float than, bool inFight)
     {
+        if (inFight && neverSo.IsMatch(what))
+        {
+            if (mode is not (IfNot or NotEqual)) asks.When = 0;
+            return;
+        }
+        if (inFight && mode == If && presses.TryGetValue(what, out int press))
+        {
+            asks.Pressed |= press;
+            return;
+        }
         int Unless(int wishes) => mode == If ? wishes : mode == IfNot ? All & ~wishes : throw Wrong($"the controller asks {what} by {mode}");
         int Frame() => (int)MathF.Round(than) + (mode == Greater ? 1 : 0);
         switch (what)
@@ -194,6 +204,7 @@ static partial class ExtractCharacter
             // To turn round where they stand is asked by the trigger for it alone.
             case "Bool_IsMoving": asks.When &= mode == IfNot ? ToStand : Unless(Moving); break;
             case "Bool_IsWalking": asks.When &= Unless(ToWalk); break;
+            case "Bool_WalkToRun": asks.When &= Unless(Moving & ~ToWalk); break;
             case "Bool_HoldEvade": asks.When &= Unless(ToSprint); break;
             case "Trigger_TurnBack": asks.When &= Unless(ToTurnBack); break;
             case "Trigger_TurnAround": asks.When &= Unless(ToTurnLeft | ToTurnRight); break;
@@ -220,29 +231,29 @@ static partial class ExtractCharacter
         }
     }
 
-    sealed record Crossing(int From, int First, int Last, int Played, int When, int To, bool Exits, float Start, float By, float Blend);
+    sealed record Crossing(int From, int First, int Last, int Played, int When, int Pressed, int To, bool Exits, float Start, float By, float Blend);
 
-    // All the places where they leave one clip for another, as the controller in town has them: of each state those that lead to another
+    // All the places where they leave one clip for another, as that controller has them, of town or of a fight: of each state those that lead to another
     // they are driven by, in the order the game tries them, where it tries what comes from any state first. That they leave from where they
-    // stand only: there the viewer asks them to turn round, as the game's code does.
-    static List<Crossing> ReadCrossings(AnimatorController controller, Func<uint, string> named, List<DrivenClip> clips)
+    // stand in town only: there the viewer asks them to turn round, as the game's code does.
+    static List<Crossing> ReadCrossings(AnimatorController controller, Func<uint, string> named, List<DrivenClip> clips, bool inFight)
     {
         var machine = controller.m_Controller.m_StateMachineArray[0];
         var states = machine.m_StateConstantArray;
         string StateName(uint state) => state < states.Count ? named(states[(int)state].m_NameID) : null;
-        int DrivenOf(string state) => state == null ? -1 : clips.FindIndex(c => c.Name == (alike.GetValueOrDefault(state) ?? state));
+        int DrivenOf(string state) => state == null ? -1 : clips.FindIndex(c => c.Clip.Fights == inFight && c.Name == (alike.GetValueOrDefault(state) ?? state));
         Asks AsksOf(IEnumerable<ConditionConstant> conditions)
         {
             var asks = new Asks();
-            foreach (var c in conditions) Ask(asks, named(c.m_EventID), (int)c.m_ConditionMode, c.m_EventThreshold);
+            foreach (var c in conditions) Ask(asks, named(c.m_EventID), (int)c.m_ConditionMode, c.m_EventThreshold, inFight);
             return asks;
         }
-        // Where a selector (the way into or out of a group of states) takes them for that wish; -1 for nowhere they are driven.
-        int Selected(uint selector, int wish)
+        // Where a selector (the way into or out of a group of states) takes them for that wish and that key; -1 for nowhere they are driven.
+        int Selected(uint selector, int wish, int pressed)
         {
             foreach (var t in machine.m_SelectorStateConstantArray[(int)selector - 30000].m_TransitionConstantArray)
-                if ((AsksOf(t.m_ConditionConstantArray).When & wish) != 0)
-                    return t.m_Destination >= 30000 ? Selected(t.m_Destination, wish) : DrivenOf(StateName(t.m_Destination));
+                if (AsksOf(t.m_ConditionConstantArray) is var asks && (asks.When & wish) != 0 && (asks.Pressed & ~pressed) == 0)
+                    return t.m_Destination >= 30000 ? Selected(t.m_Destination, wish, pressed) : DrivenOf(StateName(t.m_Destination));
             return -1;
         }
 
@@ -253,25 +264,28 @@ static partial class ExtractCharacter
             bool goesOn = t.m_DestinationState >= 30000;
             if (!goesOn && DrivenOf(StateName(t.m_DestinationState)) < 0) return;
             var asks = AsksOf(t.m_ConditionConstantArray);
+            if (inFight) asks.When &= ToStand | Moving;  // there they turn round where they stand by no clip
             if (t.m_UseFrameCount && t.m_TotalFramesSrc != 0 && t.m_TotalFramesSrc != leaves.Frames)
                 throw Wrong($"the controller has {t.m_TotalFramesSrc} frames of {leaves.Name}, its clip {leaves.Frames}");
             int first = asks.First, last = Math.Min(asks.Last, leaves.Poses - 1);
             if (t.m_HasExitTime)
             {
                 int exit = t.m_UseFrameCount ? t.m_FrameCount : (int)MathF.Round(t.m_ExitTime * leaves.Frames);
-                if (exit > leaves.Poses - 1 + (leaves.Clip.GoesRound ? 1 : 0) || exit < first || exit > Math.Max(last, first)) return;
+                int latest = Math.Min(asks.Last, leaves.Poses - 1 + (leaves.Clip.GoesRound ? 1 : 0));  // of one that goes round, also as it begins again
+                if (exit < first || exit > latest) return;
+                if (exit == leaves.Poses) asks.Played = Math.Max(asks.Played, 1);  // as the round ends, and not as they come in at its beginning
                 first = last = exit % leaves.Poses;
             }
             bool exits = t.m_HasExitTime;
             // Turned round, they go on from that frame on, and not only as it is passed: a key pressed later is answered at once too.
             if (exits && goesOn && leaves.Kind == TurnsRound)
                 (exits, last) = (false, leaves.Poses - 1);
-            if (first > last) return;
+            if (first > last || asks.When == 0) return;
             var to = new Dictionary<int, int>();  // the driven clip for each wish
             for (int wish = 1; wish <= All; wish <<= 1)
                 if ((asks.When & wish) != 0)
                 {
-                    int there = goesOn ? Selected(t.m_DestinationState, wish) : DrivenOf(StateName(t.m_DestinationState));
+                    int there = goesOn ? Selected(t.m_DestinationState, wish, asks.Pressed) : DrivenOf(StateName(t.m_DestinationState));
                     if (there >= 0) to[wish] = there;
                 }
             foreach (int there in to.Values.Distinct())
@@ -284,14 +298,15 @@ static partial class ExtractCharacter
                 float by = t.m_AutoTransitionOffset ? t.m_AutoTransitionOffsetRatio * lengthTo / lengthFrom : 0;
                 float blend = t.m_HasFixedDuration ? t.m_TransitionDuration : t.m_TransitionDuration * lengthFrom;
                 int when = to.Where(x => x.Value == there).Sum(x => x.Key);
-                var crossing = new Crossing(from, first, last, asks.Played, when, there, exits, start, by, blend);
+                var crossing = new Crossing(from, first, last, asks.Played, when, asks.Pressed, there, exits, start, by, blend);
                 if (!crossings.Any(c => c with { Start = 0, By = 0, Blend = 0 } == crossing with { Start = 0, By = 0, Blend = 0 }))
                     crossings.Add(crossing);
             }
         }
         for (int from = 0; from < clips.Count; from++)
         {
-            if (clips[from].Kind == Stands)
+            if (clips[from].Clip.Fights != inFight) continue;
+            if (clips[from].Kind == Stands && !inFight)
                 foreach (var t in machine.m_AnyStateTransitionConstantArray) Add(from, t);
             int state = Enumerable.Range(0, states.Count).First(s => named(states[s].m_NameID) == clips[from].Name);
             foreach (var t in states[state].m_TransitionConstantArray) Add(from, t);
@@ -315,42 +330,70 @@ static partial class ExtractCharacter
         return bones.FindIndex(b => NameOf(b) == name.Replace("Bip001", skeleton));
     }
 
-    static void WriteDriving(BinaryWriter w, string wanted, List<Clip> all, List<Transform> bones, Bundles bundles, Animator inTown)
+    static AnimatorController ControllerOf(Animator animator, Bundles bundles) =>
+        animator == null ? null : bundles.Follow<AnimatorController>(animator, animator.m_Controller.Cast<AnimatorController>());
+
+    static string Named(AnimatorController controller, uint id) => controller.m_TOS.TryGetValue(id, out var name) ? name : id.ToString();
+
+    // The clips of those states of a controller; null if it has not all of them, which it says. An outfit's own clip that is played instead of the default
+    // outfit's is in the file as the clip of that name.
+    static List<DrivenClip> ClipsOf(AnimatorController controller, IEnumerable<(string State, int Kind, int Pace)> wanted, List<Clip> all, Bundles bundles,
+        Func<Clip, DrivenClip> measure)
+    {
+        var states = controller.m_Controller.m_StateMachineArray[0].m_StateConstantArray;
+        var clips = new List<DrivenClip>();
+        foreach (var (name, kind, pace) in wanted)
+        {
+            var state = states.FirstOrDefault(s => Named(controller, s.m_NameID) == name);
+            var node = state?.m_BlendTreeConstantArray.SelectMany(t => t.m_NodeArray).FirstOrDefault(n => n.m_ClipID != uint.MaxValue);
+            var played = node == null ? null : bundles.Follow<AnimationClip>(controller, controller.m_AnimationClips[(int)node.m_ClipID]);
+            var clip = played == null ? null : all.FirstOrDefault(c => c.Frames > 0 && c.Name == played.m_Name)
+                ?? all.FirstOrDefault(c => c.Frames > 0 && played.m_Name.EndsWith($"_Ani_{c.Rest}"));
+            if (clip == null)
+            {
+                Console.WriteLine($"  the controller {controller.m_Name} has no state {name} with a clip of theirs");
+                return null;
+            }
+            var measured = measure(clip);
+            (measured.Name, measured.Kind, measured.Pace) = (name, kind, pace);
+            measured.Frames = (int)MathF.Round(clip.Length * clip.Rate);
+            clips.Add(measured);
+        }
+        return clips;
+    }
+
+    static void WriteDriving(BinaryWriter w, string wanted, List<Clip> all, List<Transform> bones, Bundles bundles, Figure figure)
     {
         var parents = ParentsOf(bones);
         int Bone(string name) => BoneCalled(name, bones);
         var look = watched.Append(hips).Select(Bone).ToArray();
         var leg = legs.Select(Bone).ToArray();
-        var controller = inTown == null ? null : bundles.Follow<AnimatorController>(inTown, inTown.m_Controller.Cast<AnimatorController>());
+        var controller = ControllerOf(figure.InTown, bundles);
         if (controller == null || look.Contains(-1) || leg.Contains(-1))
         {
             Console.WriteLine($"  cannot be driven: there is no {(controller == null ? "controller of the figure in town" : "leg or hand as expected")}");
             WriteNotDriven(w);
             return;
         }
-        string Named(uint id) => controller.m_TOS.TryGetValue(id, out var name) ? name : id.ToString();
-        var states = controller.m_Controller.m_StateMachineArray[0].m_StateConstantArray;
-        var clips = new List<DrivenClip>();
-        foreach (var (name, kind, pace) in driven)
+        var clips = ClipsOf(controller, driven, all, bundles, clip => Measure(clip, bones, parents, look));
+        if (clips == null)
         {
-            var state = states.FirstOrDefault(s => Named(s.m_NameID) == name);
-            var node = state?.m_BlendTreeConstantArray.SelectMany(t => t.m_NodeArray).FirstOrDefault(n => n.m_ClipID != uint.MaxValue);
-            var played = node == null ? null : bundles.Follow<AnimationClip>(controller, controller.m_AnimationClips[(int)node.m_ClipID]);
-            var clip = played == null ? null : all.FirstOrDefault(c => c.Frames > 0 && c.Name == played.m_Name);
-            if (clip == null)
-            {
-                Console.WriteLine($"  cannot be driven: the controller has no state {name} with a clip of theirs");
-                WriteNotDriven(w);
-                return;
-            }
-            var measured = Measure(clip, bones, parents, look);
-            (measured.Name, measured.Kind, measured.Pace) = (name, kind, pace);
-            measured.Frames = (int)MathF.Round(clip.Length * clip.Rate);
-            clips.Add(measured);
+            Console.WriteLine("  so they cannot be driven");
+            WriteNotDriven(w);
+            return;
         }
-        var crossings = ReadCrossings(controller, Named, clips);
+        int inTown = clips.Count;
+        var crossings = ReadCrossings(controller, id => Named(controller, id), clips, false);
+        var inFight = attacks.ContainsKey(wanted) ? ControllerOf(figure.InFight, bundles) : null;
+        if (inFight == null) Console.WriteLine($"  cannot fight: {(attacks.ContainsKey(wanted) ? "there is no controller of the figure in a fight" : "Fighting.cs has no attacks of theirs yet")}");
+        else if (ClipsOf(inFight, movesInFight.Concat(attacks[wanted]), all, bundles, clip => Measure(clip, bones, parents, look)) is { } fighting)
+        {
+            clips.AddRange(fighting);
+            var ofFight = ReadCrossings(inFight, id => Named(inFight, id), clips, true);
+            crossings = IntoFight(clips, ofFight).Concat(crossings).OrderBy(c => c.From).Concat(ofFight).ToList();  // a key first; that keeps their order
+        }
 
-        DrivenClip Called(string name) => clips.First(c => c.Name == name);
+        DrivenClip Called(string name) => clips.First(c => c.Name == name);  // in town: those stand first
         float SpeedOf(string name) => Called(name).Round.Length() / Called(name).Clip.Length;
         var numbers = found.GetValueOrDefault(wanted, unsearched);
         if (!found.ContainsKey(wanted)) Console.WriteLine($"  the numbers of driving were not searched for {wanted} yet: tools/search_driving.py does it");
@@ -364,15 +407,16 @@ static partial class ExtractCharacter
         WriteNumbers(w, numbers.Astray, numbers.LeftBehind, numbers.LeftFar, numbers.StepTakes, numbers.LetsGo);
         WriteNumbers(w, body.Furthest, body.FurthestTurned, low, body.NearTheGround, body.ComesDownIn, body.LowestStep, body.HighestStep, body.Deepest,
             body.AstrayAtRest, body.TurnedAtRest, body.SetsOffFor, body.TurnsBackFrom * MathF.PI / 180, body.TurnsRoundFrom * MathF.PI / 180);
-        WriteNumbers(w, clips.Min(c => c.LowestBall), clips.Min(c => c.LowestAnkle));
+        WriteNumbers(w, clips.Take(inTown).Min(c => c.LowestBall), clips.Take(inTown).Min(c => c.LowestAnkle));
         foreach (var clip in clips)
         {
+            WriteName(w, clip.Name);
             foreach (int x in new[] { all.IndexOf(clip.Clip), clip.Kind, clip.Pace, clip.Poses }) w.Write(x);
             foreach (var down in clip.Down) w.Write((down[0] ? 1 : 0) | (down[1] ? 2 : 0));
         }
         foreach (var c in crossings)
         {
-            foreach (int x in new[] { c.From, c.First, c.Last, c.Played, c.When, c.To, c.Exits ? 1 : 0 }) w.Write(x);
+            foreach (int x in new[] { c.From, c.First, c.Last, c.Played, c.When, c.Pressed, c.To, c.Exits ? 1 : 0 }) w.Write(x);
             WriteNumbers(w, c.Start, c.By, c.Blend);
         }
         Console.WriteLine($"  driven by {clips.Count} clips, with {crossings.Count} places to leave one for another: walks {SpeedOf("Walk_Loop"):F2}, runs {SpeedOf("Run_Loop"):F2}, sprints {SpeedOf("Sprint"):F2} m/s");

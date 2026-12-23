@@ -23,7 +23,7 @@ bool passage_create(const Character *character, Passage *passage)
     }
     for (uint32_t i = 0; i < character->part_count; i++) {
         const Part *part = &character->parts[i];
-        for (uint32_t k = 0; part_is_seen(part) && k < part->head->joints; k++)
+        for (uint32_t k = 0; part_is_seen(part, false) && k < part->head->joints; k++)
             passage->seen[part->joints[k].bone] = true;
     }
     for (uint32_t i = bones; i-- > 0;)  // and what those hang on

@@ -26,6 +26,19 @@ Moment playing_moment(const Playing *playing)
     return playing->is_driven ? playing->driven : clip_moment(playing->clip, playing->time - playing->began);
 }
 
+Doing playing_doing(const Playing *playing)
+{
+    Moment now = playing_moment(playing);
+    if (!now.clip)
+        return (Doing){};
+    const Entered *entered = &playing->entered;
+    float rate = now.clip->head->rate, frame = (float)now.seconds * rate;
+    if (!playing->is_driven)
+        return (Doing){.clip = now.clip, .since = playing->began, .frame = frame};
+    return (Doing){now.clip, playing->character->driven[entered->number].head->state.text, entered->since, entered->from * rate, frame,
+        entered->answers, entered->waits};
+}
+
 // How the clip, or the passage to it, has them at a time since it was picked: neither turned the way they face, nor with an expression.
 static void take_clip(const Playing *playing, int64_t time, Pose *pose)
 {
@@ -133,6 +146,15 @@ static void show_driven(Playing *playing)
     for (int side = 0; side < 2; side++)
         playing->down[side] = driving_has_down(&playing->driving, playing->shown, side);
     playing->cut_short = driving_is_cut_short(playing->shown);
+    const DrivingState *state = playing->shown;
+    Entered *entered = &playing->entered;
+    if (entered->count != state->entered || entered->number != state->now || entered->answers != state->answers)
+        entered->since = playing->time - llroundf(state->since * 1e6f);
+    entered->number = state->now;
+    entered->count = state->entered;
+    entered->from = state->from_start;
+    entered->answers = state->answers;
+    entered->waits = state->pressed;
 }
 
 // ---- From clip to clip ----
@@ -148,6 +170,10 @@ static float leave_for(Playing *playing, const Clip *next, float facing)
     int64_t since = playing->time - playing->picked, earlier = since < kNear ? since : kNear;
     take_own(playing, 0, &playing->now);
     take_own(playing, earlier, &playing->near);
+    if (!playing_fights(playing)) {
+        pose_put_away(playing->character, &playing->now);
+        pose_put_away(playing->character, &playing->near);
+    }
     swing_hand_over(swing, playing->clip, next, &playing->seen, &playing->now);
     swing_hand_over(swing, playing->clip, next, &playing->seen, &playing->near);
     float turn = playing->spot.turned - facing;
@@ -360,31 +386,51 @@ void playing_wait(Playing *playing, int64_t microseconds)
 
 static void set_off(Playing *playing, float facing)  // in this outfit, from how they are now
 {
-    const Clip *stand = clip_find(playing->character, CLIP_STAND, 0);
+    const Clip *stand = driving_stands_by(&playing->driving, playing->clip);
     float apart = leave_for(playing, stand, facing);
-    driving_begin(&playing->driving, playing->spot, &playing->now, &playing->near, apart, playing->drives);
+    driving_begin(&playing->driving, stand, playing->spot, &playing->now, &playing->near, apart, playing->drives);
     playing->is_driven = true;
     playing->held = playing->leaves = false;
     playing->picked = playing->arrived = playing->began = playing->time;
     playing->clip = stand;
 }
 
-void playing_drive(Playing *playing, Asked asked)
+// From here on they are driven, from how they are now, and are asked this.
+static void begin_driving(Playing *playing, Asked asked, Press press)
 {
-    if (!driving_can(playing->character) || (!asked.goes && !playing->is_driven))
-        return;
-    if (playing->is_driven) {
-        driving_ask(playing->drives, asked);
-        driving_ask(playing->shown, asked);
-        return;
-    }
     float facing = facing_now(playing);
     for (Playing *one = playing; one; one = outfit_after(one, playing))
         set_off(one, facing);
     driving_ask(playing->drives, asked);
+    driving_press(playing->drives, press);
+    playing->entered.count = 0;
     show_driven(playing);
     for (Playing *one = playing; one; one = outfit_after(one, playing))
         arrive(one);
+}
+
+void playing_drive(Playing *playing, Asked asked)
+{
+    if (!driving_can(playing->character) || (!asked.goes && !playing->is_driven))
+        return;
+    if (!playing->is_driven) {
+        begin_driving(playing, asked, 0);
+        return;
+    }
+    driving_ask(playing->drives, asked);
+    driving_ask(playing->shown, asked);
+}
+
+void playing_press(Playing *playing, Press press)
+{
+    if (!driving_answers(playing->character, press))
+        return;
+    if (!playing->is_driven) {
+        begin_driving(playing, (Asked){}, press);
+        return;
+    }
+    driving_press(playing->drives, press);
+    driving_press(playing->shown, press);
 }
 
 void playing_pick(Playing *playing, const Clip *clip)
@@ -481,6 +527,7 @@ static void come(Playing *worn, Playing *playing, const Clip *by)
         one->picked = one->arrived = one->began = one->time;
         one->held = one->leaves = one->cut_short = false;
         one->down[0] = one->down[1] = true;
+        one->entered.count = 0;  // whatever state she is driven in, she came into it just now
         one->spot.turned = facing;
         one->gaze = looks ? worn->gaze : (Gaze){};
         one->is_driven = !by && worn->is_driven && driving_go_on(&one->driving, &worn->driving, worn->drives, one->drives);

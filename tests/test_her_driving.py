@@ -84,9 +84,9 @@ class HerDriving(unittest.TestCase):
         def found(data, leaves, wish, at):
             names = [data.clips[clip]["name"].split("_MainCity_")[-1].split("_MC_")[-1] for clip, *_ in data.driven]
             for number in range(len(data.crossings) // measured.CROSSING):
-                c = struct.unpack_from("<7I3f", data.crossings, measured.CROSSING * number)
-                if names[c[0]] == leaves and c[4] & wish and c[1] <= at <= c[2]:
-                    return names[c[5]], c[6], round(c[7], 3), round(c[8], 3), round(c[9], 3)
+                c = struct.unpack_from("<8I3f", data.crossings, measured.CROSSING * number)
+                if names[c[0]] == leaves and c[4] & wish and c[1] <= at <= c[2] and not c[5]:
+                    return names[c[6]], c[7], round(c[8], 3), round(c[9], 3), round(c[10], 3)
         STAND, WALK, RUN = 1, 2, 4
         theirs = {
             "Summer": {

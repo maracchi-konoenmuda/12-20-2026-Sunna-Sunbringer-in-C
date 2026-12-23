@@ -40,8 +40,13 @@ typedef struct DrivingState {
     float seconds;    // and how far into it
     int64_t round;    // how many times it has begun
     Spot spot;
+    float acts;       // the way they have begun to attack or evade, as Spot has it, while they do
     Vector carried;   // how fast their hips go meanwhile, as they turn about a foot, in metres to the second
     float turning;    // how fast they come round by what is asked, in radians to the second
+    uint32_t pressed;  // the key that was pressed last and waits to be answered (Press); 0 for none
+    uint32_t answers;  // the one that led them into the clip they are in; 0 if none did
+    uint32_t entered;  // how often they have gone into a clip since they are driven, this one included,
+    float from_start;  // and how far into it they were then: seconds
     uint32_t wish;    // of the crossing they have chosen; 0 for none
     uint32_t crossing;  // which one, of all
     float due;        // the moment of the clip they are in at which they take it, counted on into its next round
@@ -61,7 +66,6 @@ typedef struct DrivingState {
 typedef struct Driving {
     Character character;  // a copy; what it points to is the character's own
     struct Gait *gaits;   // what is known of each driven clip
-    float speeds[PACES];  // metres a second
     Pose now, before, here, there, leaving;  // to work with
 } Driving;
 
@@ -70,14 +74,21 @@ void driving_free(Driving *driving);
 size_t driving_state_size(const Character *character);  // in bytes
 bool driving_can(const Character *character);           // whether they can be driven at all
 
-// Begins, at that spot: they are in that pose, and were in the other so many seconds ago, both neither turned nor moved.
-void driving_begin(Driving *driving, Spot spot, const Pose *now, const Pose *near, float apart, DrivingState *state);
+// Begins, at that spot: they are in that pose, and were in the other so many seconds ago, both neither turned nor moved. They stand by that
+// clip if it is one they are driven by, as in a fight; or else by the first.
+void driving_begin(Driving *driving, const Clip *clip, Spot spot, const Pose *now, const Pose *near, float apart, DrivingState *state);
+const Clip *driving_stands_by(const Driving *driving, const Clip *clip);  // which of the two that is
 
 // Goes on where somebody else was driven, by clips of their own, and as was asked of them: at that pace, and as far into a stride as they were. False if they
 // were not to go on, or there is no clip for it: then nobody is driven.
 bool driving_go_on(Driving *driving, const Driving *others, const DrivingState *was, DrivingState *state);
 
 void driving_ask(DrivingState *state, Asked asked);
+
+// A key was pressed that asks for this. As a trigger of the game's controller it waits until a clip can be left for it; but only the last
+// one pressed does.
+void driving_press(DrivingState *state, Press press);
+bool driving_answers(const Character *character, Press press);  // whether they can do it at all
 
 // In how many seconds they are to go over into another clip, as things are now, and by which crossing. Whoever lets something swing on them lets go
 // of it before, and takes it up after.

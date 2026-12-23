@@ -9,6 +9,7 @@ static const float kHead = 0.85f;         // and above that the head of who has 
 static const float kWholeSeen = 1.65f, kWholeAcross = 1.1f;  // how much of the stage is seen: room for arms that are raised or held out
 static const float kUpperSeen = 0.66f, kUpperAcross = 0.5f, kUpperMiddle = 0.77f;
 static const float kFaceSeen = 2.0f;      // times the face itself
+static const float kLeaps = 0.04f;        // so much higher than they stand their head or middle is in a leap
 static const float kDegrees = 57.2957795f;
 
 typedef enum Among { AMONG_WHOLE, AMONG_UPPER, AMONG_FACE, AMONG_HEAD, AMONG_ALL } Among;
@@ -48,7 +49,7 @@ static int gather(const Built *built, Among among, int every, Sampled *sampled, 
     *box = (Box){{INFINITY, INFINITY, INFINITY}, {-INFINITY, -INFINITY, -INFINITY}};
     for (uint32_t i = 0; i < built->character->part_count; i++) {
         const Part *part = &built->character->parts[i];
-        bool there = part_is_seen(part) && pose_has_size(built->pose, part);
+        bool there = part_is_seen(part, false) && pose_has_size(built->pose, part);
         for (uint32_t k = 0; there && k < part->head->vertices; k++) {
             Vector at = pose_point(built->pose, part, &part->vertices[k]);
             if (!is_among(built, among, i, at))
@@ -128,6 +129,7 @@ bool frames_create(const Character *character, Frames *frames)
 
     Box face = sample(&built, AMONG_FACE, AMONG_HEAD, &frames->face);
     weigh(&pose, scaled(sum(face.low, face.high), 0.5f), &frames->face);
+    frames->head = (face.low.y + face.high.y) / 2;
     frames->face.height = frames->face.width = kFaceSeen * (face.high.y - face.low.y);
     pose_free(&pose);
     return true;
@@ -137,6 +139,20 @@ void frames_free(Frames *frames)
 {
     free(frames->ahead);
     *frames = (Frames){};
+}
+
+static float height_of(const Sampled *sampled, const Pose *pose)
+{
+    float height = 0;
+    for (int i = 0; i < sampled->count; i++)
+        height += sampled->samples[i].at * pose_point(pose, sampled->samples[i].part, sampled->samples[i].vertex).y;
+    return height;
+}
+
+float frames_leap(const Frames *frames, const Pose *pose)
+{
+    float higher = fmaxf(height_of(&frames->whole, pose) - frames->middle, height_of(&frames->face, pose) - frames->head);
+    return higher - kLeaps * frames->whole.height / kWholeSeen;
 }
 
 Framing frames_take(const Frames *frames, const Pose *pose, const Gazed *gazed, View view, float shape)

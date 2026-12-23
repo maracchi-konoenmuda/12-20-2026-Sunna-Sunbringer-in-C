@@ -102,11 +102,13 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
         return false;
     }
     backdrop_load(them->game_data.file, &them->backdrop, &them->no_backdrop);
+    effects_create(them->game_data.file, somebody_name(them), &them->effects);
     return true;
 }
 
 void somebody_free(Somebody *them)
 {
+    effects_free(&them->effects);
     backdrop_free(&them->backdrop);
     replay_free(&them->replay);
     for (int i = them->outfit_count; i-- > 0;)  // a default one after the others, as they have much of it
@@ -191,7 +193,7 @@ void somebody_change(Somebody *them, Outfit *outfit)
 
 void somebody_wait(Somebody *them, int64_t microseconds)
 {
-    playing_wait(&them->worn->playing, microseconds);
+    effects_wait(&them->effects, &them->worn->playing, microseconds);
     if (!them->leaving)
         return;
     playing_wait(&them->leaving->playing, microseconds);

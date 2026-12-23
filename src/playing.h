@@ -17,6 +17,16 @@
 #include "passage.h"
 #include "swing.h"
 
+// The state of the game's controller they are in while they are driven, and how they came into it.
+typedef struct Entered {
+    uint32_t number;    // which of the clips they are driven by,
+    uint32_t count;     // and how many they have gone into since they are driven: the same attack again is another
+    int64_t since;      // their time then, in microseconds,
+    float from;         // and how far into the clip that was, in seconds
+    uint32_t answers;   // the key that led there (Press); 0 if none did
+    uint32_t waits;     // the one that is still to be answered; 0 for none
+} Entered;
+
 typedef struct Playing {
     // What is the same in all of their outfits. Some of it is worked out only in the one that is worn: playing_dress copies all of it.
     int64_t time;     // in microseconds
@@ -30,6 +40,7 @@ typedef struct Playing {
     Gazed gazed;        // and what that made of them when they were taken last
     bool is_driven;        // instead of all that: then their clip is the one they are driven by,
     bool down[2];          // whether it has their left and right foot down and leaves them there;
+    Entered entered;       // that is this one of them;
     bool cut_short;        // whether how they were is mixed into it, held, as one crossing came before the mixing of another was over;
     float under_way;       // from 0 to 1: it grows while that takes them along the ground, and shrinks again
 
@@ -60,6 +71,23 @@ void playing_wait(Playing *playing, int64_t microseconds);
 // Has them go that way over the stage, by their own clips, for as long as it is asked: it is asked again whenever it is to be otherwise.
 // Asked to stop they come to stand, and stay where they are. Whatever else is picked is played there.
 void playing_drive(Playing *playing, Asked asked);
+
+// A key was pressed once that asks this of them, such as to attack. They do it by the crossings of their data as soon as those let them.
+void playing_press(Playing *playing, Press press);
+
+// What they are doing, now or at the moment that is looked back at. Whatever goes with a clip, such as its effects, goes by this alone.
+typedef struct Doing {
+    const Clip *clip;     // null for nothing
+    const char *state;    // of the game's controller, by its name there; null if they are not driven, but the clip was picked
+    int64_t since;        // their time as they went into it, in microseconds. It tells one attack from the next of the same name.
+    float from, frame;    // in frames of the clip: where it began for them, and where it is now
+    uint32_t answers;     // the key it answers (Press), or 0
+    uint32_t waits;       // the one that still waits, or 0
+} Doing;
+
+Doing playing_doing(const Playing *playing);
+
+static inline bool playing_fights(const Playing *playing) { return playing->clip && playing->clip->head->fights; }
 
 // Plays a clip from its beginning; null changes nothing. One that is for the face alone is laid over what they do, or taken off if it
 // is the one they wear. A gesture is held, and goes on until it is let go.

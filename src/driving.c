@@ -117,6 +117,8 @@ static void take_pose(const Driving *driving, const Gait *gait, float seconds, P
     pose_turn(&driving->character, -pose->turn, pose);
     hand_down(&driving->character, pose);
     pose->turn = 0;
+    if (!gait->clip->head->fights)
+        pose_put_away(&driving->character, pose);
 }
 
 // ---- Made once ----
@@ -178,9 +180,6 @@ bool driving_create(const Character *character, Driving *driving)
         know_clip(character, i, gait);
         for (int side = 0; side < 2 && gait->driven->head->kind == DRIVEN_TURNS_ROUND; side++)
             gait->turns_foot[side] = turns_foot(driving, gait, side);
-        Vector way = way_at(gait, end_of(gait));
-        if (gait->driven->head->kind == DRIVEN_GOES && gait->clip->head->goes_round)
-            driving->speeds[gait->driven->head->pace] = hypotf(way.x, way.z) / end_of(gait);
     }
     return true;
 }
@@ -380,13 +379,24 @@ static void leave_over(Driving *driving, float ago, float later, DrivingState *s
     }
 }
 
-void driving_begin(Driving *driving, Spot spot, const Pose *now, const Pose *near, float ago, DrivingState *state)
+// The one of the clips they can stand by that this is; or else the first.
+static uint32_t stands_by(const Driving *driving, const Clip *clip)
+{
+    for (uint32_t i = 1; i < driving->character.driving->clips; i++)
+        if (driving->gaits[i].driven->head->kind == DRIVEN_STANDS && driving->gaits[i].clip == clip)
+            return i;
+    return 0;
+}
+
+const Clip *driving_stands_by(const Driving *driving, const Clip *clip) { return driving->gaits[stands_by(driving, clip)].clip; }
+
+void driving_begin(Driving *driving, const Clip *clip, Spot spot, const Pose *now, const Pose *near, float ago, DrivingState *state)
 {
     const Character *character = &driving->character;
-    *state = (DrivingState){.let_go = 1, .round = 1, .spot = spot, .from = -1};
+    *state = (DrivingState){.asked.way = spot.turned, .let_go = 1, .round = 1, .entered = 1, .now = stands_by(driving, clip), .spot = spot, .from = -1};
     pose_copy(character, now, &driving->now);
     pose_copy(character, near, &driving->before);
-    const Gait *gait = &driving->gaits[0];
+    const Gait *gait = &driving->gaits[state->now];
     take_pose(driving, gait, 0, &driving->here);
     take_pose(driving, gait, kMoment, &driving->there);
     pose_shift(character, goes(gait, 0, kMoment), &driving->there);
@@ -415,7 +425,7 @@ bool driving_go_on(Driving *driving, const Driving *others, const DrivingState *
     bool strides = left->driven->head->kind == DRIVEN_GOES && left->clip->head->goes_round;
     memset(state, 0, driving_state_size(character));
     *state = (DrivingState){.asked = was->asked, .now = (uint32_t)(gait - driving->gaits), .seconds = strides ? was->seconds / end_of(left) * end_of(gait) : 0,
-        .round = 1, .spot = was->spot, .from = -1, .passing = kFadeInPassing};
+        .round = 1, .entered = 1, .spot = was->spot, .from = -1, .passing = kFadeInPassing};
     take_pose(driving, gait, state->seconds, &driving->now);
     set_down(character, state->spot, &driving->now);
     state->feet = feet_begin(character, &driving->now);
@@ -433,21 +443,36 @@ void driving_ask(DrivingState *state, Asked asked)
     state->asked.goes = asked.goes;
 }
 
+void driving_press(DrivingState *state, Press press)
+{
+    state->pressed = press;
+    state->wish = 0;  // so that a crossing is chosen anew
+}
+
+bool driving_answers(const Character *character, Press press)
+{
+    for (uint32_t i = 0; i < character->driving->crossings; i++)
+        if (character->crossings[i].pressed == press)
+            return true;
+    return false;
+}
+
 // How much further they would have to turn once the clip they are in has turned them; to the right, or the left if it is below 0.
 static float still_to_turn(const Driving *driving, const DrivingState *state)
 {
     const Gait *gait = &driving->gaits[state->now];
-    return way_round(state->asked.way - state->spot.turned - way_round(gait->turns - turn_at(gait, state->seconds)));
+    float way = gait->driven->head->kind == DRIVEN_ACTS ? state->acts : state->asked.way;
+    return way_round(way - state->spot.turned - way_round(gait->turns - turn_at(gait, state->seconds)));
 }
 
-// Whether the clip can be left for that from the pose they are in now.
+// Whether the clip can be left for that from the pose they are in now, without a key pressed for it.
 static bool can(const Driving *driving, const DrivingState *state, uint32_t wish)
 {
     const Gait *gait = &driving->gaits[state->now];
     uint32_t pose = pose_at(gait, state->seconds);
     for (uint32_t i = 0; i < gait->count; i++) {
         const Crossing *crossing = &driving->character.crossings[gait->first + i];
-        if (crossing->when & wish && crossing->first <= pose && pose <= crossing->last)
+        if (crossing->when & wish && !crossing->pressed && crossing->first <= pose && pose <= crossing->last)
             return true;
     }
     return false;
@@ -462,7 +487,7 @@ static bool turns_on(const Driving *driving, const DrivingState *state)
         return false;
     for (uint32_t i = 0; i < gait->count; i++) {
         const Crossing *crossing = &driving->character.crossings[gait->first + i];
-        if (crossing->when & WISH_WALK)
+        if (crossing->when & WISH_WALK && !crossing->pressed)  // a key takes them away at any pose
             return crossing->first == 0;
     }
     return true;
@@ -497,7 +522,7 @@ static void choose(const Driving *driving, uint32_t wish, DrivingState *state)
     state->wish = 0;
     for (uint32_t i = 0; i < gait->count; i++) {
         const Crossing *crossing = &crossings[i];
-        if (!(crossing->when & wish))
+        if (!(crossing->when & wish) || (crossing->pressed && crossing->pressed != state->pressed))
             continue;
         float earliest = state->seconds + fmaxf((float)crossing->played / rate - state->since, 0);
         for (int round = 0; round < rounds; round++) {
@@ -561,7 +586,12 @@ void driving_cross(Driving *driving, const Crossing *crossing, const Swing *swin
 
     state->since = 0;
     state->now = crossing->to;
-    state->seconds = seconds;
+    state->seconds = state->from_start = seconds;
+    state->entered++;
+    state->answers = crossing->pressed;
+    state->acts = state->asked.way;
+    if (crossing->pressed)
+        state->pressed = 0;
     state->round = 1;
     state->wish = 0;
     if (to->driven->head->kind == DRIVEN_TURNS_BACK)
@@ -614,6 +644,12 @@ static void come_round(Driving *driving, float seconds, DrivingState *state)
     const DrivingHead *numbers = driving->character.driving;
     const Gait *gait = &driving->gaits[state->now];
     const DrivenHead *head = gait->driven->head;
+    if (head->kind == DRIVEN_ACTS) {  // they do it the way they have begun it, and stay so if they are asked for nothing else
+        if (!state->asked.goes)
+            state->asked.way = state->acts;
+        else if (state->since < numbers->sets_off_for)
+            state->acts = state->asked.way;
+    }
     float off = still_to_turn(driving, state);
     if (head->kind == DRIVEN_TURNS_BACK || head->kind == DRIVEN_TURNS_ROUND) {
         float gone = turn_at(gait, state->seconds) / gait->turns, next = turn_at(gait, state->seconds + seconds) / gait->turns;
@@ -636,7 +672,7 @@ static void come_round(Driving *driving, float seconds, DrivingState *state)
     }
     if (fabsf(off) < 1e-6f && fabsf(state->turning) < 1e-6f && along(state->carried, state->carried) < 1e-8f)
         return;
-    bool sets_off = head->kind == DRIVEN_SETS_OFF && state->seconds < numbers->sets_off_for;
+    bool sets_off = head->kind == DRIVEN_ACTS || (head->kind == DRIVEN_SETS_OFF && state->seconds < numbers->sets_off_for);
     bool comes_to_rest = head->kind == DRIVEN_STANDS || head->kind == DRIVEN_STOPS || head->kind == DRIVEN_TURNS_ROUND;
     int which = sets_off || comes_to_rest ? 0 : 1 + (int)head->pace;
     float quickly = numbers->quickly[which], at_most = numbers->at_most[which];
