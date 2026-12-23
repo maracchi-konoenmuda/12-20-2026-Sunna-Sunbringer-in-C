@@ -297,7 +297,7 @@ class Arms:
         for i, point in enumerate(points):
             if share(point, of_arm) > 0.98 and seen.setdefault(tuple(round(x, 5) for x in built[i]), i) == i:
                 bone = names[max(point, key=lambda one: one[1])[0]]
-                self.arms[i] = re.search("[ _]([LR])[ _]", bone)[1], "UpperArm" in bone or "UpArm" in bone
+                self.arms[i] = (re.search("[ _]([LR])[ _]", bone) or [None, bone])[1], "UpperArm" in bone or "UpArm" in bone
         spine, = (i for i, name in enumerate(names) if name.endswith(" Spine2"))
         turn = stands(data, None, 0, [spine])[spine][1]
         self.spine, self.axes = spine, [turned((-turn[0], -turn[1], -turn[2], turn[3]), axis) for axis in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
@@ -376,8 +376,8 @@ class Arms:
         for i, (x, y, z) in arms.items():
             place = tuple(a * (x - mx) + b * (y - my) + c * (z - mz) for a, b, c in axes)
             if self.comes_out(place, flat, near) > 0:
-                far, chest = min((from_triangle(place, *(flat[i] for i in face)), chest) for face, chest in self.outer
-                                 if all(abs(a - b) < 0.12 for a, b in zip(place, flat[face[0]])))
+                far, chest = min(((from_triangle(place, *(flat[i] for i in face)), chest) for face, chest in self.outer
+                                  if all(abs(a - b) < 0.12 for a, b in zip(place, flat[face[0]]))), default=(0, 0))
                 found.append((far, place, self.arms[i][1], chest > 0.3, self.arms[i][0]))
         deepest = {}
         for far, place, is_upper, in_chest, side in sorted(found, reverse=True):
@@ -386,8 +386,102 @@ class Arms:
         return deepest
 
 
+LONG_HAIR = "_[BLR]_Hair_D_"  # Sunbringer's
+
+
+class LongHair(Arms):
+    """How deep Sunbringer's long hair is in her: in her body, her shoulders or her arms, clothes and all, but not her cape. It is told as for an arm that is in her."""
+    TORSO, ARM = Arms.TORSO + "|Clavicle|(Upper|Fore)Arm|UpArm|Forearm|_Elbow_|Hand$|Finger", LONG_HAIR
+
+
+class BehindCape:
+    """How far Sunbringer's long hair has gone through her cape. Seen are the big pieces at her back, and of them the side that faces away from her as she was built. A point of the hair has gone
+    through if the nearest spot of that side is not at its border, and the point is behind it."""
+    CAPE, REACH = "Skn_[LR]_Cape_[CD]_|(Ctr|Skn)_B_Cape_0", 0.1  # metres: what is further away has nothing to do with it
+
+    def __init__(self, data):
+        self.data, self.points, faces, same = data, [], [], {}
+        names = [name for name, _, _ in data.bones]
+        cape, hair = ({i for i, name in enumerate(names) if re.search(pattern, name)} for pattern in (self.CAPE, LONG_HAIR))
+        for shown, vertices, joints, at in data.parts:
+            carried, first = [struct.unpack_from("<I12f", data.data, at + 92 * vertices + 52 * j) for j in range(joints)], len(self.points)
+            for vertex in range(at, at + 92 * vertices if shown else at, 92):
+                x, y, z = struct.unpack_from("<3f", data.data, vertex)
+                self.points.append([(carried[j][0], weight, tuple(m[k] * x + m[k + 1] * y + m[k + 2] * z + m[k + 3] for k in (0, 4, 8)))
+                                    for j, weight in zip(struct.unpack_from("<4H", data.data, vertex + 28), struct.unpack_from("<4f", data.data, vertex + 36)) if weight > 0 for m in [carried[j][1:]]])
+            indices, = struct.unpack_from("<I", data.data, at - 36)
+            if shown:
+                faces += [[first + i for i in face] for face in zip(*[iter(struct.unpack_from(f"<{indices}I", data.data, at + 92 * vertices + 52 * joints))] * 3)]
+
+        def share(point, those):
+            return sum(weight for bone, weight, _ in point if bone in those)
+        spine, = (i for i, name in enumerate(names) if name.endswith(" Spine2"))
+        built = stands(data, None, 0, range(len(names)))
+        at = [place_of(point, built) for point in self.points]
+        self.same = [same.setdefault(tuple(round(x, 5) for x in place), i) for i, place in enumerate(at)]  # points at one spot, which sections of the figure do not share
+        self.hair = [i for i, point in enumerate(self.points) if self.same[i] == i and share(point, hair) > 0.5]
+        self.faces, sides = [], {}
+        for face in faces:
+            if all(share(self.points[i], cape) > 0.5 for i in face):
+                out = across(*(at[i] for i in face))
+                away = [sum(at[i][k] for i in face) / 3 - built[spine][0][k] for k in (0, 2)]
+                long = math.hypot(*away)
+                if sum(a * b for a, b in zip(out, (away[0] / long, 0.3, away[1] / long))) > 0.1 * math.hypot(*out) > 1e-10:
+                    self.faces.append(face)
+                    for a, b in ((0, 1), (1, 2), (0, 2)):
+                        side = frozenset((self.same[face[a]], self.same[face[b]]))
+                        sides[side] = sides.get(side, 0) + 1
+        self.border = {i for side, times in sides.items() if times == 1 for i in side}
+        self.used = {i for face in self.faces for i in face}
+        self.bones = {bone for i in [*self.hair, *self.used] for bone, _, _ in self.points[i]}
+
+    def deepest(self, clip, pose):
+        """How far through it is at that pose, at the point that is furthest."""
+        bones = stands(self.data, clip, pose, self.bones)
+        at = {i: place_of(self.points[i], bones) for i in [*self.hair, *self.used]}
+        near, out = {}, {}
+        for face in self.faces:
+            corners = [at[i] for i in face]
+            flat = across(*corners)
+            for i in face:
+                out[self.same[i]] = [a + b for a, b in zip(out.get(self.same[i], (0, 0, 0)), flat)]
+            ranges = [range(math.floor((min(each) - self.REACH) * 10), math.floor((max(each) + self.REACH) * 10) + 1) for each in zip(*corners)]
+            for cell in ((x, y, z) for x in ranges[0] for y in ranges[1] for z in ranges[2]):
+                near.setdefault(cell, []).append(face)
+        found = 0
+        for i in self.hair:
+            place = at[i]
+            nearest = self.REACH, None, None
+            for face in near.get(tuple(math.floor(x * 10) for x in place), ()):
+                corners = [at[k] for k in face]
+                if all(min(c[k] for c in corners) - nearest[0] < place[k] < max(c[k] for c in corners) + nearest[0] for k in (0, 1, 2)):
+                    far, shares = nearest_on(place, *corners)
+                    if far < nearest[0]:
+                        nearest = far, face, shares
+            far, face, shares = nearest
+            if face and far > found:
+                those = [(self.same[k], share, at[k]) for k, share in zip(face, shares) if share > 1e-6]
+                if not all(k in self.border for k, _, _ in those):
+                    way = [place[k] - sum(share * spot[k] for _, share, spot in those) for k in (0, 1, 2)]
+                    faces_out = [sum(share * out[which][k] / math.hypot(*out[which]) for which, share, _ in those) for k in (0, 1, 2)]
+                    if sum(a * b for a, b in zip(way, faces_out)) < 0:
+                        found = far
+        return found
+
+
+def across(a, b, c):
+    """Which way a triangle faces, as long as twice its size."""
+    u, v = [y - x for x, y in zip(a, b)], [y - x for x, y in zip(a, c)]
+    return u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]
+
+
 def from_triangle(p, a, b, c):
     """How far a place is from a triangle."""
+    return nearest_on(p, a, b, c)[0]
+
+
+def nearest_on(p, a, b, c):
+    """How far a place is from a triangle, and where on that the nearest spot is, by a share of each corner."""
     def dot(u, v):
         return u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
 
@@ -399,12 +493,14 @@ def from_triangle(p, a, b, c):
     if whole > 1e-18:
         v, w = (cc * d - bb * e) / whole, (aa * e - bb * d) / whole
         if v >= 0 and w >= 0 and v + w <= 1:
-            return math.dist(ap, [v * x + w * y for x, y in zip(ab, ac)])
-    nearest = 9
-    for start, end in ((a, b), (b, c), (c, a)):
+            return math.dist(ap, [v * x + w * y for x, y in zip(ab, ac)]), (1 - v - w, v, w)
+    nearest = 9, None
+    for which, (start, end) in enumerate(((a, b), (b, c), (c, a))):
         side, to = way(start, end), way(start, p)
         share = max(0, min(1, dot(side, to) / (dot(side, side) or 1)))
-        nearest = min(nearest, math.dist(to, [share * x for x in side]))
+        far = math.dist(to, [share * x for x in side])
+        if far < nearest[0]:
+            nearest = far, ((1 - share, share, 0), (0, 1 - share, share), (share, 0, 1 - share))[which]
     return nearest
 
 
