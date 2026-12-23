@@ -29,7 +29,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 16, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 18, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
 enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
@@ -133,6 +133,12 @@ typedef struct Material {
     float nose_line[2];          // how squarely a face has to be looked at for its nose line to be seen: from below, and level
     uint32_t fades;              // for LOOK_DRAWN: 1 if it lets brows and eyes through, as much as finish says
     uint32_t shows_through;      // for LOOK_FACE: 1 if it is seen through what fades
+
+    // For LOOK_DRAWN: so much of its colours shines by itself, whatever the light, where the red of that texture says; -1 for nowhere
+    int32_t shines_where;
+    float shines[3];
+    uint32_t edge_is_own;        // 1 if the light along its edges is this, the same all round and whatever the light,
+    float edge[3];               // and not what the light and its stuffs make of it
 } Material;
 
 typedef struct Vertex {
@@ -161,7 +167,8 @@ typedef struct Section {
 typedef enum PartShown {
     PART_HIDDEN = 0,
     PART_SHOWN = 1,
-    PART_IN_FIGHT = 2,  // only in a fight, such as a weapon: how large each clip of one has its bones, down to nothing, says when
+    PART_IN_FIGHT = 2,  // only in a fight, such as a weapon: which frames of a clip have it (TRACK_SEEN), and how large its bones are there, down to nothing
+    PART_CAT = 3,       // the cat in their own model, only in clips that show it: these too have its bones at no size while it is not there
 } PartShown;
 
 typedef struct PartHead {
@@ -225,6 +232,7 @@ typedef struct ClipHead {
     Name becomes;             // the form they change into by it, if any: she comes by the clip that is called the same in her file, at the same moment
     float gone_at;            // of such a clip, in seconds: until then they are seen in it, and then only she is
     uint32_t fights;          // 1 if the game plays it in a fight
+    uint32_t shows_cat;       // 1 if the game shows the cat in their own model in it. Others may leave it lying somewhere
 } ClipHead;
 
 typedef enum TrackMoves {
@@ -235,11 +243,12 @@ typedef enum TrackMoves {
     TRACK_WAY = 4,       // where the figure as a whole has gone to on the stage: 3. This and the turn are in the bones as well
     TRACK_TURN = 5,      // how it has turned as a whole: 4
     TRACK_BLINK = 6,     // how far the eyes are shut by a blink, from 0 to 1: 1
+    TRACK_SEEN = 7,      // whether a part is seen, from each frame until the next: 1, which is 1 or 0. Without one it is, if it is ever seen in such a clip
 } TrackMoves;
 
 typedef struct TrackHead {
     uint32_t moves;   // one of TrackMoves
-    uint32_t target;  // which bone or shape; 0 for the others
+    uint32_t target;  // which bone, shape or part; 0 for the others
     uint32_t keys;    // one for each frame, or a single one that holds for all
 } TrackHead;
 
@@ -402,11 +411,15 @@ typedef enum Wish {
     WISH_TURN_RIGHT = 64,
 } Wish;
 
-// What can be asked of them by a key that is pressed once: each is a trigger of the game's controller.
+// What can be asked of them by a key that is pressed once. What each says to the game's controller is in tools/extract_character/Fighting.cs.
 typedef enum Press {
     PRESS_ATTACK = 1,
     PRESS_EVADE = 2,
-    PRESS_ALL = 3,
+    PRESS_SPECIAL = 4,
+    PRESS_EX_SPECIAL = 8,
+    PRESS_SECOND_EX_SPECIAL = 16,
+    PRESS_COUNTER = 32,
+    PRESS_ALL = 63,
 } Press;
 
 // A place where one of the driven clips can be left for another. They stand by the clip they leave, and by the pose they leave it at.
@@ -444,7 +457,9 @@ typedef struct Character {
     const DrivingHead *driving;
     Driven *driven;
     const Crossing *crossings;
-    bool *put_away;  // of each bone, whether a clip of a fight puts away by it what is seen in one alone
+    bool *put_away;    // of each bone, whether a clip of a fight puts away by it what is seen in one alone
+    bool *of_cat;      // and whether only the cat in their own model hangs on it,
+    bool *of_weapons;  // or only what is seen in a fight alone
 } Character;
 
 // What a file is to say of itself in its FileHead, and in words: "a character's".
@@ -466,14 +481,23 @@ uint64_t size_of_texture(const TextureHead *head);
 // Checks all of the file before anything of it is used. If it is not whole, makes no sense or has nothing to be seen, this says why
 // and gives nothing. An outfit's is loaded with the default outfit, which stays for as long as it does.
 bool character_load(const char *path, const Character *defaults, Character *character, Reason *why);
+// The same from a whole file of the default outfit that lies in memory, such as within another, and stays with whoever has it.
+bool character_take(const uint8_t *file, size_t size, Character *character, Reason *why);
 void character_free(Character *character);
 
-// Whether that section of a part is ever seen, and whether anything of the part is: in a fight, or out of one.
-bool section_is_seen(const Part *part, const Section *section, bool fights);
-bool part_is_seen(const Part *part, bool fights);
+// What is seen besides what always is: any of these together.
+typedef enum SeenToo {
+    SEEN_IN_FIGHT = 1,
+    SEEN_CAT = 2,  // the one in their own model
+} SeenToo;
 
-// Whether it is seen with its bones there: one that is seen in a fight alone is not while none of them has any size.
-bool part_is_there(const Part *part, const Matrix *places, bool fights);
+// Whether that section of a part is ever seen, and whether anything of the part is, with these seen too.
+bool section_is_seen(const Part *part, const Section *section, uint32_t too);
+bool part_is_seen(const Part *part, uint32_t too);
+bool character_has_cat(const Character *character);  // in their own model
+
+// Whether it is seen with its bones there, if the clip has it seen now: one that is not always seen is not while none of them has any size.
+bool part_is_there(const Part *part, bool seen, const Matrix *places, uint32_t too);
 
 // Whether any shape is of that part, and a copy of the part's vertices, shifted by so much of each of the character's shapes.
 bool part_has_shapes(const Character *character, uint32_t part);

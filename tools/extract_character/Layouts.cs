@@ -1,6 +1,6 @@
 // Reads those of the game's objects that AnimeStudio does not: by a layout, which names what is in them one after the other. A layout is words:
 //     f a number, i a whole one, s a short one, n one of a byte, b a switch, t a text, r what it refers to, | up to the next multiple of 4 bytes;
-//     C a number that changes, K a curve alone, G a colour that changes;
+//     C a number that changes, K a curve alone, G a colour that changes, S how it does so along a line alone;
 //     f3 three of them, f:length one that is asked for by that name, All[ ... ] a list.
 // The game has some things in two layouts: a word with + before it is only in the newer one, with - only in the older one.
 using System;
@@ -72,7 +72,7 @@ static partial class ExtractCharacter
             return by is >= 0 and <= 3 ? new(by, most, by == 3 ? least : most, by is 1 or 2 ? high : Array.Empty<Key>(), by == 2 ? low : Array.Empty<Key>()) : throw Wrong("a number in it changes in no way that is known");
         }
 
-        Shades Gradient()
+        public Shades Gradient()
         {
             var colours = Enumerable.Range(0, 8).Select(_ => Numbers(4)).ToArray();
             var times = Enumerable.Range(0, 16).Select(_ => (ushort)Short() / 65535f).ToArray();
@@ -134,7 +134,7 @@ static partial class ExtractCharacter
         {
             'f' => raw.Number(), 'i' => raw.Whole(), 's' => (int)raw.Short(), 'n' => (int)raw.Byte(), 't' => raw.Text(), 'r' => raw.Reference(),
             'b' => raw.Byte() is var x && (x <= 1 || name == null) ? (int)x : throw Wrong($"{name} is neither on nor off"),
-            'C' => raw.Changes(), 'K' => raw.Curve(), 'G' => raw.Tints(),
+            'C' => raw.Changes(), 'K' => raw.Curve(), 'G' => raw.Tints(), 'S' => raw.Gradient(),
             _ => throw new ArgumentException($"no such word in a layout: {kind}"),
         };
 
@@ -147,6 +147,7 @@ static partial class ExtractCharacter
         public Changing Changes(string name) => (Changing)named[name];
         public Key[] Curve(string name) => (Key[])named[name];
         public Tint Tint(string name) => (Tint)named[name];
+        public Shades Shades(string name) => (Shades)named[name];
         public Held[] List(string name) => (Held[])named[name];
     }
 
@@ -165,7 +166,7 @@ static partial class ExtractCharacter
         b:Sheet | i:sheet_of i:sheet_by f C:picture C:first_picture f2 i:across i:down i:rows i f:rounds i2 Sprites[ r ] f:flip_u f:flip_v
         b:Pushed | C:push C:push_y C:push_z C:orbit C:orbit_y C:orbit_z C:middle_x C:middle_y C:middle_z C:away C:times b:pushed_on_stage |
         b:Carried | i:carried_how C:carried
-        b:Force | C3 b2 |
+        b:Force | C:force_x C:force_y C:force_z b2 |
         b:Wind | C i2 Winds[ r ]
         b:Slowed | C3 C:fastest b:slowed_apart b:slowed_on_stage b2 | f:damp C:drag
         b:Noise | C:noise C2 b:noise_apart | f:often b:noise_damped | i:octaves f:octave_weaker f:octave_finer i C:noise_flows C3 b:noise_mapped |
@@ -175,7 +176,7 @@ static partial class ExtractCharacter
         b:Fades_by_speed | G f2
         b:Strikes | i2 f b3 | r6 C3 f3 i3 f b3 |
         b:Triggers | r6 i4 f
-        b:Children | Born[ r i2 f ]
+        b:Children | Borne[ r:borne i2 f ]
         b:Lamps | f +f r b4 | C2 i
         b:Ribbon | i:ribbon_of f:ribbon_share C:ribbon f:ribbon_least i:ribbon_painted i f b:ribbon_on_stage b:ribbon_dies b:ribbon_as_wide b:ribbon_by_size
             b:ribbon_coloured b2 b:ribbon_fixed | G:ribbon_fades C:ribbon_width G:ribbon_colour

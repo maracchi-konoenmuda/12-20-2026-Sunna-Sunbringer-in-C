@@ -5,7 +5,7 @@
 #include <string.h>
 
 // At a scale of 1.
-enum { MARGIN = 12, PADDING = 9, INSIDE = 178, HIGH = 25, GAP = 4, HEADING = 17, BETWEEN_GROUPS = 7, SIDE = 9, KEY_GAP = 6 };
+enum { MARGIN = 12, PADDING = 9, INSIDE = 178, WIDER = 250, HIGH = 25, GAP = 4, HEADING = 17, BETWEEN_GROUPS = 7, SIDE = 9, KEY_GAP = 6 };
 static const float kLabelSize = 12.5f, kKeySize = 10.5f, kHeadingSize = 11;
 
 void controls_add(Controls *controls, const char *group, const char *label, Key key, Deed deed, const Clip *clip)
@@ -55,9 +55,13 @@ static Room room_for(int closeness, int width, float scale)
         room.heading = room.heading * 5 / 6;
     }
     if (closeness > 1) {  // and wider, but the greater half of the window stays free
-        int widest = width * 9 / 20 - 2 * (room.margin + room.padding);
-        room.gap = room.between_groups = scaled_to(2, scale);
+        int widest = width * 9 / 20 - 2 * (room.margin + room.padding), wider = scaled_to(WIDER, scale);
+        if (closeness == 2 && wider < widest)
+            widest = wider;
         room.inside = widest > room.inside ? widest : room.inside;
+    }
+    if (closeness > 2) {
+        room.gap = room.between_groups = scaled_to(2, scale);
         room.without_keys = true;
     }
     return room;
@@ -107,7 +111,7 @@ void controls_lay_out(Controls *controls, int width, int height, float scale, bo
     do {  // closer together, they may do with one column
         room = room_for(closeness, width, scale);
         columns = place(controls, height, &room);
-    } while (columns > 1 && ++closeness < 3);
+    } while (columns > 1 && ++closeness < 4);
     int right = room.margin + room.padding + (hidden ? 0 : room.inside), bottom = 0;
     for (int i = 0; i < controls->count; i++) {
         Control *control = &controls->all[i];

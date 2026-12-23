@@ -91,11 +91,17 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
         if (!form_create(them->form_files[i], them))
             name_by_file(them->form_files[i], &them->forms[them->form_count - 1].name);
     put_in_turn(them);
+    cat_create(them->game_data.file, &them->outfits[0].character, &them->cat);
+    if (cat_can_come(&them->cat) && !pose_create(&them->cat.file.character, &them->cat_then)) {
+        somebody_refuse(them, "there is no memory for it.");
+        return false;
+    }
+    const Character *cat = cat_can_come(&them->cat) ? &them->cat.file.character : nullptr;
     size_t largest = 0;
     for (int i = 0; i < them->outfit_count; i++) {
         const Outfit *outfit = &them->outfits[i];
-        if (outfit_can_be_worn(outfit) && recording_size(&outfit->character) > largest)
-            largest = recording_size(&outfit->character);
+        if (outfit_can_be_worn(outfit) && recording_size(&outfit->character, cat) > largest)
+            largest = recording_size(&outfit->character, cat);
     }
     if (!replay_create(largest, &them->replay)) {
         somebody_refuse(them, "there is no memory for it.");
@@ -103,12 +109,18 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
     }
     backdrop_load(them->game_data.file, &them->backdrop, &them->no_backdrop);
     effects_create(them->game_data.file, somebody_name(them), &them->effects);
+    if (cat)
+        effects_create_beside(&them->effects, cat, &them->cat_effects);
     return true;
 }
 
 void somebody_free(Somebody *them)
 {
+    seen_free(&them->effects_seen);
+    effects_free(&them->cat_effects);
     effects_free(&them->effects);
+    pose_free(&them->cat_then);
+    cat_free(&them->cat);
     backdrop_free(&them->backdrop);
     replay_free(&them->replay);
     for (int i = them->outfit_count; i-- > 0;)  // a default one after the others, as they have much of it
@@ -191,16 +203,6 @@ void somebody_change(Somebody *them, Outfit *outfit)
     somebody_show(them);
 }
 
-void somebody_wait(Somebody *them, int64_t microseconds)
-{
-    effects_wait(&them->effects, &them->worn->playing, microseconds);
-    if (!them->leaving)
-        return;
-    playing_wait(&them->leaving->playing, microseconds);
-    if (playing_has_left(&them->leaving->playing))
-        them->leaving = nullptr;
-}
-
 static void take_now(Somebody *them)
 {
     playing_take(&them->worn->playing, &them->worn->pose);
@@ -212,7 +214,7 @@ void somebody_record(Somebody *them)
 {
     if (them->replay.looking)  // then their poses are those of another moment
         take_now(them);
-    replay_record(&them->replay, &them->worn->playing, &them->worn->pose);
+    replay_record(&them->replay, &them->worn->playing, &them->worn->pose, &them->cat);
     if (them->leaving)
         recording_add_beside(&them->replay.recording, &them->leaving->playing, &them->leaving->pose);
 }
@@ -225,6 +227,75 @@ static Outfit *outfit_of(Somebody *them, const Character *character)
     return outfit;
 }
 
+uint32_t somebody_seen_too(const Somebody *them, const Playing *playing)
+{
+    return (playing_fights(playing) ? SEEN_IN_FIGHT : 0) | (playing_shows_cat(playing) && cat_can_come(&them->cat) && !them->cat.hidden ? SEEN_CAT : 0);
+}
+
+const Pose *somebody_cat(const Somebody *them)
+{
+    if (them->cat.hidden || !cat_seen(&them->cat_seen))
+        return nullptr;
+    return them->replay.looking ? &them->cat_then : &them->cat.pose;
+}
+
+static Acts cat_acts(const Cat *cat, const CatNow *now, const Pose *pose, int64_t time)
+{
+    Acts acts = {.time = time, .character = &cat->file.character, .came = now->came, .seen = cat_seen(now)};
+    if (now->there) {
+        acts.doing = now->doing;
+        acts.spot = now->spot;
+        acts.places = pose->places;
+    }
+    return acts;
+}
+
+static void tell_cat_effects(Somebody *them)
+{
+    cat_wait(&them->cat, &them->worn->playing);
+    Acts acts = cat_acts(&them->cat, &them->cat.now, &them->cat.pose, them->worn->playing.time);
+    effects_note(&them->cat_effects, &acts);
+}
+
+// The viewer was held up for long: after so many microseconds what they were at is over, and before the last so many nothing began that is still seen.
+static const int64_t kSettled = 21 * 1000000;
+
+void somebody_wait(Somebody *them, int64_t microseconds)
+{
+    Playing *playing = &them->worn->playing;
+    int64_t passed = 0;
+    tell_cat_effects(them);  // something else may have been asked of them
+    do {
+        int64_t left = microseconds - passed, now = effects_due_in(&them->cat_effects, cat_due_in(&them->cat, playing, left));
+        if (passed > kSettled && left > 2 * kSettled)
+            now = left - kSettled;
+        effects_wait(&them->effects, playing, now);
+        tell_cat_effects(them);
+        passed += now;
+    } while (passed < microseconds);
+    if (!them->leaving)
+        return;
+    playing_wait(&them->leaving->playing, microseconds);
+    if (playing_has_left(&them->leaving->playing))
+        them->leaving = nullptr;
+}
+
+const EffectsSeen *somebody_show_effects(Somebody *them, const Eye *eye)
+{
+    const Replay *replay = &them->replay;
+    Acts acts = effects_acts(them->seen);
+    acts.time = replay->looking ? replay->at : acts.time;
+    seen_forget(&them->effects_seen);
+    effects_show(&them->effects, &acts, eye, &them->effects_seen);
+    acts = cat_acts(&them->cat, &them->cat_seen, replay->looking ? &them->cat_then : &them->cat.pose, acts.time);
+    if (acts.places)
+        acts.seen *= 1 - cat_left_out(&them->cat.file.character, replay->looking ? &them->cat_then : &them->cat.pose, false, eye->at);
+    them->cat_effects.off = them->effects.off || them->cat.hidden;
+    effects_show(&them->cat_effects, &acts, eye, &them->effects_seen);
+    seen_put_in_order(&them->effects_seen);
+    return &them->effects_seen;
+}
+
 void somebody_show(Somebody *them)
 {
     Replay *replay = &them->replay;
@@ -234,12 +305,15 @@ void somebody_show(Somebody *them)
         const Character *beside = recording_outfit_beside(&replay->recording, replay->at);
         them->beside = beside ? outfit_of(them, beside) : nullptr;
         them->seen_beside = beside ? recording_take_beside(&replay->recording, replay->at, &them->beside->pose) : nullptr;
+        them->cat_seen = recording_take_cat(&replay->recording, replay->at, &them->cat.file.character, &them->cat_then);
     } else {
         them->shown = them->worn;
         them->seen = &them->worn->playing;
         them->beside = them->leaving;
         them->seen_beside = them->beside ? &them->beside->playing : nullptr;
         take_now(them);
+        cat_wait(&them->cat, &them->worn->playing);  // what is asked of them may have it go, though no time has passed
+        them->cat_seen = them->cat.now;
     }
     outside_moved(&them->shown->outside);
 }

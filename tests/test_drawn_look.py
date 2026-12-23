@@ -152,6 +152,26 @@ class EveryValueCounts(DrawnLook):
             with self.subTest(changed=changed):
                 self.assertGreater(len(self.differ(before, self.whole(textures, **changed))), 5)
 
+    def test_what_shines_by_itself_and_only_where_the_texture_says(self):
+        half, black = (texture(bytes([0, 0, 0, 255, red, 0, 0, 255]), 2, 1, made_up.RGBA8) for red in (255, 0))
+        shines = dict(shines_where=5, shines=(0.5, 0.5, 0.5))
+        before = self.whole([*self.TEXTURES, half])
+        found = self.differ(before, self.whole([*self.TEXTURES, half], **shines))
+        self.assertGreater(len(found), 500)
+        self.assertLess(len(found), 0.9 * math.pi * 45 ** 2, "it shines where the texture is black too")
+        self.assertEqual(self.differ(before, self.whole([*self.TEXTURES, black], **shines)), [])
+        self.assertEqual(self.differ(before, self.whole([*self.TEXTURES, half], shines=(0.5, 0.5, 0.5))), [], "it shines where nothing says so")
+
+    def test_a_light_along_its_edges_that_is_its_own(self):
+        """It takes the place of the other, all round alike, whatever the light."""
+        before, own = self.whole(edge=(0, 0, 0)), self.whole(edge=(0, 1, 0))
+        self.assertGreater(len(self.differ(self.whole(), before)), 5, "the other is still there")
+        greener = [(x, y) for x, y in self.differ(before, own) if own.pixel(x, y)[1] > before.pixel(x, y)[1] + 6]
+        for x, y in greener:
+            self.assertTrue(40 < math.hypot(x - 120, y - 120) < 50, (x, y))
+        around = {round(math.degrees(math.atan2(y - 120, x - 120)) / 45) % 8 for x, y in greener}
+        self.assertEqual(around, set(range(8)))
+
     def test_what_is_marked_on_the_vertices(self):
         before = self.whole()
         for what, marks in (("outline", (60, 128, 0, 0)), ("hair", (255, 128, 32, 0)), ("how far the light goes round", (255, 128, 0, 255))):

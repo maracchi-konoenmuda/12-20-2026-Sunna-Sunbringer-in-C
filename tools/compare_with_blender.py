@@ -2,7 +2,8 @@
 
     python tools/compare_with_blender.py CHARACTER[.OUTFIT] MODEL.fbx BLENDER.exe CLIP.anim[+OVER.anim]...
 
-CHARACTER is the name of a file in assets/characters, without its ending, and so is CHARACTER.OUTFIT. MODEL.fbx is the same figure and each CLIP.anim one of its
+CHARACTER is the name of a file in assets/characters, without its ending, and so is CHARACTER.OUTFIT; CHARACTER.cat is their cat, which is in assets/cats,
+and is compared as seen from the bone that all of it hangs from, as its clips take it somewhere. MODEL.fbx is the same figure and each CLIP.anim one of its
 clips, under the game's name for it: one that stays in its place, as the viewer takes the way out of those that go somewhere. Both are taken out of the game by another program (AnimeStudio exports them), so that the two have
 little in common but the game. OVER.anim is an outfit's own clip, which the game lays over the other for what only that outfit has. At moments throughout each clip, most of them between two of its frames, it says by how much the bones
 lie apart, by how much the box round each part differs, and by how much the shapes of the face do. It fails if a bone or a box is more
@@ -19,6 +20,7 @@ bone was as the part was hung on it is not where it stands in the model then. Su
 import json
 import math
 import pathlib
+import struct
 import subprocess
 import sys
 import tempfile
@@ -77,16 +79,25 @@ def bag_for(thing, name):
 
 def play(armature, tracks, rate):
     '''Keys the clip onto the model; gives how many of what it moves were found.'''
-    found, bag = set(), bag_for(armature, "bones")
-    for bone in armature.data.bones:
-        path, at = [], bone
+    found, bags = set(), {armature: bag_for(armature, "bones")}
+    above, at = [], armature  # she has her bones right below the whole of her; the cat has another in between, and in Blender that is a thing of its own, as the armature is
+    while at.parent:
+        above, at = [at] + above, at.parent
+    for n, bone in [*enumerate(above, 1)] + [(0, bone) for bone in armature.data.bones]:
+        path, at = [], None if n else bone
         while at:
             path, at = [at.name] + path, at.parent
-        moved = zlib.crc32("/".join([armature.name] + path).encode())
+        moved = zlib.crc32("/".join([thing.name for thing in (above[:n] if n else above)] + path).encode())
         if moved not in tracks:
             continue
         found.add(moved)
-        back = (bone.parent.matrix_local.inverted() @ bone.matrix_local if bone.parent else bone.matrix_local).inverted()
+        if n:
+            back, posed, start = Matrix(), bone, ""
+            bag = bags.setdefault(bone, None) or bag_for(bone, bone.name)
+            bags[bone] = bag
+        else:
+            back = (bone.parent.matrix_local.inverted() @ bone.matrix_local if bone.parent else bone.matrix_local).inverted()
+            posed, start, bag = armature.pose.bones[bone.name], f'pose.bones["{bone.name}"].', bags[armature]
         rows, last = [], None
         keys = tracks[moved]
         for (_, x, y, z), (_, i, j, k, w), (_, a, b, c) in zip(keys["Position"], keys["Rotation"], keys["Scale"], strict=True):
@@ -97,10 +108,10 @@ def play(armature, tracks, rate):
             last = turn
             rows.append([*place, *turn, *size])
         frames = [key[0] * rate for key in keys["Position"]]
-        armature.pose.bones[bone.name].rotation_mode = "QUATERNION"
+        posed.rotation_mode = "QUATERNION"
         for n, (what, index) in enumerate([("location", i) for i in range(3)] + [("rotation_quaternion", i) for i in range(4)] +
                                           [("scale", i) for i in range(3)]):
-            put(bag, f'pose.bones["{bone.name}"].{what}', index, frames, [row[n] for row in rows])
+            put(bag, start + what, index, frames, [row[n] for row in rows])
     for thing in bpy.context.scene.objects:
         if thing.type != "MESH" or not thing.data.shape_keys:
             continue
@@ -185,11 +196,24 @@ def report_of(path):
     return dict(line.split(": ", 1) for line in path.read_text(encoding="utf-8").splitlines())
 
 
+def cat_alone(character, folder):
+    """Lays the character's file that lies in the cat's (src/cat_file.h) where the viewer finds it as somebody of their own."""
+    file = (ROOT / "assets" / "cats" / f"{character}.cat").read_bytes()
+    calls, leaves = struct.unpack_from("<2I", file, 20)
+    (folder / "characters").mkdir()
+    (folder / "characters" / "cat.character").write_bytes(file[32 + 160 * calls + 16 * leaves:])
+
+
 def run_viewer(character, folder, script):
     character, _, outfit = character.partition(".")
+    if outfit == "cat":
+        character, outfit = "cat", ""
+        assets = folder
+    else:
+        assets = ROOT / "assets"
     (folder / "script.txt").write_text(script)
     (folder / "choices.txt").write_text(f"outfit of {character}: {outfit.replace('-', ' ') or 'Default'}\n")
-    subprocess.run([ROOT / "build" / "sunna_viewer.exe", "--script", "script.txt", "--processor", "--character", character, "--choices", "choices.txt"],
+    subprocess.run([ROOT / "build" / "sunna_viewer.exe", "--script", "script.txt", "--processor", "--character", character, "--assets", assets, "--choices", "choices.txt"],
                    cwd=folder, check=True)
 
 
@@ -230,8 +254,14 @@ def boxes_of(ours, start):
     return {name[len(start):-6]: numbers(value) for name, value in ours.items() if name.startswith(start) and name.endswith(" fills")}
 
 
-def compare(ours, theirs):
-    """The most by which each kind of thing differs, and what it is that does: bones, boxes round what does not swing of the parts, and shapes."""
+def compare(ours, theirs, goes):
+    """The most by which each kind of thing differs, and what it is that does: bones, boxes round what does not swing of the parts, and shapes. Of who goes somewhere in
+    their clips all is seen from the bone that the others hang from."""
+    if goes:
+        first = next(name[5:] for name in ours if name.startswith("bone "))
+        way = [b - a for a, b in zip(numbers(ours[f"bone {first}"]), theirs["bones"][first])]
+        theirs = {**theirs, "bones": {name: [x - by for x, by in zip(at, way)] for name, at in theirs["bones"].items()},
+                  **{kind: {name: [x - by for x, by in zip(box, way * 2)] for name, box in theirs[kind].items()} for kind in ("boxes", "still")}}
     left_out = swung(ours, theirs)
     bones = {name[5:]: numbers(value) for name, value in ours.items() if name.startswith("bone ")}
     boxes, still = boxes_of(ours, "part "), boxes_of(ours, "still of ")
@@ -239,6 +269,7 @@ def compare(ours, theirs):
     missing = (bones.keys() - theirs["bones"].keys()) | (boxes.keys() - theirs["boxes"].keys()) | (shapes.keys() - theirs["shapes"].keys())
     if missing or not bones or not boxes:
         sys.exit(f"Blender's model lacks {', '.join(sorted(missing)) or 'everything'}.")
+    theirs = {**theirs, **{kind: {name: box for name, box in theirs[kind].items() if name in boxes} for kind in ("boxes", "still")}}  # what is put away in that clip is not seen
     if still.keys() != theirs["still"].keys():
         sys.exit(f"Only one of the two has something that does not swing of {', '.join(sorted(still.keys() ^ theirs['still'].keys()))}.")
     return (max((math.dist(at, theirs["bones"][name]), name) for name, at in bones.items() if name not in left_out),
@@ -253,8 +284,10 @@ def main():
     files = {pathlib.Path(given.split("+")[0]).stem: [pathlib.Path(path) for path in given.split("+")] for given in sys.argv[4:]}
     with tempfile.TemporaryDirectory(prefix="sunna compare ") as name:
         folder = pathlib.Path(name)
+        if character.endswith(".cat"):
+            cat_alone(character[:-4], folder)
         clips, reports = in_viewer(character, files, folder)
-        (folder / "asked.json").write_text(json.dumps({"clips": clips, "shown": reports[0]["shown parts"].split(", ")}))
+        (folder / "asked.json").write_text(json.dumps({"clips": clips, "shown": sorted({part for report in reports for part in report["shown parts"].split(", ")})}))
         (folder / "read.py").write_text(IN_BLENDER, encoding="utf-8")
         said = subprocess.run([blender, "-b", "--factory-startup", "--python-exit-code", "1", "--python", folder / "read.py", "--",
                                model, folder / "asked.json", folder / "blender.json"], capture_output=True, text=True, errors="replace")
@@ -266,7 +299,7 @@ def main():
     for clip in clips:
         mine, reports = reports[:len(clip["moments"])], reports[len(clip["moments"]):]
         other, theirs = theirs[:len(mine)], theirs[len(mine):]
-        worst = [max(kind) for kind in zip(*map(compare, mine, other, strict=True))]
+        worst = [max(kind) for kind in zip(*(compare(*both, character.endswith(".cat")) for both in zip(mine, other, strict=True)))]
         (bone, of_bone), (box, of_box), (shape, of_shape) = worst
         parts, still, whole = other[0]["boxes"], other[0]["still"], other[0]["whole"]
         good = good and still and bone <= MOST and box <= MOST and shape <= MOST_OF_A_SHAPE

@@ -176,7 +176,7 @@ static partial class ExtractCharacter
     // ---- The controller: where one clip is left for another ----
 
     // How the game compares a number with a condition's (AnimatorConditionMode, and the game's own 9).
-    const int If = 1, IfNot = 2, Greater = 3, Less = 4, NotEqual = 7, AtLeast = 9;
+    const int If = 1, IfNot = 2, Greater = 3, Less = 4, Equal = 6, NotEqual = 7, AtLeast = 9;
 
     // What a condition of the controller asks of the one who drives them: for which wishes it holds, and from which frame of the clip they
     // are in to which, and after how many frames in it.
@@ -185,16 +185,20 @@ static partial class ExtractCharacter
         public int When = All, First, Last = int.MaxValue, Played, Pressed;
     }
 
-    static void Ask(Asks asks, string what, int mode, float than, bool inFight)
+    static void Ask(Asks asks, string what, int mode, float than, bool inFight, PressedKey key)  // null for no key
     {
+        if (inFight && keys.Any(k => k.Says(what)))
+        {
+            bool so = key?.Says(what) ?? false;
+            int number = so ? 1 : 0;
+            if (!(mode switch { If => so, IfNot => !so, Equal => number == than, NotEqual => number != than, _ => throw Wrong($"the controller asks {what} by {mode}") }))
+                asks.When = 0;
+            if (mode == If && what == key?.Pulls) asks.Pressed = key.Press;
+            return;
+        }
         if (inFight && neverSo.IsMatch(what))
         {
             if (mode is not (IfNot or NotEqual)) asks.When = 0;
-            return;
-        }
-        if (inFight && mode == If && presses.TryGetValue(what, out int press))
-        {
-            asks.Pressed |= press;
             return;
         }
         int Unless(int wishes) => mode == If ? wishes : mode == IfNot ? All & ~wishes : throw Wrong($"the controller asks {what} by {mode}");
@@ -242,28 +246,34 @@ static partial class ExtractCharacter
         var states = machine.m_StateConstantArray;
         string StateName(uint state) => state < states.Count ? named(states[(int)state].m_NameID) : null;
         int DrivenOf(string state) => state == null ? -1 : clips.FindIndex(c => c.Clip.Fights == inFight && c.Name == (alike.GetValueOrDefault(state) ?? state));
-        Asks AsksOf(IEnumerable<ConditionConstant> conditions)
+        Asks AsksOf(IEnumerable<ConditionConstant> conditions, PressedKey key)
         {
             var asks = new Asks();
-            foreach (var c in conditions) Ask(asks, named(c.m_EventID), (int)c.m_ConditionMode, c.m_EventThreshold, inFight);
+            foreach (var c in conditions) Ask(asks, named(c.m_EventID), (int)c.m_ConditionMode, c.m_EventThreshold, inFight, key);
             return asks;
         }
         // Where a selector (the way into or out of a group of states) takes them for that wish and that key; -1 for nowhere they are driven.
-        int Selected(uint selector, int wish, int pressed)
+        int Selected(uint selector, int wish, PressedKey key)
         {
             foreach (var t in machine.m_SelectorStateConstantArray[(int)selector - 30000].m_TransitionConstantArray)
-                if (AsksOf(t.m_ConditionConstantArray) is var asks && (asks.When & wish) != 0 && (asks.Pressed & ~pressed) == 0)
-                    return t.m_Destination >= 30000 ? Selected(t.m_Destination, wish, pressed) : DrivenOf(StateName(t.m_Destination));
+                if ((AsksOf(t.m_ConditionConstantArray, key).When & wish) != 0)
+                    return t.m_Destination >= 30000 ? Selected(t.m_Destination, wish, key) : DrivenOf(StateName(t.m_Destination));
             return -1;
         }
 
         var crossings = new List<Crossing>();
         void Add(int from, TransitionConstant t)
         {
+            AddFor(from, t, null);
+            if (inFight) foreach (var key in keys) AddFor(from, t, key);
+        }
+        void AddFor(int from, TransitionConstant t, PressedKey key)
+        {
             var leaves = clips[from];
             bool goesOn = t.m_DestinationState >= 30000;
             if (!goesOn && DrivenOf(StateName(t.m_DestinationState)) < 0) return;
-            var asks = AsksOf(t.m_ConditionConstantArray);
+            var asks = AsksOf(t.m_ConditionConstantArray, key);
+            if (key != null && asks.Pressed == 0) return;  // it does not take that key
             if (inFight) asks.When &= ToStand | Moving;  // there they turn round where they stand by no clip
             if (t.m_UseFrameCount && t.m_TotalFramesSrc != 0 && t.m_TotalFramesSrc != leaves.Frames)
                 throw Wrong($"the controller has {t.m_TotalFramesSrc} frames of {leaves.Name}, its clip {leaves.Frames}");
@@ -285,7 +295,8 @@ static partial class ExtractCharacter
             for (int wish = 1; wish <= All; wish <<= 1)
                 if ((asks.When & wish) != 0)
                 {
-                    int there = goesOn ? Selected(t.m_DestinationState, wish, asks.Pressed) : DrivenOf(StateName(t.m_DestinationState));
+                    int there = goesOn ? Selected(t.m_DestinationState, wish, key) : DrivenOf(StateName(t.m_DestinationState));
+                    if (there >= 0 && key?.Leads != null) there = DrivenOf(key.Leads);
                     if (there >= 0) to[wish] = there;
                 }
             foreach (int there in to.Values.Distinct())
@@ -296,6 +307,7 @@ static partial class ExtractCharacter
                 float start = t.m_AutoTransitionOffset ? t.m_AutoTransitionOffsetValue * t.m_AutoTransitionOffsetRatio * lengthTo
                     : t.m_UseFrameCount ? t.m_TransitionOffsetCount / enters.Clip.Rate : t.m_TransitionOffset * lengthTo;
                 float by = t.m_AutoTransitionOffset ? t.m_AutoTransitionOffsetRatio * lengthTo / lengthFrom : 0;
+                if (key?.Leads != null) start = by = 0;
                 float blend = t.m_HasFixedDuration ? t.m_TransitionDuration : t.m_TransitionDuration * lengthFrom;
                 int when = to.Where(x => x.Value == there).Sum(x => x.Key);
                 var crossing = new Crossing(from, first, last, asks.Played, when, asks.Pressed, there, exits, start, by, blend);

@@ -81,6 +81,15 @@ static inline Quaternion turn_about(Vector axis)
     return (Quaternion){axis.x * by, axis.y * by, axis.z * by, cosf(angle / 2)};
 }
 
+// So much of the second instead of the first, from 0 to 1; of two turns, the short way round.
+static inline Vector mixed_vector(Vector a, Vector b, float share) { return sum(a, scaled(from_to(a, b), share)); }
+static inline Quaternion mixed_turn(Quaternion a, Quaternion b, float share)
+{
+    float sign = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1.0f : 1.0f, rest = 1 - share;
+    share *= sign;
+    return whole((Quaternion){a.x * rest + b.x * share, a.y * rest + b.y * share, a.z * rest + b.z * share, a.w * rest + b.w * share});
+}
+
 // What first does second and then first.
 static inline Matrix combined(const Matrix *first, const Matrix *second)
 {

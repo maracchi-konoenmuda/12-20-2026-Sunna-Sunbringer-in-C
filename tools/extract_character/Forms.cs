@@ -20,7 +20,7 @@ static partial class ExtractCharacter
     static readonly (string Clip, string From, string To)[] changes = { ("UI_EtoS2", "Sunbringer", "Lindverne"), ("UI_S2toD", "Lindverne", "Sunbringer") };
 
     // A character, or a form of theirs, with all her outfits; nothing of it is written yet.
-    sealed record Taken(string Wanted, string Called, string Path, Figure Figure, List<Clip> Clips, byte[] Body, List<Outfit> Outfits);
+    sealed record Taken(string Wanted, string Called, string Path, Figure Figure, List<Clip> Clips, byte[] Body, List<Outfit> Outfits, Cat Cat);
 
     // One that cannot be taken is left out, if there is no file of her yet. If there is, no file is changed.
     static List<Taken> FormsOf(Taken own, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
