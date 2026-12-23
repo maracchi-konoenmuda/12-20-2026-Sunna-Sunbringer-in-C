@@ -277,6 +277,14 @@ class Keys(Fighting):
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
                 self.assertEqual(self.report("now.txt")["clip"], clip)
 
+    def test_a_click_does_nothing_for_who_cannot_fight(self):
+        """Not even that what is paused goes on."""
+        for click in ("touch 240 100\n", "drag right 1 0\n"):
+            with self.subTest(click=click):
+                done = self.run_viewer(f"resize 480 360\npress Tab\nwait 0.5\npress Space\n{click}wait 0.5\nreport now.txt\n", "--window", character=walker())
+                self.assertEqual((done.returncode, done.stderr), (0, ""))
+                self.assertEqual(self.report("now.txt")["seen"], "paused, live")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -767,8 +767,8 @@ void viewer_release(Viewer *viewer, Key key)
 void viewer_press_mouse(Viewer *viewer, Button button)
 {
     Press press = act_mouse_asks(button);
-    if (!viewer->takes_mouse || !press || !somebody_is_there(&viewer->them))
-        return;
+    if (!viewer->takes_mouse || !press || !somebody_is_there(&viewer->them) || !driving_answers(&viewer->them.worn->character, press))
+        return;  // as a key that has no button does nothing
     act(viewer, press);
     remember(viewer);
     follow_clip(viewer);
