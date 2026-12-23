@@ -522,10 +522,10 @@ class LindvernesOutfits(HerOutfits):
 
 @unittest.skipUnless(any(FOLDER.glob("Campus-Lead.*.outfit")), "there is no game data of Campus Lead's outfits here")
 class CampusLeadsOutfits(HerOutfits):
-    """All of the above for Sunbringer's other form. She has no dances either. Moonlit has a clip of its own for the main page of the menus, a shorter one, which is played instead of the
+    """All of the above for Sunbringer's other form. She has one dance, which is Sunna's: two clips that go round stand for two here as well. Moonlit has a clip of its own for the main page of the menus, a shorter one, which is played instead of the
     default outfit's, and in which her weapon is not seen."""
     WHO = "Campus-Lead"
-    NOT_COMPARED = {"Moonlit": (1, 102, 60, 1479)}
+    NOT_COMPARED = {"Moonlit": (1, 103, 60, 1481)}  # two of them her hairpins in the dance
     MOOD = "press 3\n"
     CLIPS, PARTS, BONES = 115, 5, 110  # there are 121 clips and seven parts; and in her still faces and poses all of her hair and skirt swing: 60 bones
     NOT_THERE = {"Moonlit": 11}  # her wristbands and her collar

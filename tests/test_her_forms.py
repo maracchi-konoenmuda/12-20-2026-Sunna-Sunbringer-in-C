@@ -1,6 +1,7 @@
 """Sunbringer's forms: how the game has her and Lindverne change into one another, and what is Campus Lead's own. Only who has them can run these."""
 
 import math
+import statistics
 import subprocess
 import sys
 import unittest
@@ -139,6 +140,90 @@ class CampusLead(InHerRoom):
                     self.assertGreater(math.dist(low, high), 0.8, name)
                     self.assertLess(math.dist([(a + b) / 2 for a, b in zip(low, high)], of_the_body(report, "Pelvis")), 1.5, name)
             self.assertEqual(armed, self.ARMED[outfit], outfit)
+
+    @unittest.skipUnless((OWN / "Sunna.character").exists(), "there is no game data of Sunna here, whose dance it is")
+    def test_she_dances_sunnas_dance_on_key_1_as_sunna_does(self):
+        """The owner chose it (docs/adr/0005): the game has none for her. At 60 moments all through it, in both outfits, her head and hands are where Sunna's are as seen from the hips, and a ball of a foot
+        is over the same spot of the ground wherever Sunna's is down. Sunna's soles are 2.7 cm thicker: so much lower is all of her. Her sixth mood has the next key."""
+        film = "press 1\nwait 1\n" + "".join(f"report {i}.txt\nwait 0.2\n" for i in range(60))
+        (self.folder / "sunna.txt").write_text(f"resize 480 360\npress H\n{film}")
+        subprocess.run([VIEWER, "--script", "sunna.txt", "--processor", "--character", "Sunna"], cwd=self.folder, check=True, timeout=120)
+        sunna = [self.report(f"{i}.txt") for i in range(60)]
+        for outfit, wear in (("Default", ""), ("Moonlit", "press V\n")):
+            now, down = self.after(f"{self.BACK}{wear}{film}"), 0
+            self.assertEqual((now["character"], now["outfit"]), ("Campus Lead", outfit))
+            self.assertTrue(now["button Dance - Sunna's dance"].endswith(", key 1, on"))
+            self.assertIn(", key 2,", now["button Mood  \u00b7  hold to go on - Thinking"])
+            for i, hers in enumerate(sunna):
+                own = self.report(f"{i}.txt")
+                self.assertEqual((own["clip"], own["moment"]), (hers["clip"], hers["moment"]))
+                (ax, ay, az), (bx, by, bz) = of_the_body(hers, "Pelvis"), of_the_body(own, "Pelvis")
+                self.assertLess(math.dist((ax, ay - 0.027, az), (bx, by, bz)), 0.001)
+                for part, limit in (("Head", 0.001), ("L Hand", 0.007), ("R Hand", 0.007)):
+                    there, here = of_the_body(hers, part), of_the_body(own, part)
+                    self.assertLess(math.dist((there[0] - ax, there[1] - ay, there[2] - az), (here[0] - bx, here[1] - by, here[2] - bz)), limit, f"{outfit} {part} {hers['moment']}")
+                for ball in ("L Toe0", "R Toe0"):
+                    there, here = of_the_body(hers, ball), of_the_body(own, ball)
+                    if there[1] < 0.035:
+                        down += 1
+                        self.assertLess(math.dist((there[0], there[1] - 0.027, there[2]), here), 0.012, f"{outfit} {ball} {hers['moment']}")
+            self.assertGreater(down, 50)
+
+    @unittest.skipUnless((OWN / "Sunna.character").exists(), "there is no game data of Sunna here, whose dance it is")
+    def test_as_she_dances_skirt_and_wristbands_go_along_and_her_wrists_do_not_spin(self):
+        """At each of the 740 frames, in both outfits. Left to the settings alone the petals at her wrists hardly move and her skirt lets a lifted thigh through; and Sunna's hands flick over
+        so fast that on bare arms it looks as if the wrist went round. Nothing of it jumps, either: not from one frame to the next, nor where the dance begins again."""
+        def about(axis, along):
+            """That way without what of it goes along the axis."""
+            share = sum(a * b for a, b in zip(axis, along)) / sum(a * a for a in axis)
+            return [b - share * a for a, b in zip(axis, along)]
+
+        def between(a, b):
+            return [y - x for x, y in zip(a, b)]
+        petals = [f"Ctr_Cpl_{side}_Wristband_0{i}" for side in "LR" for i in range(1, 5)]
+        strips = {"Ctr_Cpl_F_Skirt_0": 4, **{f"Ctr_Cpl_{side}_Skirt{which}_0": last for side in "LR" for which, last in (("A", 4), ("B", 3), ("C", 3))}}
+        for outfit, wear in (("Default", ""), ("Moonlit", "press V\n")):
+            now = self.after(f"{self.BACK}{wear}press 1\nwait 12.6499\nreport ends.txt\nwait 0.0002\nreport begins.txt\n" + "".join(f"report {i}.txt\nwait 0.0166667\n" for i in range(745)))
+            self.assertEqual((now["character"], now["outfit"]), ("Campus Lead", outfit))
+            film = [{name: [float(x) for x in value.split()] for name, value in self.report(f"{i}.txt").items() if name.startswith(("bone ", "end of "))} for i in range(745)]
+            ends, begins = self.report("ends.txt"), self.report("begins.txt")
+            self.assertEqual([one["moment"].split()[-1] for one in (ends, begins)], ["1", "2"], (ends["moment"], begins["moment"]))  # before and after it begins again
+            for name in [name for name in ends if name.startswith("end of Ctr_Cpl_") and any(part in name for part in ("_Skirt", "_Hair", "_Wristband"))]:
+                self.assertLess(math.dist(*([float(x) for x in one[name].split()] for one in (ends, begins))), 0.001, f"{outfit}: {name}")
+            # A petal that does not move is always as far from the elbow, however the arm turns.
+            for petal in petals if outfit == "Default" else []:
+                far = [math.dist(at[f"end of {petal}"], at[f"bone Bip003 {petal[8]} Forearm"]) for at in film]
+                self.assertGreater(statistics.stdev(far), 0.006, petal)
+            # The back of her skirt lies on her as when she stands, or a little off as she leans and hops: it does not stand off her in a bump all the while.
+            self.after(f"{self.BACK}{wear}wait 1\nreport stands.txt\n")
+            stands = {name: [float(x) for x in value.split()] for name, value in self.report("stands.txt").items() if name.startswith("bone ")}
+            for strip in ("R_SkirtB", "R_SkirtC", "L_SkirtC", "L_SkirtB"):
+                off = [math.degrees(math.acos(-piece[1] / math.hypot(*piece))) for piece in (between(at[f"bone Ctr_Cpl_{strip}_01"], at[f"bone Ctr_Cpl_{strip}_02"]) for at in [stands, *film])]
+                self.assertLess(statistics.mean(off[1:]) - off[0], 15, f"{outfit}: {strip}")
+            nearest, furthest, spin = (1, ""), (0, ""), (0, "")
+            for frame, at in enumerate(film):
+                for strip, last in strips.items():
+                    line = [at[f"bone {strip}{i}"] for i in range(2, last + 1)] + [at[f"end of {strip}{last}"]]
+                    line += [[(x + y) / 2 for x, y in zip(a, b)] for a, b in zip(line, line[1:])]
+                    for side in "LR":
+                        hip, knee = at[f"bone Bip003 {side} Thigh"], at[f"bone Bip003 {side} Calf"]
+                        thigh = between(hip, knee)
+                        for place in line:
+                            if 0.2 < sum(a * b for a, b in zip(thigh, between(hip, place))) / sum(a * a for a in thigh) < 1:
+                                nearest = min(nearest, (math.hypot(*about(thigh, between(hip, place))), f"{outfit}, frame {frame}: {strip}, {side}"))
+                    if frame:
+                        hips, were = at["bone Bip003 Pelvis"], film[frame - 1]["bone Bip003 Pelvis"]
+                        end = f"end of {strip}{last}"
+                        furthest = max(furthest, (math.dist(between(hips, at[end]), between(were, film[frame - 1][end])), f"{outfit}, frame {frame}: {end}"))
+                for side in "LR" if frame else "":
+                    arm, hand, first, little = (f"bone Bip003 {side} {name}" for name in ("Forearm", "Hand", "Finger1", "Finger4"))
+                    axis = between(at[arm], at[hand])
+                    was, now_is = (about(axis, between(one[little], one[first])) for one in (film[frame - 1], at))
+                    turn = math.acos(max(-1, min(1, sum(a * b for a, b in zip(was, now_is)) / math.hypot(*was) / math.hypot(*now_is))))
+                    spin = max(spin, (math.degrees(turn), f"{outfit}, frame {frame}: {side}"))
+            self.assertGreater(nearest[0], 0.07, nearest)
+            self.assertLess(furthest[0], 0.04, furthest)
+            self.assertLess(spin[0], 19, spin)
 
 
 if __name__ == "__main__":
