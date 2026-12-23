@@ -25,7 +25,8 @@ static partial class ExtractCharacter
             for (int f = before; f <= after; f++)
             {
                 float open = wink[f < most ? before : after];
-                (share[f], furthest[f]) = (Math.Clamp((wink[f] - open) / (wink[most] - open), 0, 1), most);
+                // A lid that is shut furthest at the clip's last frame, or stays level to its end, has no way up again: it is shut.
+                (share[f], furthest[f]) = (wink[most] > open ? Math.Clamp((wink[f] - open) / (wink[most] - open), 0, 1) : 1, most);
             }
         }
         return (share, furthest);
