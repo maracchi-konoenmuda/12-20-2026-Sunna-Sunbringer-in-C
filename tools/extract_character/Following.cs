@@ -19,8 +19,9 @@ static partial class ExtractCharacter
 {
     // What a thing is like. A strand is short: each piece goes on from the one above, and only its ends keep out of the bodies, but not out of her arms, which go by too fast. Of what is long each
     // piece is drawn to how all of it hangs, or it would fly up in a turn and stay there, and it keeps out all along. The strips of a skirt lie side by side all round her: they keep out between
-    // one and the next as well. If it is tight they are lifted by what they lie on, and each stays about as far from the next as her animators had it.
-    enum Lies { Strand, Long, Ring, Tight }
+    // one and the next as well. If it is tight they are lifted by what they lie on, and each stays about as far from the next as her animators had it. Sunbringer's long hair is long as well, but lies on her skin,
+    // her clothes and her cape as they are drawn, and its ends are softer (LongHair.cs).
+    enum Lies { Strand, Long, Ring, Tight, OnHer }
 
     // Of which settings; how fast it is drawn back (1/s) and how much of its swinging on is taken, how much the air holds it (1/s), how it is drawn down as she leans (m/s2); how it lies, and how
     // far it keeps off a body, beyond what the settings say (m). What none of these names is left to swing by its settings: it is small, or her animators hardly moved it,
@@ -34,8 +35,8 @@ static partial class ExtractCharacter
         ("^Sunbringer_Cope2$", 9, .55f, .6f, 14, Lies.Long, .01f),
         ("^Sunbringer_(StringB2?|CopeString)$", 16, .75f, 1.5f, 22, Lies.Long, 0),
         ("^Sunbringer_CopeF$", 28, .65f, 2.7f, 25, Lies.Strand, 0),
-        ("^Sunbringer_HairB$", 14, .6f, .6f, 24, Lies.Long, 0),
-        ("^Sunbringer_HairB2$", 13, .75f, .8f, 18, Lies.Long, 0),
+        ("^Sunbringer(Moonlit)?_HairB$", 15, .38f, .35f, 9, Lies.OnHer, .012f),
+        ("^Sunbringer(Moonlit)?_HairB2$", 27, .38f, .35f, 9, Lies.OnHer, .012f),
         ("^Sunbringer_(Hair(F|Side|Side3)|Ear)$", 32, .95f, 1.4f, 21, Lies.Strand, 0),
         ("^Sunbringer_(Collar|LegStar)$", 28, .95f, 1.7f, 19, Lies.Strand, 0),
         ("^SunbringerMoonlit_Skirt$", 16, .85f, .8f, 22, Lies.Tight, .012f),
@@ -72,11 +73,14 @@ static partial class ExtractCharacter
         public Vector3 Place, Tip, At, Speed, Goal;  // where it hangs on its parent, and its end as it sees it; that on the stage, and where it is drawn to
         public Quaternion Rest, Round, Held, Leans;  // how it is turned as she stands; how it is on the stage, and how it would be if nothing swung; how its parent is as she stands
         public float Length, Thick, Furthest;
+        public float Drawn, Weight;                  // how fast it is drawn back; and how it sinks if its end is higher than it is drawn to be (m/s2), for what lies on her (LongHair.cs)
+        public float Elastic;                        // the game's own number for how much it goes back to the pose
         public Vector3 Outwards, Hinge;              // for a tight skirt: which way is away from the middle of her, and the line about which it is lifted that way; as its parent sees them
         public Hanging With;                         // the one that it lies on, if it is pushed off her only as that is
         public Led Led;                              // where it is drawn to at each frame, if that is not as she stands (LedByLegs.cs)
         public Vector3 Whole;                        // where its end is if it is as large as it was built
         public List<(int Bone, Vector3 A, float ThickA, Vector3 B, float ThickB)> Bodies;
+        public Hanging Copy() => (Hanging)MemberwiseClone();
     }
 
     // What hangs on the figure by those settings: each bone after what it hangs on.
@@ -133,6 +137,7 @@ static partial class ExtractCharacter
                     Bone = bone, Parent = parents[bone], Above = above, GoesOn = within && (above.Tip - pose.Place[bone]).Length() < 1e-4f, Depth = within ? above.Depth + 1 : 0, Strip = within ? above.Strip : strips++, Kind = kind,
                     Place = pose.Place[bone], Tip = tip, Whole = tip, Rest = pose.Turn[bone], Leans = parents[bone] < 0 ? new(0, 0, 0, 1) : pose.Round[parents[bone]], At = pose.At[bone] + Turned(pose.Round[bone], tip),
                     Length = tip.Length(), Thick = end.Radius, Furthest = follows[kind].Lies == Lies.Tight ? tightFurthest : end.Furthest, Bodies = bodies,
+                    Drawn = follows[kind].Drawn, Elastic = end.ToPose,
                 });
             }
         }
@@ -175,7 +180,7 @@ static partial class ExtractCharacter
     {
         var spots = new List<Spot>();
         void Add(Hanging of, params (Hanging, float)[] ends) => spots.Add(new() { Of = of, Ends = ends, Deep = new float[of.Bodies.Count] });
-        foreach (var h in all.Where(h => follows[h.Kind].Lies != Lies.Tight))
+        foreach (var h in all.Where(h => follows[h.Kind].Lies is not (Lies.Tight or Lies.OnHer)))
         {
             Add(h, (h, 1));
             if (follows[h.Kind].Lies == Lies.Strand) continue;
@@ -280,6 +285,9 @@ static partial class ExtractCharacter
         return follows[h.Kind].Lies != Lies.Strand ? h.Held : Unit(Both(round[h.Parent], h.Rest));
     }
 
+    // From where a bone is turned to where its end is, the shortest way. A piece of what lies on her goes on from the one above, for it may turn far; else it is from how it is drawn to be.
+    static Quaternion TurnsFrom(Hanging h, Quaternion rest, Quaternion[] round) => follows[h.Kind].Lies == Lies.OnHer ? Unit(Both(round[h.Parent], h.Rest)) : rest;
+
     // Turns each bone to where its end was moved to, and has it end as far away as it is long.
     static void Straighten(List<Hanging> all, Vector3[] at, Quaternion[] round, bool goals)
     {
@@ -297,6 +305,8 @@ static partial class ExtractCharacter
             var (wanted, now) = (Turned(rest, h.Tip), h.At - begins);
             if (goals) h.Goal = begins + wanted;
             now = now.Length() < 1e-6f ? wanted : now;
+            rest = TurnsFrom(h, rest, round);
+            wanted = Turned(rest, h.Tip);
             float off = MathF.Acos(Math.Clamp(Dot(Unit(wanted), Unit(now)), -1, 1));
             var by = Between(wanted, now);
             if (off > h.Furthest)  // not further than the settings have it
@@ -312,9 +322,10 @@ static partial class ExtractCharacter
 
     // How each of those bones is turned, as seen from its parent, at each frame of a clip that goes round. The figure's other bones are given: where on the stage, and how turned.
     // After so many frames as "count" says the clip is where it began; there can be another frame behind that, which is never seen.
-    static Quaternion[][] Following(List<Hanging> all, List<Spot> spots, (Vector3[] At, Quaternion[] Round)[] frames, int count, float rate)
+    static Quaternion[][] Following(List<Hanging> all, List<Spot> spots, (Vector3[] At, Quaternion[] Round)[] frames, int count, float rate, KeptOff off = null)
     {
-        float step = 1 / (rate * stepsAFrame);
+        int steps = off == null ? stepsAFrame : stepsOnHer;
+        float step = 1 / (rate * steps);
         var ties = Enumerable.Range(0, follows.Length).Where(k => follows[k].Lies == Lies.Tight).SelectMany(k => SideBySide(all, k)).ToList();
         void Lead(int f, float share)
         {
@@ -346,34 +357,42 @@ static partial class ExtractCharacter
             {
                 written[r][f] = all.Select(h => Unit(Both(Back(h.Above?.Round ?? frames[f].Round[h.Parent]), h.Round))).ToArray();
                 if (f == count) break;
-                for (int s = 1; s <= stepsAFrame; s++)
+                for (int s = 1; s <= steps; s++)
                 {
-                    float share = (float)s / stepsAFrame;
+                    float share = (float)s / steps;
                     var at = frames[f].At.Zip(frames[f + 1].At, (a, b) => a + (b - a) * share).ToArray();
                     var round = frames[f].Round.Zip(frames[f + 1].Round, (a, b) => Mixed(a, b, share)).ToArray();
                     var was = all.Select(h => h.At).ToArray();
                     Lead(f, share);
                     foreach (var h in all.Where(h => h.With == null))
                     {
-                        var (_, drawn, calmed, air, down, _, _) = follows[h.Kind];
+                        var (drawn, (_, _, calmed, air, down, _, _)) = (h.Drawn, follows[h.Kind]);
                         var begins = Hangs(h, at, round);
                         var rest = Drawn(h, round);
                         var goal = begins + Turned(rest, h.Tip);
                         var goes = (goal - h.Goal) * (1 / step);
                         var leans = Turned(Both(round[RootOf(h).Parent], Back(RootOf(h).Leans)), new(0, -1, 0));  // where what is down as she stands has gone
-                        h.Speed = (h.Speed + ((goal - h.At) * (drawn * drawn) + goes * (2 * calmed * drawn) + (new Vector3(0, -1, 0) - leans) * down) * step)
+                        h.Speed = (h.Speed + ((goal - h.At) * (drawn * drawn) + goes * (2 * calmed * drawn) + (new Vector3(0, -1, 0) - leans) * down - up * (h.Weight * MathF.Max(Unit(h.At - begins).Y - Unit(goal - begins).Y, 0))) * step)
                             * (1 / (1 + step * (2 * calmed * drawn + air) + step * step * drawn * drawn));
                         h.At += h.Speed * step;
                         h.Goal = goal;
                         // The next one hangs on where this one is now.
                         var now = h.At - begins;
-                        h.Round = Unit(Both(Between(goal - begins, now), rest));
+                        var from = TurnsFrom(h, rest, round);
+                        h.Round = Unit(Both(Between(off == null ? goal - begins : Turned(from, h.Tip), now), from));
                         h.At = begins + Unit(now) * h.Length;
                         (at[h.Bone], round[h.Bone]) = (begins, h.Round);
                     }
+                    var free = all.Select(h => h.At).ToArray();
                     for (int time = 0; time < times; time++)
                     {
                         foreach (var spot in spots) KeepOut(spot, at, round, false);
+                        if (off != null)
+                        {
+                            if (time % 4 == 0) off.Meet(f, f + 1, share, at, round);
+                            else off.Again(at, round);
+                            off.Push();
+                        }
                         foreach (var (a, b) in ties)
                         {
                             var way = b.At - a.At;
@@ -382,24 +401,25 @@ static partial class ExtractCharacter
                         }
                         Straighten(all, at, round, false);
                     }
-                    for (int i = 0; i < all.Count; i++) all[i].Speed = (all[i].At - was[i]) * (1 / step);
+                    for (int i = 0; i < all.Count; i++) all[i].Speed = off == null ? (all[i].At - was[i]) * (1 / step) : Checked((free[i] - was[i]) * (1 / step), (all[i].At - free[i]) * (1 / step));
                 }
             }
         }
 
         // The last round ends where it began: that is how the one before it ended.
         var (last, before) = (written[^1], written[^2]);
-        for (int f = count - joined; f <= count; f++)
-            last[f] = last[f].Zip(before[f], (a, b) => Mixed(a, b, 1 - Fading(f, count - joined, count))).ToArray();
+        int over = off == null ? joined : joinedOnHer;
+        for (int f = count - over; f <= count; f++)
+            last[f] = last[f].Zip(before[f], (a, b) => Mixed(a, b, 1 - Fading(f, count - over, count))).ToArray();
         // Where a strip slips off a leg it does so within a frame or two: evened out, nothing jumps.
         Quaternion Evened(int f, int k)
         {
             var (of, sum) = (last[f % count][k], new Quaternion(0, 0, 0, 0));
-            float over = follows[all[k].Kind].Lies == Lies.Long ? slipsLong : slips;
-            for (int i = -(int)(2.7f * over); i <= 2.7f * over; i++)
+            float wide = off != null ? slipsOnHer : (follows[all[k].Kind].Lies == Lies.Long ? slipsLong : slips);
+            for (int i = -(int)(2.7f * wide); i <= 2.7f * wide; i++)
             {
                 var q = last[((f + i) % count + count) % count][k];
-                float weight = MathF.Exp(-i * i / (2 * over * over)) * (of.X * q.X + of.Y * q.Y + of.Z * q.Z + of.W * q.W < 0 ? -1 : 1);
+                float weight = MathF.Exp(-i * i / (2 * wide * wide)) * (of.X * q.X + of.Y * q.Y + of.Z * q.Z + of.W * q.W < 0 ? -1 : 1);
                 sum = new(sum.X + q.X * weight, sum.Y + q.Y * weight, sum.Z + q.Z * weight, sum.W + q.W * weight);
             }
             return Unit(sum);
@@ -407,6 +427,16 @@ static partial class ExtractCharacter
         last = Enumerable.Range(0, frames.Length).Select(f => Enumerable.Range(0, all.Count).Select(k => Evened(Math.Min(f, count), k)).ToArray()).ToArray();
         if (last.Any(turns => turns.Any(q => !float.IsFinite(q.X + q.Y + q.Z + q.W)))) throw Wrong("what hangs on her was led nowhere");
         return last;
+    }
+
+    // A speed after something came in the way and pushed so fast: what goes against the push is stopped, and no more is taken on. So an arm lifts what hangs, and does not throw it.
+    static Vector3 Checked(Vector3 speed, Vector3 pushed)
+    {
+        float far = pushed.Length();
+        if (far < 1e-6f) return speed;
+        var way = pushed * (1 / far);
+        float along = Dot(speed, way);
+        return speed + way * MathF.Max(MathF.Min(far, -along), 0);
     }
 
     static Hanging RootOf(Hanging h) => h.Above == null ? h : RootOf(h.Above);

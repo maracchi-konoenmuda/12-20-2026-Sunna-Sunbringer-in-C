@@ -10,7 +10,7 @@
 //   - Her hands turn less far about the forearm, and not as fast: on bare arms the flick of the other's hands looks as if the wrist went round (Following.cs).
 //   - The other's eyes are shut in a way that does not suit every face: Lindverne shuts hers as in a mood of her own (BorrowedFace.cs).
 //   - Sunbringer's two straps are taken off while she dances. The game never does that: the owner chose it.
-//   - What the clip moves of the other's hair and clothes has no place on her. How her own hair, skirt and wristbands go along is worked out (Following.cs).
+//   - What the clip moves of the other's hair and clothes has no place on her. How her own hair, skirt and wristbands go along is worked out (Following.cs), and how Sunbringer's long hair lies on her (LongHair.cs).
 //     What only another outfit of hers has is left still, and so swings by the game's settings, as it does in nearly all her clips. But Sunbringer's skirt in Moonlit goes as her animators
 //     had it in clips of her own, wherever her thighs are much the same (LedByLegs.cs).
 //   - The other has no such bones for her chest as Sunbringer and Lindverne. How that goes along by them and gives way to an arm is worked out, and where it cannot, her elbow goes outwards
@@ -343,7 +343,7 @@ static partial class ExtractCharacter
         if (chests.Count > 0)
             ChestGoesAlong(chests, BodyFor(to, new Posed(to, toParents), chests, legs), to, toParents, frames, arms, new[] { "L", "R" }.Select(x => Bones($"Skn_{x}_ForeArm_Twist02, Skn_{x}_ForeArm_Twist03")).ToArray(), round, clip.Rate);
         // What an outfit alone has, as Moonlit Sunbringer's skirt, is worked out for that one. What of it hangs on something that goes along already swings from there, as the tips of Lindverne's tails.
-        var alone = hanging.Where(h => !hangs.ContainsKey(ownNames[RootOf(h).Bone])).ToList();
+        var alone = hanging.Where(h => follows[h.Kind].Lies != Lies.OnHer && !hangs.ContainsKey(ownNames[RootOf(h).Bone])).ToList();
         if (alone.Count > 0)
         {
             var body = frames.Select(f =>
@@ -356,6 +356,22 @@ static partial class ExtractCharacter
             foreach (var h in alone) h.Led = led.GetValueOrDefault(h.Bone);
             var turns = Following(alone, spots.Where(s => alone.Contains(s.Of)).ToList(), body, round, clip.Rate);
             for (int k = 0; k < alone.Count; k++) hangs[ownNames[alone[k].Bone]] = new(PlacesOf(alone[k], alone, turns), turns.Select(t => t[k]).ToArray(), alone[k].Led?.Size);
+        }
+        // Her long hair lies on all of that.
+        var hair = hanging.Where(h => follows[h.Kind].Lies == Lies.OnHer).ToList();
+        if (hair.Count > 0)
+        {
+            foreach (var h in hair) hangs.Remove(ownNames[h.Bone]);
+            var all = Enumerable.Range(0, clip.Frames).Select(f =>
+            {
+                (she.Place, she.Turn, she.Size) = ((Vector3[])frames[f].Place.Clone(), (Quaternion[])frames[f].Turn.Clone(), (Vector3[])frames[f].Size.Clone());
+                for (int i = 0; i < same.Length; i++)
+                    if (hangs.TryGetValue(ownNames[i], out var its)) (she.Place[i], she.Turn[i], she.Size[i]) = (its.Place[Math.Min(f, its.Place.Length - 1)], its.Turn[f], its.Size == null ? she.Size[i] : its.Size[f]);
+                she.Follow();
+                return ((Vector3[])she.At.Clone(), (Quaternion[])she.Round.Clone(), she.Size);
+            }).ToArray();
+            var turns = HairOnHer(hair, to, toParents, all, round, clip.Rate);
+            for (int k = 0; k < hair.Count; k++) hangs[ownNames[hair[k].Bone]] = new(PlacesOf(hair[k], hair, turns), turns.Select(t => t[k]).ToArray(), null);
         }
 
         var tracks = new List<Track>();

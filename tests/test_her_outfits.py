@@ -239,7 +239,7 @@ class HerOutfits(HiddenRun):
         """Each is picked in turn, and changed into the outfit in the midst of it. Her body, face and hair are where they were; and her shoulders go with
         her arms: of what a clip keys nothing is lost only because the default outfit has no use for it. But in the clips that an outfit has of its own
         instead, as its list says, her body is otherwise too; and in a dance that was worked out for
-        each outfit, chest and elbows, but not her hands. And what only an outfit with clips of its own has is keyed in each clip but those of
+        each outfit, chest and elbows and Sunbringer's long hair, but not her hands. And what only an outfit with clips of its own has is keyed in each clip but those of
         which its list says that nothing moves it.
 
         What is not compared is counted, so that it cannot grow unseen: those clips, which are found in the outfits' files and not only by what the list
@@ -490,8 +490,8 @@ class HerOutfits(HiddenRun):
 class SunbringersOutfits(HerOutfits):
     """All of the above for her. Two clips that go round stand for the dances here, though she has one, which is Sunna's: in the first of them all of her hair swings."""
     WHO = "Sunbringer"
-    WORKED_OUT = HerOutfits.BY_ITS_CLOTHES
-    NOT_COMPARED = {"Moonlit": (2, 24, 52, 1192)}  # 24 of them those of her chest and elbows in the dance
+    WORKED_OUT = {dance: f"{those}|_[BLR]_Hair_D_" for dance, those in HerOutfits.BY_ITS_CLOTHES.items()}  # her long hair too: it lies on her clothes, and on a cape in one of them
+    NOT_COMPARED = {"Moonlit": (2, 24, 53, 1221)}  # in the dance 24 of them those of her chest and elbows, and 29 her long hair
     NOT_THERE = {"Moonlit": 104}
     OF_ITS_OWN_PARTS = {"Moonlit": 4}
     SEEN_IN_ALL = {"Sunbringer_Body_3", "Sunbringer_Eyebrow", "Sunbringer_Face", "Sunbringer_Hair", "Sunbringer_HairShadow"}

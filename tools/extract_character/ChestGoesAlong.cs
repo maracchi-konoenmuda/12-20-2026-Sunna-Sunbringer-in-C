@@ -211,7 +211,8 @@ static partial class ExtractCharacter
     // An arm's point that is in her: how deep, which way is out, and at which triangle, by a share of its corners.
     readonly record struct Within(int Arm, int Point, Vector3 Place, float Deep, Vector3 Out, int Triangle, Vector3 Share);
 
-    static Body BodyFor(Figure figure, Posed built, List<Chest> chests, int[][] legs)
+    // All that is seen of a figure, and three points of each triangle.
+    static (Skin Skin, int[] Faces) SkinOf(Figure figure)
     {
         var (bones, weights, seen, faces) = (new List<int>(), new List<float>(), new List<Vector3>(), new List<int>());
         foreach (var part in figure.Parts.Where(p => p.Shown))
@@ -233,28 +234,30 @@ static partial class ExtractCharacter
             }
             faces.AddRange(mesh.m_Indices.Select(i => first + (int)i));
         }
-        var body = new Body { Skin = new() { Bones = bones.ToArray(), Weights = weights.ToArray(), Seen = seen.ToArray(), Count = bones.Count / 4 } };
+        return (new() { Bones = bones.ToArray(), Weights = weights.ToArray(), Seen = seen.ToArray(), Count = bones.Count / 4 }, faces.ToArray());
+    }
+
+    // How much of each point the bones carry whose names are of that kind.
+    static float[] CarriedBy(Skin skin, string[] names, string pattern)
+    {
+        var those = names.Select(n => Regex.IsMatch(n, pattern)).ToArray();
+        return Enumerable.Range(0, skin.Count).Select(i => Enumerable.Range(4 * i, 4).Sum(k => those[skin.Bones[k]] ? skin.Weights[k] : 0)).ToArray();
+    }
+
+    static Body BodyFor(Figure figure, Posed built, List<Chest> chests, int[][] legs)
+    {
+        var (whole, faces) = SkinOf(figure);
+        var body = new Body { Skin = whole };
         var names = figure.Bones.Select(NameOf).ToArray();
-        float[] CarriedBy(string pattern)
-        {
-            var those = names.Select(n => Regex.IsMatch(n, pattern)).ToArray();
-            return Enumerable.Range(0, body.Skin.Count).Select(i => Enumerable.Range(4 * i, 4).Sum(k => those[bones[k]] ? weights[k] : 0)).ToArray();
-        }
+        float[] CarriedBy(string pattern) => ExtractCharacter.CarriedBy(whole, names, pattern);
         var (torso, chest) = (CarriedBy("_Chest|Spine|Neck$|_Pelvis|Pelvis$"), CarriedBy("_Chest_Cj_"));
         built.Follow();
         var places = Enumerable.Range(0, body.Skin.Count).Select(i => body.Skin.At(i, built.At, built.Round, built.Size)).ToArray();
-        body.Torso = Enumerable.Range(0, faces.Count / 3).Select(t => new[] { faces[3 * t], faces[3 * t + 1], faces[3 * t + 2] })
+        body.Torso = Enumerable.Range(0, faces.Length / 3).Select(t => new[] { faces[3 * t], faces[3 * t + 1], faces[3 * t + 2] })
             .Where(t => t.All(i => torso[i] > .5f) && Cross(places[t[1]] - places[t[0]], places[t[2]] - places[t[0]]).Length() > 1e-9f).SelectMany(t => t).ToArray();
         body.OfChest = Enumerable.Range(0, body.Torso.Length / 3).Select(t => (chest[body.Torso[3 * t]] + chest[body.Torso[3 * t + 1]] + chest[body.Torso[3 * t + 2]]) / 3).ToArray();
 
-        // A triangle is seen if what is a little outside of it is outside of her, by how far all the others go round it, and what is a little inside is not.
-        body.Outer = new bool[body.Torso.Length / 3];
-        Parallel.For(0, body.Outer.Length, t =>
-        {
-            var (a, b, c) = (places[body.Torso[3 * t]], places[body.Torso[3 * t + 1]], places[body.Torso[3 * t + 2]]);
-            var (middle, off) = ((a + b + c) * (1 / 3f), Unit(Cross(b - a, c - a)) * .004f);
-            body.Outer[t] = GoesRound(middle + off, places, body.Torso) < .5f && GoesRound(middle - off, places, body.Torso) > .5f;
-        });
+        body.Outer = SeenFromOutside(places, body.Torso);
 
         var arms = new[] { "L", "R" }.Select(x => CarriedBy($"^Bip[0-9]+ {x} (UpperArm|Forearm|Hand|Finger)|_{x}_(UpArm|ForeArm|Forearm|Elbow)")).ToArray();
         var upper = CarriedBy("UpperArm$|_UpArm");
@@ -267,6 +270,19 @@ static partial class ExtractCharacter
         var sees = Back(built.Round[body.Spine]);
         (body.Ahead, body.Aside, body.Up) = (Turned(sees, ahead), Turned(sees, Cross(up, ahead)), Turned(sees, up));
         return body;
+    }
+
+    // Which triangles of a surface are seen from outside, and do not lie under others: what is a little outside of one is outside of her, by how far all the others go round it, and what is a little inside is not.
+    static bool[] SeenFromOutside(Vector3[] places, int[] faces)
+    {
+        var outer = new bool[faces.Length / 3];
+        Parallel.For(0, outer.Length, t =>
+        {
+            var (a, b, c) = (places[faces[3 * t]], places[faces[3 * t + 1]], places[faces[3 * t + 2]]);
+            var (middle, off) = ((a + b + c) * (1 / 3f), Unit(Cross(b - a, c - a)) * .004f);
+            outer[t] = GoesRound(middle + off, places, faces) < .5f && GoesRound(middle - off, places, faces) > .5f;
+        });
+        return outer;
     }
 
     // Leaves out what is neither her torso nor an arm.

@@ -40,6 +40,7 @@ from the list as she stands. Then a small yellow tag is seen on Tea Break's apro
 
 **In Sunna's dance as Sunbringer and her forms do it,** hair, skirt, cape and wristbands go by keys that are not the game's: how they go along was worked out here (`docs/adr/0005-campus-lead-dances-sunnas-dance.md`, `0006-sunbringer-and-lindverne-dance-it-too.md`).
 So do the bones of her chest and Lindverne's, for which Sunna has none (`tools/extract_character/ChestGoesAlong.cs`).
+Sunbringer's long hair is kept off her and her cape as they are drawn, and has keys of its own in Moonlit (`tools/extract_character/LongHair.cs`).
 Sunbringer's skirt and belt in Moonlit go by the animators' keys for moments of other clips at which her thighs are much the same. What hangs on them, the strap at its side and the loose end of the belt, swings by the game's settings there as in her own clips.
 
 **The game swings on top of what is keyed**: its settings say that they start from the clip's pose (`SupplyAnim: ByAnimPose`). Here that is left out, by the rule
@@ -99,7 +100,7 @@ Of Sunbringer's not used, and why. The tool says which of her clothes has which 
 
 | In the file | Why not |
 |---|---|
-| `ColPrevCloth` | one cloth lies on another: straps and hair on her cape, one half of the cape on the other, and in Moonlit her hair and belt on another. Here each keeps out of her body only, so in the six clips above they may pass through one another |
+| `ColPrevCloth` | one cloth lies on another: straps and hair on her cape, one half of the cape on the other, and in Moonlit her hair and belt on another. Here each keeps out of her body only, so in the six clips above they may pass through one another. In Sunna's dance her long hair does lie on her cape: that is worked out as her file is made (`tools/extract_character/LongHair.cs`), and not by these numbers |
 | `ColWithScene`, `PlaneCollider` | the ground and walls of the game's scenes, and a plane to keep out of. Her cape may dip into the ground where it swings |
 | `Lift`, `Drag`, `Enlarge` | how the air bears it, and a number for enlarging: units not known |
 | `CurvLimit`, `VSmooth`, `Resample` | how far a line may bend, a smoothing, and points between the bones: by which measure is not known |

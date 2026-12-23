@@ -22,7 +22,7 @@ turned about the same axes, so a limb of theirs goes the way hers does.
   for Sunbringer and 1.8 cm for Lindverne. The heel is never lower than the ball.
 - **Hands meet where her own arms bring them together**, and are as much further apart as her hands are larger. Else they would go into
   one another. For who is as large as Sunna they meet where hers do.
-- **What is long is drawn to how all of it hangs**: cape, long hair, and the ends of the bow at Lindverne's back, which in Moonlit are her
+- **What is long is drawn to how all of it hangs**: cape, Lindverne's long hair, and the ends of the bow at Lindverne's back, which in Moonlit are her
   two tails. If each piece only went on from the one above, as a short lock does, a cape flew up in a turn and stayed there. It keeps off
   the floor.
 - **Their hands turn less far at the wrist** than Sunna's, as Campus Lead's do.
@@ -48,7 +48,15 @@ turned about the same axes, so a limb of theirs goes the way hers does.
   out by 14 cm at 1.5 seconds, so that this arm differs from Sunna's by up to 35 degrees; elsewhere it is 5 cm at most. How deep an arm is in them is seen from the skins as they are drawn, so
   each outfit has its own keys for chest and arms.
 - **How softly each thing follows** was found as for Campus Lead: by letting it follow her in clips of her own, and holding that against the
-  animators' keys.
+  animators' keys. Sunbringer's long hair is the exception:
+- **Sunbringer's long hair is loose, and swings on.** At first it was drawn to how all of it hangs like the cape, so strongly that it swung as one stiff piece: its pieces bent against one another by 5 degrees on the mean, and as she walks by 14,
+  as she runs by 18. The owner wished for more recoil and less of a pull straight down, as in her combat clips. In those it bends by 27 degrees in the attacks and by 21 as she comes to rest after them, and there it swings to and fro at 6 to 8 radians a
+  second with little to calm it; and the game's settings let no weight pull it down (`GravityRescale` is 0). So here it is calmed and pulled down little too, and the ends are drawn back more slowly than the roots, as the game's settings have it (`Elastic`).
+  How much of all this it has is ours: it bends by 16 to 17 degrees, no more than when she runs, as the owner's ticket asks. For that it had to be drawn back twice as fast as in her combat clips. Its pieces turn against one another by some 200 degrees a second:
+  66 before, 113 as she walks, 225 as she comes to rest after an attack, 312 as she runs.
+- **It keeps out of her and of her cape.** The game's settings name no body for it in the default outfit, only that it lies on the cape (`ColPrevCloth`). It went 3 to 4 cm into a shoulder or an arm, and right through the cape. In her own clips her
+  animators let it do neither. So it is held off her skin, her clothes and the outside of the cape, all as they are drawn. An arm that comes up lifts it and does not throw it, and what is lifted sinks down again.
+  How it goes round her arms is ours. In Moonlit she has no cape and another jacket, so there her hair has keys of its own.
 
 ## Left still
 
@@ -61,6 +69,10 @@ turned about the same axes, so a limb of theirs goes the way hers does.
 
 - What holds Lindverne's hair, and what else only Moonlit has, as in their own clips. On Sunbringer that is the strap at the side of her skirt and the loose end of the belt, which go along with what
   they hang on; and the links at her chest and neck and what is on her boots, which no clip of the game moves either.
+
+## Considered for Sunbringer's long hair
+
+- **As loose as in her combat clips**: tried, drawn back at 8 to 11 radians a second. It bends by 29 to 36 degrees, more than when she runs, and its ends fly up to half a metre over where her head begins.
 
 ## Considered for the skirt in Moonlit
 
@@ -76,7 +88,9 @@ turned about the same axes, so a limb of theirs goes the way hers does.
   Lindverne. That is mostly at 3.2 and 4.2 seconds, with the arm nearly straight: there the elbow has nowhere to go, and the bones are as far as they go in her clips. In those an upper arm is
   up to 3 to 5 cm in her.
 - Chest and elbows differ between the two outfits. So whoever changes the outfit in the midst of the dance sees them somewhere else at once, by up to 14 cm for Sunbringer's left elbow at 1.5 seconds.
-  Hair and cape are the same in both and follow the arms of the default outfit.
+  So does Sunbringer's long hair: its ends are 8 cm elsewhere on the mean, and up to 54 cm at 11.4 seconds. Lindverne's hair, and the cape, are the same in both and follow the arms of the default outfit.
+- The cape does not give way to Sunbringer's hair, which only lies on it. How her locks lie on one another is not looked at.
+- As she whirls round at 10.6 seconds, her hair streams out level with the top of her neck and comes down again within half a second.
 - As a foot comes down or leaves the ground it takes a few frames until its toes lie flat, or are bent as Sunna's again.
 - With the heel up, what is under the ball sinks in by up to 1 cm: a part of the sole goes along with the foot and not with the toes, as in their
   own clips: half as much as Lindverne just stands.
