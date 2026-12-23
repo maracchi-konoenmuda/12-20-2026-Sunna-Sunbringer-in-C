@@ -14,6 +14,7 @@ import math
 import os
 import pathlib
 import random
+import re
 import struct
 import subprocess
 import sys
@@ -39,26 +40,37 @@ def file_of(called):
 
 
 class Data:
-    """Of a character's file (src/character.h) what driving needs."""
+    """Of a character's file (src/character.h) what driving needs, and what the feet are like. An outfit's is read with that of the default outfit, which has the rest of its clips."""
 
-    def __init__(self, path):
+    def __init__(self, path, default=None):
         data = self.data = pathlib.Path(path).read_bytes()
         counts, at = struct.unpack_from("<7I", data, 152), 180
+        in_default = [[-1] * count for count in (counts[0], counts[1], counts[4], counts[5])]  # of each bone, texture, shape and clip which it is there
+        for which, numbers in enumerate(in_default if default else []):
+            in_default[which] = struct.unpack_from(f"<{len(numbers)}i", data, at)
+            at += 4 * len(numbers)
         self.bones = []  # name, parent, how it was built
         for _ in range(counts[0]):
             self.bones.append((self.words(at, 64), struct.unpack_from("<i", data, at + 64)[0], struct.unpack_from("<10f", data, at + 68)))
             at += 108
-        for _ in range(counts[1]):
+        for _ in range(in_default[1].count(-1)):
             at += 84 + (struct.unpack_from("<I", data, at + 80)[0] + 3) // 4 * 4
         at += 876 * counts[2]
+        self.parts = []  # whether it is shown, how many vertices and joints, and where they begin
         for _ in range(counts[3]):
+            shown, *numbers = struct.unpack_from("<3I", data, at + 64)
+            self.parts.append((shown == 1, *numbers, at + 112))  # what is seen in a fight alone is 2
             vertices, joints, indices, sections = struct.unpack_from("<4I", data, at + 68)
             at += 112 + 92 * vertices + 52 * joints + 4 * indices + 12 * sections
+        self.shapes = []  # what each is called
         for _ in range(counts[4]):
+            self.shapes.append(self.words(at, 64))
             at += 72 + 16 * struct.unpack_from("<I", data, at + 68)[0]
         self.clips = []
         for _ in range(counts[5]):
             at = self.read_clip(at)
+        for clip, which in zip(self.clips, in_default[3]):
+            clip["default"] = (default, default.clips[which], in_default[0], in_default[2]) if which >= 0 else None
         at += 12
         for _ in range(counts[6]):
             points, bodies, springs, sways = struct.unpack_from("<4I", data, at + 64)
@@ -92,9 +104,20 @@ class Data:
         self.clips.append(clip)
         return at
 
+    def carried(self):
+        """Of each point that is seen, the names of the bones that carry it."""
+        for shown, vertices, joints, at in self.parts:
+            bones = [self.bones[struct.unpack_from("<I", self.data, at + 92 * vertices + 52 * j)[0]][0] for j in range(joints)]
+            for vertex in range(at, at + 92 * vertices if shown else at, 92):
+                yield {bones[j] for j, weight in zip(struct.unpack_from("<4H", self.data, vertex + 28), struct.unpack_from("<4f", self.data, vertex + 36)) if weight > 0}
+
     def key(self, clip, moves, target, pose, numbers):
         """What a clip has of something at one of its poses; None if it has nothing of it."""
         at, keys = clip["tracks"].get((moves, target), (0, 0))
+        if not keys and clip["default"]:
+            default, there, bones, shapes = clip["default"]
+            which = (shapes if moves == 3 else bones)[target]
+            return default.key(there, moves, which, pose, numbers) if which >= 0 else None
         return struct.unpack_from(f"<{numbers}f", self.data, at + (0 if keys == 1 else pose) * 4 * numbers) if keys else None
 
 
@@ -109,20 +132,45 @@ def turned(q, v):
     return both(both(q, (*v, 0)), (-q[0], -q[1], -q[2], q[3]))[:3]
 
 
-def places(data, clip, pose, wanted):
-    """Where a clip has these bones at one of its poses, by their numbers, as its first bone has them stand and turned."""
+def matrix(place, turn, size):
+    """The first three rows of it, one after another, as matrix_of in src/pose.c has them."""
+    (px, py, pz), (x, y, z, w), (a, b, c) = place, turn, size
+    return ((1 - 2 * (y * y + z * z)) * a, 2 * (x * y - z * w) * b, 2 * (x * z + y * w) * c, px, 2 * (x * y + z * w) * a, (1 - 2 * (x * x + z * z)) * b, 2 * (y * z - x * w) * c, py,
+            2 * (x * z - y * w) * a, 2 * (y * z + x * w) * b, (1 - 2 * (x * x + y * y)) * c, pz)
+
+
+def posed(data, clip, pose, wanted):
+    """How a clip has these bones at one of its poses, by their numbers: as the viewer draws what hangs on them, which is with their sizes and with those of the bones above them (pose_place in
+    src/pose.c), and how turned. Without a clip: as they were built."""
     found = {}
 
     def of(bone):
-        if bone < 0:
-            return (0, 0, 0), (0, 0, 0, 1)
         if bone not in found:
             _, parent, built = data.bones[bone]
-            (x, y, z), turn = of(parent)
-            a, b, c = turned(turn, data.key(clip, 0, bone, pose, 3) or built[:3])
-            found[bone] = (x + a, y + b, z + c), both(turn, data.key(clip, 1, bone, pose, 4) or built[3:7])
+            place, turn, size = ((clip and data.key(clip, moves, bone, pose, last - first)) or built[first:last] for moves, first, last in ((0, 0, 3), (1, 3, 7), (2, 7, 10)))
+            own = matrix(place, turn, size)
+            if parent >= 0:
+                m, turned_by = of(parent)
+                own = tuple(m[row] * own[i] + m[row + 1] * own[4 + i] + m[row + 2] * own[8 + i] + (m[row + 3] if i == 3 else 0) for row in (0, 4, 8) for i in range(4))
+                turn = both(turned_by, turn)
+            found[bone] = own, turn
         return found[bone]
-    return {bone: of(bone)[0] for bone in wanted}
+    return {bone: of(bone) for bone in wanted}
+
+
+def drawn(data, clip, pose, wanted):
+    """The matrix that each of these bones moves what hangs on it by."""
+    return {bone: own for bone, (own, _) in posed(data, clip, pose, wanted).items()}
+
+
+def stands(data, clip, pose, wanted):
+    """Where a clip has these bones at one of its poses, and how turned."""
+    return {bone: (own[3::4], turn) for bone, (own, turn) in posed(data, clip, pose, wanted).items()}
+
+
+def places(data, clip, pose, wanted):
+    """Only where they are."""
+    return {bone: place for bone, (place, _) in stands(data, clip, pose, wanted).items()}
 
 
 def balls(data, clip):
@@ -138,6 +186,337 @@ def balls(data, clip):
                 bone = parent
             found[side].append(place)
     return found
+
+
+SOLE = 0.003  # metres: what is no higher than that over the lowest of a shoe is its sole
+
+
+def sole(data, side):
+    """The underside of a shoe, by the pose it was built in, which has it flat on the ground: that of its heel, and that of its front from the ball of the foot to the tip. Of each point which
+    bones carry it, how much each of them does, and where it is as that one sees it."""
+    foot, toes = data.legs[side][2:]
+    built, points = drawn(data, None, 0, (foot, toes)), []
+    for shown, vertices, joints, at in data.parts:
+        carried = {j: struct.unpack_from("<I12f", data.data, at + 92 * vertices + 52 * j) for j in range(joints if shown else 0)}
+        carried = {j: (bone, matrix) for j, (bone, *matrix) in carried.items() if bone in (foot, toes)}
+        for vertex in range(at, at + 92 * vertices if carried else at, 92):
+            joined = [(joint, weight) for joint, weight in zip(struct.unpack_from("<4H", data.data, vertex + 28), struct.unpack_from("<4f", data.data, vertex + 36)) if weight > 0]
+            if all(joint in carried for joint, _ in joined):
+                x, y, z = struct.unpack_from("<3f", data.data, vertex)
+                points.append(tuple((carried[joint][0], weight, tuple(m[i] * x + m[i + 1] * y + m[i + 2] * z + m[i + 3] for i in (0, 4, 8))) for joint, weight in joined for m in [carried[joint][1]]))
+    ankle, ball = built[foot][3::4], built[toes][3::4]
+    ahead = [ball[0] - ankle[0], ball[2] - ankle[2]]
+    long = math.hypot(*ahead)
+    places = {point: place_of(point, built) for point in points}
+    lowest = min(y for _, y, _ in places.values())
+    far = {point: ((x - ball[0]) * ahead[0] + (z - ball[2]) * ahead[1]) / long for point, (x, y, z) in places.items() if y < lowest + SOLE}
+    return [point for point in far if far[point] < min(far.values()) + 0.04], [point for point in far if far[point] > 0]
+
+
+def place_of(point, bones):
+    """Where a point is that is seen, by the matrices of the bones that carry it."""
+    px = py = pz = 0
+    for bone, weight, (x, y, z) in point:
+        m = bones[bone]
+        px += weight * (m[0] * x + m[1] * y + m[2] * z + m[3])
+        py += weight * (m[4] * x + m[5] * y + m[6] * z + m[7])
+        pz += weight * (m[8] * x + m[9] * y + m[10] * z + m[11])
+    return px, py, pz
+
+
+class Thighs:
+    """How far her thighs come through a cloth that hangs round them, whose bones have names of that kind. Each point of a thigh is looked for from the line between hip and knee, straight outwards:
+    the cloth has to be behind it. So has the middle of each triangle and of its sides. Only what lies under the cloth as she was built is looked at: her skin, and the shorts and straps on it."""
+
+    def __init__(self, data, cloth):
+        self.data, self.cloth, self.faces, self.under = data, [], [], ([], [])
+        for shown, vertices, joints, at in data.parts:
+            carried = [struct.unpack_from("<I12f", data.data, at + 92 * vertices + 52 * j) for j in range(joints)]
+            on, first = {}, len(self.cloth)  # of each point how much the cloth's bones do
+            of_thigh = {}  # and of which thigh it is, if of any
+            for i in range(vertices if shown else 0):
+                vertex = at + 92 * i
+                x, y, z = struct.unpack_from("<3f", data.data, vertex)
+                point, names = [], []
+                for j, weight in zip(struct.unpack_from("<4H", data.data, vertex + 28), struct.unpack_from("<4f", data.data, vertex + 36)):
+                    if weight > 0:
+                        bone, *m = carried[j]
+                        point.append((bone, weight, tuple(m[k] * x + m[k + 1] * y + m[k + 2] * z + m[k + 3] for k in (0, 4, 8))))
+                        names.append((data.bones[bone][0], weight))
+                self.cloth.append(point)
+                on[i] = sum(weight for name, weight in names if re.search(cloth, name))
+                for side in (0, 1):
+                    if not on[i] and sum(weight for name, weight in names if re.search(f"[ _]{'LR'[side]}[ _](Thigh|Pelvis)", name)) > 0.3:
+                        of_thigh[i] = side
+            indices, = struct.unpack_from("<I", data.data, at - 36)
+            faces = [*zip(*[iter(struct.unpack_from(f"<{indices}I", data.data, at + 92 * vertices + 52 * joints))] * 3)] if on else []
+            self.faces += [[first + i for i in face] for face in faces if max(map(on.get, face)) > 0.15]
+            middles = {tuple(sorted(those)) for face in faces for those in (face, face[:2], face[1:], face[::2])}
+            for those in [(i,) for i in of_thigh] + [those for those in middles if all(i in of_thigh for i in those)]:
+                self.under[of_thigh[those[0]]].append([(bone, weight / len(those), seen) for i in those for bone, weight, seen in self.cloth[first + i]])
+        for side in (0, 1):
+            self.under[side][:] = [point for point, far in zip(self.under[side], self.over(None, 0, side)) if 0 < far < 0.15]
+
+    def over(self, clip, pose, side):
+        """How far the cloth is outside each point; less than nought where that comes through it, and a metre where there is none."""
+        hip, knee = self.data.legs[side][:2]
+        used = sorted({i for face in self.faces for i in face})
+        bones = drawn(self.data, clip, pose, {hip, knee} | {bone for point in [*(self.cloth[i] for i in used), *self.under[side]] for bone, _, _ in point})
+        from_hip = bones[hip][3::4]
+        along = [b - a for a, b in zip(from_hip, bones[knee][3::4])]
+        along = [x / math.hypot(*along) for x in along]
+        across = [along[1], -along[0], 0]
+        across = [x / math.hypot(*across) for x in across]
+        third = [along[1] * across[2] - along[2] * across[1], along[2] * across[0] - along[0] * across[2], along[0] * across[1] - along[1] * across[0]]
+
+        def seen(point):
+            """How far down the thigh it is, in which direction from its line, and how far from that."""
+            way = [a - b for a, b in zip(place_of(point, bones), from_hip)]
+            down, x, y = (sum(a * b for a, b in zip(axis, way)) for axis in (along, across, third))
+            return down, math.atan2(y, x), math.hypot(x, y)
+        cloth, near = {i: seen(self.cloth[i]) for i in used}, {}
+        for face in self.faces:
+            corners = [cloth[i] for i in face]
+            angles = [corners[0][1] + math.remainder(corner[1] - corners[0][1], math.tau) for corner in corners]
+            corners = [(down, angle, far) for (down, _, far), angle in zip(corners, angles)]
+            for row in range(math.floor(min(c[0] for c in corners) * 50), math.floor(max(c[0] for c in corners) * 50) + 1):
+                for column in range(math.floor(min(angles) * 6), math.floor(max(angles) * 6) + 1):
+                    near.setdefault((row, column), []).append(corners)
+        found = []
+        for down, angle, far in map(seen, self.under[side]):
+            first = 1.0
+            for turn in (angle - math.tau, angle, angle + math.tau):
+                for (ax, ay, a), (bx, by, b), (cx, cy, c) in near.get((math.floor(down * 50), math.floor(turn * 6)), ()):
+                    whole = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+                    if whole:
+                        u, v = ((down - ax) * (cy - ay) - (cx - ax) * (turn - ay)) / whole, ((bx - ax) * (turn - ay) - (down - ax) * (by - ay)) / whole
+                        if u >= 0 and v >= 0 and u + v <= 1:
+                            first = min(first, a + u * (b - a) + v * (c - a) - far)
+            found.append(first)
+        return found
+
+
+class Arms:
+    """How deep her arms are in her, clothes and all. A point of an arm is in her if her torso goes round it. That takes long to add up: so it is only asked of points from which a line straight
+    ahead comes out of her once more often than it goes in, the deepest first. How deep one is, is how far it is to the nearest spot of what is seen of her from outside."""
+    TORSO, CHEST, ARM = "_Chest|Spine|Neck$|_Pelvis|Pelvis$", "_Chest_Cj_", "^Bip[0-9]+ [LR] (UpperArm|Forearm|Hand|Finger)|_[LR]_(UpArm|ForeArm|Forearm|Elbow)"
+    CELL = 0.02  # metres
+
+    def __init__(self, data):
+        self.data, points, faces, seen = data, [], [], {}
+        names = [name for name, _, _ in data.bones]
+        of_torso, of_chest, of_arm = ([re.search(pattern, name) is not None for name in names] for pattern in (self.TORSO, self.CHEST, self.ARM))
+        for shown, vertices, joints, at in data.parts:
+            carried, first = [struct.unpack_from("<I12f", data.data, at + 92 * vertices + 52 * j) for j in range(joints)], len(points)
+            for vertex in range(at, at + 92 * vertices if shown else at, 92):
+                x, y, z = struct.unpack_from("<3f", data.data, vertex)
+                points.append([(carried[j][0], weight, tuple(m[k] * x + m[k + 1] * y + m[k + 2] * z + m[k + 3] for k in (0, 4, 8)))
+                               for j, weight in zip(struct.unpack_from("<4H", data.data, vertex + 28), struct.unpack_from("<4f", data.data, vertex + 36)) if weight > 0 for m in [carried[j][1:]]])
+            indices, = struct.unpack_from("<I", data.data, at - 36)
+            if shown:
+                faces += [[first + i for i in face] for face in zip(*[iter(struct.unpack_from(f"<{indices}I", data.data, at + 92 * vertices + 52 * joints))] * 3)]
+
+        def share(point, those):
+            return sum(weight for bone, weight, _ in point if those[bone])
+        self.points, self.arms = points, {}  # by the number of the point: the left or the right, and whether it is of the upper arm
+        faces = [face for face in faces if all(share(points[i], of_torso) > 0.5 for i in face)]
+        self.used = sorted({i for face in faces for i in face})
+        built = self.places(None, 0, range(len(points)))
+        for i, point in enumerate(points):
+            if share(point, of_arm) > 0.98 and seen.setdefault(tuple(round(x, 5) for x in built[i]), i) == i:
+                bone = names[max(point, key=lambda one: one[1])[0]]
+                self.arms[i] = (re.search("[ _]([LR])[ _]", bone) or [None, bone])[1], "UpperArm" in bone or "UpArm" in bone
+        spine, = (i for i, name in enumerate(names) if name.endswith(" Spine2"))
+        turn = stands(data, None, 0, [spine])[spine][1]
+        self.spine, self.axes = spine, [turned((-turn[0], -turn[1], -turn[2], turn[3]), axis) for axis in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+        self.faces, self.outer = faces, []
+        flat, near = self.net(None, 0, built)
+        for face in faces:
+            a, b, c = (flat[i] for i in face)
+            u, v = [y - x for x, y in zip(a, b)], [y - x for x, y in zip(a, c)]
+            out = u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]
+            long = math.hypot(*out)
+            if long > 1e-9:
+                outside, inside = ([(x + y + z) / 3 + off * n / long for x, y, z, n in zip(a, b, c, out)] for off in (0.004, -0.004))
+                if self.comes_out(outside, flat, near) < 1 <= self.comes_out(inside, flat, near):
+                    self.outer.append((face, sum(share(points[i], of_chest) for i in face) / 3))
+
+    def places(self, clip, pose, wanted):
+        bones = drawn(self.data, clip, pose, {bone for i in wanted for bone, _, _ in self.points[i]})
+        return {i: place_of(self.points[i], bones) for i in wanted}
+
+    def net(self, clip, pose, places):
+        """Those places as she sees them, with what is ahead of her last, and which triangles are at each spot before her."""
+        (mx, my, mz), turn = stands(self.data, clip, pose, [self.spine])[self.spine]
+        axes = [turned(turn, axis) for axis in self.axes]
+        flat = {i: tuple(a * (x - mx) + b * (y - my) + c * (z - mz) for a, b, c in axes) for i, (x, y, z) in places.items()}
+        near = {}
+        for face in self.faces:
+            (ax, ay, _), (bx, by, _), (cx, cy, _) = (flat[i] for i in face)
+            for row in range(math.floor(min(ay, by, cy) / self.CELL), math.floor(max(ay, by, cy) / self.CELL) + 1):
+                for column in range(math.floor(min(ax, bx, cx) / self.CELL), math.floor(max(ax, bx, cx) / self.CELL) + 1):
+                    near.setdefault((row, column), []).append(face)
+        return flat, near
+
+    def comes_out(self, place, flat, near):
+        """How much more often a line straight ahead from there comes out of her than it goes in."""
+        x, y, z = place
+        times = 0
+        for face in near.get((math.floor(y / self.CELL), math.floor(x / self.CELL)), ()):
+            (ax, ay, az), (bx, by, bz), (cx, cy, cz) = (flat[i] for i in face)
+            u, v, w = (bx - x) * (cy - y) - (by - y) * (cx - x), (cx - x) * (ay - y) - (cy - y) * (ax - x), (ax - x) * (by - y) - (ay - y) * (bx - x)
+            if (u >= 0 and v >= 0 and w >= 0 or u <= 0 and v <= 0 and w <= 0) and u + v + w and (u * az + v * bz + w * cz) / (u + v + w) > z:
+                times += 1 if u + v + w > 0 else -1
+        return times
+
+    def goes_round(self, place, flat):
+        """How often her torso goes round a place: once inside of her, not at all outside, and something between where she is open."""
+        whole, (px, py, pz) = 0, place
+        seen = {i: (x - px, y - py, z - pz, math.dist(place, (x, y, z))) for i, (x, y, z) in flat.items()}
+        for i, j, k in self.faces:
+            (ax, ay, az, a), (bx, by, bz, b), (cx, cy, cz, c) = seen[i], seen[j], seen[k]
+            whole += math.atan2(ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx),
+                                a * b * c + (ax * bx + ay * by + az * bz) * c + (bx * cx + by * cy + bz * cz) * a + (cx * ax + cy * ay + cz * az) * b)
+        return whole / math.tau
+
+    def deepest(self, clip, pose):
+        """How deep an arm is in her at that pose, by whether it is the upper arm and whether that is in her chest; and which arm."""
+        arms = self.places(clip, pose, self.arms)
+        flat, near = self.net(clip, pose, self.places(clip, pose, self.used))
+        (mx, my, mz), turn = stands(self.data, clip, pose, [self.spine])[self.spine]
+        axes = [turned(turn, axis) for axis in self.axes]
+        found, outer = [], [(one, flat[one[0][0]]) for one in self.outer]
+        for i, (x, y, z) in arms.items():
+            place = tuple(a * (x - mx) + b * (y - my) + c * (z - mz) for a, b, c in axes)
+            if self.comes_out(place, flat, near) > 0:
+                x, y, z = place
+                close = [one for one, (a, b, c) in outer if -0.12 < a - x < 0.12 and -0.12 < b - y < 0.12 and -0.12 < c - z < 0.12]
+                far, chest = min(((from_triangle(place, *(flat[i] for i in face)), chest) for face, chest in close), default=(0, 0))
+                found.append((far, place, self.arms[i][1], chest > 0.3, self.arms[i][0]))
+        deepest = {}
+        for far, place, is_upper, in_chest, side in sorted(found, reverse=True):
+            if (is_upper, in_chest) not in deepest and self.goes_round(place, flat) > 0.5:
+                deepest[is_upper, in_chest] = far, side
+        return deepest
+
+
+LONG_HAIR = "_[BLR]_Hair_D_"  # Sunbringer's
+
+
+class LongHair(Arms):
+    """How deep Sunbringer's long hair is in her: in her body, her shoulders or her arms, clothes and all, but not her cape. It is told as for an arm that is in her."""
+    TORSO, ARM = Arms.TORSO + "|Clavicle|(Upper|Fore)Arm|UpArm|Forearm|_Elbow_|Hand$|Finger", LONG_HAIR
+
+
+class BehindCape:
+    """How far Sunbringer's long hair has gone through her cape. Seen are the big pieces at her back, and of them the side that faces away from her as she was built. A point of the hair has gone
+    through if the nearest spot of that side is not at its border, and the point is behind it."""
+    CAPE, REACH = "Skn_[LR]_Cape_[CD]_|(Ctr|Skn)_B_Cape_0", 0.1  # metres: what is further away has nothing to do with it
+
+    def __init__(self, data):
+        self.data, self.points, faces, same = data, [], [], {}
+        names = [name for name, _, _ in data.bones]
+        cape, hair = ({i for i, name in enumerate(names) if re.search(pattern, name)} for pattern in (self.CAPE, LONG_HAIR))
+        for shown, vertices, joints, at in data.parts:
+            carried, first = [struct.unpack_from("<I12f", data.data, at + 92 * vertices + 52 * j) for j in range(joints)], len(self.points)
+            for vertex in range(at, at + 92 * vertices if shown else at, 92):
+                x, y, z = struct.unpack_from("<3f", data.data, vertex)
+                self.points.append([(carried[j][0], weight, tuple(m[k] * x + m[k + 1] * y + m[k + 2] * z + m[k + 3] for k in (0, 4, 8)))
+                                    for j, weight in zip(struct.unpack_from("<4H", data.data, vertex + 28), struct.unpack_from("<4f", data.data, vertex + 36)) if weight > 0 for m in [carried[j][1:]]])
+            indices, = struct.unpack_from("<I", data.data, at - 36)
+            if shown:
+                faces += [[first + i for i in face] for face in zip(*[iter(struct.unpack_from(f"<{indices}I", data.data, at + 92 * vertices + 52 * joints))] * 3)]
+
+        def share(point, those):
+            return sum(weight for bone, weight, _ in point if bone in those)
+        spine, = (i for i, name in enumerate(names) if name.endswith(" Spine2"))
+        built = drawn(data, None, 0, range(len(names)))
+        at = [place_of(point, built) for point in self.points]
+        self.same = [same.setdefault(tuple(round(x, 5) for x in place), i) for i, place in enumerate(at)]  # points at one spot, which sections of the figure do not share
+        self.hair = [i for i, point in enumerate(self.points) if self.same[i] == i and share(point, hair) > 0.5]
+        self.faces, sides = [], {}
+        for face in faces:
+            if all(share(self.points[i], cape) > 0.5 for i in face):
+                out = across(*(at[i] for i in face))
+                away = [sum(at[i][k] for i in face) / 3 - built[spine][4 * k + 3] for k in (0, 2)]
+                long = math.hypot(*away)
+                if sum(a * b for a, b in zip(out, (away[0] / long, 0.3, away[1] / long))) > 0.1 * math.hypot(*out) > 1e-10:
+                    self.faces.append(face)
+                    for a, b in ((0, 1), (1, 2), (0, 2)):
+                        side = frozenset((self.same[face[a]], self.same[face[b]]))
+                        sides[side] = sides.get(side, 0) + 1
+        self.border = {i for side, times in sides.items() if times == 1 for i in side}
+        self.used = {i for face in self.faces for i in face}
+        self.bones = {bone for i in [*self.hair, *self.used] for bone, _, _ in self.points[i]}
+
+    def deepest(self, clip, pose):
+        """How far through it is at that pose, at the point that is furthest."""
+        bones = drawn(self.data, clip, pose, self.bones)
+        at = {i: place_of(self.points[i], bones) for i in [*self.hair, *self.used]}
+        near, out = {}, {}
+        for face in self.faces:
+            corners = [at[i] for i in face]
+            flat = across(*corners)
+            for i in face:
+                out[self.same[i]] = [a + b for a, b in zip(out.get(self.same[i], (0, 0, 0)), flat)]
+            low, high = ([which(each) for each in zip(*corners)] for which in (min, max))
+            ranges = [range(math.floor((a - self.REACH) * 10), math.floor((b + self.REACH) * 10) + 1) for a, b in zip(low, high)]
+            for cell in ((x, y, z) for x in ranges[0] for y in ranges[1] for z in ranges[2]):
+                near.setdefault(cell, []).append((*low, *high, face, corners))
+        found = 0
+        for i in self.hair:
+            x, y, z = place = at[i]
+            nearest = self.REACH, None, None
+            reach = self.REACH
+            for ax, ay, az, bx, by, bz, face, corners in near.get((math.floor(x * 10), math.floor(y * 10), math.floor(z * 10)), ()):
+                if ax - reach < x < bx + reach and ay - reach < y < by + reach and az - reach < z < bz + reach:
+                    far, shares = nearest_on(place, *corners)
+                    if far < reach:
+                        nearest, reach = (far, face, shares), far
+            far, face, shares = nearest
+            if face and far > found:
+                those = [(self.same[k], share, at[k]) for k, share in zip(face, shares) if share > 1e-6]
+                if not all(k in self.border for k, _, _ in those):
+                    way = [place[k] - sum(share * spot[k] for _, share, spot in those) for k in (0, 1, 2)]
+                    faces_out = [sum(share * out[which][k] / math.hypot(*out[which]) for which, share, _ in those) for k in (0, 1, 2)]
+                    if sum(a * b for a, b in zip(way, faces_out)) < 0:
+                        found = far
+        return found
+
+
+def across(a, b, c):
+    """Which way a triangle faces, as long as twice its size."""
+    u, v = [y - x for x, y in zip(a, b)], [y - x for x, y in zip(a, c)]
+    return u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]
+
+
+def from_triangle(p, a, b, c):
+    """How far a place is from a triangle."""
+    return nearest_on(p, a, b, c)[0]
+
+
+def nearest_on(p, a, b, c):
+    """How far a place is from a triangle, and where on that the nearest spot is, by a share of each corner."""
+    def dot(u, v):
+        return u[0] * v[0] + u[1] * v[1] + u[2] * v[2]
+
+    def way(u, v):
+        return v[0] - u[0], v[1] - u[1], v[2] - u[2]
+    ab, ac, ap = way(a, b), way(a, c), way(a, p)
+    aa, bb, cc, d, e = dot(ab, ab), dot(ab, ac), dot(ac, ac), dot(ab, ap), dot(ac, ap)
+    whole = aa * cc - bb * bb
+    if whole > 1e-18:
+        v, w = (cc * d - bb * e) / whole, (aa * e - bb * d) / whole
+        if v >= 0 and w >= 0 and v + w <= 1:
+            return math.dist(ap, [v * x + w * y for x, y in zip(ab, ac)]), (1 - v - w, v, w)
+    nearest = 9, None
+    for which, (start, end) in enumerate(((a, b), (b, c), (c, a))):
+        side, to = way(start, end), way(start, p)
+        share = max(0, min(1, dot(side, to) / (dot(side, side) or 1)))
+        far = math.dist(to, [share * x for x in side])
+        if far < nearest[0]:
+            nearest = far, ((1 - share, share, 0), (0, 1 - share, share), (share, 0, 1 - share))[which]
+    return nearest
 
 
 # ---- What is measured ----

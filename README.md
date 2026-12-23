@@ -5,7 +5,7 @@ you pick, and nothing by their own choice: how they look, move and sound comes f
 
 It is at its beginning: Sunna stands on a bright stage, in her default outfit, in Cuteness or in Tea Break, and does what you pick from all the clips the game has for her,
 both her dances and her moods among them, without a song yet. She attacks and evades by keys, with the game's effects. You can look at her from any side. Sunbringer has a room of her own, in her default outfit or in Moonlit: her clips, moods and expressions are the game's too, and it has no
-dances for her. There she can change into her forms Lindverne and Campus Lead, who each have both outfits, and clips, moods and expressions of their own. Two things are not the game's: "Happy, eyes shut" (**J**) is made here for each of them, out of their own happy face ([why](docs/adr/0002-a-happy-face-with-eyes-shut.md)); and Campus Lead dances Sunna's first dance ([why](docs/adr/0005-campus-lead-dances-sunnas-dance.md)). What it is to become is in
+dances for her. There she can change into her forms Lindverne and Campus Lead, who each have both outfits, and clips, moods and expressions of their own. Two things are not the game's: "Happy, eyes shut" (**J**) is made here for each of them, out of their own happy face ([why](docs/adr/0002-a-happy-face-with-eyes-shut.md)); and she and her forms dance Sunna's first dance (why: [Campus Lead](docs/adr/0005-campus-lead-dances-sunnas-dance.md), [the others](docs/adr/0006-sunbringer-and-lindverne-dance-it-too.md)). What it is to become is in
 [the spec](docs/spec-sunna-and-sunbringer-viewer.md); the words used for it are in [the glossary](GLOSSARY.md).
 
 ## Build
@@ -28,8 +28,8 @@ Double-click `Open Sunna.cmd` or `Open Sunbringer.cmd` in the project's folder f
 
 | In the window | |
 |---|---|
-| **1**, **2** | her first and her second dance, from the beginning; she goes on until you pick something else. Sunbringer and Lindverne have none. The game has none for Campus Lead either: here she has Sunna's first dance on **1** |
-| **3** to **7** | a mood: happy, sad, shy, surprised, thinking. It is played whole; hold the key and it goes on until you let go of it, whatever else you press meanwhile. Sunbringer has four: happy, shy, special, thinking. Lindverne and Campus Lead have six, the last of them on **1** for Lindverne and on **2** for Campus Lead |
+| **1**, **2** | her first and her second dance, from the beginning; she goes on until you pick something else. The game has none for Sunbringer and her forms: here all three have Sunna's first dance on **1** |
+| **3** to **7** | a mood: happy, sad, shy, surprised, thinking. It is played whole; hold the key and it goes on until you let go of it, whatever else you press meanwhile. Sunbringer has four: happy, shy, special, thinking. Lindverne and Campus Lead have six, the last of them on **2** |
 | **R T Y U I O P J** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking, and happy with her eyes shut. Again, and it is off |
 | **G** | she looks at the camera, whatever she does; again, and she no longer does. Off whenever the viewer starts |
 | **W A S D** | drive her over the stage, as you see her: she runs. **Shift** to sprint, **Ctrl** to walk. Let go, and she comes to stand |
@@ -99,10 +99,10 @@ tools\extract_character.cmd Summer Sunna
 ```
 
 This writes `assets\characters\Sunna.character` (287 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
-For Sunbringer it is `tools\extract_character.cmd Sunbringer Sunbringer`, which writes `Sunbringer.character` (268 MB): herself in her default outfit, without Lindverne, who hangs on the same figure in the menus of the game.
-Beside it goes a file for each other outfit: `Sunna.Cuteness.outfit` (29 MB), `Sunna.Tea-Break.outfit` (127 MB) and `Sunbringer.Moonlit.outfit` (69 MB); it holds only what the outfit does not share with the default one, so the two are
+For Sunbringer it is `tools\extract_character.cmd Sunbringer Sunbringer`, which writes `Sunbringer.character` (272 MB): herself in her default outfit, without Lindverne, who hangs on the same figure in the menus of the game.
+Beside it goes a file for each other outfit: `Sunna.Cuteness.outfit` (29 MB), `Sunna.Tea-Break.outfit` (127 MB) and `Sunbringer.Moonlit.outfit` (70 MB); it holds only what the outfit does not share with the default one, so the two are
 always made together. If one is missing or damaged, the others can be worn all the same.
-Her forms are taken along: Lindverne into `Sunbringer.Lindverne.form` (214 MB) and `Sunbringer.Lindverne.Moonlit.outfit` (52 MB), Campus Lead into `Sunbringer.Campus-Lead.form` (147 MB) and
+Her forms are taken along: Lindverne into `Sunbringer.Lindverne.form` (218 MB) and `Sunbringer.Lindverne.Moonlit.outfit` (52 MB), Campus Lead into `Sunbringer.Campus-Lead.form` (147 MB) and
 `Sunbringer.Campus-Lead.Moonlit.outfit` (142 MB), all laid out as the others are. If one of them is missing or damaged, the others can be chosen all the same; without any there is no button for it, and **F5** does nothing.
 What is in such files is written down in `src\character.h`, and how an outfit is put on in `docs\outfits.md`.
 Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage, and **B** says so on a card;

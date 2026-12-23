@@ -105,13 +105,13 @@ static partial class ExtractCharacter
         var alone = new HashSet<string>();      // of those, such as the default outfit has none of
         var stretched = new HashSet<string>();  // and of those that are laid over, such as are longer or shorter
         var worn = new List<Clip>();
-        foreach (var clip in clips)
+        // What is made of the others comes after them.
+        foreach (var clip in clips) worn.Add(clip.Alike());
+        foreach (var (clip, one) in clips.Zip(worn).OrderBy(x => x.First.Made != null && x.First.From.Count == 0))
         {
-            var one = clip.Alike();
-            worn.Add(one);
             if (clip.Frames == 0) continue;
             foreach (var from in clip.From) Add(one, Read(from, figure));
-            if (clip.Made != null) one.Tracks = clip.Made(one.Tracks, figure);
+            if (clip.Made != null) one.Tracks = clip.Made(one.Tracks, figure, worn);
             if (OwnOf(clip) is { } own)
             {
                 bool whole = own.Tracks.Any(Shared);
