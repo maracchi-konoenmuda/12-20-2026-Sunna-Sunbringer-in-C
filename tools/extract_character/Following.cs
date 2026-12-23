@@ -84,20 +84,7 @@ static partial class ExtractCharacter
     {
         int BoneOf(string name) => figure.Bones.FindIndex(b => NameOf(b) == name);
         var parents = ParentsOf(figure.Bones);
-        var pose = new Posed(figure, parents);
-        var sums = new Quaternion[figure.Bones.Count];
-        for (int f = 0; f < stands.Frames; f++)
-        {
-            pose.Take(stands, f);
-            for (int i = 0; i < sums.Length; i++)
-            {
-                var (was, q) = (sums[i], pose.Turn[i]);
-                float sign = was.X * q.X + was.Y * q.Y + was.Z * q.Z + was.W * q.W < 0 ? -1 : 1;
-                sums[i] = new(was.X + sign * q.X, was.Y + sign * q.Y, was.Z + sign * q.Z, was.W + sign * q.W);
-            }
-        }
-        pose.Turn = sums.Select(Unit).ToArray();
-        pose.Follow();
+        var pose = StandingIn(figure, parents, stands);
 
         var found = new List<Hanging>();
         int strips = 0;

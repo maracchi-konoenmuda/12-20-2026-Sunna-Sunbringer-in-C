@@ -309,7 +309,10 @@ class SunnasDanceInAnotherSize(InHerRoom):
                         most[b] = max(most.get(b, 0), math.degrees(math.acos(min(1, sum(x * y for x, y in zip(way(hers, a, b), way(own, a, b)))))))
                 self.assertLess(most.pop("foot"), 0.015)  # metres, beside where Sunna's is
                 self.assertLess(most.pop("high"), 0.012)  # and over the ground: Sunna's right foot goes into it, theirs does not
-                self.assertLess(max(most.values()), 12.5, most)  # degrees that any limb goes another way than Sunna's
+                # Degrees that any limb goes another way than Sunna's. In Moonlit one of Sunbringer's sleeves is thick, and that elbow goes out for her chest.
+                if (who, outfit) == ("Sunbringer", "Moonlit"):
+                    self.assertLess(max(most.pop(f"{side} {bone}") for side in "LR" for bone in ("Forearm", "Hand")), 36)
+                self.assertLess(max(most.values()), 12.5, most)
 
     def test_a_foot_that_stands_is_flat_on_the_ground_from_the_ball_to_the_tip(self):
         """In both outfits, at each frame at which that foot of Sunna's stands: also when its heel is up. The twentieth of a second in which it comes down or leaves the ground is left out. Her clip bends her toes up by some 23 degrees all the time, which is seen on shoes with heels
@@ -485,6 +488,84 @@ class SunnasDanceInAnotherSize(InHerRoom):
             self.assertLess(max(min(off[i:i + 120]) for i in range(len(off) - 120)), 15, name)
         walked, ran, danced = (statistics.mean(each) for each in swings.values())
         self.assertTrue(walked * 0.9 < danced < ran, (walked, danced, ran))
+
+    def in_both_outfits(self):
+        """Who it is and in which outfit, what is in the files, and the dance there."""
+        for who, (file, _) in self.WHO.items():
+            default = measured.Data(OWN / file)
+            for outfit, data in (("Default", default), ("Moonlit", measured.Data(OWN / f"{file.rsplit('.', 1)[0]}.Moonlit.outfit", default))):
+                yield f"{who} in {outfit}", data, next(clip for clip in data.clips if clip["name"].endswith("_Dancing01_Loop"))
+
+    def test_no_arm_goes_into_their_chest_and_hands_that_meet_still_meet(self):
+        """Left as it was, a forearm went 4 cm into it as the arms crossed, a thumb 2.6 and an upper arm 5. An upper arm that lies at her side is always in her a little: in their own clips by up to 3 to 5 cm."""
+        sunna = measured.Data(OWN / "Sunna.character")
+        theirs = next(clip for clip in sunna.clips if clip["name"].endswith("_Dancing01_Loop"))
+
+        def between_hands(data, clip, frame):
+            hands = [i for i, (name, _, _) in enumerate(data.bones) if name.endswith((" L Hand", " R Hand"))]
+            return math.dist(*measured.places(data, clip, frame, hands).values())
+        near = [frame for frame in range(0, round(theirs["length"] * theirs["rate"]), 2) if between_hands(sunna, theirs, frame) < 0.15]
+        self.assertGreater(len(near), 20)
+        for where, data, dance in self.in_both_outfits():
+            shares = [between_hands(data, dance, frame) / between_hands(sunna, theirs, frame) for frame in near]
+            self.assertLess(max(shares) - min(shares), 0.01, where)  # as near as Sunna's, and as much further apart all the time as their hands are larger
+            arms, deepest = measured.Arms(data), {}
+            self.assertGreater(min(len(arms.arms), len(arms.outer)), 1000)
+            for frame in range(0, round(dance["length"] * dance["rate"]), 4):
+                for (is_upper, in_chest), (deep, side) in arms.deepest(dance, frame).items():
+                    what = "forearm or hand" if not is_upper else "upper arm in her chest" if in_chest else "upper arm at her side"
+                    deepest[what] = max(deepest.get(what, (0, "")), (deep, f"{where}, frame {frame}, {side}: {what}"))
+            self.assertLess(deepest["forearm or hand"][0], 0.01, deepest)
+            self.assertLess(deepest["upper arm in her chest"][0], 0.025, deepest)
+            self.assertLess(deepest["upper arm at her side"][0], 0.032, deepest)
+
+    def test_their_chest_goes_along_by_its_own_bones_and_no_further_than_in_their_own_clips(self):
+        """Sunna has none of these bones, so they stayed still: the chest was as stiff as a statue's."""
+        def turn_of(q, built):
+            """As the line it is about, as long as it is far in degrees, as seen from how the bone was built."""
+            x, y, z, w = measured.both((-built[0], -built[1], -built[2], built[3]), q)
+            sine = math.hypot(x, y, z)
+            far = math.degrees(2 * math.atan2(sine, abs(w))) * (1 if w >= 0 else -1) / (sine or 1)
+            return x * far, y * far, z * far
+        for where, data, dance in self.in_both_outfits():
+            chest = [i for i, (name, _, _) in enumerate(data.bones) if re.search("_Chest_Cj_0[1-4]$", name)]
+            self.assertEqual(len(chest), 8)
+            round_after = round(dance["length"] * dance["rate"])
+
+            def keys(clip, bone, frames):
+                built = data.bones[bone][2]
+                for frame in frames:
+                    place, turn, size = (data.key(clip, moves, bone, frame, 4 if moves == 1 else 3) or built[slice(*part)] for moves, part in enumerate(((0, 3), (3, 7), (7, 10))))
+                    yield [a - b for a, b in zip(place, built)], turn_of(turn, built[3:7]), size
+            clips = [clip for clip in data.clips if clip["frames"] and clip is not dance]
+            swings = {}
+            for bone in chest:
+                name = f"{where}: {data.bones[bone][0]}"
+                own = [key for clip in clips for key in keys(clip, bone, range(clip["frames"]))]
+                hers = list(keys(dance, bone, [frame % round_after for frame in range(round_after + 2)]))
+                for what, slack in ((0, 1e-5), (1, 0.05), (2, 1e-4)):
+                    for axis in range(3):
+                        there, here = ([key[what][axis] for key in film] for film in (own, hers))
+                        self.assertGreaterEqual(min(here), min(there) - slack, name)
+                        self.assertLessEqual(max(here), max(there) + slack, name)
+                # Nothing of it flickers, nor jumps where the dance begins again: from one frame to the next, and by how much more or less than the time before. As she runs it is as much.
+                for what, step, jerk in ((0, 0.025, 0.016), (1, 8, 3.5), (2, 0.2, 0.15)):
+                    steps = [[b - a for a, b in zip(was[what], now_is[what])] for was, now_is in zip(hers, hers[1:])]
+                    self.assertLess(max(math.hypot(*one) for one in steps), step, name)
+                    self.assertLess(max(math.dist(a, b) for a, b in zip(steps, steps[1:])), jerk, name)
+                if name.endswith("_01"):
+                    for clip in (dance, *(next(clip for clip in clips if clip["name"].endswith(f"_MC_{pace}_Loop")) for pace in ("Walk", "Run"))):
+                        turns = [turn for _, turn, _ in keys(clip, bone, range(min(clip["frames"], round_after)))]
+                        middle = [statistics.mean(each) for each in zip(*turns)]
+                        swings.setdefault(clip["name"].split("_Ani_")[1], []).append(statistics.mean(math.dist(turn, middle) for turn in turns))
+                    # It comes to rest when she does: in the half second in which she moves least it does so too, at less than half of what it does all along.
+                    spine, = (i for i, (other, _, _) in enumerate(data.bones) if other.endswith(" Spine2"))
+                    body = [measured.places(data, dance, frame, [spine])[spine] for frame in range(round_after)]
+                    calm = min(range(round_after - 30), key=lambda f: sum(math.dist(a, b) for a, b in zip(body[f:f + 30], body[f + 1:f + 31])))
+                    steps = [math.dist(a[1], b[1]) for a, b in zip(hers, hers[1:])]
+                    self.assertLess(statistics.mean(steps[calm + 10:calm + 30]), statistics.mean(steps) / 2, name)
+            danced, walked, ran = (statistics.mean(each) for each in swings.values())
+            self.assertTrue(walked < danced < ran * 1.1, (where, swings))
 
     def test_all_that_hangs_on_them_goes_along_and_nothing_jumps_or_goes_into_the_floor(self):
         for who, (file, come) in self.WHO.items():

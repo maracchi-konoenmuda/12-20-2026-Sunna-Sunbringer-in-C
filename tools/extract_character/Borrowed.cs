@@ -13,6 +13,8 @@
 //   - What the clip moves of the other's hair and clothes has no place on her. How her own hair, skirt and wristbands go along is worked out (Following.cs).
 //     What only another outfit of hers has is left still, and so swings by the game's settings, as it does in nearly all her clips. But Sunbringer's skirt in Moonlit goes as her animators
 //     had it in clips of her own, wherever her thighs are much the same (LedByLegs.cs).
+//   - The other has no such bones for her chest as Sunbringer and Lindverne. How that goes along by them and gives way to an arm is worked out, and where it cannot, her elbow goes outwards
+//     (ChestGoesAlong.cs).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -280,6 +282,7 @@ static partial class ExtractCharacter
         int round = Math.Min(clip.Frames - 1, (int)MathF.Round(clip.Length * clip.Rate));  // the frame at which it begins again
         var down = asLarge ? null : Down(clip, new Posed(from, fromParents), legs.Select(x => same[x[3]]).ToArray(), flat, theirs.Select(x => x.High).ToArray(), round);
         var frames = new (Vector3[] Place, Quaternion[] Turn, Vector3[] Size)[clip.Frames];
+        var chests = ChestsOf(to, toParents, ownClips, ownStands);
         var (they, she) = (new Posed(from, fromParents), new Posed(to, toParents));
         // Where a leg is straight and that foot still is a little above the ground, her hips have to come down for it to get there. The first time round says how far.
         var tooShort = new float[clip.Frames];
@@ -293,8 +296,9 @@ static partial class ExtractCharacter
             {
                 if (same[i] is var j && j < 0) continue;
                 // The bones of the body are laid along themselves on both, so they turn alike; how long they are is her own. The rest, such as her eyes and what rounds her knees, goes as far from
-                // how it was built; but what no clip of her own moves stays still, as Sunbringer's chest does, whose animators have other bones for it.
+                // how it was built; but what no clip of her own moves stays still.
                 bool body = ownNames[i].StartsWith("Bip");
+                if (chests.Any(c => c.Parent == i)) continue;  // it goes by the bones that hang on this one, as in nearly all her own clips
                 bool Moved(int moves) => moved.Contains((moves, NameOf(to.Bones[i])));
                 if (body || Moved(1)) she.Turn[i] = body ? they.Turn[j] : Unit(Both(Both(they.Turn[j], Back(built.Turn[j])), ownBuilt.Turn[i]));
                 if (!body && Moved(0)) she.Place[i] = ownBuilt.Place[i] + (they.Place[j] - built.Place[j]) * larger;
@@ -336,6 +340,8 @@ static partial class ExtractCharacter
             var wrist = Bones($"Bip {x} Hand, Skn_{x}_ForeArm_Twist02, Skn_{x}_ForeArm_Twist03");
             CalmWrist(frames.Select(f => f.Turn).ToArray(), round, ownBuilt.Turn[wrist[0]], wrist[0], wrist[1], wrist[2]);
         }
+        if (chests.Count > 0)
+            ChestGoesAlong(chests, BodyFor(to, new Posed(to, toParents), chests, legs), to, toParents, frames, arms, new[] { "L", "R" }.Select(x => Bones($"Skn_{x}_ForeArm_Twist02, Skn_{x}_ForeArm_Twist03")).ToArray(), round, clip.Rate);
         // What an outfit alone has, as Moonlit Sunbringer's skirt, is worked out for that one. What of it hangs on something that goes along already swings from there, as the tips of Lindverne's tails.
         var alone = hanging.Where(h => !hangs.ContainsKey(ownNames[RootOf(h).Bone])).ToList();
         if (alone.Count > 0)
@@ -359,7 +365,7 @@ static partial class ExtractCharacter
             if (keys.All(k => k.Zip(keys[0]).All(x => MathF.Abs(x.First - x.Second) < 1e-6f))) keys = keys.Take(1).ToList();  // what stays still has one: so what hangs there swings
             tracks.Add(new(moves, target, numbers, keys.SelectMany(k => k).ToArray()));
         }
-        foreach (int i in Enumerable.Range(0, same.Length).Where(i => same[i] >= 0))
+        foreach (int i in Enumerable.Range(0, same.Length).Where(i => same[i] >= 0 || chests.Any(c => c.Bones.Contains(i))))
         {
             Add(0, i, 3, f => new[] { frames[f].Place[i].X, frames[f].Place[i].Y, frames[f].Place[i].Z });
             Add(1, i, 4, f => new[] { frames[f].Turn[i].X, frames[f].Turn[i].Y, frames[f].Turn[i].Z, frames[f].Turn[i].W });

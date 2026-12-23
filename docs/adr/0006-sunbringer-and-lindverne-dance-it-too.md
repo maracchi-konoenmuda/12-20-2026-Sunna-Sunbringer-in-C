@@ -39,12 +39,22 @@ turned about the same axes, so a limb of theirs goes the way hers does.
   tight. In the clips that the game made for Moonlit the animators lift each strip with the thigh, and also slide it up her hips and shorten it. So at each moment of the dance the strips, and the
   belt over them, are where those clips have them when her thighs are much the same. How it lags and falls back, and that it is pushed off further where the dance lifts a thigh as none of her
   clips does, is worked out on top: there the strips turn by up to 57 degrees more, and come away from her at the waist by up to 2 cm. The keys are the animators'; which of them stand where in this dance is ours.
+- **Their chest goes along by its own bones.** They have four on each side, which the game's animators moved by hand in nearly all their clips. Sunna has none of them, so in the first version
+  Sunbringer's chest was as stiff as a statue's. Now it lags behind the body, swings on and comes to rest, about as far as in their own clips of walking and running: 9 degrees to and fro on the
+  mean. The other three bones of a side go with the first by the same measure as in those clips.
+- **It gives way to an arm.** As the arms cross before them a forearm went 4 cm into Sunbringer's chest, a thumb 2.6 and an upper arm 5; in their own clips a forearm hardly ever does. The bones that
+  carry that spot are moved out of the way, by up to 7 cm and never further than in some clip of theirs, and get wider or narrower for it.
+- **What it cannot give, the elbow does.** It goes outwards about the line from the shoulder to the hand, and the hand stays where it is. In Moonlit, whose left sleeve is thick, the left elbow goes
+  out by 14 cm at 1.5 seconds, so that this arm differs from Sunna's by up to 35 degrees; elsewhere it is 5 cm at most. How deep an arm is in them is seen from the skins as they are drawn, so
+  each outfit has its own keys for chest and arms.
 - **How softly each thing follows** was found as for Campus Lead: by letting it follow her in clips of her own, and holding that against the
   animators' keys.
 
 ## Left still
 
-- What no clip of her own moves. Sunna's dance moves a bone of her chest; Sunbringer has one of that name, but her animators never use it.
+- What no clip of her own moves.
+- The bone that Sunna's dance moves her chest by. Both have one of that name. Sunbringer's animators never use it, and Lindverne's in 7 of her clips; in the first version hers was moved as Sunna's
+  is. The bones that go along hang on it, and with both her chest would go further than in her own clips.
 - The two small bones at the shoulders of Sunbringer's top in Moonlit. Her animators turn them a little in her own clips; in the dance they stay as they were built.
 
 ## Left to the game's settings
@@ -62,6 +72,11 @@ turned about the same axes, so a limb of theirs goes the way hers does.
 - Campus Lead dances as before, to the byte: for who is as large as Sunna nothing changes. So her toes are bent up as Sunna's are.
 - The lower lids are one shape for both eyes. So when Lindverne winks, the eye that stays open is opened wider than in Sunna's clip.
 - Twice, at 1.9 and 2.2 seconds, the dance lowers her lids by half or less and does not shut them. There they are as in Sunna's clip.
+- An upper arm that is pressed to her side is still in her: by up to 2.3 cm in her chest and 3.1 cm beside it for Sunbringer in Moonlit, a little less in the default outfit, 1.2 and 2 cm for
+  Lindverne. That is mostly at 3.2 and 4.2 seconds, with the arm nearly straight: there the elbow has nowhere to go, and the bones are as far as they go in her clips. In those an upper arm is
+  up to 3 to 5 cm in her.
+- Chest and elbows differ between the two outfits. So whoever changes the outfit in the midst of the dance sees them somewhere else at once, by up to 14 cm for Sunbringer's left elbow at 1.5 seconds.
+  Hair and cape are the same in both and follow the arms of the default outfit.
 - As a foot comes down or leaves the ground it takes a few frames until its toes lie flat, or are bent as Sunna's again.
 - With the heel up, what is under the ball sinks in by up to 1 cm: a part of the sole goes along with the foot and not with the toes, as in their
   own clips: half as much as Lindverne just stands.
