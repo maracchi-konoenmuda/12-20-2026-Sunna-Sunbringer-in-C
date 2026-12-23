@@ -38,5 +38,5 @@ same lengths. What a bone of the body, the hands or the face does in Sunna's cli
 - Her sixth mood, thinking, moves from key 1 to key 2.
 - What is written down for hair and skirt is the same in both of her outfits, as in her own clips. Her hairpins, her
   collar, and what only Moonlit has, such as the shawl, swing by the game's settings.
-- Sunna's second dance is not carried over. Another line in the table in `Borrowed.cs` would do it, and its pictures would have to be
-  looked at as those of the first were.
+- Sunna's second dance is not carried over. The table in `Borrowed.cs` takes one dance for each who borrows: a second would need its own
+  name and its place behind the first, and its pictures would have to be looked at as those of the first were.

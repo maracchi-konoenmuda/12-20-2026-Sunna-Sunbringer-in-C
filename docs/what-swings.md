@@ -38,7 +38,7 @@ of the menus and of her attacks. In six of these it was seen to rest on either s
 The middle of thinking has it inside that arm, by the game's own body for it (`CapsuleCollider`), so it is pressed out: played as a mood it hangs behind the arm, but before it if that clip is picked
 from the list as she stands. Then a small yellow tag is seen on Tea Break's apron. It is the same in both outfits that have the strap, and a change of outfit leaves it on its side.
 
-**In Campus Lead's dance, which is Sunna's,** hair, skirt and wristbands are keyed, but not by the game: how they go along was worked out here (`docs/adr/0005-campus-lead-dances-sunnas-dance.md`).
+**In Campus Lead's dance, which is Sunna's,** hair, skirt and wristbands go by keys that are not the game's: how they go along was worked out here (`docs/adr/0005-campus-lead-dances-sunnas-dance.md`).
 
 **The game swings on top of what is keyed**: its settings say that they start from the clip's pose (`SupplyAnim: ByAnimPose`). Here that is left out, by the rule
 above. How much it adds in the game is not known.
