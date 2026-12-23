@@ -365,13 +365,13 @@ class TurningRound(Driving):
     """The mixer walks, and a clip of 2 s turns her right round where she stands. Asked to walk back the way she came, she sets off once the clip has
     turned her, or from the pose on that her crossing names, whichever way she then still has to turn."""
 
-    def seconds_until_she_walks(self, first, script="hold Ctrl\nhold W\n"):
+    def seconds_until_she_walks(self, first, script="hold Ctrl\nhold W\n", for_keys=()):
         still = [track(POSITION, 0, (0, 0, 0))]
         ways = [0, 0.1, 0.2, 0.3, 0.4, 0.5]
         clips = [clip("stand", STAND, still, 21), going("walk", ways, goes_round=1), going("turn", [0] * 21, turns=[9 * i for i in range(21)])]
         driven = [made_up.driven(0, STANDS, 0, [DOWN] * 20), made_up.driven(1, GOES, 0, [0] * 5), made_up.driven(2, TURNS_ROUND, 0, [DOWN] * 21)]
         crossings = [made_up.crossing(0, 0, TO_TURN, 2, last=19), made_up.crossing(0, 0, TO_WALK, 1, last=19), made_up.crossing(1, 0, TO_STAND, 0, last=4),
-                     made_up.crossing(2, first, TO_WALK, 1, last=20)]
+                     *for_keys, made_up.crossing(2, first, TO_WALK, 1, last=20)]
         driving = made_up.driving([[2, 3, 4, 5], [6, 7, 8, 9]], driven, crossings)
         self.do("resize 64 64\n" + script + "".join(f"wait 0.05\nreport {i}.txt\n" for i in range(60)), character=walker(clips=clips, driving=driving))
         names = [self.report(f"{i}.txt")["clip"] for i in range(60)]
@@ -379,6 +379,10 @@ class TurningRound(Driving):
 
     def test_she_walks_on_from_the_pose_her_crossing_names(self):
         self.assertAlmostEqual(self.seconds_until_she_walks(8), 0.85, delta=0.1)
+
+    def test_that_she_could_attack_from_any_pose_makes_no_difference(self):
+        attacks = made_up.crossing(2, 0, ALL, 1, last=20, pressed=1)
+        self.assertAlmostEqual(self.seconds_until_she_walks(8, for_keys=[attacks]), 0.85, delta=0.1)
 
     def test_she_walks_on_once_she_is_turned_if_it_names_none(self):
         self.assertAlmostEqual(self.seconds_until_she_walks(0), 2, delta=0.1)

@@ -1,6 +1,6 @@
 #include "backdrop.h"
 
-#include <windows.h>
+#include "reader.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,17 +22,11 @@ static bool find(const char *character_file, char *path, size_t size)
     return length > 0 && (size_t)length < size;
 }
 
-static bool is_there(const char *path)
-{
-    wchar_t wide[MAX_PATH];
-    return MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, MAX_PATH) && GetFileAttributesW(wide) != INVALID_FILE_ATTRIBUTES;
-}
-
 bool backdrop_load(const char *character_file, Backdrop *backdrop, Reason *why)
 {
     *backdrop = (Backdrop){};
     char path[sizeof backdrop->path];
-    if (!find(character_file, path, sizeof path) || !is_there(path))
+    if (!find(character_file, path, sizeof path) || !file_is_there(path))
         return true;
     memcpy(backdrop->path, path, sizeof path);
     size_t size = 0;

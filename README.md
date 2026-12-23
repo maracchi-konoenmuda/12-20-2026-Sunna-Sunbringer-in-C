@@ -4,7 +4,7 @@ A desktop viewer of Sunna and Sunbringer from Zenless Zone Zero, for Windows, wr
 you pick, and nothing by their own choice: how they look, move and sound comes from the game's own data.
 
 It is at its beginning: Sunna stands on a bright stage, in her default outfit, in Cuteness or in Tea Break, and does what you pick from all the clips the game has for her,
-both her dances and her moods among them, without a song yet, and you can look at her from any side. Sunbringer has a room of her own, in her default outfit or in Moonlit: her clips, moods and expressions are the game's too, and it has no
+both her dances and her moods among them, without a song yet. She attacks and evades by keys, with the game's effects. You can look at her from any side. Sunbringer has a room of her own, in her default outfit or in Moonlit: her clips, moods and expressions are the game's too, and it has no
 dances for her. There she can change into her forms Lindverne and Campus Lead, who each have both outfits, and clips, moods and expressions of their own. Two things are not the game's: "Happy, eyes shut" (**J**) is made here for each of them, out of their own happy face ([why](docs/adr/0002-a-happy-face-with-eyes-shut.md)); and Campus Lead dances Sunna's first dance ([why](docs/adr/0005-campus-lead-dances-sunnas-dance.md)). What it is to become is in
 [the spec](docs/spec-sunna-and-sunbringer-viewer.md); the words used for it are in [the glossary](GLOSSARY.md).
 
@@ -33,8 +33,11 @@ Double-click `Open Sunna.cmd` or `Open Sunbringer.cmd` in the project's folder f
 | **R T Y U I O P J** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking, and happy with her eyes shut. Again, and it is off |
 | **G** | she looks at the camera, whatever she does; again, and she no longer does. Off whenever the viewer starts |
 | **W A S D** | drive her over the stage, as you see her: she runs. **Shift** to sprint, **Ctrl** to walk. Let go, and she comes to stand |
-| **Tab** | the mouse looks round, as in a game; **Tab** or **Esc** gives the cursor back |
-| **0** | she stands again where she is, facing the front; a mood ends by its own clip first |
+| **F** | Sunna attacks (Sunbringer and her forms do not yet); again and again, and she goes through her four attacks. Pressed a little too early it waits. Out of an evade or a run it is another attack |
+| **X** | Sunna evades: backwards, or forwards while she is driven |
+| **N** | the effects of her attacks and evades: off, and on again |
+| **Tab** | the mouse looks round, as in a game; its left button then attacks and its right one evades. **Tab** or **Esc** gives the cursor back |
+| **0** | she stands again where she is, facing the front, and no longer as in a fight; a mood ends by its own clip first |
 | **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves. Driven, she keeps her way until you press anew or turn the camera |
 | **F12** | saves a picture of what you see, without the buttons, in the folder `pictures`, and says where it is |
 | **V** | her next outfit; she goes on with what she does, from the same moment. Its button says which one she wears |
@@ -53,7 +56,7 @@ Double-click `Open Sunna.cmd` or `Open Sunbringer.cmd` in the project's folder f
 | **Drag** with the right button | raise or lower the camera |
 | **Wheel** | come closer, as near as 5 cm and never into her, or go back; over the list it moves that |
 
-Each key has its button at the left edge. The viewer remembers the stage, the form, the outfit, the expression, the last clip and whether the buttons and the list are to
+Each key has its button at the left edge. The viewer remembers the stage, the form, the outfit, the expression, the last clip and whether the effects, the buttons and the list are to
 be seen, in `%LOCALAPPDATA%\Sunna in C\choices.txt`, for each character by themselves: what you choose in one room changes nothing in the other. A clip that goes somewhere, such as a run, is played where she stands; to have her get
 somewhere, drive her.
 
@@ -101,9 +104,12 @@ What is in such files is written down in `src\character.h`, and how an outfit is
 Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage, and **B** says so on a card;
 if it is damaged, a card says that for a while, with the reason. Only a character whose ultimate has a flat picture behind it in the game can have one, as Sunna's
 has. Sunbringer's plays in a space of its own, built of things and effects, with no such picture: so there is none for her.
+The last file is `assets\characters\Sunna.effects` (41 MB), the effects of her attacks and evades ([what is in it](docs/effects.md)). If it is missing or damaged, a card says so,
+and she is seen without them. The tool names each effect that is left out, with the reason; a script's report does too.
 All clips that bear the character's name are in it, but for Lindverne's third normal attack and its end, whose names are broken in the game (#38); of those that cannot be played, such as those laid over another in one outfit, only the name and the
-reason. One that is made for one outfit alone can be picked in that. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Three things alone in the tool go
-by who it is: the numbers by which each is driven (`Driving.cs`), which two clips have Sunbringer and Lindverne change into one another (`Forms.cs`), and who dances another's dance (`Borrowed.cs`).
+reason. One that is made for one outfit alone can be picked in that. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Four things alone in the tool go
+by who it is: the numbers by which each is driven (`Driving.cs`), which two clips have Sunbringer and Lindverne change into one another (`Forms.cs`), who dances another's dance (`Borrowed.cs`), and who fights by
+keys, with which attacks and effects (`Fighting.cs`, `Effects.cs`): Sunna alone, so far.
 
 `tools\extract_character.cmd Summer --controller` prints how the game goes from clip to clip: of each state of a controller its clip, and each way
 into another, from which frame, for what, into which frame and over how long. It takes the figure in town; name another after it, such as one of
@@ -127,7 +133,8 @@ The second runs only the tests with NAME in their names, and lists them. Several
 script of what the owner would do, and looks at the picture and the report it gives back. They draw on the processor alone, so no graphics
 card is needed, and use characters made up of a few boxes (`tests/made_up.py`), so no game data is either. GitHub runs them too, for each pull request and on `main`
 (`.github/workflows/tests.yml`). Those in `tests/test_window.py` open the viewer's real window, which is never shown: nothing appears on your screen while they run.
-What only a shown window does they do not see. After a change to `window.c`, open the viewer and drag its edge, maximize it, go full screen
+What only a shown window does they do not see. If a picture comes later than the screen could have shown it, the window's title says how many did; to measure that at any size, a script
+has `play` (`src/script.h`). After a change to `window.c`, open the viewer and drag its edge, maximize it, go full screen
 and back, and move it to a screen with other scaling, if you have one.
 
 You can do the same by hand (`start /wait`, since a prompt does not wait for a program with a window):
@@ -187,6 +194,12 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `driving.c` | drives a character over the stage by their own clips ([how](docs/driving.md)) |
 | `feet.c` | keeps a foot where it came down meanwhile |
 | `drive_keys.c` | the keys for that |
+| `act_keys.c` | the keys that ask for something once: to attack or to evade ([how she does it](docs/fighting.md)) |
+| `effects.c` | the effects of a clip: what began when and where, and how it is at any moment ([how](docs/effects.md)) |
+| `effects_file.c` | the file they are in: what is in it, and whether it is whole; `reader.c` takes any such file apart |
+| `particles.c`, `particles_seen.c` | what the particles of an effect do, and the sheets, ribbons and shapes they are seen as |
+| `changing.c`, `swirl.c` | numbers and colours that change with time, and the noise that carries particles about |
+| `effects_d3d11.c`, `effect.hlsl` | draws them by the game's own programs, and has light spread and the picture bend |
 | `swing.c` | how what hangs on them swings where the clip leaves it still ([what does](docs/what-swings.md)) |
 | `camera.c`, `vector.h` | the camera that goes round, glides and follows, and places and turns in space |
 | `framing.c` | where she, her upper body and her face are for the one-key views, and which way they face |

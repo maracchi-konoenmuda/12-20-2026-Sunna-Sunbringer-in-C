@@ -27,12 +27,16 @@ typedef struct Sampled {
 typedef struct Frames {
     Sampled whole, upper, face;
     float middle;  // of all of them, above the ground
+    float head;    // the middle of their face
     const Character *character;
     Matrix *ahead;  // the places of their bones if they looked at nothing, to work with
 } Frames;
 
 bool frames_create(const Character *character, Frames *frames);  // false if there is no memory for it
 void frames_free(Frames *frames);
+
+// How many metres they are up in a leap; below 0 if they are in none.
+float frames_leap(const Frames *frames, const Pose *pose);
 
 // In a picture so many times as wide as it is high. The way they face is that of their clip, whatever looking at the camera adds.
 Framing frames_take(const Frames *frames, const Pose *pose, const Gazed *gazed, View view, float shape);

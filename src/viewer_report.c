@@ -2,12 +2,12 @@
 
 static const char *const kViews[VIEWS] = {"stage", "whole body", "upper body", "face", "back"};
 
-static void report_parts(const Character *character, const Pose *pose, bool shown, FILE *out)
+static void report_parts(const Character *character, const Pose *pose, bool fights, bool shown, FILE *out)
 {
     const char *between = "";
     fprintf(out, "%s parts: ", shown ? "shown" : "hidden");
     for (uint32_t i = 0; i < character->part_count; i++)
-        if ((part_is_seen(&character->parts[i]) && pose_has_size(pose, &character->parts[i])) == shown) {
+        if ((part_is_there(&character->parts[i], pose->places, fights) && pose_has_size(pose, &character->parts[i])) == shown) {
             fprintf(out, "%s%s", between, character->parts[i].head->name.text);
             between = ", ";
         }
@@ -20,19 +20,19 @@ static void report_box(const Box *box, FILE *out)
         box->high.z);
 }
 
-static void report_boxes(const Character *character, const Pose *pose, const Swing *swing, const Clip *clip, FILE *out)
+static void report_boxes(const Character *character, const Pose *pose, bool fights, const Swing *swing, const Clip *clip, FILE *out)
 {
     static bool swings[MOST_BONES];
     swing_mark(swing, clip, swings);
     Box all = {}, box;
     bool any = false;
     for (uint32_t i = 0; i < character->part_count; i++)
-        if (pose_box(character, pose, i, &box)) {
+        if (pose_box(character, pose, i, fights, &box)) {
             all = any ? box_round(&all, &box) : box;
             any = true;
             fprintf(out, "part %s ", character->parts[i].head->name.text);
             report_box(&box, out);
-            if (pose_box_without(character, pose, i, swings, &box)) {  // what is where the clip has it
+            if (pose_box_without(character, pose, i, fights, swings, &box)) {  // what is where the clip has it
                 fprintf(out, "still of %s ", character->parts[i].head->name.text);
                 report_box(&box, out);
             }
@@ -66,6 +66,10 @@ static void report_playing(const Playing *playing, const Moment *now, FILE *out)
     fprintf(out, "facing: %.1f degrees\n", playing->spot.turned * 180 / 3.14159265f);
     fprintf(out, "place: %.4f %.4f\n", playing->spot.x, playing->spot.z);
     fprintf(out, "driven: %s\n", playing->is_driven ? "yes" : "no");
+    Doing doing = playing_doing(playing);
+    if (doing.state)
+        fprintf(out, "state: %s, since %.3f s, from frame %.1f, now frame %.1f\n", doing.state, (double)doing.since / 1e6, doing.from, doing.frame);
+    fprintf(out, "in a fight: %s\n", playing_fights(playing) ? "yes" : "no");
     fprintf(out, "marks on the ground: %.2f\n", playing->under_way);
     fprintf(out, "looks at the camera: %s\n", playing->gaze.on ? "yes" : "no");
     fprintf(out, "expression: %s\n", playing->expression.clip ? playing->expression.clip->head->name.text : "that of the clip");
@@ -128,9 +132,10 @@ static void report_controls(const Viewer *viewer, FILE *out)
 static void report_character(const Character *character, const Pose *pose, const Swing *swing, const Clip *clip, FILE *out)
 {
     fprintf(out, "character: %s\noutfit: %s\n", character->name, character->outfit);
-    report_parts(character, pose, true, out);
-    report_parts(character, pose, false, out);
-    report_boxes(character, pose, swing, clip, out);
+    bool fights = clip && clip->head->fights;
+    report_parts(character, pose, fights, true, out);
+    report_parts(character, pose, fights, false, out);
+    report_boxes(character, pose, fights, swing, clip, out);
     for (uint32_t i = 0; i < character->shape_count; i++) {
         const ShapeHead *shape = character->shapes[i].head;
         fprintf(out, "shape %s %s: %.4f\n", character->parts[shape->part].head->name.text, shape->name.text, pose->shapes[i]);
@@ -177,6 +182,7 @@ void viewer_report(const Viewer *viewer, FILE *out)
         Moment now = viewer_moment(viewer);
         report_time(&viewer->them.replay, viewer->them.seen, out);
         report_playing(viewer->them.seen, &now, out);
+        effects_report(&viewer->them.effects, out);
         report_controls(viewer, out);
         replay_bar_report(&viewer->bar, &viewer->them.replay, out);
         report_character(&viewer->them.shown->character, &viewer->them.shown->pose, &viewer->them.shown->playing.swing, viewer->them.seen->clip, out);
