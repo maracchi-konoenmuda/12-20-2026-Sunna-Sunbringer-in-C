@@ -19,6 +19,9 @@ for _file in OWN.glob("*.*"):
         os.link(_file, FOLDER / f"{_called}.character")
     elif _kind == "outfit":
         os.link(_file, FOLDER / f"{_whose[-1]}.{_called}.outfit")
+(ASSETS / "cats").mkdir()
+for _file in (OWN.parent / "cats").glob("*.cat"):  # beside whoever calls it
+    os.link(_file, ASSETS / "cats" / _file.name)
 FILES = sorted(FOLDER.glob("*.character"))
 
 

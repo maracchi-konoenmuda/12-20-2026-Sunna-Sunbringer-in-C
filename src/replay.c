@@ -38,9 +38,9 @@ int64_t replay_pass(Replay *replay, int64_t microseconds)
     return 0;
 }
 
-void replay_record(Replay *replay, const Playing *playing, const Pose *pose)
+void replay_record(Replay *replay, const Playing *playing, const Pose *pose, const Cat *cat)
 {
-    recording_add(&replay->recording, playing, pose);
+    recording_add(&replay->recording, playing, pose, cat);
     replay->at = recording_last(&replay->recording);
 }
 

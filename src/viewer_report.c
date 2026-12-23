@@ -2,12 +2,12 @@
 
 static const char *const kViews[VIEWS] = {"stage", "whole body", "upper body", "face", "back"};
 
-static void report_parts(const Character *character, const Pose *pose, bool fights, bool shown, FILE *out)
+static void report_parts(const Character *character, const Pose *pose, uint32_t too, bool shown, FILE *out)
 {
     const char *between = "";
     fprintf(out, "%s parts: ", shown ? "shown" : "hidden");
     for (uint32_t i = 0; i < character->part_count; i++)
-        if ((part_is_there(&character->parts[i], pose->places, fights) && pose_has_size(pose, &character->parts[i])) == shown) {
+        if ((part_is_there(&character->parts[i], pose->seen[i], pose->places, too) && pose_has_size(pose, &character->parts[i])) == shown) {
             fprintf(out, "%s%s", between, character->parts[i].head->name.text);
             between = ", ";
         }
@@ -20,19 +20,19 @@ static void report_box(const Box *box, FILE *out)
         box->high.z);
 }
 
-static void report_boxes(const Character *character, const Pose *pose, bool fights, const Swing *swing, const Clip *clip, FILE *out)
+static void report_boxes(const Character *character, const Pose *pose, uint32_t too, const Swing *swing, const Clip *clip, FILE *out)
 {
     static bool swings[MOST_BONES];
     swing_mark(swing, clip, swings);
     Box all = {}, box;
     bool any = false;
     for (uint32_t i = 0; i < character->part_count; i++)
-        if (pose_box(character, pose, i, fights, &box)) {
+        if (pose_box(character, pose, i, too, &box)) {
             all = any ? box_round(&all, &box) : box;
             any = true;
             fprintf(out, "part %s ", character->parts[i].head->name.text);
             report_box(&box, out);
-            if (pose_box_without(character, pose, i, fights, swings, &box)) {  // what is where the clip has it
+            if (pose_box_without(character, pose, i, too, swings, &box)) {  // what is where the clip has it
                 fprintf(out, "still of %s ", character->parts[i].head->name.text);
                 report_box(&box, out);
             }
@@ -129,13 +129,12 @@ static void report_controls(const Viewer *viewer, FILE *out)
     }
 }
 
-static void report_character(const Character *character, const Pose *pose, const Swing *swing, const Clip *clip, FILE *out)
+static void report_character(const Character *character, const Pose *pose, const Swing *swing, const Clip *clip, uint32_t too, FILE *out)
 {
     fprintf(out, "character: %s\noutfit: %s\n", character->name, character->outfit);
-    bool fights = clip && clip->head->fights;
-    report_parts(character, pose, fights, true, out);
-    report_parts(character, pose, fights, false, out);
-    report_boxes(character, pose, fights, swing, clip, out);
+    report_parts(character, pose, too, true, out);
+    report_parts(character, pose, too, false, out);
+    report_boxes(character, pose, too, swing, clip, out);
     for (uint32_t i = 0; i < character->shape_count; i++) {
         const ShapeHead *shape = character->shapes[i].head;
         fprintf(out, "shape %s %s: %.4f\n", character->parts[shape->part].head->name.text, shape->name.text, pose->shapes[i]);
@@ -153,6 +152,33 @@ static void report_beside(const Outfit *beside, const Playing *playing, FILE *ou
     for (uint32_t i = 0; i < beside->character.bone_count; i++)
         fprintf(out, "her bone %s: %.4f %.4f %.4f\n", beside->character.bones[i].name.text, beside->pose.places[i].row[0][3], beside->pose.places[i].row[1][3],
             beside->pose.places[i].row[2][3]);
+}
+
+static void report_cat(const Somebody *them, Vector eye, FILE *out)
+{
+    const Cat *cat = &them->cat;
+    const CatNow *now = &them->cat_seen;
+    if (!cat_can_come(cat)) {
+        fprintf(out, "cat: %s%s\n", *cat->why_not.text ? "refused: " : "none", cat->why_not.text);
+        return;
+    }
+    if (cat->hidden)
+        fprintf(out, "cat: hidden\n");
+    else if (now->there && now->faded > 0)
+        fprintf(out, "cat: fading, %.2f of it is seen\n", cat_seen(now));
+    else
+        fprintf(out, "cat: %s\n", playing_shows_cat(them->seen) ? "in their own model" : !now->there ? "not there" : now->unseen ? "not seen for a moment" : "there");
+    const Pose *seen = somebody_cat(them);
+    if (seen)
+        fprintf(out, "cat's share left out for the camera: %.3f\n", cat_left_out(&cat->file.character, seen, false, eye));
+    if (!now->there)
+        return;
+    const Character *character = &cat->file.character;
+    const Matrix *places = (them->replay.looking ? &them->cat_then : &cat->pose)->places;
+    fprintf(out, "cat's clip: %s\ncat's frame: %.2f\ncat's state: %s\n", now->doing.clip->head->name.text, now->doing.frame, now->doing.state);
+    fprintf(out, "cat's place: %.4f %.4f\ncat's facing: %.1f degrees\n", now->spot.x, now->spot.z, now->spot.turned * 180 / 3.14159265f);
+    for (uint32_t i = 0; i < character->bone_count; i++)
+        fprintf(out, "cat's bone %s: %.4f %.4f %.4f\n", character->bones[i].name.text, places[i].row[0][3], places[i].row[1][3], places[i].row[2][3]);
 }
 
 void viewer_report(const Viewer *viewer, FILE *out)
@@ -185,7 +211,10 @@ void viewer_report(const Viewer *viewer, FILE *out)
         effects_report(&viewer->them.effects, out);
         report_controls(viewer, out);
         replay_bar_report(&viewer->bar, &viewer->them.replay, out);
-        report_character(&viewer->them.shown->character, &viewer->them.shown->pose, &viewer->them.shown->playing.swing, viewer->them.seen->clip, out);
+        report_character(&viewer->them.shown->character, &viewer->them.shown->pose, &viewer->them.shown->playing.swing, viewer->them.seen->clip, somebody_seen_too(&viewer->them, viewer->them.seen), out);
+        report_cat(&viewer->them, eye, out);
+        effects_report_whether(&viewer->them.cat_effects, "cat's effects", out);
+        effects_report_shown(&viewer->them.cat_effects, "cat's effect", out);
         swing_report(&viewer->them.shown->playing.swing, viewer->them.seen->clip, &viewer->them.shown->pose, out);
         if (viewer->them.beside)
             report_beside(viewer->them.beside, viewer->them.seen_beside, out);

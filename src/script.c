@@ -326,7 +326,7 @@ static bool save_picture(Run *run, const char *path)
     memcpy(figures, frame.figures, frame.figure_count * sizeof *figures);
     for (size_t i = 0; i < run->other_count; i++) {
         const Other *other = &run->others[i];
-        figures[frame.figure_count++] = (Figure){&other->character, other->pose.places, other->pose.shapes, other->hidden, false};
+        figures[frame.figure_count++] = (Figure){.character = &other->character, .places = other->pose.places, .shapes = other->pose.shapes, .seen = other->pose.seen, .hidden = other->hidden};
     }
     frame.figures = figures;
     Picture picture = {};

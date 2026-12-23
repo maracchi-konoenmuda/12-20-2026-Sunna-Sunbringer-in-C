@@ -81,10 +81,10 @@ class HiddenRun(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
 
-    def run_viewer(self, script, *options, game_data=True, character=None, stage=None, outfits=None, forms=None, effects=None, buttons=False):
+    def run_viewer(self, script, *options, game_data=True, character=None, stage=None, outfits=None, forms=None, cat=None, effects=None, buttons=False):
         """What the viewer said, after doing the script. Its game data is a made-up folder, with or without a character in it: that of
-        these bytes, or one too small to be seen; with these bytes as the background of their ultimate, if any, as their effects, and as their
-        other outfits and forms, by their names ("Night.Blue" is an outfit of the form Night). The buttons are out of the picture, unless they are
+        these bytes, or one too small to be seen; with these bytes as the background of their ultimate, if any, as their cat, as their effects, and
+        as their other outfits and forms, by their names ("Night.Blue" is an outfit of the form Night). The buttons are out of the picture, unless they are
         asked for; nothing of what the owner of this machine has chosen is read or changed."""
         assets = self.folder / ("with data" if game_data else "without data")
         (assets / "characters").mkdir(parents=True, exist_ok=True)
@@ -100,6 +100,10 @@ class HiddenRun(unittest.TestCase):
         if stage is not None:
             (assets / "stages").mkdir(exist_ok=True)
             (assets / "stages" / "somebody.stage").write_bytes(stage)
+        (assets / "cats" / "somebody.cat").unlink(missing_ok=True)
+        if cat is not None:
+            (assets / "cats").mkdir(exist_ok=True)
+            (assets / "cats" / "somebody.cat").write_bytes(cat)
         (assets / "characters" / "somebody.effects").unlink(missing_ok=True)
         if effects is not None:
             (assets / "characters" / "somebody.effects").write_bytes(effects)

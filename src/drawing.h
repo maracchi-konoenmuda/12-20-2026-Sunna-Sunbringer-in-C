@@ -16,8 +16,12 @@ typedef struct Figure {
     const Character *character;  // stays as it is for as long as anything is drawn
     const Matrix *places;        // where each bone is
     const float *shapes;         // how much of each shape there is
+    const bool *seen;            // whether each part is seen now, if it is ever
     bool hidden;                 // not seen, and neither is their shadow
-    bool fights;                 // what of them is seen in a fight alone is seen
+    uint32_t too;                // what of them is seen besides what always is (SeenToo)
+    float faded;                 // so much of them is left out, and of their shadow: from 0 to 1
+    bool is_cat;                 // all of them; else what is the cat's are the parts that are marked so (PART_CAT)
+    float cat_left_out;          // so much of the cat is left out besides, but not of its shadow, as it is close to the camera
 } Figure;
 
 // Something flat laid over the picture at its own size.

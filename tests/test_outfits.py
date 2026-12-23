@@ -14,7 +14,7 @@ import test_gaze
 import test_playing
 import test_time
 from hidden_run import VIEWER, HiddenRun
-from made_up import (DANCE, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SHAPE, STAND, TURN, body, bone, box, character, clip, cloth, joint, material, part, plain,
+from made_up import (DANCE, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SEEN, SHAPE, STAND, TURN, body, bone, box, character, clip, cloth, joint, material, part, plain,
                      point, sealed, shape, sway, track, with_tracks, worn)
 
 RED, BLUE = (255, 0, 0), (0, 0, 255)
@@ -44,13 +44,13 @@ def dressed(make, *others):
     return who
 
 
-def of_two_boxes():
+def of_two_boxes(hidden=()):
     """Her default outfit has a hat, and in the other she has a bag: each on a bone that the other has not. Her hand is another bone in each by its
-    number. In her dance her hand and her bag go up and down."""
+    number. In her dance her hand and her bag go up and down. The default outfit's hides the parts there of these numbers."""
     small = box((-0.1, -0.1, -0.1), (0.1, 0.1, 0.1))
     hip, hat, hand = bone("hip", -1, (0, 0.5, 0)), bone("hat", 0, (0, 0.6, 0)), bone("hand", 0, (0.5, 0, 0))
     up = [track(POSITION, 2, (0.5, 0, 0), (0.5, 0.4, 0), (0.5, 0, 0)), track(SHAPE, 1, (0,), (1,), (0,))]
-    clips = [clip("stand", STAND, [], 2), clip("dance", DANCE, up, 3)]
+    clips = [clip("stand", STAND, [], 2), clip("dance", DANCE, [*up, *(track(SEEN, number, (0,)) for number in hidden)], 3)]
     grin = shape("grin", [(0, (0, 0.1, 0))], 1)
     default = character(bones=[hip, hat, hand], textures=[plain(*RED, 255)], shapes=[shape("tilt", [(0, (0, 0.1, 0))], 0), grin],
                         parts=[part("hat", *small, joints=[joint(1)]), part("hand", *small, joints=[joint(2)])], clips=clips)
@@ -72,6 +72,14 @@ def with_a_longer_wave(*more_in_default):
     stand = clip("stand", STAND, [], 2)
     default = character(bones=bones, parts=parts, clips=[stand, wave(0.4, 5, *[track(ROTATION, number, *map(turn, range(5))) for number in more_in_default])])
     return default, character(bones=bones, parts=parts, clips=[worn(stand), wave(0.6, 7)], textures=[], outfit="Blue", over=(default, [[0, 1], [0], [], [0, 1]]))
+
+
+def with_a_nod_of_its_own():
+    """Only in her other outfit she has a clip in which she nods."""
+    parts, stand = [part("body", *box((-0.1, -0.1, -0.1), (0.1, 0.1, 0.1)), joints=[joint(0)])], clip("stand", STAND, [], 2)
+    default = character(parts=parts, clips=[stand])
+    return default, character(parts=parts, clips=[worn(stand), clip("nod", OTHER, [track(POSITION, 0, (0, 0, 0), (0, 0.4, 0), (0, 0, 0))], 3)], textures=[], outfit="Blue",
+                              over=(default, [[0], [0], [], [0, -1]]))
 
 
 def turn(degrees):
@@ -263,6 +271,13 @@ class Changing(Outfits):
             self.assertAlmostEqual(self.at(report, "bag")[1], 0.5 + 0.2 * share, delta=0.001)
             self.assertAlmostEqual(float(report["shape hand grin"]), share, delta=0.01)
 
+    def test_which_parts_a_clip_has_seen_each_outfit_says_of_its_own(self):
+        """The first of her parts is another thing in each."""
+        two = of_two_boxes(hidden=(0,))
+        for script, seen in (("press 1\nwait 3.1\n", "hand"), ("press V\npress 1\nwait 3.1\n", "bag, hand"), ("press 1\nwait 3.1\npress 0\nwait 3\n", "hat, hand")):
+            with self.subTest(script=script):
+                self.assertEqual(self.after(script, two)["shown parts"], seen)
+
 
     def test_a_clip_that_an_outfit_has_instead_goes_by_its_own_length(self):
         """It goes round by itself, in whichever outfit it was picked; and what follows it does so in both."""
@@ -277,6 +292,12 @@ class Changing(Outfits):
         rounds = [self.after(f"{on}{pick}{then}", who)["moment"] for on, then in (("press V\n", ""), ("", "press V\n"))]
         self.assertEqual(*rounds)
         self.assertNotEqual(rounds[0], self.after(pick, who)["moment"])
+
+    def test_a_clip_that_only_her_other_outfit_has_is_played_there(self):
+        """In the default one she is in no clip then."""
+        report = self.after("press V\npress L\ntype nod\npress Enter\npress Escape\npress Escape\nwait 0.15\nreport blue.txt\npress V\nwait 0.1\n", with_a_nod_of_its_own())
+        self.assertEqual((self.report("blue.txt")["outfit"], self.report("blue.txt")["clip"]), ("Blue", "nod"))
+        self.assertEqual((report["outfit"], report.get("clip")), ("Default", None))
 
 
 class GoingOn(Outfits):

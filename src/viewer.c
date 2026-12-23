@@ -58,9 +58,16 @@ static void add_controls(Viewer *viewer)
         controls_add(controls, group, "\u2192", 'D', DO_GO, nullptr);
         controls_add(controls, group, "Mouse", KEY_TAB, DO_LOOK_ROUND, nullptr);
     }
+    bool fights = false;
     for (int i = 0; i < kActKeyCount; i++)
-        if (driving_answers(&viewer->them.worn->character, kActKeys[i].press))
+        if (driving_answers(&viewer->them.worn->character, kActKeys[i].press)) {
             controls_add(controls, "Fight", kActKeys[i].label, kActKeys[i].key, DO_ACT, nullptr);
+            fights = true;
+        }
+    if (fights)
+        controls_add(controls, "Fight", "End fight", '9', DO_END_FIGHT, nullptr);
+    if (cat_can_come(&viewer->them.cat))
+        controls_add(controls, "Fight", "Cat", 'C', DO_CAT, nullptr);
     if (effects_can_be_seen(&viewer->them.effects))
         controls_add(controls, "Fight", "Effects", 'N', DO_EFFECTS, nullptr);
     controls_add(controls, "Camera", "Whole body", KEY_F1, DO_SEE_WHOLE, nullptr);
@@ -130,6 +137,7 @@ static bool is_on(const Viewer *viewer, const Control *control)
     case DO_LIST:
         return viewer->list.open;
     case DO_HIDE:
+    case DO_END_FIGHT:
         return false;
     case DO_GO:
         return drive_keys_hold(&viewer->drive_keys, control->key);
@@ -138,6 +146,8 @@ static bool is_on(const Viewer *viewer, const Control *control)
         uint32_t press = act_key_asks(control->key);
         return doing.answers == press || doing.waits == press;
     }
+    case DO_CAT:
+        return !viewer->them.cat.hidden;
     case DO_EFFECTS:
         return !viewer->them.effects.off;
     case DO_LOOK_ROUND:
@@ -265,7 +275,7 @@ static void choose(Viewer *viewer, const char *what, const char *value)
     choices_set(&viewer->choices, name, value);
 }
 
-// Of the stage, the buttons and the list. While the viewer had one character those had no name beside them: that counts until one is chosen anew.
+// Of the stage, the buttons, the list, the effects and the cat. While the viewer had one character those had no name beside them: that counts until one is chosen anew.
 static bool is_chosen(const Viewer *viewer, const char *what, const char *value)
 {
     char name[CHOICE_SIZE];
@@ -357,7 +367,7 @@ static void take_up_outfit(Viewer *viewer, Reason *told)
 // What is wrong with their effects. That there are none is a fault only with somebody who fights: the game has some with every blow.
 static void tell_of_effects(const Viewer *viewer, Reason *told)
 {
-    const Effects *effects = &viewer->them.effects;
+    const Effects *effects = &viewer->them.effects, *of_cat = &viewer->them.cat_effects;
     const Character *character = &viewer->them.worn->character;
     bool fights = false;
     for (uint32_t i = 0; i < character->clip_count; i++)
@@ -367,6 +377,9 @@ static void tell_of_effects(const Viewer *viewer, Reason *told)
             effects->why_not.text, kMakeAnew);
     else if (!effects_can_be_seen(effects) && fights)
         tell_more(told, "The file of the effects is not there, so there are none:\n%s\n%s", effects->file.path, kMakeAnew);
+    else if (*of_cat->why_not.text)
+        tell_more(told, "What the file of the effects has for the cat cannot be used, so it has none:\n%s\nWhat is wrong: %.1000s\n%s", of_cat->file.path,
+            of_cat->why_not.text, kMakeAnew);
 }
 
 static void take_up_choices(Viewer *viewer)
@@ -377,6 +390,7 @@ static void take_up_choices(Viewer *viewer)
             viewer_choose_stage(viewer, stage);
     viewer->hidden = is_chosen(viewer, "buttons", "hidden");
     viewer->them.effects.off = is_chosen(viewer, "effects", "off");
+    viewer->them.cat.hidden = is_chosen(viewer, "cat", "hidden");
     clip_list_open(&viewer->list, is_chosen(viewer, "list", "open"));
     viewer->list.typing = false;
     name_choice(viewer, "last clip", name);
@@ -681,6 +695,17 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
     case DO_ACT:
         act(viewer, act_key_asks(control->key));
         break;
+    case DO_END_FIGHT:  // a key that is held drives them on from there, as every day
+        if (!playing_fights(&viewer->them.worn->playing))
+            break;
+        viewer->held = KEY_NONE;
+        go_live(viewer);
+        playing_end_fight(&viewer->them.worn->playing);
+        break;
+    case DO_CAT:
+        viewer->them.cat.hidden = !viewer->them.cat.hidden;
+        choose(viewer, "cat", viewer->them.cat.hidden ? "hidden" : "shown");
+        break;
     case DO_EFFECTS:
         viewer->them.effects.off = !viewer->them.effects.off;
         choose(viewer, "effects", viewer->them.effects.off ? "off" : "on");
@@ -871,9 +896,12 @@ void viewer_create(Viewer *viewer, const char *assets, const char *character, co
     take_up_form(viewer, &told);
     bool no_form = *told.text;
     take_up_outfit(viewer, &told);
-    const char *title = no_form ? "A form is not there" : *told.text ? "An outfit cannot be worn" : *them->no_backdrop.text ? kBadStage : kNoEffects;
+    const char *title = no_form ? "A form is not there" : *told.text ? "An outfit cannot be worn" : *them->no_backdrop.text ? kBadStage : *them->cat.why_not.text ? "The cat cannot be shown"
+        : effects_can_be_seen(&them->effects) ? "The cat's effects cannot be shown" : kNoEffects;
     if (*them->no_backdrop.text)
         say_what_is_wrong_with_the_stage(viewer, &told);
+    if (*them->cat.why_not.text)
+        tell_more(&told, "The file of the cat cannot be used, so it does not come:\n%s\nWhat is wrong: %.1000s\n%s", them->cat.file.path, them->cat.why_not.text, kMakeAnew);
     tell_of_effects(viewer, &told);
     if (*told.text) {
         viewer->card.text = told;
@@ -1048,10 +1076,17 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
     // The outfits that are not seen are hidden there too, so that the graphics card has all of them before they are worn.
     for (int i = 0; somebody_is_there(them) && i < them->outfit_count; i++) {
         const Outfit *outfit = &them->outfits[i];
+        uint32_t too = somebody_seen_too(them, outfit == them->beside ? them->seen_beside : them->seen);
         if (outfit_can_be_worn(outfit) && count < MOST_FIGURES)
-            figures[count++] = (Figure){.character = &outfit->character, .places = outfit->pose.places, .shapes = outfit->pose.shapes,
-                .hidden = outfit != them->shown && outfit != them->beside,
-                .fights = playing_fights(outfit == them->beside ? them->seen_beside : them->seen)};
+            figures[count++] = (Figure){.character = &outfit->character, .places = outfit->pose.places, .shapes = outfit->pose.shapes, .seen = outfit->pose.seen,
+                .hidden = outfit != them->shown && outfit != them->beside, .too = too};
+        if (outfit == them->shown && count && too & SEEN_CAT)
+            figures[count - 1].cat_left_out = cat_left_out(&outfit->character, &outfit->pose, true, viewer->sight.position);
+    }
+    if (cat_can_come(&them->cat) && count < MOST_FIGURES) {
+        const Pose *seen = somebody_cat(them), *pose = seen ? seen : &them->cat.pose;
+        figures[count++] = (Figure){.character = &them->cat.file.character, .places = pose->places, .shapes = pose->shapes, .seen = pose->seen, .hidden = !seen,
+            .faded = them->cat_seen.faded, .is_cat = true, .cat_left_out = seen ? cat_left_out(&them->cat.file.character, seen, false, viewer->sight.position) : 0};
     }
     return count;
 }
@@ -1062,8 +1097,7 @@ static const EffectsSeen *show_effects(Viewer *viewer)
     Somebody *them = &viewer->them;
     const Sight *sight = &viewer->sight;
     Vector ahead = normalized(from_to(sight->position, sight->target)), right = normalized(cross((Vector){0, 1, 0}, ahead));
-    int64_t now = them->replay.looking ? them->replay.at : them->seen->time;
-    return effects_show(&them->effects, them->seen, now, &(Eye){sight->position, ahead, right, cross(ahead, right)});
+    return somebody_show_effects(them, &(Eye){sight->position, ahead, right, cross(ahead, right)});
 }
 
 Frame viewer_frame(Viewer *viewer)

@@ -1,6 +1,6 @@
 // How a character attacks and evades by keys, for the data file: the states of their controller in a fight that they are driven by, beside
-// those of town (Driving.cs), and which key each of its triggers is. Whoever adds an attack adds its states here, and its trigger if it has
-// one of its own; where it can be left for what else, the controller says.
+// those of town (Driving.cs), and what each key says to it. Whoever adds an attack adds its states here, and its key if it has one of its own;
+// where it can be left for what else, the controller says.
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -11,13 +11,25 @@ static partial class ExtractCharacter
 {
     const int Acts = 6;  // DrivenKind in src/character.h
 
-    // The triggers that a key of the viewer pulls (Press in src/character.h).
-    static readonly Dictionary<string, int> presses = new() { ["Trigger_PressAttackA"] = 1, ["Trigger_PressEvade"] = 2 };
+    // What a key of the viewer (Press in src/character.h) says to the controller: the trigger it pulls, and what else is then so, or 1. In the game one
+    // button does several of these, and its code decides which by how things stand: the special attack is the first EX special once they have the energy,
+    // and the second for a while after the first. The viewer has neither energy nor enemies, so each has a key, and what it takes is so.
+    // Leads: wherever its trigger leads to an attack, it leads to that one instead, from its beginning.
+    sealed record PressedKey(int Press, string Pulls, string Also = null, string Leads = null)
+    {
+        public bool Says(string what) => what == Pulls || what == Also;
+    }
+    static readonly PressedKey[] keys =
+    {
+        new(1, "Trigger_PressAttackA"), new(2, "Trigger_PressEvade"),
+        new(4, "Trigger_PressAttackB"), new(8, "Trigger_PressAttackB", "Int_BranchIndex"), new(16, "Trigger_PressAttackB", "Bool_UnLockExSp02"),
+        new(32, "Trigger_PressAttackA", "Trigger_PerfectEvade", "Attack_Counter"),  // in the game out of an evade at the last moment alone
+    };
 
-    // What the controller asks in a fight and nothing in the viewer brings about: hits, comrades, keys that are not there yet, and what a player
-    // earns for them.
-    static readonly Regex neverSo = new("^(Trigger_(Hit|PressAid|PressExQTE|PressQTESolo|PressAttackB|PerfectEvade|Switch_In|Switch_Out|EtherEyes|Interactive|AFK)" +
-        "|Bool_(HoldAttackB|QTESolo|ForcedDodge|IsOverheat|UnLockExSp[0-9]+|[A-Za-z]+Card[0-9]+_Upgrade[0-9]+)|Int_(BranchIndex|SwitchType_In|SwitchType_Out|AFKType|HitEffect|GroundHitIndex|HitForwardType))$");
+    // What the controller asks in a fight and neither a key nor anything else in the viewer brings about: hits, comrades, a target that is near, a key
+    // that is held, and what a player earns for them.
+    static readonly Regex neverSo = new("^(Trigger_(Hit|PressAid|PressExQTE|PressQTESolo|Switch_In|Switch_Out|EtherEyes|Interactive|AFK)" +
+        "|Bool_(HoldAttackB|CloseToTarget|QTESolo|ForcedDodge|IsOverheat|UnLockExSp[0-9]+|[A-Za-z]+Card[0-9]+_Upgrade[0-9]+)|Int_(SwitchType_In|SwitchType_Out|AFKType|HitEffect|GroundHitIndex|HitForwardType))$");
 
     // How everybody moves in a fight, the one they stand in first: what they do in each and how fast. It has no sprint.
     static readonly (string State, int Kind, int Pace)[] movesInFight =
@@ -36,11 +48,13 @@ static partial class ExtractCharacter
             ("Attack_Normal_01", Acts, Walks), ("Attack_Normal_01_End", Stops, Walks), ("Attack_Normal_02", Acts, Walks), ("Attack_Normal_02_End", Stops, Walks),
             ("Attack_Normal_03", Acts, Walks), ("Attack_Normal_03_End", Stops, Walks), ("Attack_Normal_04", Acts, Walks), ("Attack_Normal_04_End", Stops, Walks),
             ("Walk_Start_Normal03", SetsOff, Walks), ("Attack_Rush", Acts, Runs), ("Attack_Rush_End", Stops, Walks),
+            ("Attack_Special_01", Acts, Walks), ("Attack_Special_01_End", Stops, Walks), ("Attack_ExSpecial_01", Acts, Walks), ("Attack_ExSpecial_01_End", Stops, Walks),
+            ("Attack_ExSpecial_02", Acts, Walks), ("Attack_ExSpecial_02_End", Stops, Walks), ("Attack_Counter", Acts, Walks), ("Attack_Counter_End", Stops, Walks),
         },
     };
 
-    // A weapon: the game draws it in a fight alone, as large as the clip has the bones it hangs on. No list says so: every one of her figures has it
-    // hidden, and only the clips of a fight give it no size but at the moments when she holds it.
+    // A weapon: the game draws it in a fight alone, in the frames that a table of its own has (Zones.cs), and as large as the clip has the bones it hangs on.
+    // Every one of her figures has it hidden, and the clips of a fight give it no size but at the moments when she holds it.
     static bool OnlyInFight(Part part) => !part.Shown && Regex.IsMatch(part.Name, "_Weapon_");
 
     // The two controllers know nothing of one another. Out of town a key does what it does in the state of a fight that is most like the one

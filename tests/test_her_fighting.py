@@ -1,5 +1,5 @@
-"""Sunna's normal attacks and evades, held against what her controller of a fight says, as it was read from the game: which state follows
-which, from which frame on, and at which frames her clips have her weapons at a size. Only who has her can run these."""
+"""Sunna's attacks and evades, held against what her controller of a fight says, as it was read from the game: which state follows
+which, from which frame on, at which frames her clips have her weapons at a size, and in which the game's table has them drawn. Only who has her can run these."""
 
 import itertools
 import math
@@ -19,18 +19,28 @@ FRAME = 1 / 60
 HAMMER, GUN = {"Summer_Weapon_2A", "Summer_Weapon_2B", "Summer_Weapon_2C"}, {"Summer_Weapon_1"}
 # In which frames of which clip her clips have the hammer, or the gun, at a size: in no others.
 SEEN = {"Attack_Normal_01": (HAMMER, 1, 20), "Attack_Normal_02": (HAMMER, 0, 45), "Attack_Normal_03": (GUN, 10, 26),
-        "Attack_Normal_04": (HAMMER, 6, 53), "Attack_Rush": (HAMMER, 1, 22)}
+        "Attack_Normal_04": (HAMMER, 6, 53), "Attack_Rush": (HAMMER, 1, 22), "Attack_Special_01": (GUN, 0, 50), "Attack_ExSpecial_01": (GUN, 0, 92),
+        "Attack_ExSpecial_01_End": (GUN, 0, 9), "Attack_ExSpecial_02": (HAMMER, 0, 30), "Attack_Counter": (HAMMER, 0, 54)}
+# While she holds the hammer, the small one that hangs on her bag is not there: in these frames, and in every other it is.
+SMALL_HAMMER = "Summer_Weapon_3"
+TAKEN_OFF = {"Attack_Normal_01": 21, "Attack_Normal_02": 46, "Attack_Normal_04": 53, "Attack_Rush": 24, "Attack_ExSpecial_02": 30, "Attack_Counter": 55}  # until then
+SPECIAL = {"E": "Attack_Special_01", "Z": "Attack_ExSpecial_01", "K": "Attack_ExSpecial_02", "8": "Attack_Counter"}  # by its key
 
 
 @unittest.skipUnless(HERS.exists(), "there is no game data here")
 class HerFighting(HiddenRun):
     def film(self, script, seconds, step=FRAME):
         """A report every so many seconds from then on, a sixtieth if nothing is said: a frame of her clips."""
-        count = round(seconds / step)
-        (self.folder / "script.txt").write_text(f"resize 64 64\n{script}" + "".join(f"report {i}.txt\nwait {step:.7f}\n" for i in range(count)))
+        return self.films([(script, seconds)], step)[0]
+
+    def films(self, parts, step=FRAME):
+        """The same for several scripts, each of so many seconds. She stands as in town before each."""
+        counts = [round(seconds / step) for _, seconds in parts]
+        (self.folder / "script.txt").write_text("resize 64 64\n" + "let go W\npress 0\nwait 1\n".join(
+            script + "".join(f"report {number} {i}.txt\nwait {step:.7f}\n" for i in range(counts[number])) for number, (script, _) in enumerate(parts)))
         done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--character", "Sunna"], cwd=self.folder, capture_output=True, text=True, timeout=120)
         self.assertEqual((done.returncode, done.stderr), (0, ""))
-        return [self.report(f"{i}.txt") for i in range(count)]
+        return [[self.report(f"{number} {i}.txt") for i in range(count)] for number, count in enumerate(counts)]
 
     @staticmethod
     def state(report):
@@ -46,7 +56,10 @@ class HerFighting(HiddenRun):
         return [(self.state(run[0]), round(self.frame(run[-1])) + 1 if i + 1 < len(runs) else None) for i, run in enumerate(runs) if "state" in run[0]]
 
     def assert_leaves(self, script, seconds, expected):
-        found = self.left_at(self.film(script, seconds))
+        self.assert_left_at(self.film(script, seconds), expected)
+
+    def assert_left_at(self, film, expected):
+        found = self.left_at(film)
         self.assertEqual([state for state, _ in found], [state for state, _ in expected])
         for (state, at), (_, frame) in zip(found, expected):
             if frame is not None:
@@ -66,6 +79,46 @@ class HerFighting(HiddenRun):
             with self.subTest(attack=state):
                 script = "".join(again.split("press F")[i] and "press F" + again.split("press F")[i] for i in range(1, presses + 1))
                 self.assert_leaves(script.rsplit("wait", 1)[0] + "wait 0.35\n", 6, [(state, over), (f"{state}_End", ends), ("Idle", None)])
+
+    def test_her_special_attacks_and_her_counter_each_end_by_their_own_clip_too(self):
+        for key, state, over, ends in (("E", "Attack_Special_01", 80, 102), ("Z", "Attack_ExSpecial_01", 92, 156), ("K", "Attack_ExSpecial_02", 136, 152),
+                                       ("8", "Attack_Counter", 120, 204)):
+            with self.subTest(attack=state):
+                self.assert_leaves(f"press {key}\nwait {FRAME}\n", 6, [(state, over), (f"{state}_End", ends), ("Idle", None)])
+
+    def test_they_begin_out_of_her_attacks_and_evades_from_the_frame_on_that_the_controller_says(self):
+        """Pressed soon after each has begun: out of an evade at once, out of an attack once it is so far."""
+        soon = "press F\nwait 0.6\n"
+        attacks = (("Attack_Normal_01", "press F\nwait 0.1\n", 18), ("Attack_Normal_02", f"{soon}press F\nwait 0.1\n", 50),
+                   ("Attack_Normal_03", soon * 2 + "press F\nwait 0.35\n", 48), ("Attack_Normal_04", soon * 2 + "press F\nwait 0.8\npress F\nwait 0.35\n", 106),
+                   ("Attack_Rush", "press X\nwait 0.1\npress F\nwait 0.1\n", 36))
+        # The counter begins there also once the moment for it in the game is over.
+        evades = [(before, later) for before in ("press X\n", "hold W\npress X\n") for later in (0.1, 0.35, 0.75)]
+        for key, begins in SPECIAL.items():
+            films = self.films([(f"{before}press {key}\n", left_at / 60 + 0.1) for _, before, left_at in attacks] +
+                               [(f"{before}wait {later}\npress {key}\nwait {FRAME}\n", 0.1) for before, later in evades])
+            for (state, _, left_at), film in zip(attacks, films):
+                with self.subTest(attack=begins, out_of=state):
+                    self.assert_left_at(film, [(state, left_at), (begins, None)])
+            for evade, film in zip(evades, films[len(attacks):]):
+                with self.subTest(attack=begins, out_of=evade):
+                    self.assert_left_at(film, [(begins, None)])
+
+    def test_the_first_ex_special_leads_into_the_second_at_its_moment_or_later(self):
+        """As the 36th frame is passed, and otherwise only from the 68th on."""
+        for wait, left_at in ((0.1, 36), (0.55, 36), (0.65, 68), (1.2, 73)):
+            with self.subTest(pressed_after=wait):
+                self.assert_leaves(f"press Z\nwait {wait}\npress K\n", 1.3, [("Attack_ExSpecial_01", left_at), ("Attack_ExSpecial_02", None)])
+
+    def test_out_of_them_she_attacks_evades_and_goes_from_the_frame_on_that_the_controller_says(self):
+        """Each key pressed when the attack is a quarter of a second old. The first EX special lets her evade before its ninth frame too, and then not for long."""
+        for key, attacks, evades, goes in (("E", (46, "Attack_Normal_02"), 15, 56), ("Z", (68, "Attack_Normal_02"), 65, 76), ("K", (109, "Attack_Normal_02"), 92, 120),
+                                           ("8", (52, "Attack_Normal_03"), 45, 62)):
+            asked = {"press F": attacks, "press X": (evades, "Evade_Back"), "hold W": (goes, "Walk_Start")}
+            for (what, (left_at, begins)), film in zip(asked.items(), self.films([(f"press {key}\nwait 0.25\n{what}\n", left_at / 60) for what, (left_at, _) in asked.items()])):
+                with self.subTest(out_of=SPECIAL[key], asked=what):
+                    self.assert_left_at(film, [(SPECIAL[key], left_at), (begins, None)])
+        self.assertEqual(self.left_at(self.film(f"press Z\nwait 0.0833\npress X\nwait {FRAME}\n", 0.1)), [("Evade_Back", None)])
 
     def test_she_evades_and_goes_on_from_there_as_the_controller_says(self):
         for script, seconds, expected in (
@@ -90,16 +143,25 @@ class HerFighting(HiddenRun):
                 self.assert_leaves(script, 2 if len(expected) == 2 else 3, expected)
 
     def test_her_weapons_are_seen_in_the_frames_in_which_her_clips_have_them_and_in_no_others(self):
-        """In all of her outfits. While two clips are mixed, a tenth of a second, what the one has is still there as the other begins."""
+        """In all of her outfits. While two clips are mixed, a tenth of a second, what the one has is still there as the other begins. Her phone is never seen:
+        the clips of her EX specials have it at its size, but under the ground, where it stays as she goes on. The small hammer on her bag is there whenever the big one is not."""
         for outfit in range(3):
             film = self.film("press V\n" * outfit + "wait 0.5\n" + "report a.txt\n" + "press F\n", 0.9) + \
                 self.film("press V\n" * outfit + "press F\nwait 0.6\npress F\nwait 0.6\npress F\nwait 0.8\npress F\n", 6) + \
                 self.film("press V\n" * outfit + "wait 0.5\npress X\nwait 0.1\npress F\n", 3)
+            for key in SPECIAL:
+                film += self.film("press V\n" * outfit + f"press {key}\n", 2.6)
             self.assertEqual({report["outfit"] for report in film}, {("Default", "Cuteness", "Tea Break")[outfit]})
             compared = set()
             for report in film:
                 state = self.state(report)
-                seen = set(report["shown parts"].split(", ")) & (HAMMER | GUN)
+                parts = report["shown parts"].split(", ")
+                seen = set(parts) & (HAMMER | GUN)
+                self.assertNotIn("Summer_Phone", parts)
+                back = TAKEN_OFF.get(state, 0)
+                if state == "none" or abs(self.frame(report) - back) > 1 or not back:
+                    with self.subTest(outfit=report["outfit"], state=state, small_hammer=report.get("state")):
+                        self.assertEqual(SMALL_HAMMER in parts, not back or self.frame(report) > back)
                 if state == "none" or self.frame(report) < 7 and state not in ("Idle",):
                     continue
                 weapon, first, last = SEEN.get(state, (set(), 0, 0))
@@ -108,14 +170,57 @@ class HerFighting(HiddenRun):
                     with self.subTest(outfit=report["outfit"], state=state, frame=frame):
                         self.assertEqual(seen, weapon if first < frame < last else set())
                 compared.add(state)
-            self.assertLessEqual({"Attack_Normal_03", "Attack_Normal_04", "Attack_Normal_04_End", "Attack_Rush", "Attack_Rush_End", "Idle"}, compared)
+            self.assertLessEqual({"Attack_Normal_03", "Attack_Normal_04", "Attack_Normal_04_End", "Attack_Rush", "Attack_Rush_End", "Idle", *SPECIAL.values(),
+                                  *(f"{state}_End" for state in SPECIAL.values())}, compared)
+
+    def test_a_weapon_is_in_her_hand_from_the_first_whatever_she_did_before(self):
+        """In all of her outfits: as far from her hand and her forearm as in the same frame of the clip when it is picked from the list and nothing is mixed into it, to 6 cm. Her
+        everyday clips have her weapons lying somewhere: were they mixed in as the rest is, her gun came flying from 5 m away and her hammer from 2 m."""
+        def apart(report, weapon):
+            hand, forearm, held = ([float(x) for x in report[f"bone {bone}"].split()] for bone in weapon)
+            return math.dist(hand, held), math.dist(forearm, held)
+        hammer, gun = ("Bip001 R Hand", "Bip001 R Forearm", "Ctr_Hammer_01"), ("Bip001 L Hand", "Bip001 L Forearm", "Ctr_Weapon_01")
+        attacks = {"F": ("Attack_Normal_01", hammer), "8": ("Attack_Counter", hammer), "K": ("Attack_ExSpecial_02", hammer), "E": ("Attack_Special_01", gun), "Z": ("Attack_ExSpecial_01", gun)}
+        picked = self.films([(f"resize 1280 720\npress L\ntype {state}\npress Enter\npress Escape\npress Escape\nresize 64 64\n", 1) for state, _ in attacks.values()])
+        in_clip = {state: {round(float(report["moment"].split()[0]) / FRAME): apart(report, weapon) for report in film if report["clip"].endswith(f"_{state}")}
+                   for film, (state, weapon) in zip(picked, attacks.values())}  # the last of a frame counts: as she goes over into the clip it is at its first
+        ways = [(outfit, "wait 1\n", key) for outfit in range(3) for key in attacks] + \
+            [(0, before, key) for before in ("hold W\nwait 1.5\n", "press 1\nwait 1\n") for key in "FE"]
+        films = self.films([("press V\n" * ((outfit - last) % 3) + f"{before}press {key}\nwait {FRAME}\n", 0.3) for (last, _, _), (outfit, before, key) in zip([ways[0], *ways], ways)])
+        for film, (outfit, before, key) in zip(films, ways):
+            state, weapon = attacks[key]
+            with self.subTest(outfit=outfit, before=before, attack=state):
+                seen = [report for report in film if set(report["shown parts"].split(", ")) & (HAMMER | GUN)]
+                self.assertGreater(len(seen), 15)
+                self.assertEqual({report["outfit"] for report in film}, {("Default", "Cuteness", "Tea Break")[outfit]})
+                for report in seen:
+                    self.assertEqual(self.state(report), state)
+                    for now, then in zip(apart(report, weapon), in_clip[state][round(self.frame(report))]):
+                        self.assertAlmostEqual(now, then, delta=0.06, msg=report["state"])
+
+    def test_all_her_buttons_have_their_keys_on_them_and_take_little_room_at_the_usual_sizes(self):
+        """As wide as in a window with room to spare, where each has its key beside its name; and three quarters of the window stay free."""
+        def buttons(size, scale):
+            self.films([(f"resize {size} {scale}\nwait 0.1\nreport buttons.txt\n", 0)])
+            areas = {name: [int(x) for x in about.split(": ")[-1].split(",")[0].split()] for name, about in self.report("buttons.txt").items() if name.startswith("button ")}
+            return {name: (right - left) / scale for name, (left, _, right, _) in areas.items()}, max(right for _, _, right, _ in areas.values())
+        roomy, _ = buttons("2560 1440", 1)
+        self.assertLessEqual({f"button Fight - {name}" for name in ("Attack", "Evade", "Special", "EX special 1", "EX special 2", "Counter")}, set(roomy))
+        for width, height, scale in ((1280, 720, 1), (1920, 1080, 1), (1920, 1080, 1.25), (1920, 1080, 1.5), (2560, 1440, 1.5), (3840, 2160, 2), (3840, 2160, 3)):
+            with self.subTest(size=(width, height), scale=scale):
+                wide, right = buttons(f"{width} {height}", scale)
+                self.assertLess(max(abs(wide[name] - roomy[name]) for name in roomy), 3)
+                self.assertLess(right, width / 4)
 
     def test_nothing_of_her_jumps_as_she_goes_into_a_fight_or_out_of_it(self):
         """In each of the first ten steps of 5 ms after the key none of her bones goes further than 12 cm: at most it was 9.9, of a hand as she evades out of an attack.
-        Were the clips not mixed, that hand would go over by 57 cm at once. Her weapons are left out, which are put away, and her spirit, which is hidden."""
+        Were the clips not mixed, that hand would go over by 57 cm at once. Her weapons are left out, which are put away, and her spirit, which is hidden.
+        Her second EX special and her counter throw her forwards faster and faster, by up to 14 cm in a step: they are held to 15."""
         for before, asked in (("wait 1\n", "press F\n"), ("hold W\nwait 1.5\n", "press F\n"), ("hold W\nhold Shift\nwait 1.5\n", "press X\n"), ("press 1\nwait 1\n", "press F\n"),
                               ("press F\nwait 0.3\n", "press X\n"), ("press F\nwait 6\n", "press F\n"), ("press F\nwait 0.3\n", "press 0\n"), ("press F\nwait 6\n", "press 1\n"),
-                              ("press F\nwait 6\n", "press 0\n"), ("press F\nwait 6\n", "hold W\n"), ("hold W\nwait 1.5\npress X\nwait 1.5\nlet go W\nwait 1.5\n", "press 4\n")):
+                              ("press F\nwait 6\n", "press 0\n"), ("press F\nwait 6\n", "hold W\n"), ("hold W\nwait 1.5\npress X\nwait 1.5\nlet go W\nwait 1.5\n", "press 4\n"),
+                              ("wait 1\n", "press E\n"), ("wait 1\n", "press Z\n"), ("wait 1\n", "press K\n"), ("wait 1\n", "press 8\n"), ("press X\nwait 0.2\n", "press 8\n"),
+                              ("hold W\nwait 1.5\n", "press E\n"), ("press Z\nwait 0.2\npress K\nwait 0.38\n", ""), ("press K\nwait 0.3\n", "press 0\n")):
             film = self.film(before + "report before.txt\n" + asked + "wait 0.005\n", 0.05, 0.005)
             film = [self.report("before.txt"), *film]
             bones = [name for name in film[0] if name.startswith("bone ") and not any(word in name for word in ("Weapon", "Hammer", "Prop", "Elf", "Phone"))]
@@ -123,16 +228,35 @@ class HerFighting(HiddenRun):
                 self.assertGreater(len(bones), 200)
                 places = [{bone: [float(x) for x in report[bone].split()] for bone in bones} for report in film]
                 furthest = max((math.dist(a[bone], b[bone]), bone) for a, b in zip(places, places[1:]) for bone in bones)
-                self.assertLess(furthest[0], 0.12, furthest)
+                self.assertLess(furthest[0], 0.15 if asked in ("press K\n", "press 8\n") else 0.12, furthest)
 
     def test_each_attack_takes_her_as_far_as_its_clip_goes(self):
         """From its first frame to its last, but for the tenth of a second in which it is mixed into how she stood."""
         data = measured.Data(HERS)
-        clip = next(clip for clip in data.clips if clip["name"].endswith("Summer_Ani_Attack_Normal_01"))
-        film = [report for report in self.film("press F\n", 1) if self.state(report) == "Attack_Normal_01" and self.frame(report) > 7]
-        first, last = film[0], film[-1]
-        goes = [data.key(clip, 4, 0, round(self.frame(report)), 3)[2] for report in (first, last)]
-        self.assertAlmostEqual(float(last["place"].split()[1]) - float(first["place"].split()[1]), goes[1] - goes[0], delta=0.01)
+        for key, state in {"F": "Attack_Normal_01", **SPECIAL}.items():
+            with self.subTest(attack=state):
+                clip = next(clip for clip in data.clips if clip["name"].endswith(f"Summer_Ani_{state}"))
+                film = [report for report in self.film(f"press {key}\n", 2.3) if self.state(report) == state and self.frame(report) > 7]
+                first, last = film[0], film[-1]
+                goes = [data.key(clip, 4, 0, round(self.frame(report)), 3)[2] for report in (first, last)]
+                self.assertAlmostEqual(float(last["place"].split()[1]) - float(first["place"].split()[1]), goes[1] - goes[0], delta=0.01)
+
+    def test_paused_slowed_down_and_looked_back_at_it_is_the_same_attack(self):
+        """28 frames into each, with her weapon: live, at a quarter of the speed, picture by picture, and when it has long been over. At the 30th the second EX special
+        puts it away, and a script's times are not exact enough to say on which side of that they are."""
+        for key, state in SPECIAL.items():
+            now = f"press {key}\n" + f"wait {FRAME}\n" * 28
+            slowly = f"press Minus\npress Minus\npress {key}\nwait {28 * 4 * FRAME}\n"
+            step_by_step = f"press {key}\npress Space\n" + "press Period\n" * 28
+            back = now + f"wait {FRAME}\n" * 200 + "press Space\n" + "press Comma\n" * 200
+            live, *others = (self.film(script, FRAME)[0] for script in (now, slowly, step_by_step, back))
+            self.assertEqual((self.state(live), round(self.frame(live))), (state, 28))
+            self.assertIn("looking back", others[2]["seen"])
+            for name, other, off in zip(("slowly", "step by step", "looked back at"), others, (0.001, 0.001, 0)):  # a script gives times to a millionth of a second
+                with self.subTest(attack=state, seen=name):
+                    self.assertEqual([other[what] for what in ("clip", "state", "shown parts")], [live[what] for what in ("clip", "state", "shown parts")])
+                    for what in ("place", "bone Bip001 R Hand"):
+                        self.assertLessEqual(math.dist(*([float(x) for x in report[what].split()] for report in (live, other))), off, what)
 
 
 @unittest.skipUnless(FILES, "there is no game data here")
