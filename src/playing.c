@@ -26,6 +26,12 @@ Moment playing_moment(const Playing *playing)
     return playing->is_driven ? playing->driven : clip_moment(playing->clip, playing->time - playing->began);
 }
 
+bool playing_shows_cat(const Playing *playing)
+{
+    const Clip *clip = playing_moment(playing).clip;
+    return clip && clip->head->shows_cat;
+}
+
 Doing playing_doing(const Playing *playing)
 {
     Moment now = playing_moment(playing);
@@ -168,7 +174,9 @@ static float leave_for(Playing *playing, const Clip *next, float facing)
     swing_show(swing, playing->clip, playing->swung, playing->time, &playing->seen);
     swing_let_go(swing, playing->clip, &playing->seen, playing->swung);
     int64_t since = playing->time - playing->picked, earlier = since < kNear ? since : kNear;
+    Moment moment = playing_moment(playing);
     take_own(playing, 0, &playing->now);
+    pose_see(playing->character, &moment, &playing->now);
     take_own(playing, earlier, &playing->near);
     if (!playing_fights(playing)) {
         pose_put_away(playing->character, &playing->now);
@@ -190,6 +198,23 @@ static void arrive(Playing *playing)
     swing_take_up(&playing->swing, playing->clip, &playing->seen, playing->swung);
 }
 
+// A weapon that is seen in one of the two alone does not move, seen from what it hangs on, as they go over into the next.
+static void hold_weapons(Playing *playing)
+{
+    const Character *character = playing->character;
+    Pose *now = &playing->now, *next = &playing->next;
+    pose_place(character, now);
+    pose_place(character, next);
+    for (uint32_t i = 0; i < character->bone_count; i++) {
+        Weapon weapon = pose_weapon(character, now, next, i);
+        pose_hold_weapon(weapon, &now->placed[i], &next->placed[i]);
+        if (weapon == WEAPON_IN_BOTH)
+            continue;
+        playing->near.placed[i] = now->placed[i];
+        playing->after.placed[i] = next->placed[i];
+    }
+}
+
 // Begins a clip in this outfit, with the passage to it of so many seconds, facing that way. As they arrive they are so many microseconds into it.
 static void begin_in(Playing *playing, const Clip *clip, int64_t into, float facing, float seconds)
 {
@@ -198,6 +223,12 @@ static void begin_in(Playing *playing, const Clip *clip, int64_t into, float fac
     Moment there = clip_moment(clip, into), later = clip_moment(clip, into + kNear);
     pose_take(character, &there, &playing->next);
     pose_take(character, &later, &playing->after);
+    pose_see(character, &there, &playing->next);
+    hold_weapons(playing);
+    if (clip && clip->head->shows_cat && !playing_shows_cat(playing)) {  // it is there from now on, and does not come from where it lay unseen
+        pose_take_cat(character, &playing->next, &playing->now);
+        pose_take_cat(character, &playing->next, &playing->near);
+    }
     Going from = {&playing->now, &playing->near, apart}, to = {&playing->next, &playing->after, (float)(later.seconds - there.seconds)};
     if (seconds == kAsItNeeds)
         passage_lay(character, from, to, &playing->passage);
@@ -475,6 +506,15 @@ void playing_stand(Playing *playing)
     begin(playing, end ? end : stand, end ? facing_now(playing) : 0);
 }
 
+void playing_end_fight(Playing *playing)
+{
+    const Clip *stand = clip_find(playing->character, CLIP_STAND, 0);
+    if (!stand || !playing_fights(playing))
+        return;
+    playing->held = playing->leaves = false;
+    begin(playing, stand, facing_now(playing));
+}
+
 void playing_wear(Playing *playing, const Clip *expression)
 {
     for (Playing *one = playing; one; one = outfit_after(one, playing)) {
@@ -501,6 +541,8 @@ void playing_take(Playing *playing, Pose *pose)
         set_down(playing, pose);
     gaze_lay(playing->character, &playing->gaze, playing->time, over(playing->spot), pose, &playing->gazed);
     swing_show(&playing->swing, playing->clip, playing->swung, playing->time, pose);
+    Moment now = playing_moment(playing);
+    pose_see(playing->character, &now, pose);
 }
 
 void playing_dress(const Playing *worn, Playing *playing)

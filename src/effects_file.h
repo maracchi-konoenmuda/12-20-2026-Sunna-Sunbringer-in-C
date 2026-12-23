@@ -20,7 +20,7 @@
 
 #include "character.h"
 
-enum { EFFECTS_VERSION = 1 };
+enum { EFFECTS_VERSION = 2 };
 enum { MOST_BUFFERS = 8, MOST_TEXTURES_USED = 16, MOST_STREAMS = 16, MOST_MESHES_USED = 4 };  // of one program; of one source
 
 typedef struct EffectsHead {
@@ -220,6 +220,7 @@ typedef enum SourceNumber {
     BORN_SIZE,    // three: x, y, z; the first for all unless they are apart
     BORN_TURN = BORN_SIZE + 3,  // three, in radians; the last alone unless they are apart
     BORN_A_SECOND = BORN_TURN + 3,
+    BORN_A_METRE, // that its node goes
     BORN_ROUND,   // how fast the place of birth goes round its shape,
     BORN_ALONG,   // or along its edge
     LIFE_FALLS,   // how much of the earth's pull is felt
@@ -299,6 +300,8 @@ typedef struct Source {
     uint32_t across, down;  // the pictures of its sheet
     float rounds;           // that it shows them
     uint32_t has_ribbon, ribbon_as_wide;  // as wide as the particle
+    uint32_t ribbon_on_stage;  // 1: it stays on the stage where it was left, also if the particle goes with the node: what Unity calls a trail
+    uint32_t ribbon_tiled;     // 1: its picture is there once for each metre, 0: once along all of it
     float ribbon_least;     // metres between two of its places
     uint32_t extras[2];     // for the program: 0 nothing, or 1 four numbers, or 2 a colour
 
@@ -324,15 +327,17 @@ typedef struct Effect {
     float comes, goes;  // seconds: to be there, and to be gone once it is let go
     Curve coming, going;  // how much of it shows meanwhile; without keys evenly
     uint32_t with_place, with_turn;  // 1: it goes with who began it
+    uint32_t as_bone;    // 1: where it hangs on a bone it is turned as that is, and as large; 0: it stays upright, turned as they face
     uint32_t first_node, nodes, first_move, moves, first_source, sources;
 } Effect;
 
 typedef struct Beginning {
     Name figure;    // whose clip it is
+    Name bone;      // of theirs, on which it hangs; empty: it is where they stand
     uint32_t clip;  // which name
     float seconds;  // of the clip
     uint32_t effect;
-    Vector from_there;  // it begins so far from where they stand, as they face
+    Vector from_there;  // it begins so far from there, as it is turned itself
     float flies, slows, flight;  // ahead, metres to the second; how much slower it gets each second; for so many seconds
     uint32_t first_stay, stays;  // it is let go when they go into a clip that is none of these; without any it lasts whatever they do
 } Beginning;

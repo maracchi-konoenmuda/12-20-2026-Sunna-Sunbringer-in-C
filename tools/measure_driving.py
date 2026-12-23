@@ -26,7 +26,7 @@ import made_up  # noqa: E402
 
 VIEWER = ROOT / "build" / "sunna_viewer.exe"
 NUMBERS = 13  # of DrivingHead, that are searched
-CROSSING, CLIP_HEAD = 44, 552  # bytes of each Crossing and ClipHead (src/character.h)
+CROSSING, CLIP_HEAD = 44, 556  # bytes of each Crossing and ClipHead (src/character.h)
 ON_THE_GROUND = 0.045  # metres: no higher is the ball of a foot that stands in any clip
 STILL = 0.3  # metres a second: a foot slower than this is down, as tools/extract_character/Driving.cs has it
 
@@ -55,7 +55,7 @@ class Data:
             at += 108
         for _ in range(in_default[1].count(-1)):
             at += 84 + (struct.unpack_from("<I", data, at + 80)[0] + 3) // 4 * 4
-        at += 844 * counts[2]
+        at += 876 * counts[2]
         self.parts = []  # whether it is shown, how many vertices and joints, and where they begin
         for _ in range(counts[3]):
             shown, *numbers = struct.unpack_from("<3I", data, at + 64)
@@ -98,7 +98,7 @@ class Data:
         at += CLIP_HEAD
         for _ in range(tracks):
             moves, target, keys = struct.unpack_from("<3I", self.data, at)
-            size = keys * 4 * (3, 4, 3, 1, 3, 4, 1)[moves]
+            size = keys * 4 * (3, 4, 3, 1, 3, 4, 1, 1)[moves]
             clip["tracks"][moves, target] = (at + 12, keys)
             at += 12 + size
         self.clips.append(clip)

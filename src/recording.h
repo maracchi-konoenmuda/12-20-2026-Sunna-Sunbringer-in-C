@@ -1,5 +1,6 @@
 // The last while of what a character did, picture by picture as it was seen. It keeps what came of it all, and works nothing out again: how
-// they were on the stage, with all that swings on them and their face, and a copy of what they played (Playing) as it stands. So whatever
+// they were on the stage, with all that swings on them and their face, and a copy of what they played (Playing) as it stands. Their cat is in it
+// the same way: as it was (CatNow), and while it is there also where its bones were. So whatever
 // else moves them is in it without a word here, as long as it does so before playing_take is done, and what is to be known
 // of it later lies in Playing itself and not behind a pointer.
 //
@@ -7,6 +8,7 @@
 // long as what is recorded of them. While one of their forms leaves and another comes, whoever leaves is beside them in it, and is kept just so.
 #pragma once
 
+#include "cat.h"
 #include "playing.h"
 
 enum { RECORDING_KEEPS = 120 * 1000000 };               // microseconds of their time,
@@ -15,9 +17,12 @@ enum { RECORDING_LARGEST = 256 * 1024 * 1024 };         // but no more than so m
 typedef struct Recorded {
     int64_t at;       // its time, in their time; no two have the same: one in another outfit at the very time of the last is a microsecond after it
     Playing playing;  // what it points to is not of that moment, but for clips
-    Pose pose;        // places and shapes are its own; it has no placed
-    struct Recorded *beside;  // who was seen beside them; null for nobody
-    float numbers[];  // for those
+    Pose pose;        // places and shapes are its own; it has no placed, and what is seen of it says its playing
+    CatNow cat;
+    float *cats;      // its places and shapes, one behind the other; null if it was not there
+    struct Recorded *beside;  // who was seen beside them; null for nobody. The cat is not in that
+    size_t size;      // of all this but beside, in bytes
+    float numbers[];  // for places and shapes
 } Recorded;
 
 typedef struct Recording {
@@ -28,7 +33,7 @@ typedef struct Recording {
     Playing between, beside;  // what they, and who was beside them, played between two moments, where it was looked at last
 } Recording;
 
-size_t recording_size(const Character *character);  // of one moment in that outfit, in bytes
+size_t recording_size(const Character *character, const Character *cat);  // of one moment in that outfit, in bytes, with that cat; null for none
 
 // With nothing in it. No moment is larger than that. False if there is no memory for it.
 bool recording_create(size_t largest, Recording *recording);
@@ -36,7 +41,7 @@ void recording_free(Recording *recording);
 
 // Takes in how they are now. At the same time as the last, and in the same outfit, they are left out, as that is how they were seen then. The earliest go
 // when they are too long ago, or there is no more room, in whichever outfit they are.
-void recording_add(Recording *recording, const Playing *playing, const Pose *pose);
+void recording_add(Recording *recording, const Playing *playing, const Pose *pose, const Cat *cat);
 
 // To the last one belongs somebody who is seen beside them, if nobody is there yet. Without memory for her she is left out.
 void recording_add_beside(Recording *recording, const Playing *playing, const Pose *pose);
@@ -59,3 +64,6 @@ const Playing *recording_take(Recording *recording, int64_t time, Pose *pose);
 // The same of whoever was beside them; null for nobody.
 const Character *recording_outfit_beside(const Recording *recording, int64_t time);
 const Playing *recording_take_beside(Recording *recording, int64_t time, Pose *pose);
+
+// The same of the cat, with its places and shapes if it was there. From one place to another it goes at once.
+CatNow recording_take_cat(const Recording *recording, int64_t time, const Character *cat, Pose *pose);

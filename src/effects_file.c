@@ -11,8 +11,8 @@ static_assert(sizeof(EffectsHead) == 68 && sizeof(CurveKey) == 28 && sizeof(Colo
               sizeof(Changing) == 28 && sizeof(Tint) == 76);
 static_assert(sizeof(TextureEdges) == 12 && sizeof(EffectCorner) == 72 && sizeof(EffectMeshHead) == 84 && sizeof(BufferHead) == 12 && sizeof(Moving) == 12 &&
               sizeof(TextureUse) == 12 && sizeof(PassHead) == 64 && sizeof(EffectMaterial) == 76);
-static_assert(sizeof(NodeMove) == 20 && sizeof(Burst) == 44 && sizeof(Effect) == 124 && sizeof(Beginning) == 108 && sizeof(LeftOut) == 192);
-static_assert(sizeof(Source) == 368 + SOURCE_NUMBERS * sizeof(Changing) + SOURCE_TINTS * sizeof(Tint));
+static_assert(sizeof(NodeMove) == 20 && sizeof(Burst) == 44 && sizeof(Effect) == 128 && sizeof(Beginning) == 172 && sizeof(LeftOut) == 192);
+static_assert(sizeof(Source) == 376 + SOURCE_NUMBERS * sizeof(Changing) + SOURCE_TINTS * sizeof(Tint));
 
 enum { MOST_OF_A_KIND = 1 << 20, LARGEST_BUFFER = 65536, LARGEST_PROGRAM = 1 << 20 };
 static const float kFurthest = 1e6f;       // of any number of an effect
@@ -166,7 +166,7 @@ static bool good_source(const EffectsFile *effects, const Source *source, uint32
                 (source->shape == SHAPE_POINT || (source->shape < 32 && kShapes >> source->shape & 1)) && within(&source->angle, 5, kFurthest) &&
                 source->round <= SPOT_SPREAD && source->along <= SPOT_SPREAD && within(&source->shape_place.x, 11, kFurthest) && source->octaves <= 4 &&
                 within(&source->often, 3, kFurthest) && source->across - 1 < 256 && source->down - 1 < 256 && within(&source->rounds, 1, kFurthest) &&
-                source->has_ribbon <= 1 && source->ribbon_as_wide <= 1 && within(&source->ribbon_least, 1, kFurthest) && source->extras[0] <= 2 &&
+                source->has_ribbon <= 1 && source->ribbon_as_wide <= 1 && source->ribbon_on_stage <= 1 && source->ribbon_tiled <= 1 && within(&source->ribbon_least, 1, kFurthest) && source->extras[0] <= 2 &&
                 source->extras[1] <= 2 && source->drawn <= DRAWN_NOT && source->furthest_first <= 1 && source->faces <= FACES_WAY && source->as_seen <= 1 &&
                 within(&source->by_speed, 6, kFurthest) && source->streams <= MOST_STREAMS && source->meshes <= MOST_MESHES_USED &&
                 one_of(source->material, head->materials) && one_of(source->ribbon_material, head->materials);
@@ -216,7 +216,7 @@ static bool check_effect(const EffectsFile *effects, const Effect *effect, Reaso
 static bool check_beginning(const EffectsFile *effects, const Beginning *beginning)
 {
     const EffectsHead *head = effects->head;
-    if (!good_name(&beginning->figure) || beginning->clip >= head->clips || !(beginning->seconds >= 0 && beginning->seconds <= kFurthest) ||
+    if (!good_name(&beginning->figure) || !good_words(beginning->bone.text, NAME_SIZE) || beginning->clip >= head->clips || !(beginning->seconds >= 0 && beginning->seconds <= kFurthest) ||
         beginning->effect >= head->effects || !within(&beginning->from_there.x, 6, kFurthest) ||
         !among(beginning->first_stay, beginning->stays, head->stays))
         return false;

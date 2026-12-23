@@ -27,7 +27,7 @@ static partial class ExtractCharacter
 
     // One that cannot be taken is left out, if there is no file of it yet. If there is, it would no longer go with the default outfit's:
     // then no file is changed.
-    static List<Outfit> OutfitsOf(Figure defaults, List<Clip> clips, string wanted, string called, uint checksum, string path, Bundles bundles,
+    static List<Outfit> OutfitsOf(Figure defaults, List<Clip> clips, Dictionary<string, List<Zone>> zones, string wanted, string called, uint checksum, string path, Bundles bundles,
         Dictionary<(string Kind, string Name), List<string>> index, List<int> armed)  // in which clips a form has what she has in the menus alone; null for no form
     {
         var all = new List<Outfit>();
@@ -38,7 +38,9 @@ static partial class ExtractCharacter
             try
             {
                 var figure = ReadFigure(defaults.Name + name, defaults.Name, bundles, index);
+                foreach (var part in figure.Parts) part.IsCat = defaults.Parts.Any(p => p.IsCat && p.Name == part.Name);
                 var own = WornIn(clips, figure, defaults, name, bundles, index);
+                SayWhatIsDrawn(figure, own, zones);
                 if (armed != null) ShowInMenusAlone(figure, own, armed);
                 all.Add(OutfitOf(words, figure, defaults, clips, own, wanted, called, checksum, bundles));
             }
@@ -235,7 +237,7 @@ static partial class ExtractCharacter
             .Select(animator => bundles.Follow<AnimatorController>(animator, animator.m_Controller.Cast<AnimatorController>())).Where(controller => controller != null)
             .Select(bundles.Newest).Distinct().ToList();
 
-    // What a clip moves on this figure and the default outfit's file does not have of it.
+    // What a clip moves on this figure and the default outfit's file does not have of it, and all it says of its parts, which go by their numbers here.
     static List<Track> OwnTracks(Clip clip, int number, Defaults defaults)
     {
         int InDefault(Track t) => t.Moves == 3 ? defaults.ShapeOf[t.Target] : t.Moves < 3 ? defaults.BoneOf[t.Target] : 0;
@@ -243,7 +245,7 @@ static partial class ExtractCharacter
         var there = was.Tracks.ToDictionary(t => (t.Moves, t.Target), t => t.Keys);
         // What is made here for each outfit by itself, a borrowed dance and the face with its eyes shut, differs by rounding, which is no difference.
         bool Same(float[] a, float[] b) => was.Made == null ? a.AsSpan().SequenceEqual(b) : a.Length == b.Length && a.Zip(b).All(x => MathF.Abs(x.First - x.Second) < 5e-4f);
-        return clip.Tracks.Where(t => !there.TryGetValue((t.Moves, InDefault(t)), out var keys) || !Same(keys, t.Keys)).ToList();
+        return clip.Tracks.Where(t => t.Moves == SeenAtTimes || !there.TryGetValue((t.Moves, InDefault(t)), out var keys) || !Same(keys, t.Keys)).ToList();
     }
 
     static string OutfitPath(string path, string name) => Path.Combine(Path.GetDirectoryName(path), $"{Path.GetFileNameWithoutExtension(path)}.{name.Replace(' ', '-')}.outfit");

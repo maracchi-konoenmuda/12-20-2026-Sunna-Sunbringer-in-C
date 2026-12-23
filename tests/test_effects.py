@@ -58,14 +58,14 @@ class Seen(HiddenRun):
         return (self.folder / "seen.png").read_bytes()
 
     @staticmethod
-    def effects_of(report):
+    def effects_of(report, whose="effect"):
         """Of each effect that is seen: its name, when it began and since when, how much of it shows, how many particles, and where."""
         found = {}
         for line, says in report.items():
-            if re.fullmatch(r"effect \d+", line):
+            if re.fullmatch(whose + r" \d+", line):
                 called, began, ago, shows, particles, *place = re.fullmatch(
                     r"(.*), began at (\S+) s, (\S+) s ago, shows (\S+), (\d+) particles, at (\S+) (\S+) (\S+)", says).groups()
-                found[int(line.split()[1])] = {"called": called, "began": float(began), "ago": float(ago), "shows": float(shows),
+                found[int(line.split()[-1])] = {"called": called, "began": float(began), "ago": float(ago), "shows": float(shows),
                                                "particles": int(particles), "place": [float(x) for x in place]}
         return found
 
@@ -82,6 +82,21 @@ class Beginnings(Seen):
                     report, picture = self.after(f"{how}wait {wait}\n", with_sheet())
                     self.assertEqual(picture.box_of(is_red) is not None, there)
                     self.assertEqual([one["began"] for one in self.effects_of(report).values()], [0.2] if there else [])
+
+    def test_a_node_is_turned_about_z_first_then_x_then_y(self):
+        """A sheet beside it by 0.7 m goes up by the first, towards the camera by the second, and to the other side by the third: in any other order elsewhere."""
+        nodes = [bone("root"), bone("arc", 0, (0, 1.2, 0))]
+        for degrees, place in (((0, 0, 90), (0, 1.9)), ((90, 0, 90), (0, 1.2)), ((90, 90, 90), (0.7, 1.2)), ((0, 180, 0), (-0.7, 1.2))):
+            with self.subTest(degrees=degrees):
+                effects = Effects()
+                moves = [(1, made_up_effects.TURN, axis, [(0, by), (1, by)]) for axis, by in enumerate(degrees)]
+                at = sheet(effects, (0.7, 0, 0), node=1, on_stage=0, material=effects.material(nearer=0))
+                effects.begin(effects.effect("turned", at, nodes=nodes, moves=moves), "strike one", 0)
+                beside = Effects()
+                beside.begin(beside.effect("there", sheet(beside, (*place, 0), material=beside.material(nearer=0))), "strike one", 0)
+                boxes = [self.after("press F\nwait 0.1\n", one)[1].box_of(is_red) for one in (effects, beside)]
+                middles = [((a + c) / 2, (b + d) / 2) for a, b, c, d in boxes]
+                self.assertLess(math.dist(*middles), 12, boxes)
 
     def test_in_a_clip_that_goes_round_it_begins_each_time(self):
         report, _ = self.after("press L\ntype ready\npress Enter\nwait 4.5\n", with_sheet("ready", 0.3, seconds=9))
@@ -337,6 +352,17 @@ class Drawn(Seen):
             stuff = effects.material()
             picture = self.drawn(sheet(effects, (0, 0.8, 0.5), RED, stuff), sheet(effects, (0, 0.8, far), GREEN, stuff), effects=effects)
             self.assertTrue((is_green if far > 0.5 else is_red)(*picture.pixel(160, 120)), far)
+
+    def test_nothing_is_seen_that_is_behind_who_looks_on(self):
+        """Also if its program has it 0.5 m nearer, and so on their other side."""
+        report, _ = self.after("press F\nwait 0.1\n", None)
+        eye, at = ([float(x) for x in report[name].split()] for name in ("camera", "camera looks at"))
+        ahead = [(b - a) / math.dist(eye, at) for a, b in zip(eye, at)]
+        for away, seen in ((1.2, True), (-0.3, False), (-0.6, False)):
+            with self.subTest(away=away):
+                effects = Effects()
+                there = sheet(effects, [e + away * a for e, a in zip(eye, ahead)], material=effects.material(nearer=0, corners="nearer_vs"), size=0.1)
+                self.assertEqual(self.drawn(there, effects=effects).box_of(is_red) is not None, seen)
 
     def test_one_that_hides_has_what_is_behind_it_hidden(self):
         for hides, seen in ((1, is_red), (0, is_green)):

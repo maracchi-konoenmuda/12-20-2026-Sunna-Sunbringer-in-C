@@ -35,7 +35,11 @@ Double-click `Open Sunna.cmd` or `Open Sunbringer.cmd` in the project's folder f
 | **W A S D** | drive her over the stage, as you see her: she runs. **Shift** to sprint, **Ctrl** to walk. Let go, and she comes to stand |
 | **F** | Sunna attacks (Sunbringer and her forms do not yet); again and again, and she goes through her four attacks. Pressed a little too early it waits. Out of an evade or a run it is another attack |
 | **X** | Sunna evades: backwards, or forwards while she is driven |
-| **N** | the effects of her attacks and evades: off, and on again |
+| **E**, **Z**, **K** | Sunna's special attack, her first and her second EX special attack. **K** soon after **Z**, and the one leads into the other |
+| **8** | Sunna's counter |
+| **9** | the fight is over: Sunna stands as every day, and her cat goes |
+| **C** | Sunna's cat, which **E**, **Z** and **K** call: hidden, and shown again |
+| **N** | the effects of Sunna's attacks and evades, and of her cat: off, and on again |
 | **Tab** | the mouse looks round, as in a game; its left button then attacks and its right one evades. **Tab** or **Esc** gives the cursor back |
 | **0** | she stands again where she is, facing the front, and no longer as in a fight; a mood ends by its own clip first |
 | **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves. Driven, she keeps her way until you press anew or turn the camera |
@@ -56,14 +60,14 @@ Double-click `Open Sunna.cmd` or `Open Sunbringer.cmd` in the project's folder f
 | **Drag** with the right button | raise or lower the camera |
 | **Wheel** | come closer, as near as 5 cm and never into her, or go back; over the list it moves that |
 
-Each key has its button at the left edge. The viewer remembers the stage, the form, the outfit, the expression, the last clip and whether the effects, the buttons and the list are to
+Each key has its button at the left edge. The viewer remembers the stage, the form, the outfit, the expression, the last clip and whether the cat, the effects, the buttons and the list are to
 be seen, in `%LOCALAPPDATA%\Sunna in C\choices.txt`, for each character by themselves: what you choose in one room changes nothing in the other. A clip that goes somewhere, such as a run, is played where she stands; to have her get
 somewhere, drive her.
 
 The same is on the bar along the lower edge, where you can drag the knob to any moment of her last two minutes; meanwhile the camera moves as
 ever. What you see there is what you saw, swing and expression included: standing still always a picture as it was, and in slow motion
 also in between, though never between two outfits. If you ask her for anything while she is paused or looked back at, such as a clip or an expression, she is live again
-and does it from where she was left. She is seen in the outfit she wore then, and live again in the one she was left in. Go on picture by picture, and she does what the keys that drive her ask by then. What is kept takes some 120 MB at 60 pictures a second, and never more than 256 MB: at 144 pictures a second
+and does it from where she was left. She is seen in the outfit she wore then, and live again in the one she was left in. Go on picture by picture, and she does what the keys that drive her ask by then. What is kept takes some 120 MB at 60 pictures a second, a little more while her cat is there, and never more than 256 MB: at 144 pictures a second
 that is a little less than two minutes.
 
 ## Game data
@@ -94,9 +98,9 @@ set GAME_MAP=Maps\zzz.bin
 tools\extract_character.cmd Summer Sunna
 ```
 
-This writes `assets\characters\Sunna.character` (285 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
+This writes `assets\characters\Sunna.character` (287 MB) and takes a few seconds. An earlier file is replaced only when all has gone well.
 For Sunbringer it is `tools\extract_character.cmd Sunbringer Sunbringer`, which writes `Sunbringer.character` (272 MB): herself in her default outfit, without Lindverne, who hangs on the same figure in the menus of the game.
-Beside it goes a file for each other outfit: `Sunna.Cuteness.outfit` (29 MB), `Sunna.Tea-Break.outfit` (126 MB) and `Sunbringer.Moonlit.outfit` (69 MB); it holds only what the outfit does not share with the default one, so the two are
+Beside it goes a file for each other outfit: `Sunna.Cuteness.outfit` (29 MB), `Sunna.Tea-Break.outfit` (127 MB) and `Sunbringer.Moonlit.outfit` (70 MB); it holds only what the outfit does not share with the default one, so the two are
 always made together. If one is missing or damaged, the others can be worn all the same.
 Her forms are taken along: Lindverne into `Sunbringer.Lindverne.form` (218 MB) and `Sunbringer.Lindverne.Moonlit.outfit` (52 MB), Campus Lead into `Sunbringer.Campus-Lead.form` (147 MB) and
 `Sunbringer.Campus-Lead.Moonlit.outfit` (142 MB), all laid out as the others are. If one of them is missing or damaged, the others can be chosen all the same; without any there is no button for it, and **F5** does nothing.
@@ -104,12 +108,14 @@ What is in such files is written down in `src\character.h`, and how an outfit is
 Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage, and **B** says so on a card;
 if it is damaged, a card says that for a while, with the reason. Only a character whose ultimate has a flat picture behind it in the game can have one, as Sunna's
 has. Sunbringer's plays in a space of its own, built of things and effects, with no such picture: so there is none for her.
-The last file is `assets\characters\Sunna.effects` (41 MB), the effects of her attacks and evades ([what is in it](docs/effects.md)). If it is missing or damaged, a card says so,
+Another file is `assets\cats\Sunna.cat` (12 MB), the cat that comes when she calls it ([how](docs/the-cat.md), `src\cat_file.h`). If it is missing or damaged, a card says so,
+and she is seen without any.
+The last file is `assets\characters\Sunna.effects` (47 MB), the effects of her attacks and evades and of her cat ([what is in it](docs/effects.md)). If it is missing or damaged, a card says so,
 and she is seen without them. The tool names each effect that is left out, with the reason; a script's report does too.
 All clips that bear the character's name are in it, but for Lindverne's third normal attack and its end, whose names are broken in the game (#38); of those that cannot be played, such as those laid over another in one outfit, only the name and the
 reason. One that is made for one outfit alone can be picked in that. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Four things alone in the tool go
 by who it is: the numbers by which each is driven (`Driving.cs`), which two clips have Sunbringer and Lindverne change into one another (`Forms.cs`), who dances another's dance (`Borrowed.cs`), and who fights by
-keys, with which attacks and effects (`Fighting.cs`, `Effects.cs`): Sunna alone, so far.
+keys, with which attacks, effects and cat (`Fighting.cs`, `Zones.cs`, `Effects.cs`, `Cat.cs`): Sunna alone, so far.
 
 `tools\extract_character.cmd Summer --controller` prints how the game goes from clip to clip: of each state of a controller its clip, and each way
 into another, from which frame, for what, into which frame and over how long. It takes the figure in town; name another after it, such as one of
@@ -160,7 +166,7 @@ moves here with how [Blender](https://www.blender.org/) plays the same clips, at
 python tools\compare_with_blender.py Sunna MODEL.fbx "PATH\blender.exe" CLIP.anim ...
 ```
 
-An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put right by the model itself, and named. `Sunna.Cuteness` instead of `Sunna` does it for that outfit, with its own FBX file. For `Sunna.Tea-Break` and `Sunbringer.Moonlit` give the outfit's own clip after the default outfit's: `CLIP.anim+OVER.anim`.
+An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put right by the model itself, and named. `Sunna.cat` instead of `Sunna` does it for her cat, and `Sunna.Cuteness` for that outfit, with its own FBX file. For `Sunna.Tea-Break` and `Sunbringer.Moonlit` give the outfit's own clip after the default outfit's: `CLIP.anim+OVER.anim`.
 
 ## Where things are
 
@@ -180,6 +186,8 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `figure.hlsl`, `face.hlsl` | who stands on it, in the game's drawn look: `docs/look.md` |
 | `game_data.c` | whether the game data is there |
 | `character.c` | a character's data file: what is in it, and whether it is whole |
+| `cat.c` | the cat a character calls: when it comes, what it plays and how it goes ([how](docs/the-cat.md)); `cat_file.c` is the file it is in |
+| `following.c` | how the cat goes along with them: whether it is to run, walk or stand, and which way |
 | `backdrop.c` | the background of a character's ultimate, in a file of its own |
 | `clip.c` | which clip is which, and where in one a moment lies: what a song would be kept in time by |
 | `pose.c` | how a character is at that moment: the bones, what hangs on them, and the face |
@@ -194,7 +202,7 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `driving.c` | drives a character over the stage by their own clips ([how](docs/driving.md)) |
 | `feet.c` | keeps a foot where it came down meanwhile |
 | `drive_keys.c` | the keys for that |
-| `act_keys.c` | the keys that ask for something once: to attack or to evade ([how she does it](docs/fighting.md)) |
+| `act_keys.c` | the keys that ask for something once: to attack in one way or another, or to evade ([how she does it](docs/fighting.md)) |
 | `effects.c` | the effects of a clip: what began when and where, and how it is at any moment ([how](docs/effects.md)) |
 | `effects_file.c` | the file they are in: what is in it, and whether it is whole; `reader.c` takes any such file apart |
 | `particles.c`, `particles_seen.c` | what the particles of an effect do, and the sheets, ribbons and shapes they are seen as |

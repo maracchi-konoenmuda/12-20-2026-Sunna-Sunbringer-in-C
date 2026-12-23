@@ -105,12 +105,12 @@ class OutfitFile:
         for _ in range(self.clip_count):
             name, why_not = self.name(at, 128), self.name(at + 320, 128)
             tracks, leaves = self.numbers("I", at + 464)[0], self.numbers("I", at + 476)[0]
-            at += 552
+            at += 556
             shared = set()
             for _ in range(tracks):
                 moves, target, keys = self.numbers("3I", at)
                 shared |= {self.bones[target]} if moves < 3 and self.in_default[target] >= 0 else set()
-                at += 12 + 4 * keys * (3, 4, 3, 1, 3, 4, 1)[moves]
+                at += 12 + 4 * keys * (3, 4, 3, 1, 3, 4, 1, 1)[moves]
             if not why_not:
                 before = found.get(name, (set(), False))
                 found[name] = shared | before[0], bool(leaves) or before[1]
@@ -268,14 +268,16 @@ class HerOutfits(HiddenRun):
                 self.assertEqual((len(instead[outfit]), all_left_out[outfit]), self.NOT_COMPARED[outfit][:2])
             self.assertEqual(len(left_out[outfit]), all_left_out[outfit])
         self.assertGreater(len(clips), self.CLIPS)
-        script, at = "press L\ntype _\n", 1
-        seen = "wait 0.01\nreport c{}.txt\nwait 0.59\n" if self.AFTER_SHORT_CLIPS else "wait 0.6\n"
+        scripts, seen = [], "wait 0.01\nreport c{}.txt\nwait 0.59\n" if self.AFTER_SHORT_CLIPS else "wait 0.6\n"
         for number, (row, name) in enumerate(clips):
+            if not scripts or number % 60 == 0 and name in in_default:  # not all in one go: that takes long on a busy machine
+                scripts.append("press L\ntype _\n")
+                at = 1
             picks, a, b = "press Down\n" * (row - at) + f"press Enter\n{seen.format(number)}", f"report a{number}.txt\n", f"report b{number}.txt\n"
-            script += f"{picks}{a}{{change}}{b}{{back}}" if name in in_default else f"{{change}}{picks}{b}{{back}}{a}"
+            scripts[-1] += f"{picks}{a}{{change}}{b}{{back}}" if name in in_default else f"{{change}}{picks}{b}{{back}}{a}"
             at = row
-        # The key that changes writes no letter once a clip has been picked.
-        for outfit in self.each(script):
+        # The key that changes writes no letter once a clip has been picked: so each part begins with one that is picked before it.
+        for outfit, *_ in zip(*(self.each(script) for script in scripts)):
             swinging = []
             for number, (_, name) in enumerate(clips):
                 with self.subTest(outfit=outfit, clip=name):
@@ -344,8 +346,7 @@ class HerOutfits(HiddenRun):
                 for name, was in zip(film, without):
                     now = self.places(self.report(name))
                     for bone in was.keys() & now.keys():
-                        if "Elf" not in bone:
-                            self.assertLess(math.dist(was[bone], now[bone]), 0.002, f"changed at {at}, {name}: {bone}")
+                        self.assertLess(math.dist(was[bone], now[bone]), 0.002, f"changed at {at}, {name}: {bone}")
 
     def test_driven_she_goes_by_the_clips_that_the_outfit_has_of_its_own(self):
         """As she sets off, runs, sprints, slows down, walks, turns back, stops and stands again."""
@@ -358,6 +359,11 @@ class HerOutfits(HiddenRun):
             self.skipTest(f"{self.WHO} fights by no key yet (#38)")
         self.goes_by_its_own_clips(["press F\nwait 0.25\n", "press F\nwait 0.6\n", "press F\nwait 0.6\n", "press F\nwait 0.8\n", "wait 2.5\n", "wait 4\n",
                                     "press X\nwait 0.5\n", "press F\nwait 0.4\n"])
+
+    def test_so_she_does_in_her_special_attacks_and_her_counter_and_as_they_end(self):
+        if not self.FIGHTS:
+            self.skipTest(f"{self.WHO} fights by no key yet (#38)")
+        self.goes_by_its_own_clips(["press E\nwait 0.7\n", "wait 1.2\n", "press Z\nwait 0.9\n", "wait 1.5\n", "press K\nwait 1\n", "wait 2\n", "press 8\nwait 0.6\n", "wait 2.5\n"])
 
     def goes_by_its_own_clips(self, ways):
         """At the end of each of these what only that outfit has is where the same clip has it at that moment when it is picked from the list. Seen from her hips and her head, as she is
@@ -389,11 +395,10 @@ class HerOutfits(HiddenRun):
                         self.assertAlmostEqual(now, a + share * (b - a), delta=0.0005, msg=f"{outfit}, {clip}: {bone}")
 
     def assert_alike(self, changed, all_along):
-        """That all of her is as it is in the other report: her face, and seen from where she stands each bone and the loose ends of what swings. The spirit is left out: it is hidden, and
-        goes too fast to compare."""
+        """That all of her is as it is in the other report: her face, and seen from where she stands each bone and the loose ends of what swings."""
         def places(report):
             x, z = map(float, report["place"].split())
-            return {what: (at[0] - x, at[1], at[2] - z) for start in ("bone ", "end of ") for what, at in self.places(report, start).items() if "Elf" not in what}
+            return {what: (at[0] - x, at[1], at[2] - z) for start in ("bone ", "end of ") for what, at in self.places(report, start).items()}
         for what in ("outfit", "clip", "moment", "passing into it", "driven", "facing", "expression"):
             self.assertEqual(changed.get(what), all_along.get(what))
         face = self.places(all_along, "shape ")
@@ -437,7 +442,7 @@ class HerOutfits(HiddenRun):
         for (outfit, way, when), was in films["the default one worn all along"].items():
             if when == "at once" and not any(name in way for name in self.OF_ITS_OWN):
                 before, after = self.places(was), self.places(films["put on"][outfit, way, when])
-                both = [bone for bone in before if bone in after and "Elf" not in bone]
+                both = [bone for bone in before if bone in after]
                 with self.subTest(outfit=outfit, way=way):
                     self.assertGreater(len(both), self.COMPARED[1])
                     furthest = max([furthest, *(math.dist(before[bone], after[bone]) for bone in both if otherwise in bone)])
