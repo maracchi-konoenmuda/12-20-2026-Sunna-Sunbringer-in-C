@@ -170,13 +170,21 @@ class CampusLead(InHerRoom):
             self.assertGreater(down, 50)
 
     @unittest.skipUnless((OWN / "Sunna.character").exists(), "there is no game data of Sunna here, whose dance it is")
-    def test_every_lock_of_her_hair_goes_along_in_the_dance(self):
-        """Those too that no settings name: they would stay stiff between the others."""
+    def test_every_lock_of_her_hair_goes_along_in_the_dance_and_none_flickers(self):
+        """Those too that no settings name: they would stay stiff between the others. Skirt and petals do not flicker either."""
         data = measured.Data(OWN / "Sunbringer.Campus-Lead.form")
         dance = next(clip for clip in data.clips if clip["name"].endswith("_Dancing01_Loop"))
         locks = [i for i, (name, _, _) in enumerate(data.bones) if "_Hair" in name and "_Hairpin" not in name]
         self.assertGreater(len(locks), 30)
         self.assertEqual([data.bones[i][0] for i in locks if dance["tracks"].get((1, i), (0, 0))[1] < 2], [])
+        # From one frame to the next, and from the last to the first, in degrees: how far it turns, and by how much more or less than the time before.
+        round_after = round(dance["length"] * dance["rate"])
+        for i, (name, _, _) in enumerate(data.bones):
+            if any(part in name for part in ("_Hair", "_Wristband", "_Skirt")) and dance["tracks"].get((1, i), (0, 0))[1] > 1:
+                keys = [data.key(dance, 1, i, frame % round_after, 4) for frame in range(round_after + 2)]
+                steps = [math.degrees(2 * math.acos(min(1, abs(sum(a * b for a, b in zip(was, now_is)))))) for was, now_is in zip(keys, keys[1:])]
+                self.assertLess(max(steps), 18, name)
+                self.assertLess(max(abs(b - a) for a, b in zip(steps, steps[1:])), 7, name)
 
     @unittest.skipUnless((OWN / "Sunna.character").exists(), "there is no game data of Sunna here, whose dance it is")
     def test_as_she_dances_skirt_and_wristbands_go_along_and_her_wrists_do_not_spin(self):
@@ -214,6 +222,7 @@ class CampusLead(InHerRoom):
             for strip in ("R_SkirtB", "R_SkirtC", "L_SkirtC", "L_SkirtB"):
                 off = [math.degrees(math.acos(-piece[1] / math.hypot(*piece))) for piece in (between(at[f"bone Ctr_Cpl_{strip}_01"], at[f"bone Ctr_Cpl_{strip}_02"]) for at in [stands, *film])]
                 self.assertLess(statistics.mean(off[1:]) - off[0], 15, f"{outfit}: {strip}")
+                self.assertLess(max(min(off[i:i + 90]) for i in range(1, len(off) - 90)) - off[0], 16, f"{outfit}: {strip}")
                 # Nor does its hem stay up once it was swung up: within any second and a half it has come down again, or she is still leaning.
                 end = f"end of Ctr_Cpl_{strip}_03"
                 up = [math.degrees(math.acos(-piece[1] / math.hypot(*piece))) for piece in (between(at[f"bone Ctr_Cpl_{strip}_01"], at[end]) for at in [stands, *film])]
