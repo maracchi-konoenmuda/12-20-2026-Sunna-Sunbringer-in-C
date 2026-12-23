@@ -11,7 +11,7 @@ using AnimeStudio;
 
 static partial class ExtractCharacter
 {
-    const uint EffectsVersion = 2;
+    const uint EffectsVersion = 5;
     const int PlayerClass = 111;
     const string OlderSystem = "887CD9A3", OlderDrawn = "59ABFCDA", NewerDrawn = "AC829B6F";  // the layouts of each, by the game's hash
 
@@ -26,7 +26,7 @@ static partial class ExtractCharacter
             public Part() => W = new(bytes);
             public byte[] Bytes => bytes.ToArray();
         }
-        readonly Part keys = new(), colourKeys = new(), alphaKeys = new(), nodes = new(), moves = new(), bursts = new(), sources = new(), effects = new(), clips = new(), stays = new(), beginnings = new(), leftOut = new();
+        readonly Part keys = new(), colourKeys = new(), alphaKeys = new(), nodes = new(), moves = new(), bursts = new(), sources = new(), effects = new(), clips = new(), stays = new(), beginnings = new(), afterImages = new(), leftOut = new();
 
         readonly Bundles bundles;
         readonly EffectPlaces places;
@@ -96,6 +96,22 @@ static partial class ExtractCharacter
 
         // ---- A particle system ----
 
+        // Which picture of its sheet a particle shows over its life, from 0 to 1, and how many times it goes through them all.
+        static (Changing Picture, float Rounds) PicturesOf(Held s)
+        {
+            var (picture, lasts) = (s.Changes("picture"), s.Changes("lasts"));
+            const int WholeSheet = 0, RowByLot = 1, ByLife = 0, ByTheSecond = 2;
+            // One of any row, and of that a picture by lot which it keeps: that is any of the sheet.
+            bool any = s.Whole("rows") == 1 && s.Whole("row_by") == RowByLot && picture.By == 3 && picture.Least == 0;
+            if (s.Whole("sheet_of") == 0 && s.Number("flip_u") == 0 && s.Number("flip_v") == 0 && (any || s.Whole("rows") == WholeSheet))
+            {
+                if (s.Whole("sheet_by") == ByLife) return (picture, s.Number("rounds"));
+                if (s.Whole("sheet_by") == ByTheSecond && !any && lasts.By == 0)  // so many a second, over and over
+                    return (new(1, 1, 1, new Key[] { new(0, 0, 1, 1, 0, 0, 0), new(1, 1, 1, 1, 0, 0, 0) }, Array.Empty<Key>()), lasts.Most * s.Number("pictures_a_second") / (s.Whole("across") * s.Whole("down")));
+            }
+            throw new NotTaken("has a sheet of pictures of another kind, which is not known here.");
+        }
+
         static readonly float[] white = { 1, 1, 1, 1 };
         static readonly Tint plain = new(0, white, white, null, null);
 
@@ -110,8 +126,9 @@ static partial class ExtractCharacter
             Only(s.Whole("where") is 0 or 1 && s.Whole("scaled") is >= 0 and <= 2, "goes with something else");
             Only(s.Number("turned_both_ways") == 0, "turns both ways");
             foreach (var (module, what) in new[] { ("Wind", "is blown by a wind"), ("Size_by_speed", "is as large as it is fast"), ("Turns_by_speed", "turns as it is fast"),
-                         ("Fades_by_speed", "is coloured as it is fast"), ("Strikes", "strikes things"), ("Triggers", "is triggered"), ("Children", "begins others") })
+                         ("Fades_by_speed", "is coloured as it is fast"), ("Strikes", "strikes things"), ("Triggers", "is triggered") })
                 Only(!s.On(module), what);
+            if (s.On("Children")) throw new NotTaken("has its particles bear others as they fly. Nothing here is born so.");
             if (s.On("Force"))
             {
                 var pushes = new[] { "force_x", "force_y", "force_z" }.Select(s.Changes).ToArray();
@@ -128,7 +145,7 @@ static partial class ExtractCharacter
                 Only(s.Number("along_steps") == 0 && s.Number("round_steps") == 0, "is born in steps");
                 Only(s.Whole("along") == 0 || shape is 12 or 4 or 5 or 8 or 0 or 2, "is born along something");
             }
-            if (s.On("Sheet")) Only(s.Whole("sheet_of") == 0 && s.Whole("sheet_by") == 0 && s.Whole("rows") == 0 && s.Number("flip_u") == 0 && s.Number("flip_v") == 0, "has a sheet of pictures of another kind");
+            var (picture, rounds) = s.On("Sheet") ? PicturesOf(s) : (never, 1);
             if (s.On("Pushed")) Only(!s.On("pushed_on_stage") && new[] { "middle_x", "middle_y", "middle_z" }.All(m => s.Changes(m).Is(0)), "is pushed in another way");
             if (s.On("Carried"))
             {
@@ -140,8 +157,12 @@ static partial class ExtractCharacter
             if (s.On("Ribbon"))
                 Only(s.Whole("ribbon_of") == 0 && s.Number("ribbon_share") == 1 && s.Whole("ribbon_painted") == 0 && s.On("ribbon_dies") && !s.On("ribbon_on_stage") && !s.On("ribbon_by_size") &&
                     !s.On("ribbon_coloured") && !s.On("ribbon_fixed"), "has a ribbon of another kind");
-            Only(d.Numbers("flipped").All(x => x == 0), "is flipped");
             int mode = d.Whole("drawn");
+            if (d.Numbers("flipped").Any(x => x != 0))
+            {
+                Only(mode == 0, "is flipped");
+                LeaveOut(effect, $"Some particles of its part \"{name.Trim()}\" are mirrored by lot in the game. Here none is.");
+            }
             Only(mode is >= 0 and <= 6, $"is drawn in a way of number {mode}");
             Only(d.Whole("sorted") is 0 or 1, "is drawn in another order");
 
@@ -157,7 +178,8 @@ static partial class ExtractCharacter
             var meshes = new List<int>();
             if (mode == 4)
                 foreach (var (from, number) in Enumerable.Range(0, 4).Select(i => d.Reference($"mesh_{i}")).Where(r => r.Number != 0))
-                    meshes.Add(bundles.Follow(file, from, number) is Mesh mesh ? materials.MeshOf(mesh) : throw new NotTaken("has a mesh that is not in the game's files."));
+                    meshes.Add(bundles.Follow(file, from, number) is Mesh mesh ? materials.MeshOf(mesh) : number == BuiltInSquare && from > 0 && file.m_Externals[from - 1].fileName.StartsWith("unity default")
+                        ? materials.MeshOfSquare : throw new NotTaken("has a mesh that is not in the game's files."));
             var streams = d.On("own_streams") ? d.List("Streams").Select(x => x.Whole("it")).ToList() : new List<int> { 0, 1, 3, 4 };
             Only(streams.Count <= 16, "gives its program more than there is place for");
 
@@ -175,7 +197,7 @@ static partial class ExtractCharacter
             w.Write(s.On("Noise") ? s.Whole("octaves") : 0);
             WriteNumbers(w, s.Number("often"), s.Number("octave_weaker"), s.Number("octave_finer"));
             foreach (int x in s.On("Sheet") ? new[] { s.Whole("across"), s.Whole("down") } : new[] { 1, 1 }) w.Write(x);
-            w.Write(s.On("Sheet") ? s.Number("rounds") : 1);
+            w.Write(rounds);
             w.Write(ribbon ? 1 : 0);
             w.Write(s.Whole("ribbon_as_wide"));
             w.Write(0);  // it goes with the particle,
@@ -201,7 +223,7 @@ static partial class ExtractCharacter
                 s.Changes("falls"), If("Size", "grows", once), If("Size", sizeApart ? "grows_y" : "grows", once), If("Size", sizeApart ? "grows_z" : "grows", once),
                 turnsApart ? s.Changes("turns_x") : never, turnsApart ? s.Changes("turns_y") : never, If("Turns", "turns"),
                 If("Pushed", "push"), If("Pushed", "push_y"), If("Pushed", "push_z"), If("Pushed", "orbit"), If("Pushed", "orbit_y"), If("Pushed", "orbit_z"), If("Pushed", "away"), If("Pushed", "times", once),
-                If("Slowed", "fastest"), If("Noise", "noise"), If("Noise", "noise_flows"), If("Noise", "noise_moves"), If("Noise", "noise_sizes"), If("Sheet", "picture"), If("Sheet", "first_picture"),
+                If("Slowed", "fastest"), If("Noise", "noise"), If("Noise", "noise_flows"), If("Noise", "noise_moves"), If("Noise", "noise_sizes"), picture, If("Sheet", "first_picture"),
                 If("Ribbon", "ribbon"), If("Ribbon", "ribbon_width"),
             };
             for (int i = 0; i < 2; i++)
@@ -423,7 +445,7 @@ static partial class ExtractCharacter
 
         // Those that are read above, or only have the effect played; and the shadows on smoke, of which its materials tell.
         static readonly HashSet<string> scriptsKnown = new() { "NapEffectSimulatorMgr", "NapEffectSimulatorComponent", "MonoEffect", "MonoEffectPluginFollow",
-            "MonoEffectPluginFade", "MonoEffectPluginDestroy", "VfxVolumetricShadow" };
+            "MonoEffectPluginFade", "MonoEffectPluginDestroy", "MonoEffectPluginFollowCamera", "VfxVolumetricShadow" };
         static readonly HashSet<int> kindsKnown = new() { (int)ClassIDType.Transform, (int)ClassIDType.MonoBehaviour, PlayerClass, ParticleSystemClass, ParticleRendererClass, TrailClass };
 
         // Of each script, and of each other thing on a node, that nothing here knows: once for all effects that have it.
@@ -468,6 +490,7 @@ static partial class ExtractCharacter
                 w.Write(ClipOf(name));
                 w.Write(start.Seconds);
                 w.Write(effect);
+                w.Write(start.OnCamera ? 1 : 0);
                 WriteNumbers(w, flight.FromThere);
                 WriteNumbers(w, flight.Ahead, flight.Slows, flight.Seconds);
                 w.Write(firstStay);
@@ -482,25 +505,30 @@ static partial class ExtractCharacter
             var w = new BinaryWriter(body);
             var with = materials.Counts;
             foreach (int count in new[] { keys.Count, colourKeys.Count, alphaKeys.Count, with.Textures, with.Meshes, with.Programs, with.Passes, with.Materials, nodes.Count, moves.Count, bursts.Count, sources.Count,
-                         effects.Count, clips.Count, stays.Count, beginnings.Count, leftOut.Count }) w.Write(count);
+                         effects.Count, clips.Count, stays.Count, beginnings.Count, afterImages.Count, leftOut.Count }) w.Write(count);
             foreach (var part in new[] { keys, colourKeys, alphaKeys }) w.Write(part.Bytes);
             materials.Write(w);
-            foreach (var part in new[] { nodes, moves, bursts, sources, effects, clips, stays, beginnings, leftOut }) w.Write(part.Bytes);
-            Console.WriteLine($"  {effects.Count} effects of {sources.Count} sources begin {beginnings.Count} times; {with.Materials} materials, {with.Programs} programs, {with.Textures} textures, {with.Meshes} meshes; {leftOut.Count} things left out");
+            foreach (var part in new[] { nodes, moves, bursts, sources, effects, clips, stays, beginnings, afterImages, leftOut }) w.Write(part.Bytes);
+            Console.WriteLine($"  {effects.Count} effects of {sources.Count} sources begin {beginnings.Count} times, and after-images {afterImages.Count}; {with.Materials} materials, {with.Programs} programs, {with.Textures} textures, {with.Meshes} meshes; {leftOut.Count} things left out");
             return body.ToArray();
         }
     }
+
+    // Of those that the tables name, what would be wrong as it is drawn here.
+    static readonly Dictionary<string, string> effectsLeftOut = new()
+    {
+        ["Eff_Summer_Attack_ExQTE_Start_09_Glow"] = "It lays a picture of the figure over the figure, which the game draws elsewhere. Without that it would be a white square.",
+    };
 
     // What the game's settings for a fight bring about by themselves, and is not done here.
     static readonly (string Setting, string What, string Why)[] settingsLeftOut =
     {
         ("SignatureWeapon", "Glow of the weapon", "The weapon made for them glows in a fight, with three small sparkles. Here it is as any other."),
-        ("ThemeSpaceStartEffect", "Rings before the camera", "They spread 1.2 s into the second EX special attack. An effect that goes with the camera is not built."),
         ("CatManager", "Wind about the figure", "In the second EX special attack, while the cat strikes. What it moves is not known."),
     };
 
     // Beside the character's file. Without it the character is still whole.
-    static int ExtractEffects(string wanted, string called, string character, string figure, List<string> clips, Cat cat, Bundles bundles)
+    static int ExtractEffects(string wanted, string called, string character, Figure figure, List<string> clips, Cat cat, Bundles bundles)
     {
         if (!effectPlaces.TryGetValue(wanted, out var places) || !attacks.TryGetValue(wanted, out var its)) return 0;
         try
@@ -508,18 +536,24 @@ static partial class ExtractCharacter
             Console.WriteLine("Effects");
             var writer = new EffectsWriter(bundles, places);
             var states = movesInFight.Concat(its).Select(s => s.State).ToHashSet();
-            void BeginAll(string who, List<Start> starts, Func<string, IEnumerable<string>> played)
+            void BeginAll(string who, List<Start> starts, List<Images> images, Func<string, IEnumerable<string>> played)
             {
-                foreach (var start in starts.OrderBy(s => s.State, StringComparer.Ordinal).ThenBy(s => s.Seconds)) writer.Begin(who, start, played);
+                foreach (var one in images) writer.Leave(who, one, played);
+                foreach (var start in starts.OrderBy(s => s.State, StringComparer.Ordinal).ThenBy(s => s.Seconds))
+                    if (effectsLeftOut.TryGetValue(start.Effect, out var why)) writer.LeaveOut(start.Effect, why);
+                    else writer.Begin(who, start, played);
             }
-            BeginAll(called, StartsOf(new(wanted, figure, states, new()), places, bundles, writer.LeaveOut), state => clips.Where(name => name.EndsWith($"_Ani_{state}")));
+            var settings = bundles.Read(places.Settings).SelectMany(f => f.Objects).OfType<TextAsset>().Select(t => t.m_Name).ToHashSet();
+            var (images, imagesOfCat) = (new List<Images>(), new List<Images>());
+            var starts = StartsOf(new(wanted, figure.Name, states, PointsOf(figure, bundles)), places, bundles, writer.LeaveOut, images);
+            if (settings.Contains($"{wanted}_ThemeSpaceStartEffect")) starts.AddRange(AsSpaceOpens(wanted, states, places, bundles));
+            BeginAll(called, starts, images, state => clips.Where(name => name.EndsWith($"_Ani_{state}")));
             if (cat != null)
             {
                 var plays = CalledStates(wanted, cat, bundles);
-                BeginAll(CatName, StartsOf(new(CatName, cat.Figure.Name, plays.Keys.ToHashSet(), PointsOf(cat.Figure.Top, bundles), true), places, bundles, writer.LeaveOut),
-                    state => plays.TryGetValue(state, out var clip) ? new[] { clip } : Array.Empty<string>());
+                var ofCat = StartsOf(new(CatName, cat.Figure.Name, plays.Keys.ToHashSet(), PointsOf(cat.Figure, bundles), true), places, bundles, writer.LeaveOut, imagesOfCat);
+                BeginAll(CatName, ofCat, imagesOfCat, state => plays.TryGetValue(state, out var clip) ? new[] { clip } : Array.Empty<string>());
             }
-            var settings = bundles.Read(places.Settings).SelectMany(f => f.Objects).OfType<TextAsset>().Select(t => t.m_Name).ToHashSet();
             foreach (var (setting, what, why) in settingsLeftOut)
                 if (settings.Contains($"{wanted}_{setting}")) writer.LeaveOut(what, why);
             var path = Path.ChangeExtension(character, ".effects");

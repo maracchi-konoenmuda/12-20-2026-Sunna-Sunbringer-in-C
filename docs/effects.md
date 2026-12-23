@@ -4,7 +4,7 @@ Light, smoke, stars and bent pictures that the game plays with a clip. **N** or 
 
 ## Where they come from
 
-`tools\extract_character.cmd` writes them into a file of their own beside the character's, such as `Sunna.effects` (47 MB). `src\effects_file.h` says what is in it.
+`tools\extract_character.cmd` writes them into a file of their own beside the character's, such as `Sunna.effects` (214 MB, most of it the writing about her as her ultimate begins). `src\effects_file.h` says what is in it.
 
 - **When and where one begins** is in the game's tables of events: by which clip, at which frame, how far from her, whether it goes with her, and in which clips it goes on.
   In any other clip it is let go before its time (`EventTables.cs`). Some name only clips in which they never begin, as they were first made for those: they are not cut short.
@@ -12,9 +12,29 @@ Light, smoke, stars and bent pictures that the game plays with a clip. **N** or 
 - **What it is made of** are sources of particles with the game's own numbers, clips that move them, textures, and shapes (`Effects.cs`, `Layouts.cs`).
 - **What draws it** are the game's own compiled programs, as they are, with the numbers of each material filled in (`EffectMaterials.cs`).
 
-**The cat's own clips** begin effects too (`CatEffects.cs`), and most of those hang on a bone of the cat's. The game's table names it, or a point that the cat's prefab
-puts on a bone. Such an effect is where the bone is. Some are also turned as it is and as large, as the hearts on the cat's eyes, which grow with it; the others
-stay upright and keep their size.
+**Some hang on a bone**: the light of her phone, the tears at her eyes and the sparks of the hammer in her ultimate, the trail behind the giant cat's tail in her chain attack, and most of those that the
+cat's own clips begin (`CatEffects.cs`). The game's table names the bone, or a point that the prefab of the figure puts on one. Such an effect is where the bone is, in each of her outfits. Some are also
+turned as it is and as large, as the hearts on the cat's eyes, which grow with it; the others stay upright and keep their size.
+
+**Some go with the camera** that looks: the writing about her and the moving background as her ultimate begins, and the rings that spread as the second EX special opens a space for
+her team. Their particles fly as they do anywhere, and only as a picture is made is all of it brought before the camera, so where that was before does not matter.
+
+**What belongs to the shot** (docs/fighting.md) is there only while the game's camera looks: all that goes with that camera, and what begins about her in its clip. Left early by **9** or by another clip it is
+gone at once, and out of the list, where the owner's camera looks, it does not begin. What hangs on her, such as her tears, goes on as long as the game has it, but only in the fight that the game always has
+follow. It cannot be left early in the game, so that part is ours (`can_be_there` in `src/effects.c`).
+
+**The rings** of the second EX special are not in the table of events: one of the game's settings says after which frames the space opens, and another what begins then (`AsSpaceOpens`).
+
+**After-images** are no effects of particles, but in the same file and off with the others. In the ultimate and the chain attack she leaves behind, again and again,
+how she was just then; that stays where it was and fades through a grid, as the cat does. The clip alone says which there are, and when each is left (`src/after_images.c`). At just that time she is
+kept as she is (`left` in `src/somebody.h`), whether there is a picture then or not: so they are the same at any rate of pictures, and looked back at. Each is drawn after all figures and has no shadow; the
+graphics card has room for one of her, which each takes in its turn (`draw_figures` in `src/drawing_d3d11.c`).
+
+**What lies behind her in the shot** is the background of docs/look.md, still. The moving one covers it, and with the effects off the still one is seen. The game's sheets for the moving one reach to the edges
+of a window of 21 to 9 (`kWidest` in `src/shot.c`). In a wider one they are drawn as much larger as it is wider, from the middle on, and what is cut off is above and below: that is ours, and changes nothing up
+to that width.
+
+The tables call some states otherwise than her controller: `calledInTables` has them. For which states of hers a table has nothing, the extractor says.
 
 One more attack needs a line in `Fighting.cs`; its effects then come by themselves, as far as the viewer knows what they are made of. What it does not know is
 left out with its reason, never silently.
@@ -26,7 +46,8 @@ beginning up to the moment that is looked at, in steps of 16 ms that lie at the 
 paused, slowed down, and backwards. What the game draws by lot goes by the effect's name and by how many began before it: no two blows are alike, and the same script always gives
 the same picture.
 
-There are two such sets, hers and the cat's (`src/somebody.h`), and one file. The cat's is told what the cat does and where its bones are, in the same steps. As the cat
+There are two such sets, hers and the cat's (`src/somebody.h`), and one file. The cat's is told what the cat does and where its bones are, in the same steps. Where hers are is worked out only while an
+effect hangs on one, as that is much work for each step. As the cat
 comes anew elsewhere, or goes, what it had let go in the room stays where it was, such as smoke. What hangs on one of its bones, such as the hearts on its eyes, fades and goes
 with it. **C** hides all its effects with it.
 
@@ -55,6 +76,8 @@ Of the effects of her attacks and evades and of the cat's, this is left out:
 | What | Why |
 |---|---|
 | The effects of her other clips in a fight, and of what the cat does in those | There is no key for those clips yet. The effects come with it |
+| A glow over the whole of her as the ultimate begins | It is a picture of herself that the game draws elsewhere |
+| What else the game does to the picture as the ultimate begins: lamps, other colours, dark edges, blur, a pink glow on the hammer as it grows, a pattern on her face | The shot has only the camera, the background and the effects |
 | The camera shakes or comes closer in some attacks, by her clips and by the cat's | Our camera is the owner's: it does not yet do what the game's tables ask of it |
 | Smoke that is darker or thinner in the shadow | Each of the game's scenes sets how much, and ours is none of them |
 | The picture is blurred outwards in the fourth attack, the second EX special and the counter | How strongly was not found |
@@ -62,7 +85,7 @@ Of the effects of her attacks and evades and of the cat's, this is left out:
 | A crack in the floor, or two, in the same blows | The game's program for them needs its whole lit scene |
 | The glow of the weapon made for her, with three small sparkles | It belongs to the weapon and to no clip; here that is lit as any other |
 | The cat's plain eyes fade while the hearts lie on them, in the second EX special attack | How much and how fast was not found. So both are seen, and as the eyes are squashed the hearts show beside them |
-| Specks of one or two centimetres where the cat lands, in the special and the second EX special attack | Other particles bear them as they fly, or carry each along by a share of its own. Nothing here does |
+| Specks of one or two centimetres where the cat lands, in the special and the second EX special attack, and in the last blow of her ultimate and her chain attack | Other particles bear them as they fly, or carry each along by a share of its own. Nothing here does |
 | Five of the game's scripts on some of the effects: `MonoEffectPluginHitWallScratch`, `MonoEffectPluginDither`, `MonoEffectPluginTransform`, `MonoEffectSelfAttachPoint`, `MonoEffectExtensionData` | What they do there is not known |
 
 ## What differs from the game
@@ -72,7 +95,13 @@ Of the effects of her attacks and evades and of the cat's, this is left out:
 - Where a material has two programs, one of which fades near the camera, that one is taken if the material says how far. Which the game takes is not known.
 - Smoke has its own colour. In the game it takes on some of the light's, and is different in the shadow; how much, each of its scenes sets.
 - The lots are not the game's, so single particles are elsewhere.
-- In the second EX special attack rings of light spread before the camera in the game, and a wind blows about her. No effect goes with the camera here yet, and what the wind moves is not known.
+- In the second EX special attack a wind blows about her in the game. What it moves is not known.
+- The rings of that attack begin at the same frame each time. In the game they also begin earlier if she is made to leave the attack from frame 25 on, and are smaller if the space of the attack before is still open.
+- Twelve large pictures that the game has unpacked are written at half their size, or the file would have 609 MB. At 3840 x 2160 the edges of the largest writing are a little softer for it, if one looks for it.
+- Some of the smoke behind her as the ultimate begins is mirrored by lot in the game. Here none is.
 - A few sparks of the first EX special attack are pushed aside by less than 5 cm in the game. Here they are not.
+- The grid through which after-images and the cat fade is seen as such in a picture that stands still. How far the game smooths it is not known.
+- Her after-images lie over her where they are nearer to the camera than she is. Whether the game keeps them behind her there is not known.
+- In a window wider than 21 to 9 the moving background of the ultimate is larger than the game has it, so that it fills that too.
 - That an effect is upright or turned and sized as its bone goes by a number that only says 0 or 2 in the game. Which is which is concluded: so the hearts lie on the cat's eyes.
 - That an effect which ends early fades as it does at its usual end is concluded: it stands nowhere.

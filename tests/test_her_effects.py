@@ -15,7 +15,7 @@ FILE = HERS.with_suffix(".effects")
 BEGIN = {"Attack_Normal_01": [(14, 0.8), (15, (62 - 15) / 60 + 1.5)], "Attack_Normal_02": [(13, (88 - 13) / 60 + 0.15), (14, 3.415)],
          "Attack_Normal_03": [(22, 3.2), (23, 3.7), (36, 2.915)], "Attack_Normal_04": [(44, 0.8), (47, 4.02)], "Attack_Rush": [(4, 1.3), (18, 0.8), (19, 6)],
          "Evade_Back": [(0, 1.9)], "Evade_Front": [(3, 1.9)], "Attack_Special_01": [(23, 3.2)], "Attack_ExSpecial_01": [(12, 2.915), (12, 3.2)],
-         "Attack_ExSpecial_02": [(1, 2.915), (24, 0.85), (27, 6.02), (77, 3.12)], "Attack_Counter": [(7, 0.7), (12, 6), (21, 0.7), (38, 0.7), (41, 6)]}
+         "Attack_ExSpecial_02": [(1, 2.915), (24, 0.85), (27, 6.02), (74, 2.23), (77, 3.12)], "Attack_Counter": [(7, 0.7), (12, 6), (21, 0.7), (38, 0.7), (41, 6)]}
 SCRIPTS = {"Attack_Normal_01": "press F\n", "Attack_Normal_02": "press F\nwait 0.6\npress F\n", "Attack_Normal_03": "press F\nwait 0.6\npress F\nwait 0.6\npress F\n",
            "Attack_Normal_04": "press F\nwait 0.6\npress F\nwait 0.6\npress F\nwait 0.8\npress F\n", "Attack_Rush": "press X\nwait 0.3\npress F\n",
            "Evade_Back": "press X\n", "Evade_Front": "hold W\npress X\nlet go W\n", **{clip: f"press {key}\n" for key, clip in fighting.SPECIAL.items()}}

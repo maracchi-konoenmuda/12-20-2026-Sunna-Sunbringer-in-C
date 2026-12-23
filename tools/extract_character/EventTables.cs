@@ -30,6 +30,7 @@ static partial class ExtractCharacter
     {
         public readonly Dictionary<string, object> Fields = new();
         public readonly List<object> Items = new();
+        public string Kind = "";  // what the game calls it, if the table says so
 
         public object this[string field] => Fields.GetValueOrDefault(field);
         public string Text(string field) => this[field] as string ?? "";
@@ -75,13 +76,14 @@ static partial class ExtractCharacter
             return wide ? Encoding.Unicode.GetString(raw.Some(size * 2)) : Encoding.Latin1.GetString(raw.Some(size));
         }
 
-        void Kind()
+        string Kind()
         {
             int entry = raw.Byte();
-            if (entry == 46) return;
+            if (entry == 46) return "";
             int number = raw.Whole();
             if (entry == 47) kinds[number] = Text();
             else if (entry != 48) throw Wrong("a table has a node of no kind");
+            return kinds[number];
         }
 
         Table Node(Table node)
@@ -121,8 +123,8 @@ static partial class ExtractCharacter
         {
             switch (entry)
             {
-                case 1: Kind(); var node = nodes[raw.Whole()] = new Table(); return Node(node);
-                case 3: Kind(); return Node(new Table());
+                case 1: var kind = Kind(); var node = nodes[raw.Whole()] = new Table { Kind = kind }; return Node(node);
+                case 3: return Node(new Table { Kind = Kind() });
                 case 9: return nodes.GetValueOrDefault(raw.Whole());
                 case 11: return raw.Whole();
                 case 13 or 35 or 41: return raw.Some(16);
@@ -180,9 +182,23 @@ static partial class ExtractCharacter
 
     // ---- What begins when ----
 
+    // The tables of what begins call some states otherwise than the controller does: by its name there, theirs.
+    static readonly Dictionary<string, string> calledInTables = new() { ["SwitchIn_Attack"] = "Attack_SwitchIn_Attack", ["SwitchIn_Attack_End"] = "Attack_SwitchIn_Attack_End" };
+
+    // Of each state in that table: its name in the controller, and what begins in it.
+    static IEnumerable<(string State, List<Table> Entries)> EventsOf(string table, string bundle, Whose whose, Bundles bundles)
+    {
+        var found = Odin.Read(Named<MonoBehaviour>(bundles, bundle, table)).List("patterns")
+            .ToDictionary(state => state.Text("name")[(whose.Before.Length + 1)..], state => state.List("entries").ToList());
+        var ours = calledInTables.Where(c => whose.States.Contains(c.Key) && found.ContainsKey(c.Value)).ToDictionary(c => c.Value, c => c.Key);
+        var none = whose.States.Where(s => found.GetValueOrDefault(calledInTables.GetValueOrDefault(s, s)) is null or { Count: 0 }).ToList();
+        if (none.Count > 0) Console.WriteLine($"  {table} has nothing for {string.Join(", ", none)}");
+        return found.Select(f => (ours.GetValueOrDefault(f.Key, f.Key), f.Value));
+    }
+
     // What flies does so by itself, from a place before whoever sends it out: so fast ahead, slower by so much each second, and for so long.
     sealed record Flight(float[] FromThere, float Ahead, float Slows, float Seconds);
-    sealed record Start(string State, float Seconds, string Effect, Flight Flight, string Bone = "");  // on that bone of theirs, or where they stand
+    sealed record Start(string State, float Seconds, string Effect, Flight Flight, string Bone = "", bool OnCamera = false);  // on that bone of theirs, or where they stand; or on the camera
 
     // Whose events: their states, which the tables name with that before each, and which of their bones the points are that the tables name.
     sealed record Whose(string Before, string Figure, HashSet<string> States, Dictionary<string, string> Points, bool IsCat = false);
@@ -190,24 +206,35 @@ static partial class ExtractCharacter
     static T Named<T>(Bundles bundles, string bundle, string name) where T : AnimeStudio.Object =>
         bundles.Read(bundle).SelectMany(f => f.Objects).OfType<T>().FirstOrDefault(o => o.Name == name) ?? throw Wrong($"{name} is not in the game's bundle {bundle}, where it was");
 
-    static List<Start> StartsOf(Whose whose, EffectPlaces places, Bundles bundles, Action<string, string> leaveOut)
+    // Whether something begins just where the camera is, turned as that is. The game says so by numbers here, and in its settings by words.
+    static bool IsOnCamera(Table place)
+    {
+        if (place?.Under("TargetOption") is not { } target || place.Under("Offset") is not { } offset) return false;
+        bool There(string field, int number, string word) => (field == "CoordsOption" ? place : target) is var of && (of.Text(field) == word || of.Number(field) == number);
+        bool None(string field) => offset.Under(field) is not { } by || by.Fields.Values.Concat(by.Items).All(x => Convert.ToSingle(x) == 0);
+        return There("OffsetReferTarget", 14, "Camera") && There("CoordsOption", 7, "ReferTarget") && !place.On("NeedRaycastGround") && offset.On("IsUseRotationXZ") && offset.On("IsUseRotationY") &&
+            new[] { "PositionOffset", "AngleOffset", "RandomPositionRange", "RandomAngleRange" }.All(None);
+    }
+
+    static List<Start> StartsOf(Whose whose, EffectPlaces places, Bundles bundles, Action<string, string> leaveOut, List<Images> images)
     {
         var starts = new List<Start>();
         var (figure, states, points) = (whose.Figure, whose.States, whose.Points);
         int others = 0, changed = 0;
-        foreach (var state in Odin.Read(Named<MonoBehaviour>(bundles, places.Effects, $"AnimatorEventPattern_{figure}_Effect")).List("patterns"))
+        foreach (var (its, entries) in EventsOf($"AnimatorEventPattern_{figure}_Effect", places.Effects, whose, bundles))
         {
-            var its = state.Text("name")[(whose.Before.Length + 1)..];
-            if (states.Contains(its)) changed += state.List("entries").Count(e => e.Text("EffectPatternName") == "" && e.Text("Key") != "");
-            foreach (var entry in state.List("entries").Where(e => e.Text("EffectPatternName") != ""))
+            if (states.Contains(its)) images.AddRange(ImagesOf(its, entries, places, bundles, leaveOut));
+            if (states.Contains(its)) changed += entries.Count(e => e.Text("EffectPatternName") == "" && e.Text("Key") != "");
+            foreach (var entry in entries.Where(e => e.Text("EffectPatternName") != ""))
             {
                 var effect = entry.Text("EffectPatternName");
                 if (!states.Contains(its)) { others++; continue; }
-                if (entry.On("maxFrame") || (entry.Text("AttachPointName") is not "" and var point && !points.ContainsKey(point)) || entry.Under("EffectConfigPosRot") != null || new[] { "X", "Y", "Z" }.Any(a => entry.Number("OverrideScale" + a) != 1) ||
+                var (point, place) = (entry.Text("AttachPointName"), entry.Under("EffectConfigPosRot"));
+                if (entry.On("maxFrame") || point != "" && !points.ContainsKey(point) || place != null && (point != "" || !IsOnCamera(place)) || new[] { "X", "Y", "Z" }.Any(a => entry.Number("OverrideScale" + a) != 1) ||
                     entry.Texts("AnimatorZoneTagsV2").Any(t => t != "Default") || entry.Texts("AnimateStateTagsV2").Any(t => t != "Default"))
                     leaveOut(effect, "It begins at a place, size or condition that is not known yet.");
                 else
-                    starts.Add(new(its, entry.Number("frame") / FramesASecond, effect, null, points.GetValueOrDefault(entry.Text("AttachPointName"), "")));
+                    starts.Add(new(its, entry.Number("frame") / FramesASecond, effect, null, points.GetValueOrDefault(point, ""), place != null));
             }
         }
         if (others > 0 && !whose.IsCat) leaveOut("Effects of what she is not driven by yet", $"There are {others} beginnings in clips for which there is no key. They come with it.");
@@ -216,11 +243,10 @@ static partial class ExtractCharacter
         if (changed > 0 && whose.IsCat) leaveOut("Materials of the cat", $"In {changed} of its clips a part of it fades for a time in the game. How much is not known.");
 
         var ofCamera = new HashSet<string>();
-        foreach (var state in Odin.Read(Named<MonoBehaviour>(bundles, whose.IsCat ? places.Effects : places.Fight, $"AnimatorEventPattern_{figure}_Battle")).List("patterns"))
+        foreach (var (its, entries) in EventsOf($"AnimatorEventPattern_{figure}_Battle", whose.IsCat ? places.Effects : places.Fight, whose, bundles))
         {
-            var its = state.Text("name")[(whose.Before.Length + 1)..];
             if (!states.Contains(its)) continue;
-            foreach (var entry in state.List("entries"))
+            foreach (var entry in entries)
             {
                 if (entry.Text("CameraShakeKey") + entry.Text("CameraStretchKey") + entry.Text("CameraZoomKey") != "") ofCamera.Add(its);
                 if (entry.Text("AbilityName") is not ("" or null) and var ability) starts.AddRange(SentOut(ability, places, bundles).Select(s => s with { State = its, Seconds = entry.Number("frame") / FramesASecond }));
@@ -228,6 +254,18 @@ static partial class ExtractCharacter
         }
         if (ofCamera.Count > 0) leaveOut(whose.IsCat ? "Camera, by the cat" : "Camera", $"It shakes, comes closer or goes back in the game in {ofCamera.Count} of these clips.");
         return starts;
+    }
+
+    // What begins on the camera as a space of theirs opens. That is when some frames of a state are over: one setting says which, and another what begins.
+    static IEnumerable<Start> AsSpaceOpens(string wanted, HashSet<string> states, EffectPlaces places, Bundles bundles)
+    {
+        Table Setting(string name) => ReadSetting(Named<TextAsset>(bundles, places.Settings, $"{wanted}_{name}").m_Script);
+        var manager = Setting("SpaceManager");
+        var opens = manager.Under("Modifiers").Fields.Where(m => (m.Value as Table).List("OnRemoved").Any(a => a.Text("AbilityName").StartsWith("Player_ThemeSpace"))).Select(m => m.Key).ToHashSet();
+        foreach (var frames in manager.List("AbilityMixins").SelectMany(m => m.List("ConfigList")).Where(c => c.Texts("ModifierNameList").Any(opens.Contains) && states.Contains(c.Text("AnimatorStateName"))))
+            foreach (var begun in Setting("ThemeSpaceStartEffect").Under("DefaultModifier").List("OnThemeSpaceStartByCaster").Where(a => a.Text("EffectPattern") != ""))
+                yield return IsOnCamera(begun.Under("FireEffectPosRot")) ? new(frames.Text("AnimatorStateName"), frames.Number("FrameCountHigh") / FramesASecond, begun.Text("EffectPattern"), null, "", true)
+                    : throw Wrong($"{begun.Text("EffectPattern")} begins in a way that is not known here");
     }
 
     // The effects of what a setting sends out.

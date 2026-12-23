@@ -68,6 +68,9 @@ void playing_join(Playing *playing, Playing *other);
 
 void playing_wait(Playing *playing, int64_t microseconds);
 
+// How long they may be waited for, of so many microseconds, without passing over the moment at which they go into another clip while they are driven.
+int64_t playing_stays_for(const Playing *playing, int64_t most);
+
 // Has them go that way over the stage, by their own clips, for as long as it is asked: it is asked again whenever it is to be otherwise.
 // Asked to stop they come to stand, and stay where they are. Whatever else is picked is played there.
 void playing_drive(Playing *playing, Asked asked);

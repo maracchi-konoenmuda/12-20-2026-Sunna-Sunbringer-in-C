@@ -61,6 +61,17 @@ void camera_pick(Camera *camera, View view, const Framing *now)
     camera->gliding = GLIDE;
 }
 
+void camera_cut(Camera *camera, View view, const Framing *now)
+{
+    camera_pick(camera, view, now);
+    camera->round = remainderf(now->round, 360);
+    camera->above = now->above;
+    camera->distance = now->distance;
+    camera->gliding = 0;
+    camera->moved = true;
+    stay_above_ground(camera);
+}
+
 int64_t camera_glides(const Camera *camera) { return camera->gliding; }
 
 // How it follows a point that goes evenly from where it was to where it is now. So it makes no difference in how many pieces the time passes.

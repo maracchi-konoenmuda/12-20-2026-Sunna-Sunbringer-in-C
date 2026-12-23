@@ -58,12 +58,16 @@ const Character *recording_outfit(const Recording *recording, int64_t time);
 
 // How they were then. At a moment that was seen it is exactly that; between two, between them, unless those are too far apart to know, or in two
 // outfits: then it is the earlier. It gives what they played at the earlier, in
-// the place where they were; that stays until something is added, or this is asked for again.
+// the place where they were, and as far into the clip they are driven by; that stays until something is added, or this is asked for again.
 const Playing *recording_take(Recording *recording, int64_t time, Pose *pose);
 
 // The same of whoever was beside them; null for nobody.
 const Character *recording_outfit_beside(const Recording *recording, int64_t time);
 const Playing *recording_take_beside(Recording *recording, int64_t time, Pose *pose);
+
+// Only how they were, and what was seen of them, at the moment that was taken in at that time, or at most a step of theirs from it. False if there is none, or
+// they wore another outfit then.
+bool recording_take_pose(const Recording *recording, int64_t time, const Character *character, Pose *pose);
 
 // The same of the cat, with its places and shapes if it was there. From one place to another it goes at once.
 CatNow recording_take_cat(const Recording *recording, int64_t time, const Character *cat, Pose *pose);

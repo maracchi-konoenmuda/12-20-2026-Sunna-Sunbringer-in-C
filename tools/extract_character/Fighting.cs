@@ -24,11 +24,12 @@ static partial class ExtractCharacter
         new(1, "Trigger_PressAttackA"), new(2, "Trigger_PressEvade"),
         new(4, "Trigger_PressAttackB"), new(8, "Trigger_PressAttackB", "Int_BranchIndex"), new(16, "Trigger_PressAttackB", "Bool_UnLockExSp02"),
         new(32, "Trigger_PressAttackA", "Trigger_PerfectEvade", "Attack_Counter"),  // in the game out of an evade at the last moment alone
+        new(64, "Trigger_PressExQTE"), new(128, "Trigger_PressExQTE", Leads: "SwitchIn_Attack"),  // in the game only as she comes in for a comrade
     };
 
     // What the controller asks in a fight and neither a key nor anything else in the viewer brings about: hits, comrades, a target that is near, a key
     // that is held, and what a player earns for them.
-    static readonly Regex neverSo = new("^(Trigger_(Hit|PressAid|PressExQTE|PressQTESolo|Switch_In|Switch_Out|EtherEyes|Interactive|AFK)" +
+    static readonly Regex neverSo = new("^(Trigger_(Hit|PressAid|PressQTESolo|Switch_In|Switch_Out|EtherEyes|Interactive|AFK)" +
         "|Bool_(HoldAttackB|CloseToTarget|QTESolo|ForcedDodge|IsOverheat|UnLockExSp[0-9]+|[A-Za-z]+Card[0-9]+_Upgrade[0-9]+)|Int_(SwitchType_In|SwitchType_Out|AFKType|HitEffect|GroundHitIndex|HitForwardType))$");
 
     // How everybody moves in a fight, the one they stand in first: what they do in each and how fast. It has no sprint.
@@ -50,12 +51,14 @@ static partial class ExtractCharacter
             ("Walk_Start_Normal03", SetsOff, Walks), ("Attack_Rush", Acts, Runs), ("Attack_Rush_End", Stops, Walks),
             ("Attack_Special_01", Acts, Walks), ("Attack_Special_01_End", Stops, Walks), ("Attack_ExSpecial_01", Acts, Walks), ("Attack_ExSpecial_01_End", Stops, Walks),
             ("Attack_ExSpecial_02", Acts, Walks), ("Attack_ExSpecial_02_End", Stops, Walks), ("Attack_Counter", Acts, Walks), ("Attack_Counter_End", Stops, Walks),
+            ("SwitchIn_Attack_Ex_Start", Acts, Walks), ("SwitchIn_Attack_Ex", Acts, Walks), ("SwitchIn_Attack_Ex_End", Stops, Walks),  // her ultimate,
+            ("SwitchIn_Attack", Acts, Walks), ("SwitchIn_Attack_End", Stops, Walks),                                                 // and her chain attack
         },
     };
 
-    // A weapon: the game draws it in a fight alone, in the frames that a table of its own has (Zones.cs), and as large as the clip has the bones it hangs on.
+    // A weapon, or what else the table of that names: the game draws it in a fight alone, in the frames that a table of its own has (Zones.cs), and as large as the clip has the bones it hangs on.
     // Every one of her figures has it hidden, and the clips of a fight give it no size but at the moments when she holds it.
-    static bool OnlyInFight(Part part) => !part.Shown && Regex.IsMatch(part.Name, "_Weapon_");
+    static bool OnlyInFight(Part part) => !part.Shown && (part.AtTimes || Regex.IsMatch(part.Name, "_Weapon_"));
 
     // The two controllers know nothing of one another. Out of town a key does what it does in the state of a fight that is most like the one
     // they are in: by what they do in town and how fast.

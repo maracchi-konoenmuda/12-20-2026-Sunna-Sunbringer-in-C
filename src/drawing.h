@@ -4,12 +4,7 @@
 
 #include "effects_seen.h"
 #include "picture.h"
-
-// Where the picture is seen from.
-typedef struct Sight {
-    Vector position, target;
-    float height_of_view;  // the angle from the lower to the upper edge, in radians
-} Sight;
+#include "sight.h"
 
 // Somebody on the stage, or who may come onto it.
 typedef struct Figure {
@@ -39,7 +34,11 @@ typedef struct Frame {
     Sight sight;
     const Figure *figures;  // all together on the stage, each of another character
     size_t figure_count;
+    const Figure *after_images;  // how some of those who are seen were a moment ago: drawn after all of them, without a shadow
+    size_t after_image_count;
     const Texture *backdrop;  // behind them instead of the plain stage; null for that. Stays as it is for as long as anything is drawn
+    float backdrop_seen;      // how much of its height is seen, from its middle on; 1 or more for as much as there is
+    bool bare;      // there is no ground, nor its ring, marks and shadows: only they, the backdrop, or darkness without one, and the effects
     Vector middle;  // of the stage, on its ground: there is its ring
     float marks;    // how strong the marks on the ground are, which stay where they are: from 0 to 1
     bool ground_hides;  // what is under it, for whoever comes out of it. Else a sole that is a little too low is seen whole

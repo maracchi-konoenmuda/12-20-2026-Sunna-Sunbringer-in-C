@@ -11,6 +11,8 @@ const ActKey kActKeys[] = {
     {PRESS_EX_SPECIAL, 'Z', "EX special 1", NO_BUTTON},
     {PRESS_SECOND_EX_SPECIAL, 'K', "EX special 2", NO_BUTTON},
     {PRESS_COUNTER, '8', "Counter", NO_BUTTON},
+    {PRESS_ULTIMATE, 'Q', "Ultimate", NO_BUTTON},
+    {PRESS_CHAIN_ATTACK, 'M', "Chain attack", NO_BUTTON},
 };
 const int kActKeyCount = sizeof kActKeys / sizeof *kActKeys;
 

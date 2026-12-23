@@ -73,7 +73,11 @@ _Avoid_: Scene, background, level
 
 **View**:
 What one key brings the camera to: the whole body, the upper body, the face or the back.
-_Avoid_: Shot, camera preset
+_Avoid_: Camera preset
+
+**Shot**:
+A clip seen through the game's own camera, such as the beginning of an ultimate. The owner cannot move the camera in it.
+_Avoid_: Cutscene, cinematic, view
 
 **Dream world**:
 Sunna's first stage: white, mint, pink and lilac, with gentle hearts, stars and notes, after the trailer's.
@@ -176,6 +180,10 @@ _Avoid_: Blend shape, morph, shape key
 **Effect**:
 Light, particles or shapes the game plays with a clip.
 _Avoid_: VFX, FX, particle effect
+
+**After-image**:
+How a character was a moment ago, left behind where they were, and fading, again and again in some attacks.
+_Avoid_: Ghost, afterimage, shadow
 
 **Source**:
 What bears the particles of an effect, and says how they move and look. An effect has one or more.

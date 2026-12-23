@@ -154,6 +154,15 @@ static void report_beside(const Outfit *beside, const Playing *playing, FILE *ou
             beside->pose.places[i].row[2][3]);
 }
 
+static void report_after_images(const Somebody *them, FILE *out)
+{
+    for (size_t i = 0; i < them->after_image_count; i++) {
+        const Matrix *root = &them->shown->before[i].places[0];
+        fprintf(out, "after-image %zu: left at %.3f s, shows %.2f, at %.4f %.4f %.4f\n", i + 1, (double)them->after_images[i].at / 1e6, (double)them->after_images[i].shows,
+            (double)root->row[0][3], (double)root->row[1][3], (double)root->row[2][3]);
+    }
+}
+
 static void report_cat(const Somebody *them, Vector eye, FILE *out)
 {
     const Cat *cat = &them->cat;
@@ -190,6 +199,10 @@ void viewer_report(const Viewer *viewer, FILE *out)
     Vector eye = viewer->sight.position, target = viewer->sight.target;
     fprintf(out, "camera: %.3f %.3f %.3f\n", eye.x, eye.y, eye.z);
     fprintf(out, "camera looks at: %.3f %.3f %.3f\n", target.x, target.y, target.z);
+    Eye ways = eye_of(&viewer->sight);
+    float level = hypotf(ways.ahead.x, ways.ahead.z), over = atan2f(0 - ways.right.y, ways.up.y);  // to its own right
+    fprintf(out, "camera leans over: %.1f\nheight of view: %.1f degrees\n", level > 1e-3f ? over * 180 / 3.14159265f : 0, viewer->sight.height_of_view * 180 / 3.14159265f);
+    fprintf(out, "seen through: the %s camera\n", viewer->in_shot ? "game's" : "owner's");
     fprintf(out, "looking round with the mouse: %s\n", viewer->takes_mouse ? "asked for" : "not asked for");
     fprintf(out, "view: %s\n", viewer->camera.moved ? "the owner's own" : kViews[viewer->camera.view]);
     if (*viewer->about_picture.text)
@@ -209,6 +222,7 @@ void viewer_report(const Viewer *viewer, FILE *out)
         report_time(&viewer->them.replay, viewer->them.seen, out);
         report_playing(viewer->them.seen, &now, out);
         effects_report(&viewer->them.effects, out);
+        report_after_images(&viewer->them, out);
         report_controls(viewer, out);
         replay_bar_report(&viewer->bar, &viewer->them.replay, out);
         report_character(&viewer->them.shown->character, &viewer->them.shown->pose, &viewer->them.shown->playing.swing, viewer->them.seen->clip, somebody_seen_too(&viewer->them, viewer->them.seen), out);

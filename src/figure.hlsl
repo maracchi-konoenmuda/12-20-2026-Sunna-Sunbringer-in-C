@@ -80,7 +80,8 @@ cbuffer Material : register(b2)
     float faded;            // so much of the whole figure is left out: from 0 to 1
     Stuff stuffs[kStuffs];
     float2 nose_line;       // how squarely a face has to be looked at for its nose line to be seen: from below, and level
-    float2 gap10;
+    uint of_cat;            // 1: the ground hides it
+    float gap10;
     float3 shines;          // so much of its colours shines by itself, where shines_where says; 0 for nothing
     float gap11;
     float3 edge_colour;     // the light along its edges,
@@ -122,6 +123,7 @@ Texture2D<float4> shines_where : register(t16);
 SamplerState smooth : register(s0);
 SamplerState bounded : register(s1);
 
+static const float kSinksIn = 0.05;     // metres that something may be below the floor and still be seen: soles do, and here nothing gives way
 static const float kNearest = 0.02, kFarthest = 100;    // metres before the camera; nothing else is seen. outside.c keeps it further off
 
 struct Corner
@@ -187,7 +189,14 @@ float metres_before(float depth)
     return kNearest / max(1 - depth * (kFarthest - kNearest) / kFarthest, kNearest / kFarthest);
 }
 
-float above_ground(float3 place) { return ground_hides > 0 ? place.y : 1; }
+// Below 0 for what the ground hides, which is no thing of its own in the depth of the figures. Of who comes out of it that is all that is under it. Else it is the cat alone,
+// which dives through it: what else gets below it, such as a skirt as somebody lies there, is seen.
+float above_ground(float3 place)
+{
+    if (bare)
+        return 1;
+    return ground_hides > 0 ? place.y : of_cat ? place.y + kSinksIn : 1;
+}
 
 Seen figure_vs(Corner corner)
 {
@@ -225,7 +234,7 @@ float4 painted_ps(Seen input, bool from_the_front : SV_IsFrontFace) : SV_Target
     return texture_of_material.Sample(smooth, from_the_front ? input.uv : input.back_uv) * colour_of_material;
 }
 
-// As seen from the light, or from below: how far away she is there, for her shadows.
+// As seen from the light, or from below: how far away she is there, for her shadows. What is below the ground throws none on it, as the light comes from above.
 float4 shadow_vs(Corner corner) : SV_Position
 {
     float4 place = float4(pose(corner).position, 1);

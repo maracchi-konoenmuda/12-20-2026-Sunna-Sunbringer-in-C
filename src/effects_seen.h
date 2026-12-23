@@ -2,10 +2,7 @@
 #pragma once
 
 #include "effects_file.h"
-
-typedef struct Eye {  // who looks: from where, and which ways are ahead, to the right and up for them; each one long
-    Vector at, ahead, right, up;
-} Eye;
+#include "sight.h"
 
 typedef struct SeenCorner {  // all that a program may ask for of one
     Vector place, normal;

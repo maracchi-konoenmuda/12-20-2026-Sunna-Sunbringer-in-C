@@ -27,8 +27,9 @@ TAKEN_OFF = {"Attack_Normal_01": 21, "Attack_Normal_02": 46, "Attack_Normal_04":
 SPECIAL = {"E": "Attack_Special_01", "Z": "Attack_ExSpecial_01", "K": "Attack_ExSpecial_02", "8": "Attack_Counter"}  # by its key
 
 
-@unittest.skipUnless(HERS.exists(), "there is no game data here")
-class HerFighting(HiddenRun):
+class Films(HiddenRun):
+    """What she does, sixtieth by sixtieth."""
+
     def film(self, script, seconds, step=FRAME):
         """A report every so many seconds from then on, a sixtieth if nothing is said: a frame of her clips."""
         return self.films([(script, seconds)], step)[0]
@@ -65,6 +66,9 @@ class HerFighting(HiddenRun):
             if frame is not None:
                 self.assertAlmostEqual(at, frame, delta=1, msg=state)
 
+
+@unittest.skipUnless(HERS.exists(), "there is no game data here")
+class HerFighting(Films):
     def test_her_four_attacks_follow_one_another_from_the_frame_on_that_the_controller_says(self):
         """Pressed again as soon as each has begun."""
         script = f"press F\nwait {FRAME}\npress F\nwait 0.35\npress F\nwait 0.85\npress F\nwait 0.8\npress F\n"

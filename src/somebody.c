@@ -6,6 +6,8 @@
 static void outfit_free(Outfit *outfit)
 {
     playing_free(&outfit->playing);
+    for (int i = 0; i < MOST_AFTER_IMAGES; i++)
+        pose_free(&outfit->before[i]);
     pose_free(&outfit->pose);
     frames_free(&outfit->frames);
     outside_free(&outfit->outside);
@@ -73,6 +75,19 @@ static void put_in_turn(Somebody *them)
     }
 }
 
+static bool make_room_for_after_images(size_t largest, Somebody *them)
+{
+    if (!effects_can_be_seen(&them->effects) || !after_images_of(&them->effects.file, them->effects.figure.text))
+        return true;
+    if (!recording_create(largest, &them->left))
+        return false;
+    for (int i = 0; i < them->outfit_count; i++)
+        for (int k = 0; outfit_can_be_worn(&them->outfits[i]) && k < MOST_AFTER_IMAGES; k++)
+            if (!pose_create(&them->outfits[i].character, &them->outfits[i].before[k]))
+                return false;
+    return true;
+}
+
 bool somebody_create(const char *assets, const char *character, Somebody *them)
 {
     memset(them, 0, sizeof *them);  // it is too large to be made elsewhere first
@@ -108,9 +123,13 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
         return false;
     }
     backdrop_load(them->game_data.file, &them->backdrop, &them->no_backdrop);
-    effects_create(them->game_data.file, somebody_name(them), &them->effects);
+    effects_create(them->game_data.file, &them->outfits[0].character, &them->effects);
     if (cat)
         effects_create_beside(&them->effects, cat, &them->cat_effects);
+    if (!make_room_for_after_images(largest, them)) {
+        somebody_refuse(them, "there is no memory for it.");
+        return false;
+    }
     return true;
 }
 
@@ -122,6 +141,7 @@ void somebody_free(Somebody *them)
     pose_free(&them->cat_then);
     cat_free(&them->cat);
     backdrop_free(&them->backdrop);
+    recording_free(&them->left);
     replay_free(&them->replay);
     for (int i = them->outfit_count; i-- > 0;)  // a default one after the others, as they have much of it
         outfit_free(&them->outfits[i]);
@@ -257,6 +277,31 @@ static void tell_cat_effects(Somebody *them)
     effects_note(&them->cat_effects, &acts);
 }
 
+// Keeps how they are now if they leave an after-image just now, or did since they were asked last: at most a step ago, as they went into a clip that begins with one.
+static void leave_after_image(Somebody *them)
+{
+    static const Cat kNoCat = {};
+    const Playing *playing = &them->worn->playing;
+    Doing doing = playing_doing(playing);
+    AfterImage images[MOST_AFTER_IMAGES];
+    if (!them->left.moments || !after_images_at(&them->effects.file, them->effects.figure.text, &doing, playing->time, images))
+        return;
+    if (playing->time - images[0].at > SWING_STEP || (them->left.count && recording_last(&them->left) >= images[0].at))
+        return;
+    playing_take(&them->worn->playing, &them->worn->pose);
+    recording_add(&them->left, playing, &them->worn->pose, &kNoCat);
+}
+
+// So long may pass until that is to be asked again.
+static int64_t after_image_due_in(const Somebody *them, int64_t most)
+{
+    const Playing *playing = &them->worn->playing;
+    if (!them->left.moments)
+        return most;
+    Doing doing = playing_doing(playing);
+    return after_images_due_in(&them->effects.file, them->effects.figure.text, &doing, playing->time, playing_stays_for(playing, most));
+}
+
 // The viewer was held up for long: after so many microseconds what they were at is over, and before the last so many nothing began that is still seen.
 static const int64_t kSettled = 21 * 1000000;
 
@@ -265,12 +310,14 @@ void somebody_wait(Somebody *them, int64_t microseconds)
     Playing *playing = &them->worn->playing;
     int64_t passed = 0;
     tell_cat_effects(them);  // something else may have been asked of them
+    leave_after_image(them);
     do {
-        int64_t left = microseconds - passed, now = effects_due_in(&them->cat_effects, cat_due_in(&them->cat, playing, left));
+        int64_t left = microseconds - passed, now = after_image_due_in(them, effects_due_in(&them->cat_effects, cat_due_in(&them->cat, playing, left)));
         if (passed > kSettled && left > 2 * kSettled)
             now = left - kSettled;
         effects_wait(&them->effects, playing, now);
         tell_cat_effects(them);
+        leave_after_image(them);
         passed += now;
     } while (passed < microseconds);
     if (!them->leaving)
@@ -280,20 +327,33 @@ void somebody_wait(Somebody *them, int64_t microseconds)
         them->leaving = nullptr;
 }
 
-const EffectsSeen *somebody_show_effects(Somebody *them, const Eye *eye)
+const EffectsSeen *somebody_show_effects(Somebody *them, const Eye *eye, float larger)
 {
     const Replay *replay = &them->replay;
-    Acts acts = effects_acts(them->seen);
+    Acts acts = effects_acts(them->seen, &them->shown->pose);
     acts.time = replay->looking ? replay->at : acts.time;
     seen_forget(&them->effects_seen);
-    effects_show(&them->effects, &acts, eye, &them->effects_seen);
+    effects_show(&them->effects, &acts, eye, larger, &them->effects_seen);
     acts = cat_acts(&them->cat, &them->cat_seen, replay->looking ? &them->cat_then : &them->cat.pose, acts.time);
     if (acts.places)
         acts.seen *= 1 - cat_left_out(&them->cat.file.character, replay->looking ? &them->cat_then : &them->cat.pose, false, eye->at);
     them->cat_effects.off = them->effects.off || them->cat.hidden;
-    effects_show(&them->cat_effects, &acts, eye, &them->effects_seen);
+    effects_show(&them->cat_effects, &acts, eye, larger, &them->effects_seen);
     seen_put_in_order(&them->effects_seen);
     return &them->effects_seen;
+}
+
+void somebody_show_after_images(Somebody *them)
+{
+    const Replay *replay = &them->replay;
+    AfterImage images[MOST_AFTER_IMAGES];
+    Doing doing = playing_doing(them->seen);
+    size_t count = effects_can_be_seen(&them->effects) && !them->effects.off
+        ? after_images_at(&them->effects.file, them->effects.figure.text, &doing, replay->looking ? replay->at : them->seen->time, images) : 0;
+    them->after_image_count = 0;
+    for (size_t i = 0; i < count; i++)
+        if (recording_take_pose(&them->left, images[i].at, &them->shown->character, &them->shown->before[them->after_image_count]))
+            them->after_images[them->after_image_count++] = images[i];
 }
 
 void somebody_show(Somebody *them)

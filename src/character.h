@@ -29,7 +29,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 18, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 20, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
 enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
@@ -244,6 +244,8 @@ typedef enum TrackMoves {
     TRACK_TURN = 5,      // how it has turned as a whole: 4
     TRACK_BLINK = 6,     // how far the eyes are shut by a blink, from 0 to 1: 1
     TRACK_SEEN = 7,      // whether a part is seen, from each frame until the next: 1, which is 1 or 0. Without one it is, if it is ever seen in such a clip
+    TRACK_CAMERA = 8,    // the game's own camera (shot.h): 8. Where it is as seen from where they stood as the clip began, 3; how it is turned, its z ahead, 4; and
+                         // the angle that it sees from the lower to the upper edge, in radians
 } TrackMoves;
 
 typedef struct TrackHead {
@@ -419,7 +421,9 @@ typedef enum Press {
     PRESS_EX_SPECIAL = 8,
     PRESS_SECOND_EX_SPECIAL = 16,
     PRESS_COUNTER = 32,
-    PRESS_ALL = 63,
+    PRESS_ULTIMATE = 64,
+    PRESS_CHAIN_ATTACK = 128,
+    PRESS_ALL = 255,
 } Press;
 
 // A place where one of the driven clips can be left for another. They stand by the clip they leave, and by the pose they leave it at.
