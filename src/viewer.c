@@ -14,6 +14,7 @@ static const char *const kStages[STAGES] = {[STAGE_DREAM_WORLD] = "dream world",
 static const int64_t kTold = 8 * 1000000, kToldAtFirst = 20 * 1000000;  // microseconds for which a card is seen: of a picture, and of what is wrong at the start
 
 static const char kSaved[] = "The picture is saved", kNotSaved[] = "No picture was saved";
+static const char kOneStage[] = "There is no second stage", kBadStage[] = "The second stage cannot be shown";
 
 const char *stage_name(Stage stage) { return kStages[stage]; }
 
@@ -36,8 +37,9 @@ static void outfit_label(const Viewer *viewer, char label[NAME_SIZE])
 static void add_controls(Viewer *viewer)
 {
     Controls *controls = &viewer->controls;
-    controls_add(controls, "Dance", "Stand", '0', DO_STAND, nullptr);
-    add_clips(viewer, "Dance", CLIP_DANCE, "12");
+    const char *dances = clip_find(&viewer->them.worn->character, CLIP_DANCE, 0) ? "Dance" : nullptr;  // who has none needs no heading for them
+    controls_add(controls, dances, "Stand", '0', DO_STAND, nullptr);
+    add_clips(viewer, dances, CLIP_DANCE, "12");
     add_clips(viewer, "Mood  \u00b7  hold to go on", CLIP_MOOD, "3456789");
     add_clips(viewer, "Face, with any clip", CLIP_EXPRESSION, "RTYUIOPJ");
     if (driving_can(&viewer->them.worn->character)) {
@@ -61,8 +63,7 @@ static void add_controls(Viewer *viewer)
         outfit_label(viewer, label);
         controls_add(controls, nullptr, label, 'V', DO_OUTFIT, nullptr);
     }
-    if (viewer_has_stage(viewer, STAGE_ULTIMATE))
-        controls_add(controls, nullptr, "Ultimate stage", 'B', DO_STAGE, nullptr);
+    controls_add(controls, nullptr, viewer_has_stage(viewer, STAGE_ULTIMATE) ? "Ultimate stage" : "One stage only", 'B', DO_STAGE, nullptr);
     controls_add(controls, nullptr, "All clips", 'L', DO_LIST, nullptr);
 }
 
@@ -98,7 +99,7 @@ static bool is_on(const Viewer *viewer, const Control *control)
     case DO_OUTFIT:
         return viewer->them.shown != viewer->them.outfits;
     case DO_STAGE:
-        return viewer->stage != STAGE_DREAM_WORLD;
+        return viewer->stage != STAGE_DREAM_WORLD || (viewer->card.of_stage && card_is_seen(viewer));
     case DO_SEE_WHOLE:
     case DO_SEE_UPPER:
     case DO_SEE_FACE:
@@ -163,6 +164,7 @@ static void tell(Viewer *viewer, const char *title, int64_t how_long)
 {
     viewer->card.title = title;
     viewer->card.until = viewer->time + how_long;
+    viewer->card.of_stage = false;
     if (viewer->width)  // or else once it is known how large everything is
         write_card(viewer);
 }
@@ -216,21 +218,35 @@ static const Clip *clip_named(const Character *character, const char *name)
     return nullptr;
 }
 
-// The outfit, the expression and the last clip are this character's own.
+// Each choice is this character's own.
 static void name_choice(const Viewer *viewer, const char *what, char name[CHOICE_SIZE])
 {
     snprintf(name, CHOICE_SIZE, "%s of %s", what, viewer->them.worn->character.name);
 }
 
+static void choose(Viewer *viewer, const char *what, const char *value)
+{
+    char name[CHOICE_SIZE];
+    name_choice(viewer, what, name);
+    choices_set(&viewer->choices, name, value);
+}
+
+// Of the stage, the buttons and the list. While the viewer had one character those had no name beside them: that counts until one is chosen anew.
+static bool is_chosen(const Viewer *viewer, const char *what, const char *value)
+{
+    char name[CHOICE_SIZE];
+    name_choice(viewer, what, name);
+    const char *chosen = choices_get(&viewer->choices, name);
+    return !strcmp(*chosen ? chosen : choices_get(&viewer->choices, what), value);
+}
+
 static void remember(Viewer *viewer)
 {
     const Clip *expression = viewer->them.worn->playing.expression.clip;
-    char name[CHOICE_SIZE];
-    name_choice(viewer, "expression", name);
     if (!expression || expression->head->goes_round)  // not one that is over in a moment
-        choices_set(&viewer->choices, name, expression ? expression->head->name.text : "none");
-    choices_set(&viewer->choices, "buttons", viewer->hidden ? "hidden" : "shown");
-    choices_set(&viewer->choices, "list", viewer->list.open ? "open" : "shut");
+        choose(viewer, "expression", expression ? expression->head->name.text : "none");
+    choose(viewer, "buttons", viewer->hidden ? "hidden" : "shown");
+    choose(viewer, "list", viewer->list.open ? "open" : "shut");
 }
 
 // Has them go on in that outfit, and the buttons and the list be for it.
@@ -277,10 +293,10 @@ static void take_up_choices(Viewer *viewer)
 {
     char name[CHOICE_SIZE];
     for (Stage stage = 0; stage < STAGES; stage++)  // one that is not there any more is not chosen: then it is the plain one
-        if (!strcmp(choices_get(&viewer->choices, "stage"), kStages[stage]))
+        if (is_chosen(viewer, "stage", kStages[stage]))
             viewer_choose_stage(viewer, stage);
-    viewer->hidden = !strcmp(choices_get(&viewer->choices, "buttons"), "hidden");
-    clip_list_open(&viewer->list, !strcmp(choices_get(&viewer->choices, "list"), "open"));
+    viewer->hidden = is_chosen(viewer, "buttons", "hidden");
+    clip_list_open(&viewer->list, is_chosen(viewer, "list", "open"));
     viewer->list.typing = false;
     name_choice(viewer, "last clip", name);
     clip_list_show(&viewer->list, clip_named(&viewer->them.worn->character, choices_get(&viewer->choices, name)));
@@ -439,10 +455,8 @@ static void pick(Viewer *viewer, const Clip *clip, Key by)
     if (clip_can_be_played(clip))
         go_live(viewer);
     viewer->drive_keys.counts = viewer->drive_keys.counts && clip->head->use == CLIP_EXPRESSION;  // what is asked for last is done
-    char name[CHOICE_SIZE];
-    name_choice(viewer, "last clip", name);
     playing_pick(&viewer->them.worn->playing, clip);
-    choices_set(&viewer->choices, name, clip->head->name.text);
+    choose(viewer, "last clip", clip->head->name.text);
 }
 
 static void show_list(Viewer *viewer, bool open)
@@ -454,24 +468,45 @@ static void show_list(Viewer *viewer, bool open)
     lay_out(viewer);
 }
 
+static void say_what_is_wrong_with_the_stage(const Viewer *viewer, Reason *told)
+{
+    tell_more(told, "The file of the second stage cannot be used, so there is only the plain one:\n%s\nWhat is wrong: %.1000s\n"
+        "How to make it anew: README.md, under \"Game data\".", viewer->them.backdrop.path, viewer->them.no_backdrop.text);
+}
+
+static void say_there_is_one_stage(Viewer *viewer)
+{
+    bool bad = *viewer->them.no_backdrop.text;
+    viewer->card.text = (Reason){};
+    if (bad)
+        say_what_is_wrong_with_the_stage(viewer, &viewer->card.text);
+    else
+        tell_more(&viewer->card.text, "It would be the background of an ultimate, and there is none for %s here.\n"
+            "Who has one, and why not everybody: README.md, under \"Game data\".", viewer->them.worn->character.name);
+    tell(viewer, bad ? kBadStage : kOneStage, kTold);
+    viewer->card.of_stage = true;
+}
+
 static void go_to_next_stage(Viewer *viewer)
 {
+    if (!viewer_has_stage(viewer, STAGE_ULTIMATE)) {
+        say_there_is_one_stage(viewer);
+        return;
+    }
     Stage next = viewer->stage;
     do
         next = (next + 1) % STAGES;
     while (!viewer_has_stage(viewer, next));
     viewer_choose_stage(viewer, next);
-    choices_set(&viewer->choices, "stage", kStages[viewer->stage]);
+    choose(viewer, "stage", kStages[viewer->stage]);
 }
 
 // They go on with what they do, and whatever holds it still does. What is looked back at has them in it from the next picture on.
 static void go_to_next_outfit(Viewer *viewer)
 {
-    char name[CHOICE_SIZE];
     go_live(viewer);
     wear(viewer, somebody_next_outfit(&viewer->them));
-    name_choice(viewer, "outfit", name);
-    choices_set(&viewer->choices, name, viewer->them.worn->name.text);
+    choose(viewer, "outfit", viewer->them.worn->name.text);
 }
 
 static void do_deed(Viewer *viewer, const Control *control, Key by)
@@ -694,10 +729,9 @@ void viewer_create(Viewer *viewer, const char *assets, const char *character, co
     Reason told = {};
     add_controls(viewer);
     take_up_outfit(viewer, &told);
-    const char *title = *told.text ? "An outfit cannot be worn" : "The second stage cannot be shown";
+    const char *title = *told.text ? "An outfit cannot be worn" : kBadStage;
     if (*them->no_backdrop.text)
-        tell_more(&told, "The file of the second stage cannot be used, so there is only the plain one:\n%s\nWhat is wrong: %.1000s\n"
-            "How to make it anew: README.md, under \"Game data\".", them->backdrop.path, them->no_backdrop.text);
+        say_what_is_wrong_with_the_stage(viewer, &told);
     if (*told.text) {
         viewer->card.text = told;
         tell(viewer, title, kToldAtFirst);

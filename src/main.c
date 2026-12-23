@@ -7,7 +7,7 @@
 //     --assets FOLDER                  take the game data from there, not from the project's folder "assets"
 //     --choices FILE                   keep what the owner chooses there; without it a script neither reads nor changes the owner's own
 //     --pictures FOLDER                save there what the owner asks for with F12; without it a script saves none of those
-//     --character NAME                 show the one whose file is NAME.character, not the first of all
+//     --character NAME                 show the one whose file is NAME.character, not the one this program is called after or else the first of all
 //     --without-glow                   draw everything but the glow about what is bright, to look at what is beneath it
 //     --light-on-stage                 keep the light where it is on the stage, and not where it is as seen from the camera
 #include "saved_picture.h"
@@ -21,7 +21,7 @@
 typedef struct Options {
     const char *script;     // null for the window
     const char *assets;     // null for the project's own
-    const char *character;  // null for the first
+    const char *character;  // null for the one this program is called after, or else the first
     const char *choices;    // null for the owner's own, or for none with a script
     const char *pictures;   // the same
     bool in_window;         // of a script

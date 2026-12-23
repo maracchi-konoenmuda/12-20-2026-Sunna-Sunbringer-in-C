@@ -16,6 +16,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using AnimeStudio;
+using K4os.Hash.xxHash;
 using Newtonsoft.Json;
 
 static partial class ExtractCharacter
@@ -38,20 +39,31 @@ static partial class ExtractCharacter
     sealed class Bundles
     {
         readonly string data;
+        readonly Dictionary<string, string> updateOfCab = new(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, string> bundleOfCab = new(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, SerializedFile> cabs = new(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, List<SerializedFile>> read = new(StringComparer.OrdinalIgnoreCase);
 
-        // The map is AnimeStudio's: which cab is in which bundle.
+        // The map is AnimeStudio's: which cab is in which bundle. An update of the game brings many cabs anew, in bundles of other names, and
+        // leaves the old ones where they are. The map has each cab only once, and may have the old place; so the updates are asked themselves.
         public Bundles(string data, string map)
         {
             this.data = data;
+            var updates = Path.Combine(data, "Persistent", "Blocks");
+            foreach (var bundle in Directory.Exists(updates) ? Directory.GetFiles(updates, "*.blk") : Array.Empty<string>())
+            {
+                var manager = new AssetsManager { Game = GameManager.GetGame("ZZZ"), Silent = true, SkipProcess = true };
+                manager.LoadFiles(new[] { bundle }, false);
+                foreach (var file in manager.assetsFileList) updateOfCab[file.fileName] = Path.GetFileName(bundle);
+                manager.Clear();
+            }
             using var reader = new BinaryReader(File.OpenRead(map));
             reader.ReadString();  // the folder it was made of
             for (int left = reader.ReadInt32(); left > 0; left--)
             {
                 var cab = reader.ReadString();
-                bundleOfCab[cab] = reader.ReadString();
+                var bundle = reader.ReadString();
+                bundleOfCab[cab] = updateOfCab.GetValueOrDefault(cab, bundle);
                 reader.ReadInt64();  // where in the bundle
                 for (int others = reader.ReadInt32(); others > 0; others--) reader.ReadString();
             }
@@ -73,8 +85,9 @@ static partial class ExtractCharacter
             if (read.TryGetValue(path, out var files)) return files;
             var manager = new AssetsManager { Game = GameManager.GetGame("ZZZ"), Silent = true };
             manager.LoadFiles(new[] { path }, false);
-            foreach (var file in manager.assetsFileList) cabs.TryAdd(file.fileName, file);
-            return read[path] = manager.assetsFileList;
+            files = manager.assetsFileList.Where(f => updateOfCab.GetValueOrDefault(f.fileName, Path.GetFileName(path)) == Path.GetFileName(path)).ToList();
+            foreach (var file in files) cabs.TryAdd(file.fileName, file);
+            return read[path] = files;
         }
 
         // What a reference in that file leads to; null if it leads nowhere.
@@ -172,17 +185,27 @@ static partial class ExtractCharacter
     sealed record Stuff(string Name, Texture2D Texture, bool LaidOver, bool BothSides, bool BackHasOwnUv, float[] Colour, float[] Piece, DrawnLook Look = null);
 
     // A part's renderer does not say which mesh it has. The game attaches it when the figure appears, by a component beside the
-    // renderer that has the mesh file's name in it.
+    // renderer that has the mesh file's path in it: "Assets/.../MODEL/NAME.mesh". Null if none has.
+    static Match MeshFile(Transform t) => Components(t).OfType<MonoBehaviour>()
+        .Select(b => Regex.Match(Encoding.UTF8.GetString(b.GetRawData()), @"Assets/[^\0]*?(?<model>[^/\0]+)/(?<name>[^/\0]+)\.mesh")).FirstOrDefault(m => m.Success);
+
+    // The game has some meshes several times under one name, some of them older, with their pieces in another order than the part's materials.
+    // Each file has a number in its bundle, which is made of its path.
     static Mesh FindMesh(Bundles bundles, Dictionary<(string, string), List<string>> index, Transform t, SkinnedMeshRenderer r)
     {
         if (bundles.Follow(r, r.m_Mesh) is Mesh given) return given;
-        var name = Components(t).OfType<MonoBehaviour>().Select(b => Regex.Match(Encoding.UTF8.GetString(b.GetRawData()), @"([^/\0]+)\.mesh"))
-            .FirstOrDefault(m => m.Success)?.Groups[1].Value ?? throw Wrong($"{NameOf(t)}: nothing says which mesh it has");
+        var file = MeshFile(t) ?? throw Wrong($"{NameOf(t)}: nothing says which mesh it has");
+        var name = file.Groups["name"].Value;
+        var number = XXH64.DigestOf(Encoding.UTF8.GetBytes(file.Value.ToLowerInvariant())).ToString();
         foreach (var bundle in index.GetValueOrDefault(("Mesh", name)) ?? throw Wrong($"{NameOf(t)}: the index has no mesh {name}"))
-            foreach (var mesh in bundles.Read(bundle).SelectMany(f => f.Objects).OfType<Mesh>())
-                if (mesh.m_Name == name && mesh.m_BindPose.Length == r.m_Bones.Count) return mesh;
-        throw Wrong($"{NameOf(t)}: no mesh {name} fits it");
+            foreach (var from in bundles.Read(bundle))
+                foreach (var there in from.Objects.OfType<AssetBundle>().SelectMany(b => b.m_Container).Where(x => x.Key == number))
+                    if (bundles.Follow(from, there.Value.asset.m_FileID, there.Value.asset.m_PathID) is Mesh mesh && mesh.m_BindPose.Length == r.m_Bones.Count) return mesh;
+        throw Wrong($"{NameOf(t)}: no mesh {file.Value} fits it");
     }
+
+    // A figure in the menus may have somebody else's in it as well, who is another character's form. What is theirs has its mesh from a model of theirs.
+    static bool IsOf(string whose, Transform t) => MeshFile(t) is not { } file || file.Groups["model"].Value.StartsWith($"{whose}_");
 
     // A screen shows a sheet of pictures, which the component that plays them names, and behind it how many there are across and down.
     // Without such a component it is off.
@@ -471,7 +494,8 @@ static partial class ExtractCharacter
         public Movable Movable;   // the same, as its clips name it
     }
 
-    static Figure ReadFigure(string name, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
+    // Whose it is says the name of their default figure.
+    static Figure ReadFigure(string name, string whose, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
     {
         var bundle = index[("Animator", $"{name}_UI")][0];
         Console.WriteLine($"{name}_UI in {Path.GetFileName(bundle)}");
@@ -479,8 +503,10 @@ static partial class ExtractCharacter
         var (p, q, s) = (top.m_LocalPosition, top.m_LocalRotation, top.m_LocalScale);
         if (new[] { p.X, p.Y, p.Z, q.X, q.Y, q.Z, s.X - 1, s.Y - 1, s.Z - 1 }.Any(x => MathF.Abs(x) > 1e-5f)) throw Wrong("the figure does not stand at the middle");
         var figure = new Figure { Name = name, Top = top };
-        foreach (var t in Tree(top))
-            if (Components(t).OfType<SkinnedMeshRenderer>().FirstOrDefault() is { } renderer) figure.Parts.Add(PartOf(bundles, index, top, t, renderer));
+        var renderers = Tree(top).Select(t => (Thing: t, Renderer: Components(t).OfType<SkinnedMeshRenderer>().FirstOrDefault())).Where(x => x.Renderer != null).ToList();
+        foreach (var (t, renderer) in renderers.Where(x => IsOf(whose, x.Thing))) figure.Parts.Add(PartOf(bundles, index, top, t, renderer));
+        foreach (var other in renderers.Where(x => !IsOf(whose, x.Thing)).GroupBy(x => MeshFile(x.Thing).Groups["model"].Value))
+            Console.WriteLine($"  left out, as it is of {other.Key}: {string.Join(", ", other.Select(x => NameOf(x.Thing)))}");
 
         // The bones are all that carries a vertex, and what that hangs from.
         var needed = new HashSet<Transform>();
@@ -501,6 +527,14 @@ static partial class ExtractCharacter
         var nameInTown = $"{name}_MainCity";
         figure.InTown = index.GetValueOrDefault(("Animator", nameInTown))?.Take(1).SelectMany(bundles.Read).SelectMany(f => f.Objects)
             .OfType<Animator>().First(a => a.Name == nameInTown);
+
+        // They stand and go about as in town. What they have in the menus alone, such as a weapon, is only there at times.
+        var inTown = figure.InTown == null ? null : Tree(Object(figure.InTown).m_Transform).Where(t => Components(t).OfType<SkinnedMeshRenderer>().Any()).Select(NameOf).ToHashSet();
+        foreach (var part in figure.Parts.Where(x => x.Shown && inTown?.Contains(x.Name) == false))
+        {
+            part.Shown = false;
+            Console.WriteLine($"  hidden, as the figure in town has it not: {part.Name}");
+        }
         return figure;
     }
 
@@ -537,7 +571,7 @@ static partial class ExtractCharacter
         foreach (var shape in shapes) WriteShape(w, shape);
         for (int i = 0; i < clips.Count; i++) WriteClip(w, clips[i], clips, defaults == null ? clips[i].Tracks : OwnTracks(clips[i], i, defaults));
         w.Write(cloths.ToArray());
-        WriteGaze(w, bundles, figure.Top, bones);
+        WriteGaze(w, bundles, figure.Top, figure.InTown == null ? null : Object(figure.InTown).m_Transform, bones);
         WriteDriving(w, wanted, clips, bones, bundles, figure.InTown);
         w.Flush();
         return body.ToArray();
@@ -550,11 +584,18 @@ static partial class ExtractCharacter
     {
         var figures = index.Keys.Where(k => k.Kind == "Animator" && Regex.IsMatch(k.Name, $"^Avatar_[A-Za-z]+_Size[0-9]+_{Regex.Escape(wanted)}_UI$")).ToList();
         if (figures.Count != 1) throw Wrong($"the game has {(figures.Count == 0 ? "no" : "more than one")} figure in its menus for \"{wanted}\"");
-        var figure = ReadFigure(figures[0].Name[..^"_UI".Length], bundles, index);
+        var name = figures[0].Name[..^"_UI".Length];
+        var figure = ReadFigure(name, name, bundles, index);
         var clips = FindClips(bundles, index, figure.Name, figure.Movable);
         foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
-        var body = BodyOf(figure, clips, wanted, called, "Default", bundles);
-        var outfits = OutfitsOf(figure, clips, wanted, called, Checksum(body), bundles, index);  // all is read before any file is changed
+        byte[] body;
+        List<Outfit> outfits;  // all is read before any file is changed
+        do
+        {
+            body = BodyOf(figure, clips, wanted, called, "Default", bundles);
+            outfits = OutfitsOf(figure, clips, wanted, called, Checksum(body), path, bundles, index);
+        }
+        while (SayWhatIsNotThere(clips, outfits));  // then all are made once more, as each lists the clips of the others
         Replace(path, body);
         SayWhatIsIn(called, figure, clips, path);
         WriteOutfits(outfits, path);
@@ -574,7 +615,7 @@ static partial class ExtractCharacter
         TypeFlags.SetTypes(new Dictionary<ClassIDType, (bool, bool)>());
         foreach (var kind in new[] { ClassIDType.Animator, ClassIDType.GameObject, ClassIDType.Transform, ClassIDType.Mesh, ClassIDType.Material,
                      ClassIDType.Texture2D, ClassIDType.SkinnedMeshRenderer, ClassIDType.MonoBehaviour, ClassIDType.MonoScript, ClassIDType.AnimationClip, ClassIDType.TextAsset, ClassIDType.AnimatorController,
-                     ClassIDType.AnimatorOverrideController })
+                     ClassIDType.AnimatorOverrideController, ClassIDType.AssetBundle })
             TypeFlags.SetType(kind, true, true);
         try
         {

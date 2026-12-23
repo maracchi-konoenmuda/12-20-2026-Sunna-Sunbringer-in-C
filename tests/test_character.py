@@ -1,10 +1,12 @@
 """Who stands on the stage: that all of a character's data file comes to be seen as it says, with made-up characters of a few boxes."""
 
 import re
+import shutil
+import subprocess
 import unittest
 
 import made_up
-from hidden_run import ROOT, HiddenRun
+from hidden_run import ROOT, VIEWER, HiddenRun
 from made_up import bone, box, character, joint, material, part, plain, texture, vertex
 
 RED, GREEN, BLUE, YELLOW, BLACK = (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (0, 0, 0)
@@ -157,6 +159,22 @@ class WhatIsSeen(OnStage):
                 done = self.run_viewer("report who.txt\n", *options)  # beside them stands "somebody"
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
                 self.assertEqual(self.report("who.txt").get("character"), wanted)
+
+    def test_sunna_is_shown_if_nobody_is_named_whoever_else_is_there(self):
+        """The viewer opened with her while she was the only one. Sunbringer's file, which comes before hers by name, changes nothing in that:
+        without a name it is the one whom the program is called after."""
+        folder = self.folder / "with data" / "characters"
+        folder.mkdir(parents=True)
+        for name in ("Sunbringer", "Sunna"):
+            (folder / f"{name}.character").write_bytes(character(name, parts=[part("all", *box((0, 0, 0), (1, 1, 1)))]))
+        for options, wanted in (((), "Sunna"), (("--character", "Sunbringer"), "Sunbringer"), (("--character", "Sunna"), "Sunna")):
+            with self.subTest(options=options):
+                done = self.run_viewer("report who.txt\n", *options)
+                self.assertEqual((done.returncode, done.stderr), (0, ""))
+                self.assertEqual(self.report("who.txt").get("character"), wanted)
+        hers = shutil.copy(VIEWER, self.folder / "sunbringer_viewer.exe")
+        subprocess.run([hers, "--script", "script.txt", "--processor", "--assets", "with data"], cwd=self.folder, check=True, timeout=60)
+        self.assertEqual(self.report("who.txt")["character"], "Sunbringer")
 
 
 class HowItStands(OnStage):

@@ -100,6 +100,22 @@ def turned(q, v):
     return both(both(q, (*v, 0)), (-q[0], -q[1], -q[2], q[3]))[:3]
 
 
+def places(data, clip, pose, wanted):
+    """Where a clip has these bones at one of its poses, by their numbers, as its first bone has them stand and turned."""
+    found = {}
+
+    def of(bone):
+        if bone < 0:
+            return (0, 0, 0), (0, 0, 0, 1)
+        if bone not in found:
+            _, parent, built = data.bones[bone]
+            (x, y, z), turn = of(parent)
+            a, b, c = turned(turn, data.key(clip, 0, bone, pose, 3) or built[:3])
+            found[bone] = (x + a, y + b, z + c), both(turn, data.key(clip, 1, bone, pose, 4) or built[3:7])
+        return found[bone]
+    return {bone: of(bone)[0] for bone in wanted}
+
+
 def balls(data, clip):
     """Where a clip has the balls of both feet, pose by pose: the left ones, the right ones."""
     found = ([], [])
@@ -220,22 +236,34 @@ def row_of_keys(number, keys=120):
     return script + "watch 5 watched.txt\nreport end.txt\n"
 
 
-def run(assets, script):
-    """What is watched by that script, in which every "watch" goes to watched.txt, and the report it ends with."""
+def run(assets, script, who=None):
+    """What is watched by that script, in which every "watch" goes to watched.txt, and the report it ends with. Without a name it is of whoever
+    is there."""
     with tempfile.TemporaryDirectory(prefix="driving ") as folder:
         (pathlib.Path(folder) / "script.txt").write_text(script, encoding="utf-8")
-        done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", assets], cwd=folder, capture_output=True, text=True)
+        named = ["--character", who] if who else []
+        done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", assets, *named], cwd=folder, capture_output=True, text=True)
         if done.returncode:
             raise RuntimeError(done.stderr or f"the viewer ended with {done.returncode}")
         end = pathlib.Path(folder) / "end.txt"
         return Watched((pathlib.Path(folder) / "watched.txt").read_text()), end.read_text(encoding="utf-8") if end.exists() else ""
 
 
-def look(assets, script, times):
+def look(assets, script, times, who=None):
     """The reports so many 60ths of a second one after the other, once that script is over."""
+    return reports(assets, script + "report\nwait 0.0166667\n" * times, who)
+
+
+def reports(assets, script, who=None):
+    """What stands in the report at each line of the script that says only "report". Without a name it is of whoever is there."""
+    lines, times = script.splitlines(), 0
+    for i, line in enumerate(lines):
+        if line == "report":
+            lines[i], times = f"report {times}.txt", times + 1
     with tempfile.TemporaryDirectory(prefix="driving ") as folder:
-        (pathlib.Path(folder) / "script.txt").write_text(script + "".join(f"report {i}.txt\nwait 0.0166667\n" for i in range(times)), encoding="utf-8")
-        done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", assets], cwd=folder, capture_output=True, text=True)
+        (pathlib.Path(folder) / "script.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        named = ["--character", who] if who else []
+        done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", assets, *named], cwd=folder, capture_output=True, text=True)
         if done.returncode:
             raise RuntimeError(done.stderr or f"the viewer ended with {done.returncode}")
         texts = [(pathlib.Path(folder) / f"{i}.txt").read_text(encoding="utf-8") for i in range(times)]

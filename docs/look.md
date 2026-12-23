@@ -106,6 +106,13 @@ the edges and its hue. The others are written down as they look (sRGB), and Unit
 `tools/extract_character/DrawnLook.cs` reads the values, and lists every other one a material has with the reason why it is left out. When a character is
 taken out of the game, the tool names each value it does not know, and each it leaves out though it is switched on.
 
+Of Sunbringer in her default outfit no such value is left: what her materials have beyond Sunna's (`_SpecialWeaponEmission`, `_EnableBlush`, `_MultiplyGI`,
+`_TransmissionTexture`) is switched off, or a texture that is not there. Not drawn of her are:
+
+- **Her lance.** It is a part of her figure in the menus, but hidden there and not on her figure in town. When the game shows it is a matter of her attacks (#38).
+- **Three shimmers about the lance** (`Sunbringer_Weapon_FX`), which are effects and go with it.
+- **All of Lindverne**, who hangs on the same figure (#35).
+
 ## What differs from the trailer
 
 - Her face is in no shadow but her bangs': not in that of a hand or a sleeve.

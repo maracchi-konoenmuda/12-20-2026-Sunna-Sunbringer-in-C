@@ -46,18 +46,22 @@ static partial class ExtractCharacter
         return gaze;
     }
 
-    static void WriteGaze(BinaryWriter w, Bundles bundles, Transform top, List<Transform> bones)
+    // The figure in the menus may have the component without a bone in it: then it is as in town, where the same figure has one of its own.
+    static void WriteGaze(BinaryWriter w, Bundles bundles, Transform top, Transform inTown, List<Transform> bones)
     {
         Gaze gaze = null;
-        var why = "it has no settings for it";
-        var component = Components(top).OfType<MonoBehaviour>().FirstOrDefault(m => (bundles.Follow(m.assetsFile, m.m_Script.m_FileID, m.m_Script.m_PathID) as MonoScript)?.m_ClassName == "LookAtIK");
-        try
+        string why = null;
+        foreach (var figure in new[] { top, inTown }.Where(t => t != null))
         {
-            if (component != null) gaze = ReadGaze(bundles, component);
-        }
-        catch (Exception e) when (e is InvalidDataException or EndOfStreamException)
-        {
-            why = e.Message;
+            var component = Components(figure).OfType<MonoBehaviour>().FirstOrDefault(m => (bundles.Follow(m.assetsFile, m.m_Script.m_FileID, m.m_Script.m_PathID) as MonoScript)?.m_ClassName == "LookAtIK");
+            try
+            {
+                gaze ??= component != null ? ReadGaze(bundles, component) : throw Wrong("it has no settings for it");
+            }
+            catch (Exception e) when (e is InvalidDataException or EndOfStreamException)
+            {
+                why ??= e.Message;
+            }
         }
         int BoneOf(string name) => bones.FindIndex(b => NameOf(b) == name);
         var turned = gaze == null ? new[] { -1, -1, -1, -1 } : gaze.Eyes.Prepend(gaze.Head).Prepend(gaze.Neck).Select(BoneOf).ToArray();

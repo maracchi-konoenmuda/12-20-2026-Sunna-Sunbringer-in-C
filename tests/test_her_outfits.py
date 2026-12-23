@@ -171,9 +171,11 @@ class HerOutfits(HiddenRun):
 
     def test_all_that_is_to_be_seen_is_drawn_and_nothing_else(self):
         """Of each part by itself something is seen in one of three pictures: black in a copy of the outfit's file, it changes them. All that is not to be seen changes none. One of the
-        three is of a moment at which her eyes are pressed shut: those are a part that lies in her head at other times (docs/look.md)."""
+        three is of a moment at which her eyes are pressed shut: those are a part that lies in her head at other times (docs/look.md). What lies wholly behind the face
+        may be hidden in all three, and then is seen in a fourth from behind; of Sunna nothing is."""
         script = "resize 480 360\n{change}press L\ntype Gacha_Start\npress Enter\npress Escape\npress Escape\npress H\nwait 2.1\npress Space\npress F3\nwait 1.5\n" \
-                 "picture shut.png\npress 0\nwait 3\npress F3\nwait 1.5\npicture face.png\npress F1\nresize 960 720\nwait 1.5\npicture whole.png\n"
+                 "picture shut.png\npress 0\nwait 3\npress F3\nwait 1.5\npicture face.png\npress F1\nresize 960 720\nwait 1.5\npicture whole.png\n" \
+                 "press F4\nwait 1.5\npicture back.png\nreport back.txt\n"
 
         def look(character, file):
             outfit, folder = OutfitFile(file), self.folder / file.stem
@@ -185,19 +187,28 @@ class HerOutfits(HiddenRun):
             for name, parts in (("", []), ("the others", [part for part in outfit.parts if part not in outfit.seen]), *((part, [part]) for part in outfit.seen)):
                 (folder / "characters" / file.name).write_bytes(outfit.without(parts))
                 done = subprocess.run([VIEWER, "--script", "script.txt", "--processor", "--assets", folder], cwd=folder, capture_output=True, text=True, encoding="utf-8", timeout=120)
-                pictures[name] = (done.returncode, done.stderr), [row for view in ("shut", "face", "whole") for row in Picture(folder / f"{view}.png").rows]
-            return outfit, pictures
+                pictures[name] = (done.returncode, done.stderr), *([row for view in views for row in Picture(folder / f"{view}.png").rows]
+                                                                   for views in (("shut", "face", "whole"), ("back",)))
+            fills = {name[len("part "):-len(" fills")]: [[float(x) for x in corner.split()] for corner in about.split(" to ")]
+                     for name, about in self.report(folder / "back.txt").items() if name.startswith("part ")}
+            face = next(low[2] for part, (low, _) in fills.items() if part.endswith("_Face"))
+            return outfit, pictures, {part for part, (_, high) in fills.items() if high[2] < face}
+
+        def differs(rows, others):
+            return sum(a[x:x + 3] != b[x:x + 3] for a, b in zip(rows, others) if a != b for x in range(0, len(a), 3))
 
         for character in FOLDER.glob("*.character"):
             files = [character, *FOLDER.glob(f"{character.stem}.*.outfit")]
             with concurrent.futures.ThreadPoolExecutor(3) as pool:
-                for outfit, pictures in pool.map(look, [character] * len(files), files):
-                    changed = {}
-                    for name, (done, rows) in pictures.items():
+                for outfit, pictures, behind in pool.map(look, [character] * len(files), files):
+                    changed, from_behind = {}, {}
+                    for name, (done, rows, back) in pictures.items():
                         self.assertEqual(done, (0, ""))
-                        changed[name] = sum(a[x:x + 3] != b[x:x + 3] for a, b in zip(rows, pictures[""][1]) if a != b for x in range(0, len(a), 3))
-                    self.assertEqual(changed.pop("the others") + changed.pop(""), 0, outfit.outfit)
+                        changed[name], from_behind[name] = differs(rows, pictures[""][1]), differs(back, pictures[""][2])
+                    self.assertEqual(changed.pop("the others") + changed.pop("") + from_behind["the others"], 0, outfit.outfit)
                     self.assertGreater(len(changed), 6)
+                    if character.stem != "Sunna":
+                        changed.update({part: from_behind[part] for part in behind if not changed[part]})
                     self.assertGreater(min(changed.values()), 20, f"{outfit.outfit}: {changed}")
 
     def test_every_clip_that_can_be_played_has_her_as_in_the_default_outfit(self):

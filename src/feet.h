@@ -28,7 +28,7 @@ typedef struct Feet {
 typedef struct Tread {
     bool stands;
     bool lands;   // or will in a moment
-    bool turns;   // also while it stands: they turn on its ball
+    bool turns;   // also while it stands: the clip turns it on its ball
     Vector ball;  // where the clip alone has it on the stage, or will as it lands
 } Tread;
 
@@ -37,6 +37,9 @@ bool foot_is_lifted(const Foot *foot);  // for a quick step
 
 // The ball of a foot in a pose: its left for 0, its right for 1.
 Vector feet_ball(const Character *character, const Pose *pose, int side);
+// Which way it lies there, in radians: only how that changes means anything. And how far from where a clip has it one may lie that stands and stays there.
+float feet_lies(const Character *character, const Pose *pose, int side);
+float feet_may_lie_off(const DrivingHead *numbers);
 
 // So many seconds have passed, and they are in that pose on the stage. At rest, a foot goes to where the clip has it much sooner.
 void feet_pass(const Character *character, const Pose *pose, const Tread treads[2], bool at_rest, float seconds, Feet *feet);

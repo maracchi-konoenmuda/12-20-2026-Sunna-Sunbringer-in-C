@@ -11,6 +11,9 @@ than a millimetre off, or a shape more than a hundredth.
 What a clip leaves still swings in the viewer, and not in Blender: a bone that hangs from one that swings is left out, and named. So is, in the box round a
 part, what hangs on any that swings: the rest of the part is compared. It says how many parts are compared whole, how many so, and which not at all, as
 all of them swings. It fails if there is no part to compare.
+
+An exported part can have its list of bones in another order than its corners mean, if the game holds two versions of it: Sunbringer's cape is so. Where a
+bone was as the part was hung on it is not where it stands in the model then. Such a part is hung on those that do stand there, by the model alone, and named.
 """
 
 import json
@@ -109,6 +112,27 @@ def play(armature, tracks, rate):
                 put(bag, f'key_blocks["{shape.name}"].value', 0, [k[0] * rate for k in moved], [k[1] / 100 for k in moved])
     return len(found)
 
+def hang_right(armature, part):
+    '''For a part that names other bones than those that stand where its own were as it was hung on them: which one each of its groups means, and what
+    takes a corner from the model to that bone. Nothing if it names the right ones, or if for one of them none stands there: then that is how it is made.'''
+    def apart(a, b):
+        return max(abs(x - y) for row, other in zip(a, b) for x, y in zip(row, other))
+    means, wrong = {}, False
+    for group in part.vertex_groups:
+        was, bones = armature.data.bones[group.name].matrix_local, armature.pose.bones
+        name = group.name if apart(was, bones[group.name].matrix) < 1e-3 else min(bones, key=lambda bone: apart(was, bone.matrix)).name
+        if apart(was, bones[name].matrix) > 1e-3:
+            return {}
+        means[group.index] = name, was.inverted() @ armature.matrix_world.inverted() @ part.matrix_world
+        wrong = wrong or name != group.name
+    return means if wrong else {}
+
+def corners_of(part, seen, armature, means):
+    if not means:
+        return [seen.matrix_world @ v.co for v in seen.to_mesh().vertices]
+    moves = {index: armature.matrix_world @ armature.pose.bones[name].matrix @ to_bone for index, (name, to_bone) in means.items()}
+    return [sum((moves[g.group] @ v.co * g.weight for g in v.groups), Vector()) / sum(g.weight for g in v.groups) for v in part.data.vertices]
+
 def place(v):
     return [-v.x * 100, v.z * 100, -v.y * 100]
 
@@ -118,6 +142,7 @@ for clip in asked["clips"]:
     bpy.ops.wm.fbx_import(filepath=model)
     scene = bpy.context.scene
     armature = next(thing for thing in scene.objects if thing.type == "ARMATURE")
+    hung = {thing.name: hang_right(armature, thing) for thing in scene.objects if thing.type == "MESH" and thing.name in asked["shown"]}
     tracks = {}
     for file in clip["files"]:
         tracks.update(read(file))
@@ -127,7 +152,7 @@ for clip in asked["clips"]:
         frame = math.floor(seconds * clip["rate"])
         scene.frame_set(frame, subframe=seconds * clip["rate"] - frame)
         depsgraph = bpy.context.evaluated_depsgraph_get()
-        now = {"bones": {}, "boxes": {}, "still": {}, "shapes": {}, "whole": [], "above": {}, "found": f"{bones_moved} of {moved}"}
+        now = {"bones": {}, "boxes": {}, "still": {}, "shapes": {}, "whole": [], "above": {}, "found": f"{bones_moved} of {moved}", "hung": [part for part in hung if hung[part]]}
         swings = {bone.name for bone in armature.data.bones if {bone.name, *(above.name for above in bone.parent_recursive)} & set(clip["swings"])}
         for thing in scene.objects:
             seen = thing.evaluated_get(depsgraph)
@@ -142,9 +167,10 @@ for clip in asked["clips"]:
             elif thing.type == "EMPTY":
                 now["bones"].setdefault(thing.name, place(seen.matrix_world.translation))
             elif thing.type == "MESH" and thing.name in asked["shown"]:
-                corners = [place(seen.matrix_world @ v.co) for v in seen.to_mesh().vertices]
+                means = hung[thing.name]
+                corners = [place(at) for at in corners_of(thing, seen, armature.evaluated_get(depsgraph), means)]
                 now["boxes"][thing.name] = [f(c[i] for c in corners) for f in (min, max) for i in range(3)]
-                swinging = {group.index for group in thing.vertex_groups if group.name in swings}
+                swinging = {group.index for group in thing.vertex_groups if (means[group.index][0] if means else group.name) in swings}
                 still = [c for c, v in zip(corners, thing.data.vertices, strict=True) if not any(g.group in swinging and g.weight > 0 for g in v.groups)]
                 if len(still) == len(corners):
                     now["whole"].append(thing.name)
@@ -249,6 +275,8 @@ def main():
         print(f"  {box * 1000:8.3f} mm  box round {of_box}")
         print(f"  {shape * 100:8.3f} %   shape {of_shape}")
         print(f"  compared: {len(whole)} of {len(parts)} parts whole, {len(still) - len(whole)} but for what swings of them")
+        if other[0]["hung"]:
+            print(f"  hung on other bones than the model names, as those stood where it was hung: {', '.join(other[0]['hung'])}")
         if not_at_all := sorted(parts.keys() - still.keys()):
             print(f"  not compared, as all of them swings: {', '.join(not_at_all)}")
         if left_out := sorted(swung(mine[0], other[0])):

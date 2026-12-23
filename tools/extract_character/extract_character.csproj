@@ -12,6 +12,7 @@
     <Reference Include="$(AnimeStudio)\AnimeStudio.Utility.dll" />
     <Reference Include="$(AnimeStudio)\AnimeStudio.PInvoke.dll" />
     <Reference Include="$(AnimeStudio)\Newtonsoft.Json.dll" />
+    <Reference Include="$(AnimeStudio)\K4os.Hash.xxHash.dll" />
     <None Include="$(AnimeStudio)\*.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 </Project>

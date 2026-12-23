@@ -191,6 +191,8 @@ class TwoStages(OnStage):
             self.assertIn(words, told)
         for name in ("missing", "bad later"):
             self.assertNotIn("card", self.report(f"{name}.txt"))
+        self.do("resize 640 480\nwait 60\npress B\nreport asked.txt\n", stage=self.background()[:-9])
+        self.assertEqual(self.report("asked.txt")["card"], told, "who asks for it is not told again")
         dark = [self.picture(f"{name}.png").box_of(lambda *colour: max(colour) < 150) for name in ("bad", "missing", "bad later")]
         self.assertIsNotNone(dark[0])
         self.assertEqual(dark[1:], [None, None])

@@ -4,6 +4,8 @@ Her figure in the game has a component for looking at something (`LookAtIK`, of 
 turn, and how far. `tools/extract_character/Gaze.cs` reads it, and `src/gaze.c` does what it says. The figures of hers that were read (menus,
 town, fights) all have the same settings.
 
+Sunbringer's are the same numbers. Her figure in the menus names no bones for them, but her figure in town does, the same four as Sunna's: they are taken from there.
+
 | Setting | Read as |
 |---|---|
 | the spine, the head, the eyes | `Bip001 Neck` alone, `Bip001 Head`, `Skn_L_Eye` and `Skn_R_Eye` |

@@ -23,6 +23,7 @@ typedef struct Gait {
     uint32_t first, count;    // its crossings
     uint32_t rests_from;      // the pose from which both feet stay down to its end
     float turns;              // how far it turns them in all
+    bool turns_foot[2];       // turning them round where they stand, whether it turns the left and the right on the ground
 } Gait;
 
 // ---- What a clip does with them as a whole ----
@@ -140,6 +141,26 @@ static void know_clip(const Character *character, uint32_t number, Gait *gait)
         gait->count++;
 }
 
+// Whether the clip turns that foot while it is down by more than one may be off that stays as it came down. That is the foot they turn on, and
+// with some the other as well, once they have set it down again.
+static bool turns_foot(Driving *driving, const Gait *gait, int side)
+{
+    const Character *character = &driving->character;
+    float came_down = 0, furthest = 0;
+    bool was_down = false;
+    for (uint32_t pose = 0; pose < gait->driven->head->poses; pose++) {
+        bool down = gait->driven->marks[pose] >> side & 1;
+        if (down) {
+            pose_take(character, &(Moment){gait->clip, between(0, (float)pose / gait->clip->head->rate, end_of(gait)), 1}, &driving->now);
+            float now = feet_lies(character, &driving->now, side);
+            came_down = was_down ? came_down : now;
+            furthest = fmaxf(furthest, fabsf(way_round(now - came_down)));
+        }
+        was_down = down;
+    }
+    return furthest > feet_may_lie_off(character->driving);
+}
+
 bool driving_can(const Character *character) { return character->driving->clips; }
 
 bool driving_create(const Character *character, Driving *driving)
@@ -155,6 +176,8 @@ bool driving_create(const Character *character, Driving *driving)
     for (uint32_t i = 0; i < count; i++) {
         Gait *gait = &driving->gaits[i];
         know_clip(character, i, gait);
+        for (int side = 0; side < 2 && gait->driven->head->kind == DRIVEN_TURNS_ROUND; side++)
+            gait->turns_foot[side] = turns_foot(driving, gait, side);
         Vector way = way_at(gait, end_of(gait));
         if (gait->driven->head->kind == DRIVEN_GOES && gait->clip->head->goes_round)
             driving->speeds[gait->driven->head->pace] = hypotf(way.x, way.z) / end_of(gait);
@@ -403,6 +426,21 @@ static bool can(const Driving *driving, const DrivingState *state, uint32_t wish
     return false;
 }
 
+// Whether they are to be turned further round where they stand before they may go on. Where the controller names the pose from which on they
+// may, it is that one. If it lets them go at any, the game's code has them stay until the clip has turned them.
+static bool turns_on(const Driving *driving, const DrivingState *state)
+{
+    const Gait *gait = &driving->gaits[state->now];
+    if (gait->driven->head->kind != DRIVEN_TURNS_ROUND || turn_at(gait, state->seconds) / gait->turns >= 0.999f)
+        return false;
+    for (uint32_t i = 0; i < gait->count; i++) {
+        const Crossing *crossing = &driving->character.crossings[gait->first + i];
+        if (crossing->when & WISH_WALK)
+            return crossing->first == 0;
+    }
+    return true;
+}
+
 static uint32_t wish_of(const Driving *driving, const DrivingState *state)
 {
     const DrivingHead *numbers = driving->character.driving;
@@ -410,9 +448,8 @@ static uint32_t wish_of(const Driving *driving, const DrivingState *state)
     if (!asked->goes && state->let_go > kLetsGo)
         return WISH_STAND;
     float still = still_to_turn(driving, state);
-    const Gait *gait = &driving->gaits[state->now];
-    if (gait->driven->head->kind == DRIVEN_TURNS_ROUND && turn_at(gait, state->seconds) / gait->turns < 0.999f)
-        return gait->turns < 0 ? WISH_TURN_LEFT : WISH_TURN_RIGHT;  // the game's code lets them go on only once their clip has turned them
+    if (turns_on(driving, state))
+        return driving->gaits[state->now].turns < 0 ? WISH_TURN_LEFT : WISH_TURN_RIGHT;
     if (asked->pace == PACE_WALK) {
         uint32_t turn = still < 0 ? WISH_TURN_LEFT : WISH_TURN_RIGHT;
         return fabsf(still) > numbers->turns_round_from && can(driving, state, turn) ? turn : WISH_WALK;
@@ -602,7 +639,7 @@ static void hold_feet(Driving *driving, float seconds, DrivingState *state)
     take_clips(driving, state, 0, &driving->here);
     set_down(character, state->spot, &driving->now);
     set_down(character, state->spot, &driving->here);
-    bool turns_round = gait->driven->head->kind == DRIVEN_TURNS_ROUND, rests = at_rest(gait, state), mixing = share_of_next(state, 0) < 1;
+    bool rests = at_rest(gait, state), mixing = share_of_next(state, 0) < 1;
     Tread treads[2];
     for (int side = 0; side < 2; side++) {
         float soon = 0;
@@ -611,7 +648,7 @@ static void hold_feet(Driving *driving, float seconds, DrivingState *state)
         treads[side] = (Tread){
             .stands = has_down(driving, state, 0, side),
             .lands = soon < kLandsSoon && !mixing,  // a foot comes to where the clips have it as they are mixed, and steps nowhere
-            .turns = turns_round && !rests && side == (gait->turns < 0 ? 1 : 0),
+            .turns = gait->turns_foot[side] && !rests,
             .ball = feet_ball(character, &driving->here, side),
         };
         if (treads[side].stands || !treads[side].lands)

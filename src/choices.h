@@ -1,5 +1,6 @@
 // What the owner chose last, kept in a small file of their own: "name: value" on each line. A choice nobody here knows is kept as it
-// is. What cannot be read or written is as if nothing had been chosen, as none of it is worth a message.
+// is. What cannot be read or written is as if nothing had been chosen, as none of it is worth a message. Several viewers may be open at once,
+// with one file: each changes only the lines of what is chosen in it.
 #pragma once
 
 enum { MOST_CHOICES = 64, CHOICE_SIZE = 192 };

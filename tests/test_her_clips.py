@@ -2,6 +2,7 @@
 them can run these."""
 
 import math
+import re
 import subprocess
 import unittest
 
@@ -27,19 +28,28 @@ class HerClips(HiddenRun):
 
     def test_her_happy_face_with_eyes_shut_is_on_key_j_and_keeps_them_shut(self):
         """The face the owner chose (docs/adr/0002): her happy face with both wink shapes shut, after her seven faces. Her eyes stay shut
-        while she stands, also through her blinks, and the face comes off again with J."""
+        while she stands, also through her blinks, and the face comes off again with J. What else her happy face does with her lids stays as it is."""
         for file in FILES:
+            self.after("press T\nwait 1\n" + "".join(f"report happy {i}.txt\nwait 0.25\n" for i in range(4)), file.stem)
+            lids = min(self.of_her_face(self.report(f"happy {i}.txt"), "Fac_Eye_Close") for i in range(4))  # not in a blink
+            if file.stem == "Sunna":
+                self.assertEqual(lids, 0)
             worn = self.after("press J\nwait 1\n" + "".join(f"report shut {i}.txt\nwait 0.25\n" for i in range(16)), file.stem)
             self.assertTrue(worn["button Face, with any clip - Happy, eyes shut"].endswith(", key J, on"))
             self.assertTrue(worn["button Face, with any clip - Thinking"].endswith(", key P, off"))
             for i in range(16):
                 report = self.report(f"shut {i}.txt")
                 for side in "LR":
-                    self.assertGreater(float(report[f"shape Summer_Face Fac_Eye_{side}_Wink"]), 0.99, f"shut {i}")
-                self.assertLess(float(report["shape Summer_Face Fac_Eye_Close"]), 0.01, f"shut {i}")
+                    self.assertGreater(self.of_her_face(report, f"Fac_Eye_{side}_Wink"), 0.99, f"shut {i}")
+                self.assertLess(self.of_her_face(report, "Fac_Eye_Close"), lids + 0.01, f"shut {i}")
             off = self.after("press J\nwait 1\npress J\nwait 1\n", file.stem)
             self.assertEqual(off["expression"], "that of the clip")
-            self.assertLess(float(off["shape Summer_Face Fac_Eye_L_Wink"]), 0.01)
+            self.assertLess(self.of_her_face(off, "Fac_Eye_L_Wink"), 0.01)
+
+    def of_her_face(self, report, shape):
+        """How far a shape is there, on the one part that is a face."""
+        value, = (float(about) for name, about in report.items() if name.startswith("shape ") and name.endswith(f"_Face {shape}"))
+        return value
 
     def test_each_is_listed_and_either_plays_or_says_why_not(self):
         """Each is picked in turn, with the keys, 0.6 s after the one before: often while that one is still passing into its clip."""
@@ -65,10 +75,36 @@ class HerClips(HiddenRun):
                         low, high = report["fills"].split(" to ")
                         self.assertLess(math.dist([float(x) for x in low.split()], [float(x) for x in high.split()]), 4)
 
+    def test_each_turns_to_the_camera_when_asked(self):
+        """Seen from both sides, 60 degrees round, her head comes nearer to facing the camera by a quarter of the way or more. By the
+        game's settings her neck takes 0.3 of it and her head as much of the rest, both less the further it is."""
+        def facing(report):
+            """How many degrees her head faces past the camera, seen from above: from the bone of her head to between her eyes."""
+            head, left, right, camera = ([float(x) for x in report[what].split()] for what in ("bone Bip001 Head", "bone Skn_L_Eye", "bone Skn_R_Eye", "camera"))
+            to_face, to_camera = (math.atan2(at[0] - head[0], at[2] - head[2]) for at in ([(a + b) / 2 for a, b in zip(left, right)], camera))
+            return abs(math.degrees(math.remainder(to_face - to_camera, math.tau)))
+        for file in FILES:
+            for sideways in (-120, 120):
+                with self.subTest(character=file.stem, sideways=sideways):
+                    looks = self.after(f"drag {sideways} 0\npress G\nwait 2\n", file.stem)
+                    self.assertEqual(looks["looks at the camera"], "yes")
+                    self.assertTrue(looks["button Look at camera"].endswith(", key G, on"))
+                    away = self.after(f"drag {sideways} 0\nwait 2\n", file.stem)
+                    self.assertGreater(facing(away), 45)
+                    self.assertLess(facing(looks), 0.75 * facing(away))
+
+    def test_one_for_another_outfit_says_to_wear_that_only_if_it_is_there(self):
+        for file in FILES:
+            there = {outfit.stem.split(".")[1].replace("-", " ") for outfit in file.parent.glob(f"{file.stem}.*.outfit")}
+            for _, _, name, why in self.rows(file.stem):
+                if made_for := re.match("It is made for the (.+) outfit", why):
+                    self.assertEqual("wear that" in why, made_for[1] in there, f"{name}: {why}")
+
     def test_no_bone_of_what_is_seen_jumps(self):
-        """Into both dances and all moods, half way through a passage into another, and through a whole mood; at 240 pictures a second
+        """Into both dances, if she has them, and two moods, half way through a passage into another, and through a whole mood; at 240 pictures a second
         no part of her reaches further or less far than before by more than 2.5 cm, which would be 6 m/s."""
         for file in FILES:
+            self.names = []
             script = "press 1\nwait 2\n" + self.film("a", 0.05) + "press 4\n" + self.film("b", 0.1) + "press 2\n" + self.film("c", 0.15) + \
                 "press 5\n" + self.film("d", 10.6) + "press T\n" + self.film("e", 0.3)
             self.after(script, file.stem)
@@ -82,21 +118,25 @@ class HerClips(HiddenRun):
                 before = parts
 
     def test_the_camera_stays_outside_however_she_moves(self):
-        """As near as the wheel brings it, from twelve sides and from above and below, all through both dances: it is nowhere nearer to a
-        bone than it may come to what is round that."""
+        """As near as the wheel brings it, from twelve sides and from above and below, all through both dances, or for who has none through moods one after
+        the other: it is nowhere nearer to a bone than it may come to what is round that."""
         for file in FILES:
             script, names = "", []
-            for dance in "12":
+            buttons = [name for name in self.after("", file.stem) if name.startswith("button ")]
+            for dance in "12" if any("Dance - Dance" in name for name in buttons) else "34":
                 script += f"press 0\nwait 1\npress {dance}\nwait 1\n"
+                hold = "" if dance in "12" else f"hold {dance}\n"
                 for i in range(120):
                     names.append(f"near {dance} {i}.txt")
-                    script += f"press F{i % 4 + 1}\nwait 0.7\ndrag {i * 60} {(i // 4 % 5 - 1) * 40}\nscroll 200\nwait {i % 7 / 10}\nreport {names[-1]}\n"
+                    script += f"press F{i % 4 + 1}\n{hold}wait 0.7\ndrag {i * 60} {(i // 4 % 5 - 1) * 40}\nscroll 200\nwait {i % 7 / 10}\nreport {names[-1]}\n"
+                script += "let go\n"
             self.after(script, file.stem)
             for name in names:
                 report = self.report(name)
+                self.assertNotIn("_Idle_Loop", report["clip"], f"{file.stem} {name}: she is to do something meanwhile")
                 camera, at = ([float(x) for x in report[what].split()] for what in ("camera", "camera looks at"))
                 nearest = min((math.dist(camera, [float(x) for x in about.split()]), bone) for bone, about in report.items()
-                              if bone.startswith("bone ") and "Weapon" not in bone)  # those may have nothing on them that is seen
+                              if bone.startswith("bone ") and "Weapon" not in bone and "_Wp_" not in bone)  # those may have nothing on them that is seen
                 self.assertGreater(nearest[0], 0.05, f"{file.stem} {name} {nearest[1]}")
                 self.assertGreater(camera[1], 0.04)
                 self.assertLess(math.dist(camera, at), 1.5, f"{file.stem} {name}")

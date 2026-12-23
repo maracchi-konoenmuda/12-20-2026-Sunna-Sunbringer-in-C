@@ -30,6 +30,7 @@ typedef struct Card {
     const char *title;
     Reason text;
     int64_t until;  // that time it is seen
+    bool of_stage;  // the owner asked for the second stage, and this answers it
     Picture picture;
     unsigned version;
     int width;  // of the room it was written for
