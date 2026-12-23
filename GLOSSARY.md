@@ -139,7 +139,8 @@ A clip of the face alone, laid over whatever the body does.
 _Avoid_: Facial, face preset
 
 **Keyed**:
-Moved by a clip, as the animators set it. What is keyed is never altered.
+Moved by a clip, as the animators set it. What is keyed is never altered. In a dance that somebody borrows, the keys of what hangs on her
+are worked out here, and the viewer leaves those as they are too.
 _Avoid_: Animated, baked
 
 **Swing**:

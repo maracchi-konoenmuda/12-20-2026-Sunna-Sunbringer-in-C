@@ -42,10 +42,11 @@ static void form_label(const Viewer *viewer, char label[NAME_SIZE])
 static void add_controls(Viewer *viewer)
 {
     Controls *controls = &viewer->controls;
-    const char *dances = clip_find(&viewer->them.worn->character, CLIP_DANCE, 0) ? "Dance" : nullptr;  // who has none needs no heading for them
+    const Character *character = &viewer->them.worn->character;
+    const char *dances = clip_find(character, CLIP_DANCE, 0) ? "Dance" : nullptr;  // who has none needs no heading for them
     controls_add(controls, dances, "Stand", '0', DO_STAND, nullptr);
     add_clips(viewer, dances, CLIP_DANCE, "12");
-    add_clips(viewer, "Mood  \u00b7  hold to go on", CLIP_MOOD, dances ? "34567" : "3456712");
+    add_clips(viewer, "Mood  \u00b7  hold to go on", CLIP_MOOD, !dances ? "3456712" : clip_find(character, CLIP_DANCE, 1) ? "34567" : "345672");
     add_clips(viewer, "Face, with any clip", CLIP_EXPRESSION, "RTYUIOPJ");
     if (driving_can(&viewer->them.worn->character)) {
         const char *group = "Drive  \u00b7  Shift sprint, Ctrl walk";

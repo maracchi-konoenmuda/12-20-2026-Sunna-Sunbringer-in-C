@@ -134,14 +134,15 @@ class HerClips(HiddenRun):
                 before = parts
 
     def test_the_camera_stays_outside_however_she_moves(self):
-        """As near as the wheel brings it, from twelve sides and from above and below, all through both dances, or for who has none through moods one after
-        the other: it is nowhere nearer to a bone than it may come to what is round that."""
+        """As near as the wheel brings it, from twelve sides and from above and below, all through two of their dances, or for who has fewer through moods in
+        their place: it is nowhere nearer to a bone than it may come to what is round that."""
         for file in FILES:
             script, names = "", []
-            buttons = [name for name in self.after("", file.stem) if name.startswith("button ")]
-            for dance in "12" if any("Dance - Dance" in name for name in buttons) else "34":
+            buttons = self.after("", file.stem).items()
+            dances = "".join(key for key in "12" if any(name.startswith("button Dance - ") and f", key {key}," in about for name, about in buttons))
+            for dance in (dances + "34")[:2]:
                 script += f"press 0\nwait 1\npress {dance}\nwait 1\n"
-                hold = "" if dance in "12" else f"hold {dance}\n"
+                hold = "" if dance in dances else f"hold {dance}\n"
                 for i in range(120):
                     names.append(f"near {dance} {i}.txt")
                     script += f"press F{i % 4 + 1}\n{hold}wait 0.7\ndrag {i * 60} {(i // 4 % 5 - 1) * 40}\nscroll 200\nwait {i % 7 / 10}\nreport {names[-1]}\n"

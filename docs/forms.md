@@ -62,7 +62,8 @@ The fights have clips for it as well, `P1SwitchToP2` and `P2SwitchToP1`. In them
 
 ## What is Campus Lead's own
 
-- **Moods**: angry, happy, sad, shy, special and thinking, on **3** to **7** and **1**, and seven expressions. She has no dance.
+- **A dance** on **1**, which is Sunna's first. The game has none for her: the owner chose it. How it comes onto her, how her hair, skirt and wristbands go along, and why her hands turn less far than Sunna's, is in `docs/adr/0005-campus-lead-dances-sunnas-dance.md`.
+- **Moods**: angry, happy, sad, shy, special and thinking, on **3** to **7** and **2**, and seven expressions.
 - **Her weapon**, a shield that folds out into four leaves, is seen where the game shows it in the menus: in the three clips of a signal search, sitting on it in the second and third of "Chosen", and in the default
   outfit on the main page. In the other clips of the menus the game has it under the floor, though it is switched on; and her figure in town has none, so she walks and stands without it, also in her moods. So it is in the
   file without size, and those six clips give it one. As she passes into such a clip or out of it, it grows and shrinks for up to 0.35 s; the game would have it come up through the floor. In the clips of a

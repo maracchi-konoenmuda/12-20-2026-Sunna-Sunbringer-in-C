@@ -317,7 +317,7 @@ class ThoseThatAreHere(HiddenRun):
         for file in FILES:
             for key in "12":
                 self.see(file.stem, f"press {key}\nreport begin.txt\n")
-                if not any(name.startswith("button Dance - Dance") and f", key {key}," in about for name, about in self.report("begin.txt").items()):
+                if not any(name.startswith("button Dance - ") and f", key {key}," in about for name, about in self.report("begin.txt").items()):
                     continue  # the game has none for them
                 length = float(self.report("begin.txt")["moment"].split()[2])
                 passage = self.report("begin.txt")["passing into it"].split()[2]

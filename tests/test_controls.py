@@ -181,7 +181,7 @@ class TheButtons(Shown):
     def test_a_mood_takes_the_key_of_a_dance_that_is_not_there_but_none_that_is_for_something_else(self):
         """Keys 3 to 7 are for moods. What is beyond them, 8 and 9 too, is kept for other things."""
         sixth = ["Angry", "Bored", "Calm"]
-        for dances, wanted in ((0, ["1", "2", "-"]), (2, ["-"] * 3)):
+        for dances, wanted in ((0, ["1", "2", "-"]), (1, ["2", "-", "-"]), (2, ["-"] * 3)):
             with self.subTest(dances=dances):
                 self.after("", who=somebody(dances=dances, more_moods=sixth))
                 self.assertEqual([self.button(f"- {name}")[1] for name in ("Happy", "Thinking", *sixth)], ["3", "7", *wanted])

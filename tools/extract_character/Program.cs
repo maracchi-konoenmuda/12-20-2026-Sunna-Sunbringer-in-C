@@ -1,9 +1,10 @@
 // Takes one character out of the game into a data file for the viewer. Started by tools/extract_character.cmd, which says how.
 //
-// Nothing here is about any one character, but for two tables: the numbers by which each is driven (Driving.cs), and the two clips by which
-// Sunbringer and Lindverne change into one another (Forms.cs). The figure is the one the game's menus show, and the game's
-// own data says the rest: which mesh a part has, which textures, and whether it is seen while nothing uses it. With it go all its clips
-// (Clips.cs), what swings on it (Cloths.cs), how it looks at something (Gaze.cs), and how it is driven by keys (Driving.cs).
+// Nothing here is about any one character, but for three tables: the numbers by which each is driven (Driving.cs), the two clips by which
+// Sunbringer and Lindverne change into one another (Forms.cs), and who dances another's dance (Borrowed.cs; how hair and clothes go
+// along with it is in Following.cs). The figure is the one the game's menus show, and the game's own data says the rest: which mesh a
+// part has, which textures, and whether it is seen while nothing uses it. With it go all its clips (Clips.cs), what swings on
+// it (Cloths.cs), how it looks at something (Gaze.cs), and how it is driven by keys (Driving.cs).
 // Each other outfit has a figure of its own, and is taken into a file of its own (Outfits.cs). So is each other form (Forms.cs).
 //
 // Things in the game's bundles refer to one another by the file they lie in (its "cab") and a number. A bundle is read when
@@ -607,9 +608,7 @@ static partial class ExtractCharacter
 
     static void Extract(string wanted, string called, string path, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
     {
-        var figures = index.Keys.Where(k => k.Kind == "Animator" && Regex.IsMatch(k.Name, $"^Avatar_[A-Za-z]+_Size[0-9]+_{Regex.Escape(wanted)}_UI$")).ToList();
-        if (figures.Count != 1) throw Wrong($"the game has {(figures.Count == 0 ? "no" : "more than one")} figure in its menus for \"{wanted}\"");
-        var own = Take(figures[0].Name[..^"_UI".Length], wanted, called, path, bundles, index);
+        var own = Take(FigureOf(wanted, index), wanted, called, path, bundles, index);
         foreach (var one in FormsOf(own, bundles, index).Prepend(own))
         {
             Replace(one.Path, one.Body);
@@ -624,6 +623,8 @@ static partial class ExtractCharacter
         var figure = ReadFigure(name, name, bundles, index);
         var clips = FindClips(bundles, index, figure.Name, figure.Movable, of?.Figure.Name, wanted);
         SayWhoComes(clips, figure, wanted, of);
+        AddBorrowed(clips, wanted, bundles, index);
+        foreach (var clip in clips.Where(c => c.From.Count == 0 && c.Made != null)) clip.Tracks = clip.Made(clip.Tracks, figure);
         var armed = of == null ? null : ShowInMenusAlone(figure, clips, new());
         foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
         byte[] body;
