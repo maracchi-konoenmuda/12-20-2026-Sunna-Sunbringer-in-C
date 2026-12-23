@@ -335,7 +335,7 @@ class SunnasDanceInAnotherSize(InHerRoom):
                     heel, front = measured.sole(data, side)
                     self.assertGreater(min(len(heel), len(front)), 3)
                     for frame in (frame for frame, is_down in enumerate(down[side]) if is_down):
-                        bones = measured.stands(data, hers, frame, data.legs[side][2:])
+                        bones = measured.drawn(data, hers, frame, data.legs[side][2:])
                         behind, before = ([measured.place_of(point, bones)[1] for point in points] for points in (heel, front))
                         where = f"{who} in {outfit}, {'LR'[side]}, frame {frame}"
                         off = max(off, (max(before), where))
@@ -425,6 +425,10 @@ class SunnasDanceInAnotherSize(InHerRoom):
                     sizes = size(data, clip, first)
                     self.assertEqual({sum(map(abs, one)) == 0 for one in sizes}, {dances}, clip["name"])
                 if dances:
+                    # What hangs on it has no size either, and lies where the first of them is: so the viewer draws it, and so it has to be measured.
+                    number = {name: i for i, (name, _, _) in enumerate(data.bones)}
+                    at = measured.places(data, clip, 60, [number[bone] for bone in (first, *others)])
+                    self.assertEqual(max(math.dist(at[number[first]], place) for place in at.values()), 0)
                     for bone in (first[:-1] + "1", first[:-1] + "2", "Ctr_B_Cape_B_01", "Ctr_B_Cape_B_02", "Ctr_B_Cape_B_03"):
                         self.assertLess(max(abs(x - 1) for one in size(data, clip, bone) for x in one), 0.01, bone)
 
@@ -456,7 +460,7 @@ class SunnasDanceInAnotherSize(InHerRoom):
         # Of the points on her thighs and of the shorts and straps there, how many are a millimetre and more outside the skirt.
         thighs = measured.Thighs(data, "_Mot_Skirt_")
         self.assertGreater(min(map(len, thighs.under)), 500)
-        through = {clip["name"]: [sum(far < -0.001 for side in (0, 1) for far in thighs.over(clip, frame, side)) for frame in range(0, min(clip["frames"], round_after), step)] for clip, step in ((runs, 2), (dance, 3))}
+        through = {clip["name"]: [sum(far < -0.001 for side in (0, 1) for far in thighs.over(clip, frame, side)) for frame in range(min(clip["frames"], round_after))] for clip in (runs, dance)}
         ran, danced = through[runs["name"]], through[dance["name"]]
         self.assertLess(max(danced), 7, danced)
         self.assertLess(statistics.mean(danced), statistics.mean(ran) / 2)
@@ -496,8 +500,8 @@ class SunnasDanceInAnotherSize(InHerRoom):
             for outfit, data in (("Default", default), ("Moonlit", measured.Data(OWN / f"{file.rsplit('.', 1)[0]}.Moonlit.outfit", default))):
                 yield f"{who} in {outfit}", data, next(clip for clip in data.clips if clip["name"].endswith("_Dancing01_Loop"))
 
-    def test_no_arm_goes_into_their_chest_and_hands_that_meet_still_meet(self):
-        """Left as it was, a forearm went 4 cm into it as the arms crossed, a thumb 2.6 and an upper arm 5. An upper arm that lies at her side is always in her a little: in their own clips by up to 3 to 5 cm."""
+    def assert_no_arm_goes_into_the_chest_and_hands_still_meet(self, who):
+        """At every frame. Left as it was, a forearm went 4 cm into it as the arms crossed, a thumb 2.6 and an upper arm 5. An upper arm that lies at her side is always in her a little: in their own clips by up to 3 to 5 cm."""
         sunna = measured.Data(OWN / "Sunna.character")
         theirs = next(clip for clip in sunna.clips if clip["name"].endswith("_Dancing01_Loop"))
 
@@ -507,17 +511,25 @@ class SunnasDanceInAnotherSize(InHerRoom):
         near = [frame for frame in range(0, round(theirs["length"] * theirs["rate"]), 2) if between_hands(sunna, theirs, frame) < 0.15]
         self.assertGreater(len(near), 20)
         for where, data, dance in self.in_both_outfits():
+            if not where.startswith(who):
+                continue
             shares = [between_hands(data, dance, frame) / between_hands(sunna, theirs, frame) for frame in near]
             self.assertLess(max(shares) - min(shares), 0.01, where)  # as near as Sunna's, and as much further apart all the time as their hands are larger
             arms, deepest = measured.Arms(data), {}
             self.assertGreater(min(len(arms.arms), len(arms.outer)), 1000)
-            for frame in range(0, round(dance["length"] * dance["rate"]), 4):
+            for frame in range(round(dance["length"] * dance["rate"])):
                 for (is_upper, in_chest), (deep, side) in arms.deepest(dance, frame).items():
                     what = "forearm or hand" if not is_upper else "upper arm in her chest" if in_chest else "upper arm at her side"
                     deepest[what] = max(deepest.get(what, (0, "")), (deep, f"{where}, frame {frame}, {side}: {what}"))
             self.assertLess(deepest["forearm or hand"][0], 0.01, deepest)
             self.assertLess(deepest["upper arm in her chest"][0], 0.025, deepest)
             self.assertLess(deepest["upper arm at her side"][0], 0.032, deepest)
+
+    def test_no_arm_goes_into_sunbringers_chest_and_hands_that_meet_still_meet(self):
+        self.assert_no_arm_goes_into_the_chest_and_hands_still_meet("Sunbringer")
+
+    def test_no_arm_goes_into_lindvernes_chest_and_hands_that_meet_still_meet(self):
+        self.assert_no_arm_goes_into_the_chest_and_hands_still_meet("Lindverne")
 
     def test_their_chest_goes_along_by_its_own_bones_and_no_further_than_in_their_own_clips(self):
         """Sunna has none of these bones, so they stayed still: the chest was as stiff as a statue's."""
@@ -627,22 +639,34 @@ class SunnasDanceInAnotherSize(InHerRoom):
                 off = [seen[tip][1] for seen in danced]
                 self.assertLess(max(min(off[i:i + 90]) for i in range(len(off) - 90)), 48, f"{where}: {data.bones[tip][0]}")
 
-    def test_no_lock_of_sunbringers_long_hair_goes_into_her_or_through_her_cape(self):
-        """The game's settings name no body for it, only that it lies on the cape. As it was it went 4 cm into a shoulder or an arm, and right through the cape."""
+    def assert_no_lock_goes_into_her(self, outfit):
+        """At no frame. The game's settings name no body for it; as it was it went 4 cm into a shoulder or an arm."""
+        (data, dance), = ((data, dance) for where, data, dance in self.in_both_outfits() if where == f"Sunbringer in {outfit}")
+        hair = measured.LongHair(data)
+        self.assertGreater(min(len(hair.arms), len(hair.outer)), 2000)
+        walks = next(clip for clip in data.clips if clip["frames"] and clip["name"].endswith("_MC_Walk_Loop"))
+        walked = [max((deep for deep, _ in hair.deepest(walks, frame).values()), default=0) for frame in range(0, walks["frames"], 10)]
+        self.assertEqual(max(walked), 0)
+        deepest = max((deep, f"frame {frame}") for frame in range(round(dance["length"] * dance["rate"])) for deep, _ in [*hair.deepest(dance, frame).values(), (0, "")])
+        self.assertLess(deepest[0], 0.01, deepest)
+
+    def test_no_lock_of_sunbringers_long_hair_goes_into_her(self):
+        self.assert_no_lock_goes_into_her("Default")
+
+    def test_no_lock_of_sunbringers_long_hair_goes_into_her_in_moonlit(self):
+        self.assert_no_lock_goes_into_her("Moonlit")
+
+    def test_no_lock_of_sunbringers_long_hair_goes_through_her_cape(self):
+        """At no frame. The game's settings have it lie on the cape; as it was it went right through."""
         for where, data, dance in self.in_both_outfits():
             if not where.startswith("Sunbringer"):
                 continue
-            hair, cape = measured.LongHair(data), measured.BehindCape(data)
-            self.assertGreater(min(len(hair.arms), len(hair.outer)), 2000)
+            cape = measured.BehindCape(data)
             self.assertEqual(len(cape.faces) > 1000, where.endswith("Default"))  # in Moonlit she has none
-            walks = next(clip for clip in data.clips if clip["frames"] and clip["name"].endswith("_MC_Walk_Loop"))
-            walked = [max((deep for deep, _ in hair.deepest(walks, frame).values()), default=0) for frame in range(0, walks["frames"], 10)]
-            self.assertEqual(max(walked), 0, where)
-            deepest = max((deep, f"frame {frame}") for frame in range(0, round(dance["length"] * dance["rate"]), 5) for deep, _ in [*hair.deepest(dance, frame).values(), (0, "")])
-            self.assertLess(deepest[0], 0.01, (where, deepest))
             if cape.faces:
+                walks = next(clip for clip in data.clips if clip["frames"] and clip["name"].endswith("_MC_Walk_Loop"))
                 walked = max(cape.deepest(walks, frame) for frame in range(0, walks["frames"], 5))
-                through = max((cape.deepest(dance, frame), f"frame {frame}") for frame in range(0, round(dance["length"] * dance["rate"]), 5))
+                through = max((cape.deepest(dance, frame), f"frame {frame}") for frame in range(round(dance["length"] * dance["rate"])))
                 self.assertLess(through[0], walked + 0.001, (where, through))
 
     def test_all_that_hangs_on_them_goes_along_and_nothing_jumps_or_goes_into_the_floor(self):
