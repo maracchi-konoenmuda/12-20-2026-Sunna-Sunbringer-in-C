@@ -321,7 +321,7 @@ class ThoseThatAreHere(HiddenRun):
                     continue  # the game has none for them
                 length = float(self.report("begin.txt")["moment"].split()[2])
                 passage = self.report("begin.txt")["passing into it"].split()[2]
-                self.see(file.stem, f"press {key}\nwait {passage}\nwait {length - 0.0001:.4f}\nreport before.txt\nwait 0.0002\nreport after.txt\n")
+                self.see(file.stem, f"press {key}\nwait {passage}\nwait {length - 0.00005:.5f}\nreport before.txt\nwait 0.0001\nreport after.txt\n")
                 self.assertIn("Dancing", self.report("begin.txt")["clip"])
                 before, after = self.report("before.txt"), self.report("after.txt")
                 self.assertTrue(after["moment"].endswith("round 2"), after["moment"])

@@ -1,6 +1,7 @@
 """Sunbringer's forms: how the game has her and Lindverne change into one another, and what is Campus Lead's own. Only who has them can run these."""
 
 import math
+import re
 import statistics
 import subprocess
 import sys
@@ -268,6 +269,70 @@ class CampusLead(InHerRoom):
             self.assertGreater(nearest[0], 0.07, nearest)
             self.assertLess(furthest[0], 0.04, furthest)
             self.assertLess(spin[0], 19, spin)
+
+
+@unittest.skipUnless(all((OWN / name).exists() for name in ("Sunna.character", "Sunbringer.character", "Sunbringer.Lindverne.form")), "there is no game data of the three here")
+class SunnasDanceInAnotherSize(InHerRoom):
+    """The owner chose that Sunbringer and Lindverne perform it too (docs/adr/0006). They are larger than Sunna, so their steps are larger by as much as their legs are longer."""
+    WHO = {"Sunbringer": ("Sunbringer.character", ""), "Lindverne": ("Sunbringer.Lindverne.form", "press F5\nwait 5\n")}
+    # Of all that hangs on them, what is left to swing by the game's settings: the straps at Sunbringer's chest, and what holds Lindverne's hair. One bone of the cape is moved by no clip of hers.
+    NOT_KEYED = {"Sunbringer": {f"Skn_{side}_Cape_B_0{i}" for side in "LR" for i in (3, 4, 5, 6)} | {"Skn_B_Cape_03"}, "Lindverne": {"Ctr_Wis_L_HairAcc_01", "Ctr_Wis_R_HairAcc_01"}}
+
+    def test_they_take_sunnas_steps_as_much_larger_as_their_legs_are_longer(self):
+        def leg(data):
+            return sum(math.hypot(*built[:3]) for name, _, built in data.bones if name.endswith((" L Calf", " L Foot")))
+
+        def way(report, a, b):
+            (ax, ay, az), (bx, by, bz) = of_the_body(report, a), of_the_body(report, b)
+            long = math.dist((ax, ay, az), (bx, by, bz))
+            return (bx - ax) / long, (by - ay) / long, (bz - az) / long
+        film = "press 1\nwait 1\n" + "".join(f"report {i}.txt\nwait 0.1\n" for i in range(120))
+        (self.folder / "sunna.txt").write_text(f"resize 480 360\npress H\n{film}")
+        subprocess.run([VIEWER, "--script", "sunna.txt", "--processor", "--character", "Sunna"], cwd=self.folder, check=True, timeout=120)
+        sunna = [self.report(f"{i}.txt") for i in range(120)]
+        for who, (file, come) in self.WHO.items():
+            larger = leg(measured.Data(OWN / file)) / leg(measured.Data(OWN / "Sunna.character"))
+            for outfit, wear in (("Default", ""), ("Moonlit", "press V\n")):
+                now = self.after(f"{come}{wear}{film}")
+                self.assertEqual((now["character"], now["outfit"]), (who, outfit))
+                self.assertTrue(now["button Dance - Sunna's dance"].endswith(", key 1, on"))
+                most = {}
+                for i, hers in enumerate(sunna):
+                    own = self.report(f"{i}.txt")
+                    self.assertEqual((own["clip"], own["moment"]), (hers["clip"], hers["moment"]))
+                    for ball in ("L Toe0", "R Toe0"):
+                        there, here = of_the_body(hers, ball), of_the_body(own, ball)
+                        if there[1] < 0.035:
+                            most["foot"] = max(most.get("foot", 0), math.dist((there[0] * larger, there[2] * larger), (here[0], here[2])))
+                            most["high"] = max(most.get("high", 0), abs(here[1] - (there[1] - 0.0254) * larger - 0.005))
+                    for a, b in (("Pelvis", "Neck"), ("Neck", "Head"), *((f"{x} {a}", f"{x} {b}") for x in "LR" for a, b in (("UpperArm", "Forearm"), ("Forearm", "Hand"), ("Thigh", "Calf"), ("Calf", "Foot")))):
+                        most[b] = max(most.get(b, 0), math.degrees(math.acos(min(1, sum(x * y for x, y in zip(way(hers, a, b), way(own, a, b)))))))
+                self.assertLess(most.pop("foot"), 0.015)  # metres, beside where Sunna's is
+                self.assertLess(most.pop("high"), 0.012)
+                self.assertLess(max(most.values()), 8, most)  # degrees that any limb goes another way than Sunna's
+
+    def test_all_that_hangs_on_them_goes_along_and_nothing_jumps_or_goes_into_the_floor(self):
+        for who, (file, come) in self.WHO.items():
+            data = measured.Data(OWN / file)
+            dance = next(clip for clip in data.clips if clip["name"].endswith("_Dancing01_Loop"))
+            hang = [i for i, (name, _, _) in enumerate(data.bones) if re.search("_(Hair|HairA|HairB|HairAcc|Cape|Skirt|String|Bow|Collar)_", name)]
+            still = {data.bones[i][0] for i in hang if dance["tracks"].get((1, i), (0, 0))[1] < 2}
+            self.assertGreater(len(hang), 130)
+            self.assertEqual(still, self.NOT_KEYED[who])
+            keyed = {data.bones[i][0] for i in hang} - still
+            for outfit, wear in (("Default", ""), ("Moonlit", "press V\n")):
+                self.after(f"{come}{wear}press 1\nwait 12.65\n" + "".join(f"report {i}.txt\nwait 0.0166667\n" for i in range(745)))
+                film = [self.report(f"{i}.txt") for i in range(745)]
+                hips = [of_the_body(report, "Pelvis") for report in film]
+                ends = [name for name in film[0] if name.startswith("end of ") and name[7:] in keyed]
+                self.assertGreater(len(ends), 20)
+                for name in ends:
+                    at = [[float(x) for x in report[name].split()] for report in film]
+                    self.assertGreater(min(place[1] for place in at), -0.02, f"{outfit}: {name}")
+                    # As seen from her hips. A corner of the cape whips round at 12 metres a second as she turns, but it takes a quarter of a second to get so fast.
+                    seen = [[a - b for a, b in zip(place, hip)] for place, hip in zip(at, hips)]
+                    steps = [[b - a for a, b in zip(was, now_is)] for was, now_is in zip(seen, seen[1:])]
+                    self.assertLess(max(math.dist(a, b) for a, b in zip(steps, steps[1:])), 0.07, f"{outfit}: {name}")
 
 
 if __name__ == "__main__":

@@ -480,9 +480,9 @@ class HerOutfits(HiddenRun):
 
 @unittest.skipUnless(any(FOLDER.glob("Sunbringer.*.outfit")), "there is no game data of Sunbringer's outfits here")
 class SunbringersOutfits(HerOutfits):
-    """All of the above for her. She has no dances: two clips that go round stand for them, and in the first all of her hair swings."""
+    """All of the above for her. Two clips that go round stand for the dances here, though she has one, which is Sunna's: in the first of them all of her hair swings."""
     WHO = "Sunbringer"
-    NOT_COMPARED = {"Moonlit": (2, 24, 52, 1168)}
+    NOT_COMPARED = {"Moonlit": (2, 25, 52, 1172)}  # four of them small pieces at her chest in the dance
     NOT_THERE = {"Moonlit": 104}
     OF_ITS_OWN_PARTS = {"Moonlit": 4}
     SEEN_IN_ALL = {"Sunbringer_Body_3", "Sunbringer_Eyebrow", "Sunbringer_Face", "Sunbringer_Hair", "Sunbringer_HairShadow"}
@@ -499,10 +499,10 @@ class SunbringersOutfits(HerOutfits):
 
 @unittest.skipUnless(any(FOLDER.glob("Lindverne.*.outfit")), "there is no game data of Lindverne's outfits here")
 class LindvernesOutfits(HerOutfits):
-    """All of the above for Sunbringer's form. She has no dances: two clips that go round stand for them. The game has no clips of its own for Moonlit, so what only
+    """All of the above for Sunbringer's form. Two clips that go round stand for the dances here, though she has one, which is Sunna's. The game has no clips of its own for Moonlit, so what only
     that has swings in every clip but two still poses, which are made for it."""
     WHO = "Lindverne"
-    NOT_COMPARED = {"Moonlit": (0, 112, 113, 2289)}
+    NOT_COMPARED = {"Moonlit": (0, 113, 113, 2291)}  # two of them what holds her hair in the dance
     MOOD = "press 3\n"
     CLIPS, PARTS, BONES = 130, 5, 130  # there are 136 clips and six parts; and in her still faces and poses all of her hair swings: 113 bones
     ENDS = "Ctr_Wis_L_String_C_06", "Ctr_Wis_R_String_C_06"

@@ -1,9 +1,10 @@
-// A dance that the owner chose for somebody whom the game has none for: another character's, carried over onto her (docs/adr/0005-campus-lead-dances-sunnas-dance.md).
+// A dance that the owner chose for somebody whom the game has none for: another character's, carried over onto her (docs/adr/0005-campus-lead-dances-sunnas-dance.md, 0006-sunbringer-and-lindverne-dance-it-too.md).
 //
-// The game builds all figures of one size on the same skeleton: the same bones, turned about the same axes, legs and back of the same lengths. So whatever both have turns on her just as it does
-// in the clip, and nothing is made up. What differs is worked out:
-//   - Her soles are not as thick. She is let down by that, and near the ground each leg is bent so that the ball of her foot is where the other's is: so it neither floats nor slides.
-//   - Her shoulders are wider and her arms shorter, by millimetres. Where the hands come near one another, the arms are bent so that they are as near as in the clip.
+// The game builds all these figures on the same skeleton: the same bones, turned about the same axes. So whatever both have turns on her just as it does in the clip, and nothing is made up. What
+// differs is worked out:
+//   - Her legs may be longer: then all her steps are as much larger. Her soles are not as thick, or she has heels. Her hips are as high as that makes them, and near the ground each leg is bent
+//     so that the ball of her foot is where the other's is, or as much further out: so it neither floats nor slides.
+//   - Her shoulders and arms are others. Where the hands come near one another, the arms are bent so that they are as near as in the clip, or as much further apart as her hands are larger.
 //   - Her hands turn less far about the forearm, and not as fast: on bare arms the flick of the other's hands looks as if the wrist went round (Following.cs).
 //   - What the clip moves of the other's hair and clothes has no place on her. How her own hair, skirt and wristbands go along is worked out (Following.cs).
 //     What only another outfit of hers has is left still, and so swings by the game's settings, as it does in nearly all her clips.
@@ -16,9 +17,14 @@ using AnimeStudio;
 static partial class ExtractCharacter
 {
     // Who dances, and what stands in the names of her bones where the other's have nothing; whose dance it is, what they are called here, and which clip.
-    static readonly (string Wanted, string Mark, string Whose, string Called, string Clip)[] borrowed = { ("CampusLead", "Cpl", "Summer", "Sunna", "MainCity_Stand_Dancing01_Loop") };
+    static readonly (string Wanted, string Mark, string Whose, string Called, string Clip)[] borrowed =
+    {
+        ("CampusLead", "Cpl", "Summer", "Sunna", "MainCity_Stand_Dancing01_Loop"),
+        ("Sunbringer", "", "Summer", "Sunna", "MainCity_Stand_Dancing01_Loop"),
+        ("Lindverne", "Wis", "Summer", "Sunna", "MainCity_Stand_Dancing01_Loop"),
+    };
 
-    const float likePlace = .03f, likeTurn = 5;     // metres, degrees: what is built no further apart than this is the same thing on both
+    const float likePlace = .08f, likeTurn = 25;    // metres, degrees: what lies under her skin and is built no further apart than this is the same thing on both
     const float footDown = .02f, footUp = .12f;     // metres: with its sole so low a foot is where the other's is; from so high on the leg is just as in the clip
     const float handsMet = .15f, handsApart = .35f; // and so for the hands, by how far they are from one another
 
@@ -30,7 +36,7 @@ static partial class ExtractCharacter
     }
 
     // Lists it first of all her clips, as her dances are.
-    static void AddBorrowed(List<Clip> all, string wanted, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
+    static void AddBorrowed(List<Clip> all, string wanted, Figure figure, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
     {
         foreach (var (_, mark, whose, called, rest) in borrowed.Where(x => x.Wanted == wanted))
         {
@@ -43,15 +49,21 @@ static partial class ExtractCharacter
             var (dance, stands) = (clips.Find(c => c.Rest == rest && c.Frames > 0), clips.Find(c => c.Use == Stand));
             if (dance == null || stands == null) throw Wrong($"{called}'s dance, which she is to have, cannot be read");
             var hers = all.First(c => c.Use == Stand);
+            var moved = MovedIn(all, figure);
             var hangs = new Dictionary<string, (Vector3 Place, Quaternion[] Turns)>();  // the same in all her outfits, as what her own clips key is
             all.Insert(0, new Clip
             {
                 Name = dance.Name, Rest = dance.Rest, Plain = $"{called}'s dance (chosen, the game has none for her)", Group = dance.Group, Button = $"{called}'s dance", Use = Dance, Order = dance.Order,
                 Frames = dance.Frames, Rate = dance.Rate, Length = dance.Length, GoesRound = dance.GoesRound,
-                Made = (_, on) => Carried(dance, stands, other, Read(hers.From[0], on), on, mark, hangs, bundles),
+                Made = (_, on) => Carried(dance, stands, other, Read(hers.From[0], on), on, mark, moved, hangs, bundles),
             });
         }
     }
+
+    // What moves at all in some clip: the place, the turn or the size of which bone.
+    static HashSet<(int Moves, string Bone)> MovedIn(List<Clip> clips, Figure figure) => clips.SelectMany(clip => clip.Tracks)
+        .Where(t => t.Moves < 3 && Enumerable.Range(t.Numbers, Math.Max(t.Keys.Length - t.Numbers, 0)).Any(i => MathF.Abs(t.Keys[i] - t.Keys[i % t.Numbers]) > 1e-3f))
+        .Select(t => (t.Moves, NameOf(figure.Bones[t.Target]))).ToHashSet();
 
     // ---- How somebody is at a frame ----
 
@@ -141,28 +153,30 @@ static partial class ExtractCharacter
 
     // The tracks by which one figure does what the other does in the clip. How each stands says how thick their soles are.
     static List<Track> Carried(Clip clip, Clip stands, Figure from, Clip ownStands, Figure to, string mark,
-        Dictionary<string, (Vector3 Place, Quaternion[] Turns)> hangs, Bundles bundles)
+        HashSet<(int Moves, string Bone)> moved, Dictionary<string, (Vector3 Place, Quaternion[] Turns)> hangs, Bundles bundles)
     {
         var (fromParents, toParents) = (ParentsOf(from.Bones), ParentsOf(to.Bones));
-        string Called(Transform bone) => Regex.Replace(Regex.Replace(NameOf(bone), "^Bip[0-9]+", "Bip"), $"^(Skn|Ctr)_{mark}_", "$1_");
+        string Called(Transform bone) => Regex.Replace(Regex.Replace(NameOf(bone), "^Bip[0-9]+", "Bip"), $"^(Skn|Ctr)_{(mark == "" ? "(?!)" : mark)}_", "$1_");
         var (names, ownNames) = (from.Bones.Select(Called).ToList(), to.Bones.Select(Called).ToList());
         var (built, ownBuilt) = (new Posed(from, fromParents), new Posed(to, toParents));
 
-        // Which bone of the other's each of hers is; -1 for none.
+        // Which bone of the other's each of hers is; -1 for none. What hangs on her is her own, whatever it is called.
+        var (hanging, spots) = HangingOn(to, ownStands, bundles);
         var same = new int[to.Bones.Count];
         for (int i = 0; i < same.Length; i++)
         {
             int j = names.IndexOf(ownNames[i]), parent = toParents[i];
             bool onTheSame = j >= 0 && (parent < 0 ? fromParents[j] < 0 : same[parent] >= 0 && same[parent] == fromParents[j]);
             float apart = j < 0 ? 0 : 2 * MathF.Acos(MathF.Min(MathF.Abs(Both(Back(built.Turn[j]), ownBuilt.Turn[i]).W), 1)) * 180 / MathF.PI;
-            same[i] = onTheSame && (built.Place[j] - ownBuilt.Place[i]).Length() < likePlace && apart < likeTurn ? j : -1;
+            bool alike = ownNames[i].StartsWith("Bip") || (built.Place[j < 0 ? 0 : j] - ownBuilt.Place[i]).Length() < likePlace && apart < likeTurn && hanging.All(h => h.Bone != i);
+            same[i] = onTheSame && alike ? j : -1;
         }
         int Bone(List<string> all, string name) => all.IndexOf(name) is var at && at >= 0 ? at : throw Wrong($"there is no bone {name}, by which a dance could be carried over");
         int[] Bones(string names) => names.Split(", ").Select(name => Bone(ownNames, name)).ToArray();
         int hips = Bone(ownNames, "Bip");
         var legs = new[] { "L", "R" }.Select(x => Bones($"Bip {x} Thigh, Bip {x} Calf, Bip {x} Foot, Bip {x} Toe0")).ToArray();
         var arms = new[] { "L", "R" }.Select(x => Bones($"Bip {x} UpperArm, Bip {x} Forearm, Bip {x} Hand")).ToArray();
-        if (legs.Concat(arms).SelectMany(x => x).Append(hips).Any(i => same[i] < 0)) throw Wrong("the two are not built alike, so a dance cannot be carried over");
+        if (legs.Concat(arms).SelectMany(x => x).Concat(Bones("Bip L Finger2, Bip L Finger21")).Append(hips).Any(i => same[i] < 0)) throw Wrong("the two are not built alike, so a dance cannot be carried over");
         if (toParents[hips] is var root && root >= 0 && (toParents[root] >= 0 || ownBuilt.Place[root].Length() > 1e-4f || MathF.Abs(ownBuilt.Turn[root].W) < 1 - 1e-6f)) throw Wrong("her hips do not hang on the middle of the figure");
 
         // As they stand, both feet are flat on the ground: how high the ball of each is then, and which way is up as it sees it.
@@ -174,7 +188,15 @@ static partial class ExtractCharacter
             return balls.Select(ball => (pose.At[ball].Y, Turned(Back(pose.Round[ball]), up))).ToArray();
         }
         var (theirs, own) = (Balls(from, fromParents, stands, legs.Select(x => same[x[3]])), Balls(to, toParents, ownStands, legs.Select(x => x[3])));
-        float lower = theirs.Zip(own, (a, b) => a.High - b.High).Average();
+        // She takes steps as much longer as her legs are, so that they are bent as the other's are. Her hips are so high that this holds over a foot of her own that is flat on the ground.
+        float Leg(Posed one, int[] leg) => one.Place[leg[1]].Length() + one.Place[leg[2]].Length();
+        float larger = legs.Average(x => Leg(ownBuilt, x) / Leg(built, x.Select(i => same[i]).ToArray()));
+        float Palm(Posed one, int knuckle, int finger) => one.Place[knuckle].Length() + one.Place[finger].Length();
+        var middleFinger = Bones("Bip L Finger2, Bip L Finger21");
+        float largerHands = Palm(ownBuilt, middleFinger[0], middleFinger[1]) / Palm(built, same[middleFinger[0]], same[middleFinger[1]]);
+        bool asLarge = MathF.Abs(larger - 1) < .01f;  // then she is let down by what her soles are thinner, and no more
+        float Ankle(Posed one, int ball) => asLarge ? 0 : MathF.Abs(one.Place[ball].X);  // over the ball of the foot: that is how a foot lies in every figure
+        float higher = legs.Select((x, side) => own[side].High + Ankle(ownBuilt, x[3]) - (theirs[side].High + Ankle(built, same[x[3]])) * larger).Average();
 
         var frames = new (Vector3[] Place, Quaternion[] Turn, Vector3[] Size)[clip.Frames];
         var (they, she) = (new Posed(from, fromParents), new Posed(to, toParents));
@@ -186,26 +208,31 @@ static partial class ExtractCharacter
             {
                 if (same[i] is var j && j < 0) continue;
                 // The bones of the body are laid along themselves on both, so they turn alike; how long they are is her own. The rest, such as her eyes and what rounds her knees, goes as far from
-                // how it was built.
+                // how it was built; but what no clip of her own moves stays still, as Sunbringer's chest does, whose animators have other bones for it.
                 bool body = ownNames[i].StartsWith("Bip");
-                she.Turn[i] = body ? they.Turn[j] : Unit(Both(Both(they.Turn[j], Back(built.Turn[j])), ownBuilt.Turn[i]));
-                if (!body) she.Place[i] = ownBuilt.Place[i] + they.Place[j] - built.Place[j];
-                if (!body) she.Size[i] = new(ownBuilt.Size[i].X * they.Size[j].X / built.Size[j].X, ownBuilt.Size[i].Y * they.Size[j].Y / built.Size[j].Y, ownBuilt.Size[i].Z * they.Size[j].Z / built.Size[j].Z);
+                bool Moved(int moves) => moved.Contains((moves, NameOf(to.Bones[i])));
+                if (body || Moved(1)) she.Turn[i] = body ? they.Turn[j] : Unit(Both(Both(they.Turn[j], Back(built.Turn[j])), ownBuilt.Turn[i]));
+                if (!body && Moved(0)) she.Place[i] = ownBuilt.Place[i] + (they.Place[j] - built.Place[j]) * larger;
+                if (!body && Moved(2)) she.Size[i] = new(ownBuilt.Size[i].X * they.Size[j].X / built.Size[j].X, ownBuilt.Size[i].Y * they.Size[j].Y / built.Size[j].Y, ownBuilt.Size[i].Z * they.Size[j].Z / built.Size[j].Z);
             }
-            she.Place[hips] = they.Place[same[hips]] - up * lower;
+            she.Place[hips] = they.Place[same[hips]] * larger + up * higher;
             she.Follow();
             for (int side = 0; side < 2; side++)
             {
                 var (thigh, calf, foot, ball) = (legs[side][0], legs[side][1], legs[side][2], legs[side][3]);
                 var sole = they.At[same[ball]] - Turned(they.Round[same[ball]], theirs[side].Up) * theirs[side].High;
-                var ankle = sole + Turned(she.Round[ball], own[side].Up) * own[side].High + she.At[foot] - she.At[ball];
+                var ankle = sole * larger + Turned(she.Round[ball], own[side].Up) * own[side].High + she.At[foot] - she.At[ball];
                 float near = Fading(sole.Y, footDown, footUp);
                 if (near > 0) she.Bend(thigh, calf, foot, she.At[foot] + (ankle - she.At[foot]) * near);
             }
             var hands = arms.Select(x => they.At[same[x[2]]]).ToArray();
             float met = Fading((hands[0] - hands[1]).Length(), handsMet, handsApart);
+            // Where they meet is as with the other for who is as large, and else a matter of her own arms; how far apart they are goes by how large her hands are.
+            var (theirMiddle, middle) = ((hands[0] + hands[1]) * .5f, (she.At[arms[0][2]] + she.At[arms[1][2]]) * .5f);
+            if (asLarge) middle = theirMiddle * larger + up * higher;
+            var between = hands.Select(hand => middle + (hand - theirMiddle) * largerHands).ToArray();
             for (int side = 0; side < 2 && met > 0; side++)
-                she.Bend(arms[side][0], arms[side][1], arms[side][2], she.At[arms[side][2]] + (hands[side] - up * lower - she.At[arms[side][2]]) * met);
+                she.Bend(arms[side][0], arms[side][1], arms[side][2], she.At[arms[side][2]] + (between[side] - she.At[arms[side][2]]) * met);
             frames[f] = ((Vector3[])she.Place.Clone(), (Quaternion[])she.Turn.Clone(), (Vector3[])she.Size.Clone());
         }
 
@@ -217,7 +244,6 @@ static partial class ExtractCharacter
         }
         if (hangs.Count == 0)
         {
-            var (hanging, spots) = HangingOn(to, ownStands, bundles);
             var body = frames.Select(f =>
             {
                 (she.Place, she.Turn) = (f.Place, f.Turn);
@@ -259,7 +285,7 @@ static partial class ExtractCharacter
         }
         tracks.AddRange(clip.Tracks.Where(t => t.Moves > 3));
 
-        Console.WriteLine($"  carried over onto {to.Name}: {same.Count(j => j >= 0)} of {same.Length} bones, {tracks.Count(t => t.Moves == 3)} shapes, {hangs.Count} bones of hers go along, let down by {lower * 100:0.0} cm" +
+        Console.WriteLine($"  carried over onto {to.Name}: {same.Count(j => j >= 0)} of {same.Length} bones, {tracks.Count(t => t.Moves == 3)} shapes, {hangs.Count} bones of hers go along, {larger:0.000} times as large, hips {higher * 100:0.0} cm higher than that" +
             $"{(missing.Count == 0 ? "" : $"; her face has not {string.Join(", ", missing)}")}");
         return tracks;
     }
