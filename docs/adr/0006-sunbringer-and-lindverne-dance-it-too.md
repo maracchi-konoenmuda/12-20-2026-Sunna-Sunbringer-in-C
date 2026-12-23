@@ -35,16 +35,26 @@ turned about the same axes, so a limb of theirs goes the way hers does.
   moves, and her forearms went through them. The game never hides them: that they are gone in this dance, and in no other clip, is the owner's choice. They hang on bones of their own that carry
   nothing else, and the dance has keys that leave the first of these no size. So they shrink into the clasp as the dance begins and grow out of it as it ends, within the third of a second that
   she takes from clip to clip. The clasps stay on, without the ring that the chain hangs by, and so do the straps at her back. Moonlit has none of this.
+- **Sunbringer's skirt in Moonlit is carried by her thighs as in her own clips.** Left to the game's settings alone it stayed still and both thighs came through it, by up to 8 cm. It is short and
+  tight. In the clips that the game made for Moonlit the animators lift each strip with the thigh, and also slide it up her hips and shorten it. So at each moment of the dance the strips, and the
+  belt over them, are where those clips have them when her thighs are much the same. How it lags and falls back, and that it is pushed off further where the dance lifts a thigh as none of her
+  clips does, is worked out on top: there the strips turn by up to 57 degrees more, and come away from her at the waist by up to 2 cm. The keys are the animators'; which of them stand where in this dance is ours.
 - **How softly each thing follows** was found as for Campus Lead: by letting it follow her in clips of her own, and holding that against the
   animators' keys.
 
 ## Left still
 
 - What no clip of her own moves. Sunna's dance moves a bone of her chest; Sunbringer has one of that name, but her animators never use it.
+- The two small bones at the shoulders of Sunbringer's top in Moonlit. Her animators turn them a little in her own clips; in the dance they stay as they were built.
 
 ## Left to the game's settings
 
-- What holds Lindverne's hair, and what only Moonlit has, as in their own clips.
+- What holds Lindverne's hair, and what else only Moonlit has, as in their own clips. On Sunbringer that is the strap at the side of her skirt and the loose end of the belt, which go along with what
+  they hang on; and the links at her chest and neck and what is on her boots, which no clip of the game moves either.
+
+## Considered for the skirt in Moonlit
+
+- **Let it follow her like the other skirts** (0005): tried first. In her own clips it was 13 to 24 degrees from the animators' keys, and since it could only turn, the top of a lifted thigh cut through it.
 
 ## Consequences
 
@@ -55,4 +65,5 @@ turned about the same axes, so a limb of theirs goes the way hers does.
 - As a foot comes down or leaves the ground it takes a few frames until its toes lie flat, or are bent as Sunna's again.
 - With the heel up, what is under the ball sinks in by up to 1 cm: a part of the sole goes along with the foot and not with the toes, as in their
   own clips: half as much as Lindverne just stands.
+- As her skirt rides up on a lifted thigh, more is seen of the black shorts under it, as when she runs.
 - The cape whips round fast as Sunbringer turns, up to 12 metres a second at its corners. In her own attacks it is faster.

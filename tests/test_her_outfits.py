@@ -482,7 +482,7 @@ class HerOutfits(HiddenRun):
 class SunbringersOutfits(HerOutfits):
     """All of the above for her. Two clips that go round stand for the dances here, though she has one, which is Sunna's: in the first of them all of her hair swings."""
     WHO = "Sunbringer"
-    NOT_COMPARED = {"Moonlit": (2, 25, 52, 1172)}  # four of them small pieces at her chest in the dance
+    NOT_COMPARED = {"Moonlit": (2, 24, 52, 1172)}  # four of them small pieces at her chest in the dance
     NOT_THERE = {"Moonlit": 104}
     OF_ITS_OWN_PARTS = {"Moonlit": 4}
     SEEN_IN_ALL = {"Sunbringer_Body_3", "Sunbringer_Eyebrow", "Sunbringer_Face", "Sunbringer_Hair", "Sunbringer_HairShadow"}

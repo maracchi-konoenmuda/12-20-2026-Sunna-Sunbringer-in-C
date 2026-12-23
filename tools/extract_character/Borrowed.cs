@@ -11,7 +11,8 @@
 //   - The other's eyes are shut in a way that does not suit every face: Lindverne shuts hers as in a mood of her own (BorrowedFace.cs).
 //   - Sunbringer's two straps are taken off while she dances. The game never does that: the owner chose it.
 //   - What the clip moves of the other's hair and clothes has no place on her. How her own hair, skirt and wristbands go along is worked out (Following.cs).
-//     What only another outfit of hers has is left still, and so swings by the game's settings, as it does in nearly all her clips.
+//     What only another outfit of hers has is left still, and so swings by the game's settings, as it does in nearly all her clips. But Sunbringer's skirt in Moonlit goes as her animators
+//     had it in clips of her own, wherever her thighs are much the same (LedByLegs.cs).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -57,15 +58,14 @@ static partial class ExtractCharacter
             var clips = FindClips(bundles, index, name, other.Movable, null, whose, $"{Regex.Escape(rest)}|(?:MainCity|MC)_Idle_Loop");
             var (dance, stands) = (clips.Find(c => c.Rest == rest && c.Frames > 0), clips.Find(c => c.Use == Stand));
             if (dance == null || stands == null) throw Wrong($"{called}'s dance, which she is to have, cannot be read");
-            var hers = all.First(c => c.Use == Stand);
             var mood = shutsAsIn == "" ? null : all.Find(c => c.Rest == shutsAsIn && c.Frames > 0) ?? throw Wrong($"she has no {shutsAsIn}, by which she is to shut her eyes in the dance");
             var moved = MovedIn(all, figure);
-            var hangs = new Dictionary<string, (Vector3 Place, Quaternion[] Turns)>();  // the same in all her outfits, as what her own clips key is
+            var hangs = new Dictionary<string, Led>();  // the same in all her outfits that have it, as what her own clips key is
             all.Insert(0, new Clip
             {
                 Name = dance.Name, Rest = dance.Rest, Plain = $"{called}'s dance (chosen, the game has none for her)", Group = dance.Group, Button = $"{called}'s dance", Use = Dance, Order = dance.Order,
                 Frames = dance.Frames, Rate = dance.Rate, Length = dance.Length, GoesRound = dance.GoesRound,
-                Made = (_, on) => Carried(dance, stands, other, Read(hers.From[0], on), on, mark, mood == null ? null : Read(mood.From[0], on), takenOff, moved, hangs, bundles),
+                Made = (_, on, own) => Carried(dance, stands, other, own, on, mark, mood == null ? null : Read(mood.From[0], on), takenOff, moved, hangs, bundles),
             });
         }
     }
@@ -220,9 +220,10 @@ static partial class ExtractCharacter
     }
 
     // The tracks by which one figure does what the other does in the clip. How each stands says how thick their soles are; in the mood, if there is one, her eyes are shut as they are to be.
-    static List<Track> Carried(Clip clip, Clip stands, Figure from, Clip ownStands, Figure to, string mark, Clip mood, string takenOff,
-        HashSet<(int Moves, string Bone)> moved, Dictionary<string, (Vector3 Place, Quaternion[] Turns)> hangs, Bundles bundles)
+    static List<Track> Carried(Clip clip, Clip stands, Figure from, List<Clip> ownClips, Figure to, string mark, Clip mood, string takenOff,
+        HashSet<(int Moves, string Bone)> moved, Dictionary<string, Led> hangs, Bundles bundles)
     {
+        var ownStands = ownClips.First(c => c.Use == Stand);
         var (fromParents, toParents) = (ParentsOf(from.Bones), ParentsOf(to.Bones));
         string Called(Transform bone) => Regex.Replace(Regex.Replace(NameOf(bone), "^Bip[0-9]+", "Bip"), $"^(Skn|Ctr)_{(mark == "" ? "(?!)" : mark)}_", "$1_");
         var (names, ownNames) = (from.Bones.Select(Called).ToList(), to.Bones.Select(Called).ToList());
@@ -335,7 +336,9 @@ static partial class ExtractCharacter
             var wrist = Bones($"Bip {x} Hand, Skn_{x}_ForeArm_Twist02, Skn_{x}_ForeArm_Twist03");
             CalmWrist(frames.Select(f => f.Turn).ToArray(), round, ownBuilt.Turn[wrist[0]], wrist[0], wrist[1], wrist[2]);
         }
-        if (hangs.Count == 0)
+        // What an outfit alone has, as Moonlit Sunbringer's skirt, is worked out for that one. What of it hangs on something that goes along already swings from there, as the tips of Lindverne's tails.
+        var alone = hanging.Where(h => !hangs.ContainsKey(ownNames[RootOf(h).Bone])).ToList();
+        if (alone.Count > 0)
         {
             var body = frames.Select(f =>
             {
@@ -343,8 +346,10 @@ static partial class ExtractCharacter
                 she.Follow();
                 return ((Vector3[])she.At.Clone(), (Quaternion[])she.Round.Clone());
             }).ToArray();
-            var turns = Following(hanging, spots, body, round, clip.Rate);
-            for (int k = 0; k < hanging.Count; k++) hangs[ownNames[hanging[k].Bone]] = (hanging[k].Place, turns.Select(t => t[k]).ToArray());
+            var led = LedByLegs(alone.Where(h => follows[h.Kind].Lies == Lies.Tight).Select(h => h.Bone).ToList(), ownClips, to, toParents, legs.Select(x => x[0]).ToArray(), frames.Select(f => legs.Select(x => f.Turn[x[0]]).ToArray()).ToArray(), round);
+            foreach (var h in alone) h.Led = led.GetValueOrDefault(h.Bone);
+            var turns = Following(alone, spots.Where(s => alone.Contains(s.Of)).ToList(), body, round, clip.Rate);
+            for (int k = 0; k < alone.Count; k++) hangs[ownNames[alone[k].Bone]] = new(PlacesOf(alone[k], alone, turns), turns.Select(t => t[k]).ToArray(), alone[k].Led?.Size);
         }
 
         var tracks = new List<Track>();
@@ -364,8 +369,9 @@ static partial class ExtractCharacter
         for (int i = 0; i < same.Length; i++)
         {
             if (!hangs.TryGetValue(ownNames[i], out var its)) continue;
-            Add(0, i, 3, _ => new[] { its.Place.X, its.Place.Y, its.Place.Z });
-            Add(1, i, 4, f => new[] { its.Turns[f].X, its.Turns[f].Y, its.Turns[f].Z, its.Turns[f].W });
+            Add(0, i, 3, f => its.Place[Math.Min(f, its.Place.Length - 1)] is var p ? new[] { p.X, p.Y, p.Z } : null);
+            Add(1, i, 4, f => new[] { its.Turn[f].X, its.Turn[f].Y, its.Turn[f].Z, its.Turn[f].W });
+            if (its.Size != null) Add(2, i, 3, f => new[] { its.Size[f].X, its.Size[f].Y, its.Size[f].Z });
         }
 
         // What hangs on these goes with them. An outfit that has none of it has not the bones either.
@@ -388,7 +394,7 @@ static partial class ExtractCharacter
         tracks.AddRange(mood == null ? face : ShutAsIn(mood, face, to.Shapes, clip.Frames, clip.Rate));
         tracks.AddRange(clip.Tracks.Where(t => t.Moves > 3));
 
-        Console.WriteLine($"  carried over onto {to.Name}: {same.Count(j => j >= 0)} of {same.Length} bones, {tracks.Count(t => t.Moves == 3)} shapes, {hangs.Count} bones of hers go along, {larger:0.000} times as large, hips {higher * 100:0.0} cm higher than that" +
+        Console.WriteLine($"  carried over onto {to.Name}: {same.Count(j => j >= 0)} of {same.Length} bones, {tracks.Count(t => t.Moves == 3)} shapes, {ownNames.Count(hangs.ContainsKey)} bones of hers go along, {larger:0.000} times as large, hips {higher * 100:0.0} cm higher than that" +
             $"{(missing.Count == 0 ? "" : $"; her face has not {string.Join(", ", missing)}")}");
         return tracks;
     }

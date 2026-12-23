@@ -624,7 +624,7 @@ static partial class ExtractCharacter
         var clips = FindClips(bundles, index, figure.Name, figure.Movable, of?.Figure.Name, wanted);
         SayWhoComes(clips, figure, wanted, of);
         AddBorrowed(clips, wanted, figure, bundles, index);
-        foreach (var clip in clips.Where(c => c.From.Count == 0 && c.Made != null)) clip.Tracks = clip.Made(clip.Tracks, figure);
+        foreach (var clip in clips.Where(c => c.From.Count == 0 && c.Made != null)) clip.Tracks = clip.Made(clip.Tracks, figure, clips);
         var armed = of == null ? null : ShowInMenusAlone(figure, clips, new());
         foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
         byte[] body;

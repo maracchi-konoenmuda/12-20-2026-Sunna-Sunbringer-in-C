@@ -39,6 +39,7 @@ The middle of thinking has it inside that arm, by the game's own body for it (`C
 from the list as she stands. Then a small yellow tag is seen on Tea Break's apron. It is the same in both outfits that have the strap, and a change of outfit leaves it on its side.
 
 **In Sunna's dance as Sunbringer and her forms do it,** hair, skirt, cape and wristbands go by keys that are not the game's: how they go along was worked out here (`docs/adr/0005-campus-lead-dances-sunnas-dance.md`, `0006-sunbringer-and-lindverne-dance-it-too.md`).
+Sunbringer's skirt and belt in Moonlit go by the animators' keys for moments of other clips at which her thighs are much the same. What hangs on them, the strap at its side and the loose end of the belt, swings by the game's settings there as in her own clips.
 
 **The game swings on top of what is keyed**: its settings say that they start from the clip's pose (`SupplyAnim: ByAnimPose`). Here that is left out, by the rule
 above. How much it adds in the game is not known.

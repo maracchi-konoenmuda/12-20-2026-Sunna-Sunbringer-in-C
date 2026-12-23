@@ -8,6 +8,7 @@
 // The petals at her wrists are softer than fits best: when she only walks her animators had them go 26 degrees, and what follows her arm so gently goes no further than 14.
 // It keeps out of the bodies that the settings name, her thighs among them: not only at its joints, but all along each strip, and for a skirt also between one strip and the next. Where it
 // lies inside one as she stands, it may lie as deep: pushed all the way out of the one round her chest, the back of her skirt stood off her in a bump from beginning to end.
+// Sunbringer's skirt in Moonlit is short and tight, and her thighs carry it: where it is drawn to is taken from her own clips (LedByLegs.cs), and only what is on top of that is worked out here.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -18,8 +19,8 @@ static partial class ExtractCharacter
 {
     // What a thing is like. A strand is short: each piece goes on from the one above, and only its ends keep out of the bodies, but not out of her arms, which go by too fast. Of what is long each
     // piece is drawn to how all of it hangs, or it would fly up in a turn and stay there, and it keeps out all along. The strips of a skirt lie side by side all round her: they keep out between
-    // one and the next as well.
-    enum Lies { Strand, Long, Ring }
+    // one and the next as well. If it is tight they are lifted by what they lie on, and each stays about as far from the next as her animators had it.
+    enum Lies { Strand, Long, Ring, Tight }
 
     // Of which settings; how fast it is drawn back (1/s) and how much of its swinging on is taken, how much the air holds it (1/s), how it is drawn down as she leans (m/s2); how it lies, and how
     // far it keeps off a body, beyond what the settings say (m). What none of these names is left to swing by its settings: it is small, or her animators hardly moved it,
@@ -37,6 +38,7 @@ static partial class ExtractCharacter
         ("^Sunbringer_HairB2$", 13, .75f, .8f, 18, Lies.Long, 0),
         ("^Sunbringer_(Hair(F|Side|Side3)|Ear)$", 32, .95f, 1.4f, 21, Lies.Strand, 0),
         ("^Sunbringer_(Collar|LegStar)$", 28, .95f, 1.7f, 19, Lies.Strand, 0),
+        ("^SunbringerMoonlit_Skirt$", 16, .85f, .8f, 22, Lies.Tight, .012f),
         ("^Lindverne_Skirt$", 16, .85f, .8f, 22, Lies.Ring, .012f),
         ("^Lindverne_HairD$", 15, .6f, .6f, 24, Lies.Long, 0),
         ("^Lindverne_HairU$", 13, .75f, 1.5f, 14, Lies.Long, 0),
@@ -53,7 +55,11 @@ static partial class ExtractCharacter
         ("_Wis_[LR]_Skirt_A_04$", "^Lindverne_(Flower|FootBow|SkirtFlower)$", ""),
         ("_Wis_(B_String|[LR]_String_C)_[0-9]+$", "^Lindverne_Ribbon$", "Lindverne_Skirt"),
     };
+    // What lies on another, and is pushed off her as that is: the belt over the front of Sunbringer's skirt in Moonlit. Its loose end swings by the game's settings, as in her own clips.
+    static readonly (string Bone, string With)[] turnsWith = { ("Skn_F_Mot_Skirt_A_01", "Skn_F_Mot_Skirt_01") };
     const float unnamedLength = .05f, unnamedFurthest = 1;  // metres, radians: as the ends of those round them; all of them lie along x, away from where they hang
+    const float tightFurthest = 1;      // radians: the settings let a tight skirt go 20 degrees from where her animators have it; but here a thigh may be lifted as in none of their clips
+    const float tied = .1f;             // the share by which two strips of a tight skirt get back to being as far apart as they are drawn to be, as the game's own settings have it (HSpring)
     const int stepsAFrame = 4, times = 8, rounds = 3;  // it goes round so often until each round is like the one before; the last is written
     const float slips = 1.5f, slipsLong = 3;           // frames over which what slips is evened out; and so for what is long, which her arms brush against
     const int joined = 18;                             // over so many frames the end is led to where the round began
@@ -66,6 +72,10 @@ static partial class ExtractCharacter
         public Vector3 Place, Tip, At, Speed, Goal;  // where it hangs on its parent, and its end as it sees it; that on the stage, and where it is drawn to
         public Quaternion Rest, Round, Held, Leans;  // how it is turned as she stands; how it is on the stage, and how it would be if nothing swung; how its parent is as she stands
         public float Length, Thick, Furthest;
+        public Vector3 Outwards, Hinge;              // for a tight skirt: which way is away from the middle of her, and the line about which it is lifted that way; as its parent sees them
+        public Hanging With;                         // the one that it lies on, if it is pushed off her only as that is
+        public Led Led;                              // where it is drawn to at each frame, if that is not as she stands (LedByLegs.cs)
+        public Vector3 Whole;                        // where its end is if it is as large as it was built
         public List<(int Bone, Vector3 A, float ThickA, Vector3 B, float ThickB)> Bodies;
     }
 
@@ -134,18 +144,30 @@ static partial class ExtractCharacter
                 found.Add(new()
                 {
                     Bone = bone, Parent = parents[bone], Above = above, GoesOn = within && (above.Tip - pose.Place[bone]).Length() < 1e-4f, Depth = within ? above.Depth + 1 : 0, Strip = within ? above.Strip : strips++, Kind = kind,
-                    Place = pose.Place[bone], Tip = tip, Rest = pose.Turn[bone], Leans = parents[bone] < 0 ? new(0, 0, 0, 1) : pose.Round[parents[bone]], At = pose.At[bone] + Turned(pose.Round[bone], tip),
-                    Length = tip.Length(), Thick = end.Radius, Furthest = end.Furthest, Bodies = bodies,
+                    Place = pose.Place[bone], Tip = tip, Whole = tip, Rest = pose.Turn[bone], Leans = parents[bone] < 0 ? new(0, 0, 0, 1) : pose.Round[parents[bone]], At = pose.At[bone] + Turned(pose.Round[bone], tip),
+                    Length = tip.Length(), Thick = end.Radius, Furthest = follows[kind].Lies == Lies.Tight ? tightFurthest : end.Furthest, Bodies = bodies,
                 });
             }
         }
+        foreach (var h in found.Where(h => follows[h.Kind].Lies == Lies.Tight))
+        {
+            var (away, sees) = (pose.At[h.Bone] - pose.At[RootOf(h).Parent], Back(pose.Round[h.Parent]));
+            (h.Outwards, h.Hinge) = (Turned(sees, Unit(new Vector3(away.X, 0, away.Z))), Turned(sees, Unit(Cross(Turned(pose.Round[h.Bone], h.Tip), new(away.X, 0, away.Z)))));
+        }
+        foreach (var (name, other) in turnsWith)
+            if (BoneOf(name) is var bone && found.Find(h => h.Bone == BoneOf(other)) is { } with && bone >= 0)
+                found.Add(new()
+                {
+                    With = with, Bone = bone, Parent = parents[bone], Kind = with.Kind, Strip = strips++, Place = pose.Place[bone], Tip = new(-unnamedLength, 0, 0), Whole = new(-unnamedLength, 0, 0), Length = unnamedLength, Rest = pose.Turn[bone],
+                    Leans = with.Leans, At = pose.At[bone], Bodies = new(),
+                });
         return (found, SpotsOf(found, pose.At, pose.Round));
     }
 
     // Which strips of a skirt lie side by side, all round her: by where they hang as she stands.
     static List<(Hanging A, Hanging B)> SideBySide(List<Hanging> all, int kind)
     {
-        var strips = all.Where(h => h.Kind == kind).GroupBy(h => h.Strip).Select(g => g.OrderBy(h => h.Depth).ToList()).ToList();
+        var strips = all.Where(h => h.Kind == kind && h.With == null).GroupBy(h => h.Strip).Select(g => g.OrderBy(h => h.Depth).ToList()).ToList();
         if (strips.Count < 3) return new();
         var middle = strips.Aggregate(new Vector3(0, 0, 0), (sum, s) => sum + s[0].At) * (1f / strips.Count);
         var round = strips.OrderBy(s => MathF.Atan2(s[0].At.X - middle.X, s[0].At.Z - middle.Z)).ToList();
@@ -158,6 +180,7 @@ static partial class ExtractCharacter
         public Hanging Of;
         public (Hanging End, float Share)[] Ends;
         public float[] Deep;
+        public float Down;   // for a tight skirt: how far down its strips it is, as a share of their length; else 0
         public float Floor;  // how low it may come: as low as when she stands, if that is lower than its own thickness
     }
 
@@ -165,7 +188,7 @@ static partial class ExtractCharacter
     {
         var spots = new List<Spot>();
         void Add(Hanging of, params (Hanging, float)[] ends) => spots.Add(new() { Of = of, Ends = ends, Deep = new float[of.Bodies.Count] });
-        foreach (var h in all)
+        foreach (var h in all.Where(h => follows[h.Kind].Lies != Lies.Tight))
         {
             Add(h, (h, 1));
             if (follows[h.Kind].Lies == Lies.Strand) continue;
@@ -179,6 +202,13 @@ static partial class ExtractCharacter
                 Add(a, (a, part), (b, 1 - part));
                 if (a.GoesOn && b.GoesOn) Add(a, (a, part / 2), (b, (1 - part) / 2), (a.Above, part / 2), (b.Above, (1 - part) / 2));
             }
+        foreach (float down in new[] { .5f, 1 })
+        {
+            foreach (var h in all.Where(h => follows[h.Kind].Lies == Lies.Tight && h.With == null)) spots.Add(new() { Of = h, Ends = new[] { (h, 1f) }, Deep = new float[h.Bodies.Count], Down = down });
+            foreach (var (a, b) in Enumerable.Range(0, follows.Length).Where(k => follows[k].Lies == Lies.Tight).SelectMany(k => SideBySide(all, k)))
+                foreach (float part in new[] { .25f, .5f, .75f })
+                    spots.Add(new() { Of = a, Ends = new[] { (a, 1 - part), (b, part) }, Deep = new float[a.Bodies.Count], Down = down });
+        }
         foreach (var spot in spots) KeepOut(spot, at, round, true);
         return spots;
     }
@@ -186,6 +216,11 @@ static partial class ExtractCharacter
     // Moves a spot that is too deep inside a body out of it; or, as she stands, notes how deep it is.
     static void KeepOut(Spot spot, Vector3[] at, Quaternion[] round, bool stands)
     {
+        if (spot.Down > 0)
+        {
+            LiftOff(spot, at, round, stands);
+            return;
+        }
         var (of, ends, off) = (spot.Of, spot.Ends, follows[spot.Of.Kind].Off);
         float height = ends.Sum(x => x.End.At.Y * x.Share) + (1 - ends.Sum(x => x.Share) is var rest && rest > 1e-4f ? Hangs(ends[0].End, at, round).Y * rest : 0);
         if (stands) spot.Floor = MathF.Min(height, of.Thick + .01f);
@@ -215,6 +250,38 @@ static partial class ExtractCharacter
         }
     }
 
+    // The same for a tight skirt. It is lifted off about where it hangs, as a hinged flap would be, and not pushed straight away from the middle of the thigh: from there a strip at the front of her,
+    // between both, would slip off to one side.
+    static void LiftOff(Spot spot, Vector3[] at, Quaternion[] round, bool stands)
+    {
+        var (of, ends) = (spot.Of, spot.Ends);
+        for (int i = 0; i < of.Bodies.Count; i++)
+        {
+            var (bone, a, thickA, b, thickB) = of.Bodies[i];
+            var (from, to) = (at[bone] + Turned(round[bone], a), at[bone] + Turned(round[bone], b));
+            var (place, together, line) = (new Vector3(0, 0, 0), new Vector3(0, 0, 0), to - from);
+            var lifts = new Vector3[ends.Length];
+            for (int k = 0; k < ends.Length; k++)
+            {
+                var (end, share) = ends[k];
+                var begins = Hangs(end, at, round);
+                lifts[k] = Unit(Cross(Turned(round[end.Parent], end.Hinge), end.At - begins)) * share;
+                place += (begins + (end.At - begins) * spot.Down) * share;
+                together += lifts[k] * (share * spot.Down);
+            }
+            float along = Dot(line, line) < 1e-10f ? 0 : Math.Clamp(Dot(place - from, line) / Dot(line, line), 0, 1);
+            var way = place - (from + line * along);
+            float far = way.Length(), need = thickA + (thickB - thickA) * along + of.Thick + follows[of.Kind].Off - spot.Deep[i];
+            if (stands) spot.Deep[i] = MathF.Max(need - far, 0);
+            if (stands || far >= need) continue;
+            if (along > 0 && along < 1) together -= line * (Dot(together, line) / Dot(line, line));
+            float p = Dot(together, together), q = Dot(way, together);
+            if (p < .02f) continue;
+            float by = MathF.Min((-q + MathF.Sqrt(q * q - p * (far * far - need * need))) / p, .05f);  // so far along that way it is as far off as it has to be
+            for (int k = 0; k < ends.Length; k++) ends[k].End.At += lifts[k] * by;
+        }
+    }
+
     // Where a bone begins: on what it hangs on, which is where it was put if that hangs as well.
     static Vector3 Hangs(Hanging h, Vector3[] at, Quaternion[] round) => at[h.Parent] + Turned(round[h.Parent], h.Place);
 
@@ -233,6 +300,13 @@ static partial class ExtractCharacter
         {
             var begins = Hangs(h, at, round);
             var rest = Drawn(h, round);
+            if (h.With != null)
+            {
+                h.Round = Unit(Both(Both(h.With.Round, Back(h.With.Held)), rest));
+                h.At = begins + Turned(h.Round, h.Tip);
+                (at[h.Bone], round[h.Bone]) = (begins, h.Round);
+                continue;
+            }
             var (wanted, now) = (Turned(rest, h.Tip), h.At - begins);
             if (goals) h.Goal = begins + wanted;
             now = now.Length() < 1e-6f ? wanted : now;
@@ -254,6 +328,18 @@ static partial class ExtractCharacter
     static Quaternion[][] Following(List<Hanging> all, List<Spot> spots, (Vector3[] At, Quaternion[] Round)[] frames, int count, float rate)
     {
         float step = 1 / (rate * stepsAFrame);
+        var ties = Enumerable.Range(0, follows.Length).Where(k => follows[k].Lies == Lies.Tight).SelectMany(k => SideBySide(all, k)).ToList();
+        void Lead(int f, float share)
+        {
+            foreach (var h in all.Where(h => h.Led != null))
+            {
+                var ((place, turn, size), next) = (h.Led, Math.Min(f + 1, frames.Length - 1));
+                (h.Place, h.Rest) = (place[f] + (place[next] - place[f]) * share, Mixed(turn[f], turn[next], share));
+                h.Tip = h.Whole * (size[f].X + (size[next].X - size[f].X) * share);  // they lie along x
+                h.Length = h.Tip.Length();
+            }
+        }
+        Lead(0, 0);
 
         // As she stands, on her as she begins.
         var (first, turned) = ((Vector3[])frames[0].At.Clone(), (Quaternion[])frames[0].Round.Clone());
@@ -279,7 +365,8 @@ static partial class ExtractCharacter
                     var at = frames[f].At.Zip(frames[f + 1].At, (a, b) => a + (b - a) * share).ToArray();
                     var round = frames[f].Round.Zip(frames[f + 1].Round, (a, b) => Mixed(a, b, share)).ToArray();
                     var was = all.Select(h => h.At).ToArray();
-                    foreach (var h in all)
+                    Lead(f, share);
+                    foreach (var h in all.Where(h => h.With == null))
                     {
                         var (_, drawn, calmed, air, down, _, _) = follows[h.Kind];
                         var begins = Hangs(h, at, round);
@@ -300,6 +387,12 @@ static partial class ExtractCharacter
                     for (int time = 0; time < times; time++)
                     {
                         foreach (var spot in spots) KeepOut(spot, at, round, false);
+                        foreach (var (a, b) in ties)
+                        {
+                            var way = b.At - a.At;
+                            way = way * (tied * (1 - (b.Goal - a.Goal).Length() / way.Length()) / 2);
+                            (a.At, b.At) = (a.At + way, b.At - way);
+                        }
                         Straighten(all, at, round, false);
                     }
                     for (int i = 0; i < all.Count; i++) all[i].Speed = (all[i].At - was[i]) * (1 / step);
