@@ -527,7 +527,7 @@ class CampusLeadsOutfits(HerOutfits):
     WHO = "Campus-Lead"
     NOT_COMPARED = {"Moonlit": (1, 103, 60, 1481)}  # two of them her hairpins in the dance
     MOOD = "press 3\n"
-    CLIPS, PARTS, BONES = 115, 5, 110  # there are 121 clips and seven parts; and in her still faces and poses all of her hair and skirt swing: 60 bones
+    CLIPS, PARTS, BONES = 115, 5, 110  # there are 122 clips and seven parts; and in her still faces and poses all of her hair and skirt swing: 60 bones
     NOT_THERE = {"Moonlit": 11}  # her wristbands and her collar
     OF_ITS_OWN_PARTS = {"Moonlit": 2}
     SEEN_IN_ALL = {"CampusLead_Eyebrow", "CampusLead_Face", "CampusLead_Hair", "CampusLead_HairShadow", "CampusLead_Weapon"}

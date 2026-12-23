@@ -170,6 +170,15 @@ class CampusLead(InHerRoom):
             self.assertGreater(down, 50)
 
     @unittest.skipUnless((OWN / "Sunna.character").exists(), "there is no game data of Sunna here, whose dance it is")
+    def test_every_lock_of_her_hair_goes_along_in_the_dance(self):
+        """Those too that no settings name: they would stay stiff between the others."""
+        data = measured.Data(OWN / "Sunbringer.Campus-Lead.form")
+        dance = next(clip for clip in data.clips if clip["name"].endswith("_Dancing01_Loop"))
+        locks = [i for i, (name, _, _) in enumerate(data.bones) if "_Hair" in name and "_Hairpin" not in name]
+        self.assertGreater(len(locks), 30)
+        self.assertEqual([data.bones[i][0] for i in locks if dance["tracks"].get((1, i), (0, 0))[1] < 2], [])
+
+    @unittest.skipUnless((OWN / "Sunna.character").exists(), "there is no game data of Sunna here, whose dance it is")
     def test_as_she_dances_skirt_and_wristbands_go_along_and_her_wrists_do_not_spin(self):
         """At each of the 740 frames, in both outfits. Left to the settings alone the petals at her wrists hardly move and her skirt lets a lifted thigh through; and Sunna's hands flick over
         so fast that on bare arms it looks as if the wrist went round. Nothing of it jumps, either: not from one frame to the next, nor where the dance begins again."""
@@ -180,6 +189,11 @@ class CampusLead(InHerRoom):
 
         def between(a, b):
             return [y - x for x, y in zip(a, b)]
+
+        def turn_between(axis, a, b):
+            """How far it is from one way to another, about an axis, in degrees; to the left of it is less than nought."""
+            across = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+            return math.degrees(math.atan2(sum(x * y for x, y in zip(across, axis)) / math.hypot(*axis), sum(x * y for x, y in zip(a, b))))
         petals = [f"Ctr_Cpl_{side}_Wristband_0{i}" for side in "LR" for i in range(1, 5)]
         strips = {"Ctr_Cpl_F_Skirt_0": 4, **{f"Ctr_Cpl_{side}_Skirt{which}_0": last for side in "LR" for which, last in (("A", 4), ("B", 3), ("C", 3))}}
         for outfit, wear in (("Default", ""), ("Moonlit", "press V\n")):
@@ -196,11 +210,32 @@ class CampusLead(InHerRoom):
                 self.assertGreater(statistics.stdev(far), 0.006, petal)
             # The back of her skirt lies on her as when she stands, or a little off as she leans and hops: it does not stand off her in a bump all the while.
             self.after(f"{self.BACK}{wear}wait 1\nreport stands.txt\n")
-            stands = {name: [float(x) for x in value.split()] for name, value in self.report("stands.txt").items() if name.startswith("bone ")}
+            stands = {name: [float(x) for x in value.split()] for name, value in self.report("stands.txt").items() if name.startswith(("bone ", "end of "))}
             for strip in ("R_SkirtB", "R_SkirtC", "L_SkirtC", "L_SkirtB"):
                 off = [math.degrees(math.acos(-piece[1] / math.hypot(*piece))) for piece in (between(at[f"bone Ctr_Cpl_{strip}_01"], at[f"bone Ctr_Cpl_{strip}_02"]) for at in [stands, *film])]
                 self.assertLess(statistics.mean(off[1:]) - off[0], 15, f"{outfit}: {strip}")
+                # Nor does its hem stay up once it was swung up: within any second and a half it has come down again, or she is still leaning.
+                end = f"end of Ctr_Cpl_{strip}_03"
+                up = [math.degrees(math.acos(-piece[1] / math.hypot(*piece))) for piece in (between(at[f"bone Ctr_Cpl_{strip}_01"], at[end]) for at in [stands, *film])]
+                self.assertLess(max(min(up[i:i + 90]) for i in range(1, len(up) - 90)) - up[0], 12, f"{outfit}: {strip}")
+            # Her hand against her wristband, which goes along by half of what the hand turns about the forearm: how far within half a second. With Sunna's own turn it is 78 degrees.
+            for side in "LR" if outfit == "Default" else "":
+                turned = [0]
+                for was, now_is in zip(film, film[1:]):
+                    ways = []
+                    for at in (was, now_is):
+                        elbow, wrist, first, little = (at[f"bone Bip003 {side} {name}"] for name in ("Forearm", "Hand", "Finger1", "Finger4"))
+                        arm = between(elbow, wrist)
+                        ways.append((arm, about(arm, between(little, first)), about(arm, between(elbow, at[f"bone Ctr_Cpl_{side}_Wristband_01"]))))
+                    turned.append(turned[-1] + turn_between(ways[0][0], ways[0][1], ways[1][1]) - turn_between(ways[0][0], ways[0][2], ways[1][2]))
+                self.assertLess(max(max(turned[i:i + 31]) - min(turned[i:i + 31]) for i in range(len(turned) - 31)), 65, side)
             nearest, furthest, spin = (1, ""), (0, ""), (0, "")
+            # Hair and petals do not jump either, as seen from her head and hands.
+            for name in film[0]:
+                on = "Head" if "_Hair" in name else f"{name[15:16]} Hand" if "_Wristband" in name else ""
+                if on and name.startswith("end of Ctr_Cpl_"):
+                    on = f"bone Bip003 {on}"
+                    self.assertLess(max(math.dist(between(at[on], at[name]), between(was[on], was[name])) for was, at in zip(film, film[1:])), 0.05, f"{outfit}: {name}")
             for frame, at in enumerate(film):
                 for strip, last in strips.items():
                     line = [at[f"bone {strip}{i}"] for i in range(2, last + 1)] + [at[f"end of {strip}{last}"]]
