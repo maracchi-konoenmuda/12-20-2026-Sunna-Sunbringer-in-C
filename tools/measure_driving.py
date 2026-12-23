@@ -60,13 +60,15 @@ class Data:
             self.parts.append((*struct.unpack_from("<3I", data, at + 64), at + 112))
             vertices, joints, indices, sections = struct.unpack_from("<4I", data, at + 68)
             at += 112 + 92 * vertices + 52 * joints + 4 * indices + 12 * sections
+        self.shapes = []  # what each is called
         for _ in range(counts[4]):
+            self.shapes.append(self.words(at, 64))
             at += 72 + 16 * struct.unpack_from("<I", data, at + 68)[0]
         self.clips = []
         for _ in range(counts[5]):
             at = self.read_clip(at)
         for clip, which in zip(self.clips, in_default[3]):
-            clip["default"] = (default, default.clips[which], in_default[0]) if which >= 0 else None
+            clip["default"] = (default, default.clips[which], in_default[0], in_default[2]) if which >= 0 else None
         at += 12
         for _ in range(counts[6]):
             points, bodies, springs, sways = struct.unpack_from("<4I", data, at + 64)
@@ -101,8 +103,9 @@ class Data:
         """What a clip has of something at one of its poses; None if it has nothing of it."""
         at, keys = clip["tracks"].get((moves, target), (0, 0))
         if not keys and clip["default"]:
-            default, there, bones = clip["default"]
-            return default.key(there, moves, bones[target], pose, numbers) if bones[target] >= 0 else None
+            default, there, bones, shapes = clip["default"]
+            which = (shapes if moves == 3 else bones)[target]
+            return default.key(there, moves, which, pose, numbers) if which >= 0 else None
         return struct.unpack_from(f"<{numbers}f", self.data, at + (0 if keys == 1 else pose) * 4 * numbers) if keys else None
 
 
