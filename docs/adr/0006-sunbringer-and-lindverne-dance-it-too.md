@@ -13,6 +13,13 @@ turned about the same axes, so a limb of theirs goes the way hers does.
   Sunna's are, and a foot that stands does not slide. With steps as long as hers they would mince; with hips as high they would crouch.
 - **Heels need nothing**: the foot lies in every figure as in every other, and the heel is in the shape of the shoe. The hips are higher
   by as much as the ankle is.
+- **The toes lie flat when a foot stands.** Sunna's clip keeps her toes bent up by some 20 degrees, also when her foot is flat on the ground.
+  Under her thick trainers that is hardly seen; on shoes with heels the tip stood 2 to 3 cm in the air, and they seemed to stand on their
+  heels, which the owner saw in the first version. So their toes bend against how hers lie while that foot is flat, and lie on the ground as
+  long as it is down, also when the heel lifts.
+- **A foot that stands is on the ground.** Sunna's right foot goes 1 cm into it for much of the dance, and at times she stands 1 cm above it on a
+  straight leg. Theirs do neither: the leg is bent a little more or less, and where it is straight already the hips come down, by up to 1.6 cm
+  for Sunbringer and 1.8 cm for Lindverne. The heel is never lower than the ball.
 - **Hands meet where her own arms bring them together**, and are as much further apart as her hands are larger. Else they would go into
   one another. For who is as large as Sunna they meet where hers do.
 - **What is long is drawn to how all of it hangs**: cape, long hair, and the ends of the bow at Lindverne's back, which in Moonlit are her
@@ -34,5 +41,8 @@ turned about the same axes, so a limb of theirs goes the way hers does.
 ## Consequences
 
 - Sunbringer has the dance on key 1, which was free. Lindverne's sixth mood, thinking, moves from key 1 to key 2.
-- Campus Lead dances as before, to the byte or nearly: for who is as large as Sunna nothing changes.
+- Campus Lead dances as before, to the byte: for who is as large as Sunna nothing changes. So her toes are bent up as Sunna's are.
+- As a foot comes down or leaves the ground it takes a few frames until its toes lie flat, or are bent as Sunna's again.
+- With the heel up, what is under the ball sinks in by up to 1 cm: a part of the sole goes along with the foot and not with the toes, as in their
+  own clips: half as much as Lindverne just stands.
 - The cape whips round fast as Sunbringer turns, up to 12 metres a second at its corners. In her own attacks it is faster.

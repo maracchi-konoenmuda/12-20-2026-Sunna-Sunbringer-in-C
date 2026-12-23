@@ -304,12 +304,54 @@ class SunnasDanceInAnotherSize(InHerRoom):
                         there, here = of_the_body(hers, ball), of_the_body(own, ball)
                         if there[1] < 0.035:
                             most["foot"] = max(most.get("foot", 0), math.dist((there[0] * larger, there[2] * larger), (here[0], here[2])))
-                            most["high"] = max(most.get("high", 0), abs(here[1] - (there[1] - 0.0254) * larger - 0.005))
+                            most["high"] = max(most.get("high", 0), abs(here[1] - 0.005))
                     for a, b in (("Pelvis", "Neck"), ("Neck", "Head"), *((f"{x} {a}", f"{x} {b}") for x in "LR" for a, b in (("UpperArm", "Forearm"), ("Forearm", "Hand"), ("Thigh", "Calf"), ("Calf", "Foot")))):
                         most[b] = max(most.get(b, 0), math.degrees(math.acos(min(1, sum(x * y for x, y in zip(way(hers, a, b), way(own, a, b)))))))
                 self.assertLess(most.pop("foot"), 0.015)  # metres, beside where Sunna's is
-                self.assertLess(most.pop("high"), 0.012)
-                self.assertLess(max(most.values()), 8, most)  # degrees that any limb goes another way than Sunna's
+                self.assertLess(most.pop("high"), 0.012)  # and over the ground: Sunna's right foot goes into it, theirs does not
+                self.assertLess(max(most.values()), 12.5, most)  # degrees that any limb goes another way than Sunna's
+
+    def test_a_foot_that_stands_is_flat_on_the_ground_from_the_ball_to_the_tip(self):
+        """In both outfits, at each frame at which that foot of Sunna's stands: also when its heel is up. The twentieth of a second in which it comes down or leaves the ground is left out. Her clip bends her toes up by some 23 degrees all the time, which is seen on shoes with heels
+        and not on her trainers; and it has her right foot go a centimetre into the ground."""
+        def of_the_dance(data):
+            return next(clip for clip in data.clips if clip["name"].endswith("_Dancing01_Loop"))
+
+        sunna = measured.Data(OWN / "Sunna.character")
+        dance = of_the_dance(sunna)
+        down = []
+        for places in measured.balls(sunna, dance):
+            last = len(places) - 1
+            near = [places[f][1] < 0.035 and math.dist(places[max(f - 1, 0)], places[min(f + 1, last)]) * dance["rate"] / 2 < measured.STILL for f in range(last + 1)]
+            down.append([all(near[max(f - 3, 0):f + 4]) for f in range(last + 1)])
+        for who, (file, _) in self.WHO.items():
+            default = measured.Data(OWN / file)
+            for outfit, data in (("Default", default), ("Moonlit", measured.Data(OWN / f"{file.rsplit('.', 1)[0]}.Moonlit.outfit", default))):
+                hers, off, sunk, lower, lifted = of_the_dance(data), (0, ""), (0, ""), (0, ""), 0
+                for side in (0, 1):
+                    heel, front = measured.sole(data, side)
+                    self.assertGreater(min(len(heel), len(front)), 3)
+                    for frame in (frame for frame, is_down in enumerate(down[side]) if is_down):
+                        bones = measured.stands(data, hers, frame, data.legs[side][2:])
+                        behind, before = ([measured.place_of(point, bones)[1] for point in points] for points in (heel, front))
+                        where = f"{who} in {outfit}, {'LR'[side]}, frame {frame}"
+                        off = max(off, (max(before), where))
+                        # With the heel up what is under the ball sinks in, as in her own clips: some of it goes along with the foot, and not with the toes.
+                        if min(behind) < 0.005:
+                            sunk = max(sunk, (-min(before), where))
+                        self.assertGreater(min(before), -0.01, where)
+                        lower = max(lower, (min(before) - min(behind), where))
+                        lifted += min(behind) > 0.01
+                self.assertLess(off[0], 0.0051, off)  # half a centimetre: Lindverne's boot in Moonlit comes to 5.04 mm at one frame, with its heel up
+                self.assertLess(sunk[0], 0.005, sunk)
+                self.assertLess(lower[0], 0.001, lower)  # the heel: a millimetre is within how evenly a sole is built
+                self.assertGreater(lifted, 80)
+                # Nothing of the legs starts or stops with a jerk, nor where the dance begins again: from one frame to the next each turns nearly as far as the time before, in degrees. Sunna's own knee has the most, 12.
+                round_after = round(hers["length"] * hers["rate"])
+                for bone in (*data.legs[0], *data.legs[1]):
+                    keys = [data.key(hers, 1, bone, frame % round_after, 4) for frame in range(round_after + 2)]
+                    steps = [math.degrees(2 * math.acos(min(1, abs(sum(a * b for a, b in zip(was, now_is)))))) for was, now_is in zip(keys, keys[1:])]
+                    self.assertLess(max(abs(b - a) for a, b in zip(steps, steps[1:])), 17, f"{who} in {outfit}: {data.bones[bone][0]}")
 
     def test_all_that_hangs_on_them_goes_along_and_nothing_jumps_or_goes_into_the_floor(self):
         for who, (file, come) in self.WHO.items():

@@ -4,6 +4,8 @@
 // differs is worked out:
 //   - Her legs may be longer: then all her steps are as much larger. Her soles are not as thick, or she has heels. Her hips are as high as that makes them, and near the ground each leg is bent
 //     so that the ball of her foot is where the other's is, or as much further out: so it neither floats nor slides.
+//   - The other's toes are bent up all the time, which is seen on her shoes and not on theirs. Those of who is larger lie flat when the other's foot does, and on the
+//     ground when it is down. For that a foot that stands is neither a little above the ground nor in it, as the other's is at times.
 //   - Her shoulders and arms are others. Where the hands come near one another, the arms are bent so that they are as near as in the clip, or as much further apart as her hands are larger.
 //   - Her hands turn less far about the forearm, and not as fast: on bare arms the flick of the other's hands looks as if the wrist went round (Following.cs).
 //   - What the clip moves of the other's hair and clothes has no place on her. How her own hair, skirt and wristbands go along is worked out (Following.cs).
@@ -26,6 +28,9 @@ static partial class ExtractCharacter
 
     const float likePlace = .08f, likeTurn = 25;    // metres, degrees: what lies under her skin and is built no further apart than this is the same thing on both
     const float footDown = .02f, footUp = .12f;     // metres: with its sole so low a foot is where the other's is; from so high on the leg is just as in the clip
+    const float lies = .016f, lifted = .032f;       // so low the sole is on the ground, and the toes lie on it; from so high on it is as high as in the clip, and they are bent as there
+    const float rests = .1f, rises = .35f;          // metres a second: no faster does a foot that is down go up or down
+    const int wide = 5;                             // frames over which her hips come down for a foot
     const float handsMet = .15f, handsApart = .35f; // and so for the hands, by how far they are from one another
 
     static string FigureOf(string wanted, Dictionary<(string Kind, string Name), List<string>> index)
@@ -151,6 +156,64 @@ static partial class ExtractCharacter
 
     // ---- Carrying it over ----
 
+    // Which way is up as somebody's toes see it, of each foot, while it is flat on the ground in a clip: on the mean. The feet are given by the bones of the foot and the toes, and by how high the
+    // ball is then.
+    static Vector3[] FlatToes(Clip clip, Posed pose, (int Foot, int Ball)[] feet, float[] high)
+    {
+        var sums = new Vector3[feet.Length];
+        for (int f = 0; f < clip.Frames; f++)
+        {
+            pose.Take(clip, f);
+            pose.Follow();
+            for (int side = 0; side < feet.Length; side++)
+            {
+                var (foot, ball) = feet[side];
+                bool isFlat = pose.At[ball].Y < high[side] + lies && pose.At[foot].Y - pose.At[ball].Y < MathF.Abs(pose.Place[ball].X) + lies;
+                if (isFlat) sums[side] += Turned(Back(pose.Round[ball]), up);
+            }
+        }
+        if (sums.Any(x => x.Length() < 1)) throw Wrong("a foot is never flat on the ground in the clip, so how the toes lie then is not to be told");
+        return sums.Select(Unit).ToArray();
+    }
+
+    // How much each foot is down on the ground in a clip, from 0 to 1 for wholly: it is low, and goes neither up nor down. The feet are given by the bone of the toes.
+    static float[][] Down(Clip clip, Posed pose, int[] balls, Vector3[] flat, float[] high, int round)
+    {
+        var at = new float[balls.Length][];
+        for (int side = 0; side < balls.Length; side++) at[side] = new float[clip.Frames];
+        for (int f = 0; f < clip.Frames; f++)
+        {
+            pose.Take(clip, f);
+            pose.Follow();
+            for (int side = 0; side < balls.Length; side++) at[side][f] = pose.At[balls[side]].Y - Turned(pose.Round[balls[side]], flat[side]).Y * high[side];
+        }
+        return at.Select(heights =>
+        {
+            float At(int f) => heights[(f % round + round) % round];
+            return Evened(heights.Select((height, f) => Fading(height, lies, lifted) * Fading(MathF.Abs(At(f + 1) - At(f - 1)) * clip.Rate / 2, rests, rises)).ToArray(), round, 3);
+        }).ToArray();
+    }
+
+    // For a clip that goes round after so many frames: the most there is within a few frames of each, and the mean of those near it.
+    static float[] Widest(float[] of, int round, int wide) => of.Select((_, f) => Enumerable.Range(-wide, 2 * wide + 1).Max(k => of[((f + k) % round + round) % round])).ToArray();
+    static float[] Evened(float[] of, int round, int wide) => of.Select((_, f) => Enumerable.Range(-wide, 2 * wide + 1)
+        .Sum(k => of[((f + k) % round + round) % round] * (1 + MathF.Cos(k * MathF.PI / (wide + 1)))) / (2 * wide + 2)).ToArray();
+
+    // Lays the toes on the ground, by a share, and raises the heel if it is lower than the ball. A foot lies along y, away from the heel.
+    static void SetDown(Posed pose, int foot, int ball, Vector3 toesUp, float share)
+    {
+        if (share <= 0) return;
+        void Turn(int bone, Vector3 from, Vector3 to)
+        {
+            var round = Unit(Both(Mixed(new(0, 0, 0, 1), Between(from, to), share), pose.Round[bone]));
+            pose.Turn[bone] = Unit(Both(Back(pose.Round[pose.Parents[bone]]), round));
+            pose.Follow();
+        }
+        var ahead = Turned(pose.Round[foot], new(0, 1, 0));
+        if (ahead.Y > 0) Turn(foot, ahead, new(ahead.X, 0, ahead.Z));
+        Turn(ball, Turned(pose.Round[ball], toesUp), up);
+    }
+
     // The tracks by which one figure does what the other does in the clip. How each stands says how thick their soles are.
     static List<Track> Carried(Clip clip, Clip stands, Figure from, Clip ownStands, Figure to, string mark,
         HashSet<(int Moves, string Bone)> moved, Dictionary<string, (Vector3 Place, Quaternion[] Turns)> hangs, Bundles bundles)
@@ -198,8 +261,24 @@ static partial class ExtractCharacter
         float Ankle(Posed one, int ball) => asLarge ? 0 : MathF.Abs(one.Place[ball].X);  // over the ball of the foot: that is how a foot lies in every figure
         float higher = legs.Select((x, side) => own[side].High + Ankle(ownBuilt, x[3]) - (theirs[side].High + Ankle(built, same[x[3]])) * larger).Average();
 
+        // Who is as large is left as the owner approved her. On the others the toes lie flat when that foot of the other's does: which way is up as the toes see it then. The other's are bent up even so.
+        // Hers are flat as she was built. One foot of hers may have sunk in a little as she stands; the other says how high the ball is.
+        Vector3[] flat = null;
+        if (!asLarge)
+        {
+            flat = FlatToes(clip, new Posed(from, fromParents), legs.Select(x => (same[x[2]], same[x[3]])).ToArray(), theirs.Select(x => x.High).ToArray());
+            ownBuilt.Follow();
+            own = own.Select((_, side) => (own.Max(x => x.High), Turned(Back(ownBuilt.Round[legs[side][3]]), up))).ToArray();
+        }
+
+        int round = Math.Min(clip.Frames - 1, (int)MathF.Round(clip.Length * clip.Rate));  // the frame at which it begins again
+        var down = asLarge ? null : Down(clip, new Posed(from, fromParents), legs.Select(x => same[x[3]]).ToArray(), flat, theirs.Select(x => x.High).ToArray(), round);
         var frames = new (Vector3[] Place, Quaternion[] Turn, Vector3[] Size)[clip.Frames];
         var (they, she) = (new Posed(from, fromParents), new Posed(to, toParents));
+        // Where a leg is straight and that foot still is a little above the ground, her hips have to come down for it to get there. The first time round says how far.
+        var tooShort = new float[clip.Frames];
+        var lower = new float[clip.Frames];
+        for (int time = asLarge ? 1 : 0; time < 2; time++, lower = Evened(Widest(tooShort, round, wide), round, wide))
         for (int f = 0; f < clip.Frames; f++)
         {
             they.Take(clip, f);
@@ -215,15 +294,25 @@ static partial class ExtractCharacter
                 if (!body && Moved(0)) she.Place[i] = ownBuilt.Place[i] + (they.Place[j] - built.Place[j]) * larger;
                 if (!body && Moved(2)) she.Size[i] = new(ownBuilt.Size[i].X * they.Size[j].X / built.Size[j].X, ownBuilt.Size[i].Y * they.Size[j].Y / built.Size[j].Y, ownBuilt.Size[i].Z * they.Size[j].Z / built.Size[j].Z);
             }
-            she.Place[hips] = they.Place[same[hips]] * larger + up * higher;
+            she.Place[hips] = they.Place[same[hips]] * larger + up * (higher - lower[f]);
+            if (!asLarge) foreach (var (leg, side) in legs.Select((x, side) => (x, side))) she.Turn[leg[3]] = Unit(Both(she.Turn[leg[3]], Between(own[side].Up, flat[side])));
             she.Follow();
             for (int side = 0; side < 2; side++)
             {
                 var (thigh, calf, foot, ball) = (legs[side][0], legs[side][1], legs[side][2], legs[side][3]);
                 var sole = they.At[same[ball]] - Turned(they.Round[same[ball]], theirs[side].Up) * theirs[side].High;
+                if (!asLarge)
+                {
+                    sole.Y = they.At[same[ball]].Y - Turned(they.Round[same[ball]], flat[side]).Y * theirs[side].High;
+                    SetDown(she, foot, ball, own[side].Up, down[side][f]);
+                    sole.Y *= 1 - down[side][f];
+                }
                 var ankle = sole * larger + Turned(she.Round[ball], own[side].Up) * own[side].High + she.At[foot] - she.At[ball];
                 float near = Fading(sole.Y, footDown, footUp);
-                if (near > 0) she.Bend(thigh, calf, foot, she.At[foot] + (ankle - she.At[foot]) * near);
+                if (near <= 0) continue;
+                var aim = she.At[foot] + (ankle - she.At[foot]) * near;
+                she.Bend(thigh, calf, foot, aim);
+                if (time == 0 && !asLarge) tooShort[f] = MathF.Max(tooShort[f], (aim - she.At[foot]).Length() * MathF.Pow(down[side][f], 6));
             }
             var hands = arms.Select(x => they.At[same[x[2]]]).ToArray();
             float met = Fading((hands[0] - hands[1]).Length(), handsMet, handsApart);
@@ -236,7 +325,6 @@ static partial class ExtractCharacter
             frames[f] = ((Vector3[])she.Place.Clone(), (Quaternion[])she.Turn.Clone(), (Vector3[])she.Size.Clone());
         }
 
-        int round = Math.Min(clip.Frames - 1, (int)MathF.Round(clip.Length * clip.Rate));  // the frame at which it begins again
         foreach (var x in new[] { "L", "R" })
         {
             var wrist = Bones($"Bip {x} Hand, Skn_{x}_ForeArm_Twist02, Skn_{x}_ForeArm_Twist03");
