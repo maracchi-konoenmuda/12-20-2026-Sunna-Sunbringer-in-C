@@ -35,8 +35,8 @@ static partial class ExtractCharacter
         ("^Sunbringer_Cope2$", 9, .55f, .6f, 14, Lies.Long, .01f),
         ("^Sunbringer_(StringB2?|CopeString)$", 16, .75f, 1.5f, 22, Lies.Long, 0),
         ("^Sunbringer_CopeF$", 28, .65f, 2.7f, 25, Lies.Strand, 0),
-        ("^Sunbringer(Moonlit)?_HairB$", 15, .38f, .35f, 9, Lies.OnHer, .012f),
-        ("^Sunbringer(Moonlit)?_HairB2$", 27, .38f, .35f, 9, Lies.OnHer, .012f),
+        ("^Sunbringer(Moonlit)?_HairB$", 12.3f, .38f, .4f, 10, Lies.OnHer, .012f),
+        ("^Sunbringer(Moonlit)?_HairB2$", 20.910002f, .8f, .4f, 10, Lies.OnHer, .012f),
         ("^Sunbringer_(Hair(F|Side|Side3)|Ear)$", 32, .95f, 1.4f, 21, Lies.Strand, 0),
         ("^Sunbringer_(Collar|LegStar)$", 28, .95f, 1.7f, 19, Lies.Strand, 0),
         ("^SunbringerMoonlit_Skirt$", 16, .85f, .8f, 22, Lies.Tight, .012f),
@@ -402,6 +402,7 @@ static partial class ExtractCharacter
                         Straighten(all, at, round, false);
                     }
                     for (int i = 0; i < all.Count; i++) all[i].Speed = off == null ? (all[i].At - was[i]) * (1 / step) : Checked((free[i] - was[i]) * (1 / step), (all[i].At - free[i]) * (1 / step));
+                    if (off != null) ShareSpeed(all, step);
                 }
             }
         }

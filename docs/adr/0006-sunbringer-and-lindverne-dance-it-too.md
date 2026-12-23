@@ -52,8 +52,10 @@ turned about the same axes, so a limb of theirs goes the way hers does.
 - **Sunbringer's long hair is loose, and swings on.** At first it was drawn to how all of it hangs like the cape, so strongly that it swung as one stiff piece: its pieces bent against one another by 5 degrees on the mean, and as she walks by 14,
   as she runs by 18. The owner wished for more recoil and less of a pull straight down, as in her combat clips. In those it bends by 27 degrees in the attacks and by 21 as she comes to rest after them, and there it swings to and fro at 6 to 8 radians a
   second with little to calm it; and the game's settings let no weight pull it down (`GravityRescale` is 0). So here it is calmed and pulled down little too, and the ends are drawn back more slowly than the roots, as the game's settings have it (`Elastic`).
-  How much of all this it has is ours: it bends by 16 to 17 degrees, no more than when she runs, as the owner's ticket asks. For that it had to be drawn back twice as fast as in her combat clips. Its pieces turn against one another by some 200 degrees a second:
-  66 before, 113 as she walks, 225 as she comes to rest after an attack, 312 as she runs.
+  How much of all this it has is ours: it bends by 16 to 17 degrees, no more than when she runs, as the owner's ticket asks. For that it had to be drawn back faster than in her combat clips. Its pieces turn against one another by some 150 degrees a
+  second: 66 before, 113 as she walks, 225 as she comes to rest after an attack, 312 as she runs.
+- **Her locks swing together.** The owner tried it and saw that force and momentum were not equally shared. The lock down the middle of her back went half as fast again as the others and cut into them: it was drawn back harder than they, and its pieces are
+  shorter, so the same push throws them further. Now each piece takes on some of the speed of those as far down as it, and that lock is calmed more. So the ends differ in speed by 21 percent, as in her attacks. The owner chose this out of three versions tried live.
 - **It keeps out of her and of her cape.** The game's settings name no body for it in the default outfit, only that it lies on the cape (`ColPrevCloth`). It went 3 to 4 cm into a shoulder or an arm, and right through the cape. In her own clips her
   animators let it do neither. So it is held off her skin, her clothes and the outside of the cape, all as they are drawn. An arm that comes up lifts it and does not throw it, and what is lifted sinks down again.
   How it goes round her arms is ours. In Moonlit she has no cape and another jacket, so there her hair has keys of its own.
@@ -88,9 +90,9 @@ turned about the same axes, so a limb of theirs goes the way hers does.
   Lindverne. That is mostly at 3.2 and 4.2 seconds, with the arm nearly straight: there the elbow has nowhere to go, and the bones are as far as they go in her clips. In those an upper arm is
   up to 3 to 5 cm in her.
 - Chest and elbows differ between the two outfits. So whoever changes the outfit in the midst of the dance sees them somewhere else at once, by up to 14 cm for Sunbringer's left elbow at 1.5 seconds.
-  So does Sunbringer's long hair: its ends are 8 cm elsewhere on the mean, and up to 54 cm at 11.4 seconds. Lindverne's hair, and the cape, are the same in both and follow the arms of the default outfit.
-- The cape does not give way to Sunbringer's hair, which only lies on it. How her locks lie on one another is not looked at.
-- As she whirls round at 10.6 seconds, her hair streams out level with the top of her neck and comes down again within half a second.
+  So does Sunbringer's long hair: its ends are 8 cm elsewhere on the mean, and up to 60 cm at 11 seconds. Lindverne's hair, and the cape, are the same in both and follow the arms of the default outfit.
+- The cape does not give way to Sunbringer's hair, which only lies on it. Her locks do not push one another away: the one down the middle has some 11 percent of its points inside another in the default outfit and 5 in Moonlit; as she walks it is under 1.
+- As she whirls round at 10.6 seconds, her hair streams out about level with the top of her neck, one end 14 cm higher, and comes down again within half a second.
 - As a foot comes down or leaves the ground it takes a few frames until its toes lie flat, or are bent as Sunna's again.
 - With the heel up, what is under the ball sinks in by up to 1 cm: a part of the sole goes along with the foot and not with the toes, as in their
   own clips: half as much as Lindverne just stands.

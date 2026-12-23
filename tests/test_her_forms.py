@@ -627,14 +627,19 @@ class SunnasDanceInAnotherSize(InHerRoom):
                 last = round(clip["length"] * clip["rate"])
                 keys = [[data.key(clip, 1, bone, frame, 4) for frame in range(last)] for bone in pieces]
                 return statistics.mean(math.degrees(2 * math.acos(min(1, abs(sum(a * b for a, b in zip(*two)))))) for each in keys for two in zip(each, each[1:])) * clip["rate"]
-            # It swings on as when she comes to rest after her attacks: there it is 225 a second on the mean, as she walks 113 and as she runs 312. As one stiff piece it was 66.
+            # It swings on, faster than as she walks (113 a second on the mean) and not as fast as when she comes to rest after her attacks (225) or runs (312). As one stiff piece it was 66.
             walked, danced, ran = map(recoils, (walks, dance, runs))
-            self.assertTrue(walked * 1.5 < danced < ran, (where, walked, danced, ran))
+            self.assertTrue(walked * 1.2 < danced < ran, (where, walked, danced, ran))
             ran, danced = list(film(runs)), list(film(dance))
-            # Her head begins at that bone, and is a quarter of a metre high.
+            # Her head begins at that bone, and is a quarter of a metre high. As she sprints they come to 18 centimetres.
             highest = max((seen[tip][0], frame, data.bones[tip][0]) for frame, seen in enumerate(danced) for tip in tips)
-            self.assertLess(highest[0], 0.1, (where, highest))
+            self.assertLess(highest[0], 0.16, (where, highest))
             self.assertLess(jerk(danced), jerk(ran), where)
+            # The locks swing together. The one down the middle of her back went half as fast again as the others, and passed through them.
+            speeds = {tip: [math.dist(was[tip][2], now_is[tip][2]) for was, now_is in zip(danced, danced[1:])] for tip in tips}
+            middle, = (tip for tip in tips if data.bones[tip][0] == "Ctr_B_Hair_D_C_04")
+            others = statistics.mean(statistics.mean(speeds[tip]) for tip in tips if tip != middle)
+            self.assertLess(abs(statistics.mean(speeds[middle]) / others - 1), 0.25, where)
             for tip in tips:  # as she stands or walks they are up to 48 degrees from it, over her back and the cape
                 off = [seen[tip][1] for seen in danced]
                 self.assertLess(max(min(off[i:i + 90]) for i in range(len(off) - 90)), 48, f"{where}: {data.bones[tip][0]}")

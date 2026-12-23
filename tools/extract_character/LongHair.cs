@@ -5,6 +5,7 @@
 //   - It swings as all that hangs does (Following.cs), but its ends more softly than its roots, by how much softer the game's settings have them. So a turn runs down the hair.
 //     And it swings on. In clips of her own, as she comes to rest after an attack, it swings to and fro with little to calm it (a tenth to a fifth of what would stop it at once), at 6 to 8 radians a second. The game's settings let no weight pull it
 //     down (GravityRescale 0). So it is calmed and drawn down little here. It is drawn back twice as fast as there: any slower, and in this dance it bends more than when she runs.
+//   - Its locks share their speed, or each would swing to its own rhythm. The one down the middle has shorter pieces, which the same push throws further: it is drawn back faster and calmed more.
 //   - Meanwhile it is kept off her skin and her clothes, and off the side of the cape that faces away from her, all as they are drawn, with the points of its own locks: so an arm that comes up lifts it.
 //   - All of it is evened out, and by that gets a little too near again. So at last what is still in her is moved off once more, coming and going over a few frames.
 // Her cape is as Following.cs has it, and does not give way to the hair. Moonlit has none, and another jacket: so each outfit is worked out for itself.
@@ -24,8 +25,9 @@ static partial class ExtractCharacter
     const int movedOffTries = 32;       // times that it is looked at once more
     const float hairOffAtLast = .008f;  // metres that it is off her at last
     const float hairFurthest = 1.1f;    // radians that a piece turns against the one above
-    const float softerEnds = .6f;       // how much of what the game's settings have the ends softer counts: 0 for nothing, 1 for all of it
-    const float hairSinks = 15;         // m/s2: how a lock comes down that an arm or a turn has lifted
+    const float softerEnds = .8f;       // how much of what the game's settings have the ends softer counts: 0 for nothing, 1 for all of it
+    const float hairSinks = 14;         // m/s2: how a lock comes down that an arm or a turn has lifted
+    const float hairShares = 8;         // 1/s: how fast a piece takes on the speed of those beside it
     const float nearNeck = .025f;       // metres: she is open where her neck ends below her head, so deeper than that it is not to be told there what is in her
     const int joinedOnHer = 40;         // over so many frames the end is led to where the round began: it swings on for longer than the rest
     const int stepsOnHer = 6;           // of each frame
@@ -230,6 +232,17 @@ static partial class ExtractCharacter
         }
         return taken;
     }).ToArray();
+
+    // Locks that lie side by side drag one another along: each piece takes on some of the mean speed of all that are as far down as it.
+    static void ShareSpeed(List<Hanging> all, float step)
+    {
+        static int Down(Hanging h) => h.Above == null ? 1 : 1 + Down(h.Above);
+        foreach (var beside in all.GroupBy(Down))
+        {
+            var mean = beside.Aggregate(new Vector3(0, 0, 0), (sum, h) => sum + h.Speed) * (1f / beside.Count());
+            foreach (var h in beside) h.Speed += (mean - h.Speed) * MathF.Min(hairShares * step, 1);
+        }
+    }
 
     static List<Hanging> Copied(List<Hanging> all)
     {
