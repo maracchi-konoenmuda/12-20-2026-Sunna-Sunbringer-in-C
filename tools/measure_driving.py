@@ -39,19 +39,25 @@ def file_of(called):
 
 
 class Data:
-    """Of a character's file (src/character.h) what driving needs."""
+    """Of a character's file (src/character.h) what driving needs, and what the feet are like. An outfit's is read with that of the default outfit, which has the rest of its clips."""
 
-    def __init__(self, path):
+    def __init__(self, path, default=None):
         data = self.data = pathlib.Path(path).read_bytes()
         counts, at = struct.unpack_from("<7I", data, 152), 180
+        in_default = [[-1] * count for count in (counts[0], counts[1], counts[4], counts[5])]  # of each bone, texture, shape and clip which it is there
+        for which, numbers in enumerate(in_default if default else []):
+            in_default[which] = struct.unpack_from(f"<{len(numbers)}i", data, at)
+            at += 4 * len(numbers)
         self.bones = []  # name, parent, how it was built
         for _ in range(counts[0]):
             self.bones.append((self.words(at, 64), struct.unpack_from("<i", data, at + 64)[0], struct.unpack_from("<10f", data, at + 68)))
             at += 108
-        for _ in range(counts[1]):
+        for _ in range(in_default[1].count(-1)):
             at += 84 + (struct.unpack_from("<I", data, at + 80)[0] + 3) // 4 * 4
         at += 844 * counts[2]
+        self.parts = []  # whether it is shown, how many vertices and joints, and where they begin
         for _ in range(counts[3]):
+            self.parts.append((*struct.unpack_from("<3I", data, at + 64), at + 112))
             vertices, joints, indices, sections = struct.unpack_from("<4I", data, at + 68)
             at += 112 + 92 * vertices + 52 * joints + 4 * indices + 12 * sections
         for _ in range(counts[4]):
@@ -59,6 +65,8 @@ class Data:
         self.clips = []
         for _ in range(counts[5]):
             at = self.read_clip(at)
+        for clip, which in zip(self.clips, in_default[3]):
+            clip["default"] = (default, default.clips[which], in_default[0]) if which >= 0 else None
         at += 12
         for _ in range(counts[6]):
             points, bodies, springs, sways = struct.unpack_from("<4I", data, at + 64)
@@ -92,6 +100,9 @@ class Data:
     def key(self, clip, moves, target, pose, numbers):
         """What a clip has of something at one of its poses; None if it has nothing of it."""
         at, keys = clip["tracks"].get((moves, target), (0, 0))
+        if not keys and clip["default"]:
+            default, there, bones = clip["default"]
+            return default.key(there, moves, bones[target], pose, numbers) if bones[target] >= 0 else None
         return struct.unpack_from(f"<{numbers}f", self.data, at + (0 if keys == 1 else pose) * 4 * numbers) if keys else None
 
 
@@ -106,8 +117,8 @@ def turned(q, v):
     return both(both(q, (*v, 0)), (-q[0], -q[1], -q[2], q[3]))[:3]
 
 
-def places(data, clip, pose, wanted):
-    """Where a clip has these bones at one of its poses, by their numbers, as its first bone has them stand and turned."""
+def stands(data, clip, pose, wanted):
+    """Where a clip has these bones at one of its poses, and how turned, by their numbers. Without a clip: as they were built."""
     found = {}
 
     def of(bone):
@@ -116,10 +127,15 @@ def places(data, clip, pose, wanted):
         if bone not in found:
             _, parent, built = data.bones[bone]
             (x, y, z), turn = of(parent)
-            a, b, c = turned(turn, data.key(clip, 0, bone, pose, 3) or built[:3])
-            found[bone] = (x + a, y + b, z + c), both(turn, data.key(clip, 1, bone, pose, 4) or built[3:7])
+            a, b, c = turned(turn, clip and data.key(clip, 0, bone, pose, 3) or built[:3])
+            found[bone] = (x + a, y + b, z + c), both(turn, clip and data.key(clip, 1, bone, pose, 4) or built[3:7])
         return found[bone]
-    return {bone: of(bone)[0] for bone in wanted}
+    return {bone: of(bone) for bone in wanted}
+
+
+def places(data, clip, pose, wanted):
+    """Only where they are."""
+    return {bone: place for bone, (place, _) in stands(data, clip, pose, wanted).items()}
 
 
 def balls(data, clip):
@@ -135,6 +151,37 @@ def balls(data, clip):
                 bone = parent
             found[side].append(place)
     return found
+
+
+SOLE = 0.003  # metres: what is no higher than that over the lowest of a shoe is its sole
+
+
+def sole(data, side):
+    """The underside of a shoe, by the pose it was built in, which has it flat on the ground: that of its heel, and that of its front from the ball of the foot to the tip. Of each point which
+    bones carry it, how much each of them does, and where it is as that one sees it."""
+    foot, toes = data.legs[side][2:]
+    built, points = stands(data, None, 0, (foot, toes)), []
+    for shown, vertices, joints, at in data.parts:
+        carried = {j: struct.unpack_from("<I12f", data.data, at + 92 * vertices + 52 * j) for j in range(joints if shown else 0)}
+        carried = {j: (bone, matrix) for j, (bone, *matrix) in carried.items() if bone in (foot, toes)}
+        for vertex in range(at, at + 92 * vertices if carried else at, 92):
+            joined = [(joint, weight) for joint, weight in zip(struct.unpack_from("<4H", data.data, vertex + 28), struct.unpack_from("<4f", data.data, vertex + 36)) if weight > 0]
+            if all(joint in carried for joint, _ in joined):
+                x, y, z = struct.unpack_from("<3f", data.data, vertex)
+                points.append(tuple((carried[joint][0], weight, tuple(m[i] * x + m[i + 1] * y + m[i + 2] * z + m[i + 3] for i in (0, 4, 8))) for joint, weight in joined for m in [carried[joint][1]]))
+    ankle, ball = built[foot][0], built[toes][0]
+    ahead = [ball[0] - ankle[0], ball[2] - ankle[2]]
+    long = math.hypot(*ahead)
+    places = {point: place_of(point, built) for point in points}
+    lowest = min(y for _, y, _ in places.values())
+    far = {point: ((x - ball[0]) * ahead[0] + (z - ball[2]) * ahead[1]) / long for point, (x, y, z) in places.items() if y < lowest + SOLE}
+    return [point for point in far if far[point] < min(far.values()) + 0.04], [point for point in far if far[point] > 0]
+
+
+def place_of(point, bones):
+    """Where a point of a shoe is, by where the bones are that carry it."""
+    each = [(weight, bones[bone][0], turned(bones[bone][1], seen)) for bone, weight, seen in point]
+    return [sum(weight * (a[i] + b[i]) for weight, a, b in each) for i in range(3)]
 
 
 # ---- What is measured ----
