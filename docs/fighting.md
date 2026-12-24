@@ -34,15 +34,37 @@ form that is there; **F5** chooses it.
 
 | | Normal attacks | Out of an evade or a run | Evades | More |
 |---|---|---|---|---|
-| Sunbringer | four; after the fourth comes the rush attack, and then the second again | the rush attack | forwards, backwards | the dash, its attack, and an evade out of it |
-| Lindverne | four; the fourth ends in a blast by itself | the rush attack | forwards, backwards | |
-| Campus Lead | one, again and again | the same | forwards, backwards | |
+| Sunbringer | four; after the fourth comes the rush attack, and then the second again | the rush attack | forwards, backwards | the held attack; the dash, its attack, and an evade out of it |
+| Lindverne | four; the fourth ends in a blast by itself, and lasts longer while **F** is pressed again and again | the rush attack | forwards, backwards | the held attack, which is Sunbringer's |
+| Campus Lead | one, again and again | the same | forwards, backwards | the held attack, which is Sunbringer's; two parries, and who comes in after them |
 
 **A crossing can lead into another form.** The dash is Sunbringer's alone, but an evade forwards of any form becomes it as frame 17 is passed if the key of the evade is held; so Lindverne's and Campus Lead's lead into
 hers. An evade backwards of Lindverne's that is held becomes a run of Campus Lead's, and one of Campus Lead's becomes Sunbringer's rush attack. Such a crossing names a *way out*: the form and its state (`WayOut` in
 `src/character.h`). The other form is there at once, where the first had got to, in the same outfit.
 
 Held is the key **X** or **Shift**. The right mouse button evades too, but does not count as held.
+
+### The key to attack held, and pressed again and again
+
+- **Held**, it leads out of nearly every attack of all three into Sunbringer's `P2_Attack_Normal_Enhance`, the held attack: from the frame on that the controller has for each, such as frame 22 of her first or 36 of
+  Lindverne's. Where she only stands the key begins an attack first, as in the game. After it she stands, and the key has to be pressed anew.
+- Lindverne's third attack goes over into her fourth instead, that ends in its blast, and out of the blast it is the held attack. So do three more of her states: the second EX special attack and the second part of her ultimate
+  as they end, and the blast of her assist follow-up.
+- **Pressed again and again** in Lindverne's fourth attack, the key has it last from 72 up to 84 frames before the blast comes, and her assist follow-up from 60 up to 80. That counts for 0.25 s after each time: the game's own number.
+
+A crossing says that of itself (`Only` in `src/character.h`). How long a key is down before it counts as held was not found in the game; here it is 0.25 s (`kHolds` in `src/driving.c`), so that a tap at the end of an attack still asks for the
+next one. The left mouse button attacks too, but does not count as held.
+
+### Campus Lead meets a blow
+
+In the game a blow that hits her has her parry it, and Sunbringer strikes back. There is no enemy here, so **8** stands for the blow, wherever she is:
+
+- **8**: that of an ordinary enemy: `P3_Parry_L`, its end, and Sunbringer's rush attack from frame 40 in all.
+- **8** with **X** or **Shift** held: that of a mighty one: `P3_Parry_H`, and the rush attack as frame 40 is passed.
+
+**After it the assist follow-up**, from frame 10 of the light one on and from frame 30 of the heavy one: **F** has Lindverne come in for it (`Attack_AssaultAid`, `Attack_AssaultAid_Explode`), and **E** Sunbringer
+(`P2_Attack_AssaultAid`). In the controller of a fight nothing leads there out of these parries. It is in Campus Lead's own, by which she is a comrade: there the same clips (`Attack_ParryAid_L`, `Attack_ParryAid_H`) lead into it by the key of
+the special attack, or by that to attack if the player has set it so, and whoever was there before comes in (`followUps` in `Fighting.cs`).
 
 **Moonlit** has clips of its own for all that Sunbringer does by these keys but the evade out of the dash. For Lindverne and Campus Lead the game has none, so theirs are the default outfit's.
 
@@ -52,10 +74,10 @@ The keys are Sunna's, and play what the form who is there has. In the game most 
 
 | Key | Sunbringer | Lindverne, and Campus Lead too | Then there is |
 |---|---|---|---|
-| **E** | `P2_SwitchTo_P1`, the change without a blow | `P1_SwitchTo_P2` | the other of the two |
+| **E** | `P2_SwitchTo_P1`, the plain special attack: it strikes twice, at frames 17 and 34 | `P1_SwitchTo_P2`, which strikes at 11 and 31 | the other of the two |
 | **Z** | `Attack_P2_SwitchTo_P1_01`; out of the fourth attack, the counter, the chain attack and the ultimate the stronger one (`_Enhance`), in which Campus Lead helps | `Attack_P1_SwitchTo_P2_01`, and the stronger one as well | the other of the two |
-| **K** | `Attack_P2_SwitchTo_P1_02` | `Attack_P1_SwitchTo_P2_02`, which begins with a shot | the other of the two |
-| **8** | `P2_Attack_Counter_01` | `Attack_Counter_01`; Campus Lead has none | the same |
+| **K** | `Attack_P2_SwitchTo_P1_02` | `Attack_P1_SwitchTo_P2_02`, which begins with a shot. In both all three land together as it ends | the other of the two |
+| **8** | `P2_Attack_Counter_01` | `Attack_Counter_01`; Campus Lead meets a blow instead (above) | the same; after Campus Lead, Sunbringer |
 | **Q** | `SwitchIn_Attack_Ex_Start`, `SwitchIn_Attack_Ex` | `SwitchIn_Attack_Ex_P2_Start`, `SwitchIn_Attack_Ex_P2` | the same; after Campus Lead, Lindverne |
 | **M** | `SwitchIn_Attack` | `SwitchIn_Attack_P1`; Campus Lead has none | the same |
 
@@ -64,6 +86,9 @@ Held, an evade backwards of Sunbringer's becomes `P2_SwitchTo_P1` as frame 24 is
 **Who is seen beside her.** In the game all forms stand in one figure, and a clip moves the bones of two of them. Here each has her part of it in her own file, and the attack names who is there as well, by which clip and
 until when: a *partner* (`Partner` in `src/character.h`). She begins where the other stands as the attack begins, and is played by the same time (`somebody.c`); so she is the same paused, slowed down and looked back at,
 and what her clip begins hangs on her. A face that the owner picks meanwhile is hers too, if she has one of that name, and with **G** both look at the camera. Campus Lead is called in by a setting of the game into a controller of her own (`calledIn` in `Forms.cs`).
+
+In **K** all three are there, and in the game the two others are figures in effects, with clips of their own. The tool takes them for partners too, who come in the midst of the attack: at which frame, by which clip and how far from the one who attacks is
+in `inEffects` in `Forms.cs`. Out of Lindverne they are seen from frame 131 to 200, out of Sunbringer from 148 to 174.
 
 **When each of them is seen.** The game's table hides one of them in some frames (`Zones.cs`). In others it has her dissolve through a grid of points, or come so: the table of effects says when that begins and ends, and a table of
 changes of materials has the curve (`Fades.cs`). Both are in one track of each part, `TRACK_SEEN`: how much of it is there.
@@ -139,14 +164,28 @@ at which she is, which key it answers, and which one waits. Two attacks of the s
   few centimetres), and looks a moment ahead, so that her head stays in the picture. **F2** and **F3** stay close on her. How the game's camera does it is not known.
 - The camera pays no heed to her weapons. Her hammer is as large as she is: where it swings past the camera, it fills the picture for a moment.
 
-- Holding the attack key does nothing. In the game it charges an attack once she has earned points by wounding enemies, and has Lindverne's third attack go over into her fourth.
-- Campus Lead stays until **F5**. In the game she is there for a while only. Her parries need an enemy's blow, and are not there.
+- The held attack is there at any time. In the game it takes points that she earns as her blows land, and only without them does Lindverne's third attack go over into her fourth: here it always does.
+- Campus Lead stays until something else takes over from her: **E**, **Z**, **K**, **Q**, the key to attack held, an evade that is held, a parry, or **F5**. No time after which she goes was found in the game's data either.
+- A key stands for the blow that she meets, and which blow it is goes by **X** or **Shift**. In the game it is the enemy's.
+- The assist follow-up is chosen by the key. In the game it is whoever was there before Campus Lead, and she comes in from 4 m behind; here she is there at once where Campus Lead was.
+- The two figures in effects of the second EX special attack are drawn as the forms themselves are, and stand on the ground. In the game they flash in another colour for a moment as they come.
+  Out of Sunbringer they are placed by where Lindverne is as the effect begins. Whether they go along with her after that is not known.
 - Sunbringer and Lindverne each have an ultimate. In the game Lindverne's comes first, and Sunbringer's once that has struck an enemy who staggers. Here each form plays her own.
 - The stronger of the first EX special attacks is there out of the states that the game's setting names, and at once. In the game it needs a share of her energy as well.
 - Whoever has dissolved as another form takes over stays away until the attack is over. The game's table lets go of her again some frames later, when her clip moves her no more: there she would hang in the air (`Fades.cs`).
 - The game's controller asks which of Lindverne's evades she attacks out of (`Int_CurEvadeIndex`). Here it is always the first (`Driving.cs`). By that controller the same attack follows either way.
-- Lindverne's counter is mixed of two clips in the game, a short one and a longer one, by a number that its code sets (`Float_CounterBlend`). When it sets which is not known. Here the number stays 0, and she plays the short one alone.
+- Lindverne's counter is mixed of two clips in the game, a short one and a longer one, by a number that its code sets (`Float_CounterBlend`). A setting of the game (`Sunbringer_BlendTreeControl`) sets another such number by how far the enemy is, from 7 m on; whether this one goes by that too is not known. Here the number stays 0, and she plays the short one alone.
 - Bodies dissolve as the game has it in the attacks that show two forms. In an evade backwards or forwards of Sunbringer's and as she throws her lance it does so for a moment too: that is not built.
 - The space that opens in both ultimates is dark here, with those effects of it that can be drawn. In the second part of Lindverne's the camera looks into it for over two seconds, away from all three of them: in the game it is full of blocks and walls there, and here nearly empty (docs/effects.md). None of them has a picture behind her as Sunna has.
+
+## What needs an enemy or a team, and is not there
+
+| What | Why |
+|---|---|
+| Campus Lead's block in the midst of her attack, and what she answers with | It begins only as a blow hits her in certain frames (`Trigger_P3LightGPSuccess`), and leads back into the same attack |
+| The defensive assist, the evasive assist and the quick assist | They are how somebody comes in for a comrade as an enemy strikes. The viewer has one at a time. The parry itself is on **8** |
+| The second ultimate right after the first, and from there straight into the second EX special attack | The second needs an enemy who staggers, and what it leads to needs the points that it brings |
+| How she comes into a fight, and what she does after she has stood for long | The game's code calls for them as a fight begins and once nothing was asked for a while, not a key. Their clips are in the list of all clips |
+| Being hit, thrown down and getting up | There is nobody to do it |
 
 The controller has no sprint in a fight, and no way from the run back to the walk but by stopping. So **Shift** makes no difference there, and **Ctrl** only as she sets off.
