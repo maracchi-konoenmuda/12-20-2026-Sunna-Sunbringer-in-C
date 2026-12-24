@@ -118,7 +118,7 @@ class CampusLead(InHerRoom):
                 self.assertGreater(of_the_body(now, "Pelvis")[1], 0.6)
 
     def test_her_weapon_is_seen_in_the_clips_that_have_it_in_the_room_and_in_no_other(self):
-        """Each clip in turn, in both outfits, once she has passed into it. Where it is seen it is with her."""
+        """Each clip in turn, in both outfits, once she has passed into it. Where it is seen it is with her, but for the clips of a fight: in those it is seen in all but three."""
         for outfit, wear in (("Default", ""), ("Moonlit", "press V\n")):
             open_list = f"{self.BACK}{wear}press L\ntype _\n"
             rows = [about.split(" | ") for row, about in self.after(open_list).items() if row.startswith("row ")]
@@ -129,11 +129,15 @@ class CampusLead(InHerRoom):
                 script += "press Down\n" * (number - at) + f"press Enter\nwait 0.5\nreport {number}.txt\n"
                 at = number
             self.after(script)
-            armed = set()
+            armed, away = set(), set()
+            fights = {clip["name"] for clip in measured.Data(next(file for file in FILES if file.stem == "Campus-Lead")).clips if clip["fights"]}
             for number, name in clips:
                 report = self.report(f"{number}.txt")
                 self.assertIn("CampusLead_Weapon", report["shown parts"] + report["hidden parts"], name)
-                if "CampusLead_Weapon" in report["shown parts"]:
+                if name in fights:  # there it is drawn all the time, and is wherever the clip throws it
+                    if "CampusLead_Weapon" not in report["shown parts"]:
+                        away.add(name.split("_Ani_")[1])
+                elif "CampusLead_Weapon" in report["shown parts"]:
                     self.assertEqual(report["clip"], name)
                     armed.add(name.split("_Ani_")[1])
                     low, high = ([float(x) for x in corner.split()] for corner in report["part CampusLead_Weapon fills"].split(" to "))
@@ -141,6 +145,7 @@ class CampusLead(InHerRoom):
                     self.assertGreater(math.dist(low, high), 0.8, name)
                     self.assertLess(math.dist([(a + b) / 2 for a, b in zip(low, high)], of_the_body(report, "Pelvis")), 1.5, name)
             self.assertEqual(armed, self.ARMED[outfit], outfit)
+            self.assertEqual(away, {"SwitchIn_Attack_Ex_Start01", "QuestStart", "S3CH04_CampusArguePose"}, outfit)  # they say nothing of it, and no key plays them
 
     @unittest.skipUnless((OWN / "Sunna.character").exists(), "there is no game data of Sunna here, whose dance it is")
     def test_she_dances_sunnas_dance_on_key_1_as_sunna_does(self):
