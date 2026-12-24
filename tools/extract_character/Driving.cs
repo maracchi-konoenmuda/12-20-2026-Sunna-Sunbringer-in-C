@@ -208,7 +208,7 @@ static partial class ExtractCharacter
         if (inFight && keys.Any(k => k.Says(what)))
         {
             bool so = key?.Says(what) ?? false;
-            int number = so ? 1 : 0;
+            int number = so ? key.NumberOf(what) : 0;
             if (!(mode switch { If => so, IfNot => !so, Equal => number == than, NotEqual => number != than, _ => throw Wrong($"the controller asks {what} by {mode}") }))
                 asks.When = 0;
             if (mode == If && what == key?.Pulls) asks.Pressed = key.Press;
@@ -303,7 +303,7 @@ static partial class ExtractCharacter
         void Add(int from, TransitionConstant t)
         {
             AddFor(from, t, null);
-            if (inFight) foreach (var key in keys) AddFor(from, t, key);
+            if (inFight) foreach (var key in keys.Where(k => !k.OfThird || form.IsThird)) AddFor(from, t, key);
         }
         void AddFor(int from, TransitionConstant t, PressedKey key)
         {
@@ -312,6 +312,7 @@ static partial class ExtractCharacter
             if (!goesOn && DrivenOf(StateName(t.m_DestinationState)) < 0 && OtherWith(StateName(t.m_DestinationState)) == null) return;
             var asks = AsksOf(t.m_ConditionConstantArray, key, from);
             if (key != null && asks.Pressed == 0) return;  // it does not take that key
+            asks.When &= key?.When ?? All;
             asks.When &= inFight ? ToStand | ToStandHolding | Moving : ~ToStandHolding;  // in a fight they turn round where they stand by no clip
             if (t.m_UseFrameCount && t.m_TotalFramesSrc != 0 && t.m_TotalFramesSrc != leaves.Frames)
                 throw Wrong($"the controller has {t.m_TotalFramesSrc} frames of {leaves.Name}, its clip {leaves.Frames}");
@@ -325,8 +326,8 @@ static partial class ExtractCharacter
                 first = last = exit % leaves.Poses;
             }
             bool exits = t.m_HasExitTime;
-            // Turned round, they go on from that frame on, and not only as it is passed: a key pressed later is answered at once too.
             if (asks.Only != 0 && (exits || asks.Pressed != 0)) throw Wrong($"{leaves.Name} is left by a key that is held in a way that is not known here");
+            // Turned round, they go on from that frame on, and not only as it is passed: a key pressed later is answered at once too.
             if (exits && goesOn && leaves.Kind == TurnsRound)
                 (exits, last) = (false, leaves.Poses - 1);
             if (first > last || asks.When == 0) return;
@@ -363,6 +364,8 @@ static partial class ExtractCharacter
                 foreach (var t in machine.m_AnyStateTransitionConstantArray) Add(from, t);
             int state = Enumerable.Range(0, states.Count).First(s => named(states[s].m_NameID) == clips[from].Name);
             foreach (var t in states[state].m_TransitionConstantArray) Add(from, t);
+            foreach (var follows in inFight && form.IsThird ? followUps.Where(f => f.State == clips[from].Name) : Array.Empty<(string State, int First, int Press, string Into)>())
+                crossings.Add(new(from, follows.First, clips[from].Poses - 1, 0, ToStand | ToStandHolding | Moving, follows.Press, DrivenOrOther(follows.Into), false, 0, 0, 0));
         }
         return crossings;
     }
