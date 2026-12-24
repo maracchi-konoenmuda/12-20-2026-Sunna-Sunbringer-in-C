@@ -68,7 +68,7 @@ and what her clip begins hangs on her. Campus Lead is called in by a setting of 
 **When each of them is seen.** The game's table hides one of them in some frames (`Zones.cs`). In others it has her dissolve through a grid of points, or come so: the table of effects says when that begins and ends, and a table of
 changes of materials has the curve (`Fades.cs`). Both are in one track of each part, `TRACK_SEEN`: how much of it is there.
 
-**Moonlit** has clips of its own for all of these of Sunbringer's, and of Lindverne's for the special attacks out of her form and the chain attack. For the counter and the ultimate Lindverne plays the default outfit's.
+**Moonlit** has clips of its own for all of these of Sunbringer's, with Lindverne beside her in them. Lindverne has them for her own **Z** and **M**; for her **E**, **K**, **8** and **Q** she plays the default outfit's, and so does Sunbringer beside her in **M** and as **Q** begins.
 
 ## Her ultimate and her chain attack
 
@@ -143,6 +143,6 @@ at which she is, which key it answers, and which one waits. Two attacks of the s
 - Sunbringer and Lindverne each have an ultimate. In the game Lindverne's comes first, and Sunbringer's once that has struck an enemy who staggers. Here each form plays her own.
 - The stronger of the first EX special attacks is there out of the states that the game's setting names, and at once. In the game it needs a share of her energy as well.
 - Bodies dissolve as the game has it in the attacks that show two forms. In an evade backwards or forwards of Sunbringer's and as she throws her lance it does so for a moment too: that is not built.
-- The space that opens in both ultimates is dark here, with those effects of it that can be drawn. In the second part of Lindverne's the camera looks into it for over two seconds, away from all three of them: in the game it is full of blocks and walls there, and here nearly empty (docs/effects.md). She has no picture behind her as Sunna has.
+- The space that opens in both ultimates is dark here, with those effects of it that can be drawn. In the second part of Lindverne's the camera looks into it for over two seconds, away from all three of them: in the game it is full of blocks and walls there, and here nearly empty (docs/effects.md). None of them has a picture behind her as Sunna has.
 
 The controller has no sprint in a fight, and no way from the run back to the walk but by stopping. So **Shift** makes no difference there, and **Ctrl** only as she sets off.
