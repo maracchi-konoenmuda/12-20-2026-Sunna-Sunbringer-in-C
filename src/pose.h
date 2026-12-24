@@ -19,6 +19,7 @@ void pose_free(Pose *pose);
 
 // All of it but places, and what is seen. Between two frames they are in between. Without a clip they are as they were built.
 void pose_take(const Character *character, const Moment *moment, Pose *pose);
+void pose_take_shapes(const Moment *moment, Pose *pose);  // of the shapes that the clip moves, how much there is then; all else stays as it is
 void pose_see(const Character *character, const Moment *moment, Pose *pose);  // that alone: from a pose's beginning all is seen
 void pose_copy(const Character *character, const Pose *from, Pose *to);  // all of it but places
 

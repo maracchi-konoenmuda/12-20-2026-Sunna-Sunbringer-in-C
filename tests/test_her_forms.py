@@ -356,8 +356,9 @@ class SunnasDanceInAnotherSize(InHerRoom):
                     steps = [math.degrees(2 * math.acos(min(1, abs(sum(a * b for a, b in zip(was, now_is)))))) for was, now_is in zip(keys, keys[1:])]
                     self.assertLess(max(abs(b - a) for a, b in zip(steps, steps[1:])), 17, f"{who} in {outfit}: {data.bones[bone][0]}")
 
-    def test_lindverne_shuts_her_eyes_as_in_her_happy_mood_and_sunbringer_as_sunna(self):
-        """In both outfits. The frames are those of Sunna's clip, read off its two wink shapes. The dance pushes the lower lids up on top of those, which suits Sunna's face; Lindverne's own mood does not."""
+    def test_where_lindvernes_eyes_stay_shut_her_brows_and_mouth_are_as_in_her_happy_mood_and_sunbringers_face_is_sunnas(self):
+        """In both outfits. The frames are those of Sunna's clip, read off its two wink shapes. Sunbringer's face is Sunna's all through. Of Lindverne's the lids are her own (LindvernesEyes
+        below); her brows and her mouth are those of her mood while her eyes stay shut, and Sunna's wherever they are open or shut for a moment only."""
         def part(name):
             return "lids" if name.startswith("Fac_Eye_") else "brows and mouth"
 
@@ -372,7 +373,7 @@ class SunnasDanceInAnotherSize(InHerRoom):
             return {name: max(abs(now_is[name] - was[name]) for was, now_is in zip(film, film[1:] + film[:1])) for name in film[0]}
         stay_shut = [*range(41, 50), *range(281, 320), *range(361, 378)]
         shut_shortly = [163, 210, 468, 548, 579, 713]  # for less than a quarter of a second
-        winks = {249: ("L", "R"), 572: ("R", "L")}  # which eye is shut, and which is not
+        winks = [249, 572]
         open_between = [*range(0, 20), *range(64, 104), 112, 130, *range(144, 154), 188, *range(224, 232), *range(260, 265), *range(336, 350), *range(390, 420), *range(436, 456), *range(480, 524), *range(590, 700), *range(726, 738)]
         for who, (file, _) in self.WHO.items():
             default, sunna = measured.Data(OWN / file), measured.Data(OWN / "Sunna.character")
@@ -386,18 +387,11 @@ class SunnasDanceInAnotherSize(InHerRoom):
                     continue
                 mood = next(clip for clip in data.clips if clip["name"].endswith("_Gal_Happy_Loop"))
                 happy, = faces(data, mood, [mood["frames"] // 2])
-                for frame in stay_shut + shut_shortly:
-                    self.assertLess(furthest(film[frame], happy, ["lids"])[0], 0.03, f"{outfit}, frame {frame}: {furthest(film[frame], happy, ['lids'])}")
                 for frame in stay_shut:
-                    self.assertLess(furthest(film[frame], happy)[0], 0.03, f"{outfit}, frame {frame}: {furthest(film[frame], happy)}")
-                for frame in shut_shortly + list(winks):
+                    self.assertLess(furthest(film[frame], happy, ["brows and mouth"])[0], 0.03, f"{outfit}, frame {frame}: {furthest(film[frame], happy, ['brows and mouth'])}")
+                for frame in shut_shortly + winks + open_between:
                     self.assertLess(furthest(film[frame], sunnas[frame], ["brows and mouth"])[0], 0.03, f"{outfit}, frame {frame}")
-                for frame in open_between:
-                    self.assertLess(furthest(film[frame], sunnas[frame])[0], 0.03, f"{outfit}, frame {frame}: {furthest(film[frame], sunnas[frame])}")
-                for frame, (shut, is_open) in winks.items():
-                    for name in ("LowlidUp", "HalfClose", "MidUp", "Sad", f"{shut}_Wink", f"{shut}_Open"):
-                        self.assertAlmostEqual(film[frame][f"Fac_Eye_{name}"], happy[f"Fac_Eye_{name}"], delta=0.03, msg=f"{outfit}, frame {frame}: {name}")
-                    self.assertLess(film[frame][f"Fac_Eye_{is_open}_Wink"], 0.15)
+                # Nothing of her face goes faster from one frame to the next than the fastest of Sunna's own does.
                 now, before = jumps(film), jumps([{name: face.get(name, 0) for name in film[0]} for face in sunnas])
                 self.assertLessEqual(max(now.values()), max(before.values()), now)
 
@@ -696,6 +690,192 @@ class SunnasDanceInAnotherSize(InHerRoom):
                     seen = [[a - b for a, b in zip(place, hip)] for place, hip in zip(at, hips)]
                     steps = [[b - a for a, b in zip(was, now_is)] for was, now_is in zip(seen, seen[1:])]
                     self.assertLess(max(math.dist(a, b) for a, b in zip(steps, steps[1:])), 0.07, f"{outfit}: {name}")
+
+
+@unittest.skipUnless(all((OWN / name).exists() for name in ("Sunna.character", "Sunbringer.Lindverne.form")), "there is no game data of Lindverne and of Sunna here")
+class LindvernesEyes(InHerRoom):
+    """How Lindverne's lids go in Sunna's dance (docs/adr/0006), in both her outfits: as in her own happy face and her own Happy mood, and not as Sunna's clip has Sunna's."""
+
+    def setUp(self):
+        super().setUp()
+        default = measured.Data(OWN / "Sunbringer.Lindverne.form")
+        self.outfits = {"Default": default, "Moonlit": measured.Data(OWN / "Sunbringer.Lindverne.Moonlit.outfit", default)}
+        self.sunna = measured.Data(OWN / "Sunna.character")
+
+    @staticmethod
+    def clip(data, ends, use=None):
+        return next(clip for clip in data.clips if clip["name"].endswith(ends) and clip["frames"] and use in (None, clip["use"]))
+
+    @staticmethod
+    def faces(data, clip, frames=None):
+        """How much of each shape of her face there is, frame by frame, as the game holds it: from 0 to 1."""
+        return [{name: min(max((data.key(clip, 3, i, frame, 1) or (0,))[0], 0), 1) for i, name in enumerate(data.shapes)} for frame in (range(clip["frames"]) if frames is None else frames)]
+
+    def test_her_lower_lids_are_never_further_up_in_the_dance_than_in_her_own_happy_face(self):
+        """Sunna's clip pushes Sunna's lower lids up all through it, and nearly all the way for eleven of its twelve seconds: the owner saw that on Lindverne's open eyes. Her own
+        happy face has nothing of that shape, and lifts their middle a little. Of what is one shape for both eyes, the dance has no more than her happy face, at any frame, but
+        for what her Happy mood itself shuts and opens her eyes by."""
+        theirs = self.faces(self.sunna, self.clip(self.sunna, "_Dancing01_Loop"))
+        self.assertGreater(min(face["Fac_Eye_LowlidUp"] for face in theirs), 0.5)
+        self.assertGreater(sum(face["Fac_Eye_LowlidUp"] > 0.9 for face in theirs), 650)
+        for outfit, data in self.outfits.items():
+            happy, = self.faces(data, self.clip(data, "_Gal_Facial_Happy", use=4), [0])
+            self.assertEqual((happy["Fac_Eye_LowlidUp"], round(happy["Fac_Eye_MidUp"], 2), happy["Fac_Eye_Sad"], happy["Fac_Eye_HalfClose"]), (0, 0.34, 0, 0))
+            film = self.faces(data, self.clip(data, "_Dancing01_Loop"))
+            for name in ("Fac_Eye_LowlidUp", "Fac_Eye_MidUp", "Fac_Eye_Sad", "Fac_Eye_HalfClose"):
+                most = max((face[name], frame) for frame, face in enumerate(film))
+                self.assertLess(most[0], happy[name] + 0.001, f"{outfit}: {name} at frame {most[1]}")
+            for frame in (100, 440, 650):  # far from where her eyes shut: there she has of them what Sunna has, up to what her happy face has
+                self.assertGreater(theirs[frame]["Fac_Eye_MidUp"], 0.4)
+                self.assertAlmostEqual(film[frame]["Fac_Eye_MidUp"], happy["Fac_Eye_MidUp"], delta=0.001, msg=f"{outfit}, frame {frame}")
+
+    # Read off Sunna's clip: the frames at which neither of her eyes is on its way to be shut or back, nor within the fifth of a second before that and the two fifths after it
+    # that Lindverne's mood takes.
+    OPEN = [*range(0, 15), *range(77, 149), *range(404, 455), *range(494, 523), *range(605, 700)]
+
+    def test_with_her_eyes_open_her_lids_are_sunnas_but_for_what_her_happy_face_has_less_of(self):
+        """Away from where the dance shuts her eyes. Each eye's own two shapes are as in Sunna's clip, frame by frame: also where Sunna lowers her lids by half and does not shut
+        them, at 1.9 and 2.2 s. What is one shape for both eyes is Sunna's too, up to what her happy face has of it; and nothing of her mood's way is there."""
+        theirs = self.faces(self.sunna, self.clip(self.sunna, "_Dancing01_Loop"))
+        self.assertGreater(min(max(theirs[frame][f"Fac_Eye_{eye}_Wink"] for frame in range(107, 137) if frame in self.OPEN) for eye in "LR"), 0.4)
+        for outfit, data in self.outfits.items():
+            happy, = self.faces(data, self.clip(data, "_Gal_Facial_Happy", use=4), [0])
+            film = self.faces(data, self.clip(data, "_Dancing01_Loop"))
+            for frame in self.OPEN:
+                for name in (name for name in data.shapes if name.startswith("Fac_Eye_")):
+                    sunnas = theirs[frame].get(name, 0)
+                    wanted = sunnas if name.startswith(("Fac_Eye_L_", "Fac_Eye_R_")) else min(sunnas, happy[name])
+                    self.assertAlmostEqual(film[frame][name], wanted, delta=0.001, msg=f"{outfit}, frame {frame}: {name}")
+
+    # Read off her own Happy mood, frame by frame at 60 a second. In the clip by which it begins nothing of her eyes moves until frame 13; they are widest at 17, as good as shut at 25,
+    # and rest from 34. In the one by which it ends they are still shut at 12, widest again at 23, and rest from 36.
+    WIDEST, SHUT, RESTS, LEAVES, WIDE_AGAIN, OVER = 17, 25, 34, 12, 23, 36
+    # Read off Sunna's clip: the first and the last frame at which both her eyes are as good as shut, each time. The first four last longer than her mood takes to come to rest.
+    LONG, SHORT = [(37, 52), (161, 172), (279, 322), (359, 379)], [(209, 211), (467, 469), (712, 714)]
+
+    def test_wherever_the_dance_shuts_both_her_eyes_her_lids_go_by_the_frames_of_her_own_happy_mood(self):
+        """They are shut when Sunna's are, and begin to open when Sunna's do. On the way there each frame is one of the clip by which her mood begins, and on the way back one of the clip
+        by which it ends, as fast as there, whatever time Sunna takes. From where her mood has her eyes widest to where it has them widest again, nothing of her lids is there that her mood
+        does not move them by: the straight way from open to shut, which Sunna's clip goes, narrows her eyes to a crescent."""
+        def apart(face, other, lids):
+            return max((abs(face[name] - other[name]), name) for name in lids)
+        for outfit, data in self.outfits.items():
+            first, lasts, last = (self.faces(data, self.clip(data, f"_Gal_Happy_{part}")) for part in ("Start", "Loop", "End"))
+            film = self.faces(data, self.clip(data, "_Dancing01_Loop"))
+            lids = [name for name in data.shapes if name.startswith("Fac_Eye_")]
+            own = {name for name in lids if any(face[name] > 0.001 for face in first + last)}
+            self.assertEqual(own, {f"Fac_Eye_{name}" for name in ("L_Wink", "R_Wink", "L_Open", "R_Open", "Angry", "MidDown", "Close")})
+            self.assertLess(apart(first[13], first[0], lids)[0], 0.001)
+            self.assertGreater(min(first[self.SHUT][f"Fac_Eye_{eye}_Wink"] for eye in "LR"), 0.9)
+            for shut_at, opens_at in self.LONG + self.SHORT:
+                where = f"{outfit}, shut from {shut_at} to {opens_at}"
+                for frame in range(self.WIDEST, self.SHUT + 1):
+                    self.assertLess(apart(film[shut_at + frame - self.SHUT], first[frame], lids)[0], 0.005, f"{where}: frame {frame} of the way there")
+                for frame in range(shut_at + self.WIDEST - self.SHUT, opens_at + self.WIDE_AGAIN - self.LEAVES + 1):
+                    self.assertEqual({name for name in lids if film[frame][name] > 0.001} - own, set(), f"{where}: frame {frame}")
+            for shut_at, opens_at in self.LONG:
+                where = f"{outfit}, shut from {shut_at} to {opens_at}"
+                for frame in range(self.SHUT, self.RESTS + 1):
+                    self.assertLess(apart(film[shut_at + frame - self.SHUT], first[frame], lids)[0], 0.005, f"{where}: frame {frame} as it comes to rest")
+                for frame in range(shut_at + self.RESTS - self.SHUT, opens_at + 1):
+                    self.assertLess(apart(film[frame], lasts[len(lasts) // 2], lids)[0], 0.005, f"{where}: frame {frame}")
+                for frame in range(self.LEAVES, self.WIDE_AGAIN + 1):
+                    self.assertLess(apart(film[opens_at + frame - self.LEAVES], last[frame], lids)[0], 0.005, f"{where}: frame {frame} of the way back")
+            # Shut for a moment only, her mood has not come to rest when Sunna's eyes open again: of the twelfth that her lids go further than they stay, what is left goes on top of the way back.
+            for shut_at, opens_at in self.SHORT:
+                for frame in range(self.LEAVES, self.WIDE_AGAIN + 1):
+                    self.assertLess(apart(film[opens_at + frame - self.LEAVES], last[frame], lids)[0], 0.09, f"{outfit}, shut from {shut_at} to {opens_at}: frame {frame} of the way back")
+                self.assertGreater(max(film[frame]["Fac_Eye_Close"] for frame in range(opens_at, opens_at + 12)), 0.8, outfit)  # the blink that her mood opens them through
+            # From 9.07 s both are shut. The right one stays so until 9.67, while the left opens after 9.2 and is shut again from 9.63: they go there together, and come back together.
+            for frame in range(self.WIDEST, self.SHUT + 1):
+                self.assertLess(apart(film[544 + frame - self.SHUT], first[frame], lids)[0], 0.005, f"{outfit}, shut from 544: frame {frame} of the way there")
+            for frame in (*range(544, 553), *range(578, 581)):
+                self.assertGreater(min(film[frame][f"Fac_Eye_{eye}_Wink"] for eye in "LR"), 0.9, f"{outfit}, frame {frame}")
+            for frame in range(553, 581):
+                self.assertAlmostEqual(film[frame]["Fac_Eye_R_Wink"], lasts[len(lasts) // 2]["Fac_Eye_R_Wink"], delta=0.005, msg=f"{outfit}, frame {frame}")
+            for frame in range(self.LEAVES, self.WIDE_AGAIN + 1):
+                self.assertLess(apart(film[580 + frame - self.LEAVES], last[frame], lids)[0], 0.09, f"{outfit}, shut until 580: frame {frame} of the way back")
+
+    def test_a_wink_is_still_a_wink_and_the_eye_that_stays_open_does_not_blink_with_it(self):
+        """At 4.15 s Sunna winks with her left eye. At 9.2 s she keeps her right one shut while the left opens, and shuts again at 9.6 s. What her mood shuts and opens both eyes by is one
+        shape for both, the blink it opens them through among it, and would shut the other eye as well. So one eye alone goes by its own wink shape, as fast as in her mood."""
+        for outfit, data in self.outfits.items():
+            first, last, film = (self.faces(data, self.clip(data, ends)) for ends in ("_Gal_Happy_Start", "_Gal_Happy_End", "_Dancing01_Loop"))
+            for frame, shut, is_open in ((249, "L", "R"), (565, "R", "L"), (572, "R", "L")):
+                self.assertGreater(film[frame][f"Fac_Eye_{shut}_Wink"], 0.9, f"{outfit}, frame {frame}")
+                self.assertLess(film[frame][f"Fac_Eye_{is_open}_Wink"], 0.15, f"{outfit}, frame {frame}")
+            for frame in (*range(236, 267), *range(553, 578)):  # from where the left eye sets out until both set out again; and while the right is shut and the left is not
+                self.assertEqual(max(film[frame][f"Fac_Eye_{name}"] for name in ("Close", "Angry", "MidDown")), 0, f"{outfit}, frame {frame}")
+            for frame in range(21, self.SHUT + 1):
+                self.assertAlmostEqual(film[248 + frame - self.SHUT]["Fac_Eye_L_Wink"], first[frame]["Fac_Eye_L_Wink"], delta=0.005, msg=f"{outfit}: frame {frame} of the way there")
+            for frame in range(self.LEAVES, self.WIDE_AGAIN + 1):  # shut for a moment only: what her mood had left to settle goes on top, as where both are shut
+                self.assertAlmostEqual(film[252 + frame - self.LEAVES]["Fac_Eye_L_Wink"], last[frame]["Fac_Eye_L_Wink"], delta=0.09, msg=f"{outfit}: frame {frame} of the way back")
+
+    def test_her_happy_face_with_eyes_shut_has_her_lids_as_her_happy_mood_has_them(self):
+        """The face on J, which the owner chose (docs/adr/0002). What her eyes do in it is that of the middle of her Happy mood: no wink shape all the way, and her lower lids not lifted.
+        Her brows and her mouth are her happy face's."""
+        for outfit, data in self.outfits.items():
+            happy, = self.faces(data, self.clip(data, "_Gal_Facial_Happy", use=4), [0])
+            lasts, worn = self.faces(data, self.clip(data, "_Gal_Happy_Loop")), self.faces(data, self.clip(data, "_Gal_Facial_Happy_EyesShut"))
+            self.assertEqual([round(lasts[len(lasts) // 2][name], 2) for name in ("Fac_Eye_L_Wink", "Fac_Eye_R_Wink", "Fac_Eye_MidUp")], [0.92, 0.92, 0])
+            self.assertEqual((round(happy["Fac_Eye_MidUp"], 2), round(happy["Fac_Mth_L_Up"], 2)), (0.34, 1))
+            for face in worn:
+                for name in data.shapes:
+                    as_in = lasts[len(lasts) // 2] if name.startswith("Fac_Eye_") else happy
+                    self.assertAlmostEqual(face[name], as_in[name], delta=0.0005, msg=f"{outfit}: {name}")
+
+    def lids(self, script, frames):
+        """How much of each shape of her eyes is seen in the viewer, at each 60th of a second after a script, once she is Lindverne; and all of the last report."""
+        report = self.after("press F5\nwait 5\n" + script + "".join(f"report {i}.txt\nwait 0.0166667\n" for i in range(frames)))
+        film = [self.report(f"{i}.txt") for i in range(frames)]
+        return [{name.split()[-1]: float(value) for name, value in one.items() if name.startswith("shape ") and "_Face Fac_" in name} for one in film], report
+
+    def test_that_face_comes_as_her_happy_mood_shuts_her_eyes_and_goes_as_it_opens_them(self):
+        """In the viewer, as she stands. With J her lids go as from where the clip by which her mood begins first moves them, frame 13: her eyes are still open after a tenth of a second,
+        and shut after a fifth. Taken off again, or as Y has her idle face come, they go as from frame 12 of the clip by which her mood ends, where they begin to open: through a blink, in
+        two fifths of a second. Before, a face came and went the straight way within a fifth, and her eyes sprang open."""
+        data = self.outfits["Default"]
+        first, last = (self.faces(data, self.clip(data, f"_Gal_Happy_{part}")) for part in ("Start", "End"))
+        eyes = [name for name in data.shapes if name.startswith("Fac_Eye_")]
+        film, _ = self.lids("press J\n", 30)
+        self.assertLess(film[6]["Fac_Eye_L_Wink"], 0.05)
+        self.assertEqual(max(face["Fac_Eye_L_Wink"] > 0.8 for face in film[:12]), False)
+        for frame in range(12, 30):  # from a fifth of a second on all of the face is there
+            as_in = first[min(13 + frame, self.RESTS)]
+            self.assertLess(max(abs(film[frame][name] - as_in[name]) for name in eyes), 0.005, f"frame {frame} after J")
+        for then, face_then in (("press Y\n", "Gal_Facial_Idle"), ("press J\n", "that of the clip")):
+            with self.subTest(then=then):
+                film, at_last = self.lids("press J\nwait 1\n" + then, 40)
+                self.assertTrue(at_last["expression"].endswith(face_then))
+                for frame in range(13):  # until what comes next begins to take her lids over
+                    self.assertLess(max(abs(film[frame][name] - last[self.LEAVES + frame][name]) for name in eyes), 0.005, f"frame {frame} after {then}")
+                self.assertGreater(max(face["Fac_Eye_Close"] for face in film), 0.9)
+                if then == "press Y\n":
+                    for frame in range(13, 40):
+                        self.assertEqual([name for name in eyes if film[frame][name] > last[min(self.LEAVES + frame, self.OVER)][name] + 0.005], [], f"frame {frame} after Y")
+                    self.assertLess(max(film[-1].values()), 0.001)
+
+    def test_from_a_happy_face_to_her_idle_one_nothing_goes_faster_than_as_her_happy_mood_ends(self):
+        """With Y, from the face on J, from her Happy mood on 4 and from a moment of the dance that has her eyes shut for long. Her eyes open through the blink of the clip by
+        which her mood ends, and all of her face takes the two fifths of a second that they take there. No shape goes further in a 60th of a second than that same shape does
+        in that clip. From J the corners of her mouth do, by up to 18 in a hundred: so much wider than her mood's is the smile of her happy face, which has as long to go."""
+        data = self.outfits["Default"]
+        last = self.faces(data, self.clip(data, "_Gal_Happy_End"))
+        fastest = {name: max(abs(now_is[name] - was[name]) for was, now_is in zip(last, last[1:])) for name in data.shapes}
+        self.assertEqual([round(fastest[name], 2) for name in ("Fac_Eye_Close", "Fac_Mth_L_Up", "Fac_Ebr_L_Down")], [0.25, 0.05, 0.09])
+        for happy in ("press J\nwait 1\n", "press 4\nwait 1.5\n", "press 1\nwait 17.4\n"):
+            with self.subTest(happy=happy):
+                film, at_last = self.lids(happy + "press Y\n", 45)
+                self.assertTrue(at_last["expression"].endswith("Gal_Facial_Idle"))
+                self.assertGreater(min(film[0][f"Fac_Eye_{eye}_Wink"] for eye in "LR"), 0.9)
+                for name in film[0]:
+                    wider = max(film[0][name] / last[0][name], 1) if last[0][name] > 0.01 else 1
+                    step = max(abs(now_is[name] - was[name]) for was, now_is in zip(film, film[1:]))
+                    self.assertLess(step, fastest[name] * wider + 0.002, name)
+                    self.assertLess(wider, 1.2, name)
+                self.assertGreater(max(face["Fac_Eye_Close"] for face in film), 0.9)
+                self.assertGreater(film[12]["Fac_Mth_L_Up"], 0.4)  # after a fifth of a second half of her smile is still there
+                self.assertLess(max(film[-1].values()), 0.001)
 
 
 if __name__ == "__main__":
