@@ -347,7 +347,7 @@ static partial class ExtractCharacter
         }
         all = all.OrderBy(c => c.Order).ThenBy(c => c.Group, StringComparer.Ordinal).ThenBy(c => InTurn(c.Name), StringComparer.Ordinal).ThenBy(c => !c.FaceOnly).ToList();
         SayWhatFor(all);
-        AddChosenFace(all, movable.Shapes);
+        AddChosenFace(all, movable, wanted);
         if (movable.LeftOut.Count > 0) Console.WriteLine($"  left out of the clips, as nothing hangs on them: {string.Join(", ", movable.LeftOut)}");
         if (movable.Missed.Count > 0) Console.WriteLine($"  some clips move {movable.Missed.Count} things that the figure does not have, such as those of another outfit");
         return all;
@@ -355,17 +355,36 @@ static partial class ExtractCharacter
 
     // A face that no clip of hers holds, which the owner chose to have (docs/adr/0002-a-happy-face-with-eyes-shut.md): her own happy face,
     // with both of her own wink shapes shut. It is held until it is taken off, and listed after her faces, so that their keys stay.
-    static void AddChosenFace(List<Clip> all, List<Shape> shapes)
+    // Who is to shut her eyes as in a mood of her own (BorrowedFace.cs) has her lids as while that lasts. Her face then comes and goes by two clips, made of the frames by which that
+    // mood shuts her eyes and opens them: the one that ends and is followed by the face, and the one that follows it (src/character.h, "then").
+    static void AddChosenFace(List<Clip> all, Movable figure, string wanted)
     {
-        var happy = all.FirstOrDefault(c => c.Use == Expression && Regex.IsMatch(c.Rest, "^Gal(game)?_Facial_Happy$"));
+        var (happy, shapes) = (HappyFace(all), figure.Shapes);
         if (happy == null || !Winks(shapes).All(wink => wink >= 0)) return;
+        var mood = ShutsBy(wanted, all);
+        var lids = mood == null ? null : LidsOf(mood, all, figure);
         var shut = new Clip
         {
             Name = happy.Name + "_EyesShut", Rest = happy.Rest + "_EyesShut", Plain = "Happy face, eyes shut (chosen, not the game's)", Group = happy.Group,
-            Order = happy.Order, Use = Expression, Button = "Happy, eyes shut", Frames = happy.Frames, Rate = happy.Rate, Length = happy.Length, GoesRound = true,
-            From = happy.From, Made = (tracks, on, _) => WithEyesShut(tracks, on.Shapes), Tracks = WithEyesShut(happy.Tracks, shapes),
+            Order = happy.Order, Use = Expression, Button = "Happy, eyes shut", Frames = happy.Frames, Rate = happy.Rate, Length = happy.Length, GoesRound = true, From = happy.From,
+            Made = (tracks, on, _) => mood == null ? WithEyesShut(tracks, on.Shapes) : WithLids(tracks, on.Shapes, LidsOf(mood, all, on.Movable).Shut),
+            Tracks = mood == null ? WithEyesShut(happy.Tracks, shapes) : WithLids(happy.Tracks, shapes, lids.Shut),
         };
-        all.Insert(all.FindLastIndex(c => c.Use == Expression) + 1, shut);
+        int after = all.FindLastIndex(c => c.Use == Expression) + 1;
+        all.Insert(after, shut);
+        if (mood == null) return;
+
+        // Of the shapes of her eyes that move on that part of the mood's way, the keys.
+        Clip Way(string name, string plain, int from, int to, Func<Lids, float[][]> keys) => new()
+        {
+            Name = $"{shut.Name}_{name}", Rest = $"{shut.Rest}_{name}", Plain = $"Happy face, eyes shut, {plain} (chosen, not the game's)", Group = happy.Group, Order = happy.Order, Use = Expression,
+            Frames = to - from + 1, Rate = lids.Rate, Length = (to - from) / lids.Rate,
+            Made = (_, on, _) => keys(LidsOf(mood, all, on.Movable)) is var own ? Enumerable.Range(0, on.Shapes.Count).Where(i => IsOfEyes(on.Shapes[i]))
+                .Select(i => new Track(3, i, 1, own[i][from..(to + 1)])).Where(track => track.Keys.Max() - track.Keys.Min() > atRest).ToList() : null,
+        };
+        var (comes, goes) = (Way("Start", "as it comes", lids.Begins, lids.Rests, own => own.In), Way("End", "as it goes", lids.Leaves, lids.Over, own => own.Out));
+        (comes.Then, shut.Then) = (shut, goes);
+        all.InsertRange(after + 1, new[] { comes, goes });
     }
 
     static int[] Winks(List<Shape> shapes) => new[] { "Fac_Eye_L_Wink", "Fac_Eye_R_Wink" }.Select(name => shapes.FindIndex(s => s.Name == name)).ToArray();
@@ -375,6 +394,10 @@ static partial class ExtractCharacter
         var winks = Winks(shapes);
         return tracks.Where(t => t.Moves != 6 && !(t.Moves == 3 && winks.Contains(t.Target))).Concat(winks.Select(wink => new Track(3, wink, 1, new[] { 1f }))).ToList();
     }
+
+    // The same face, with so much of each shape of her eyes.
+    static List<Track> WithLids(List<Track> tracks, List<Shape> shapes, float[] lids) => tracks.Where(t => t.Moves != 6 && !(t.Moves == 3 && IsOfEyes(shapes[t.Target])))
+        .Concat(Enumerable.Range(0, shapes.Count).Where(i => IsOfEyes(shapes[i])).Select(i => new Track(3, i, 1, new[] { lids[i] }))).ToList();
 
     // So that a beginning is listed before what it leads to, and a blink after its face.
     static string InTurn(string name) => Regex.Replace(Regex.Replace(name, "_(Start|Loop|End)(?=_|$)", m => m.Value switch { "_Start" => "_1", "_Loop" => "_2", _ => "_3" }),

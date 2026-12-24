@@ -26,11 +26,18 @@ turned about the same axes, so a limb of theirs goes the way hers does.
   two tails. If each piece only went on from the one above, as a short lock does, a cape flew up in a turn and stayed there. It keeps off
   the floor.
 - **Their hands turn less far at the wrist** than Sunna's, as Campus Lead's do.
-- **Lindverne shuts her eyes as in her Happy mood.** Sunna's clip shuts them by the two wink shapes and pushes the lower lids all the way up on top of
-  that. On Lindverne's face the eyes got small and thin, which the owner saw in the first version. In her own Happy mood the game shuts them by the wink shapes
-  alone. So wherever the dance shuts her eyes, her lids are as in the middle of that mood, and where they stay shut so are her brows and her mouth: three
-  times, at 0.7, 5 and 6 seconds. Six times both are shut for less than a quarter of a second, and only the lids are taken from it, or her mouth would
-  twitch. It comes and goes with the lids of the dance. The face is her own data; that it is used in this dance is ours. Sunbringer's face is Sunna's all through.
+- **Lindverne's lids are her own.** Sunna's clip holds Sunna's lower lids up all through it, nearly all the way for eleven of its twelve seconds, and shuts her eyes by the two
+  wink shapes on top of that. On Lindverne's face her shut eyes got small and thin, which the owner saw in the first version; and her open eyes were cut to a half moon from below, and
+  narrowed to a crescent on the way shut, which the owner saw in the second (#53). Her own happy face has nothing of the shape that pushes the lower lids up, and lifts their middle by a
+  third. So of what is one shape for both her eyes she has no more in the dance than in her happy face.
+- **Where the dance shuts both her eyes, they go by the frames of her own Happy mood.** The straight way from open to shut, which Sunna's clip goes, is one that the game does not
+  go on her face. The clip by which her mood begins widens her eyes and shuts them within a fifth of a second, by two shapes of its own on the way. The clip by which it ends turns the
+  smile into a blink and opens that, within two fifths. Her eyes are shut when Sunna's are, and begin to open when Sunna's do; each frame on the way there and back is one of those two
+  clips, as fast as there, whatever time Sunna takes. Shut for a moment only, her mood has not come to rest when they open again: of the twelfth that her lids go further than they stay,
+  what is left goes on top of the way back. Where they stay shut for a quarter of a second or longer, her brows and her mouth are as in the middle of that mood: three times, at
+  0.7, 5 and 6 seconds, and that comes and goes with the lids of Sunna's clip. Six times both are shut for less, and only the lids are her mood's, or her mouth would twitch. All of it is
+  her own data; that it is used in this dance, and when, is ours. Sunbringer's face is Sunna's all through, and so is Campus Lead's: the owner asked this of Lindverne, and the Happy
+  mood of neither shuts her eyes.
 - **Sunbringer's two straps are taken off while she dances.** In the default outfit a chain and a long strap hang from each of the two clasps at her collar. They took the eye off how she
   moves, and her forearms went through them. The game never hides them: that they are gone in this dance, and in no other clip, is the owner's choice. They hang on bones of their own that carry
   nothing else, and the dance has keys that leave the first of these no size. So they shrink into the clasp as the dance begins and grow out of it as it ends, within the third of a second that
@@ -84,8 +91,13 @@ turned about the same axes, so a limb of theirs goes the way hers does.
 
 - Sunbringer has the dance on key 1, which was free. Lindverne's sixth mood, thinking, moves from key 1 to key 2.
 - Campus Lead dances as before, to the byte: for who is as large as Sunna nothing changes. So her toes are bent up as Sunna's are.
-- The lower lids are one shape for both eyes. So when Lindverne winks, the eye that stays open is opened wider than in Sunna's clip.
-- Twice, at 1.9 and 2.2 seconds, the dance lowers her lids by half or less and does not shut them. There they are as in Sunna's clip.
+- What her mood shuts and opens both eyes by is one shape for both, the blink among it. So where one eye alone shuts, at 4.15 seconds and from 9.2 to 9.6, that eye goes by its
+  wink shape, as fast as in her mood, and through the crescent that her mood avoids; the eye that stays open is opened wider than in Sunna's clip.
+- Twice, at 1.9 and 2.2 seconds, the dance lowers her lids by half or less and does not shut them. There the wink shapes are as in Sunna's clip, without her lower lids pushed up.
+- Sunna lowers her lids slowly twice, from 0.25 and from 8.7 seconds, over a third of a second. Lindverne's stay open meanwhile, and shut in the last fifth of a second of it. After a
+  shut of a moment her eyes are open about a tenth of a second later than Sunna's: so long her mood takes to turn the smile into a blink.
+- With her eyes open she has of the smile in Sunna's eyes what her own happy face has, and no more. On Sunbringer the lower lids are twice as far up in the dance as in her happy
+  face, and on Campus Lead about as far as in her own Happy mood.
 - An upper arm that is pressed to her side is still in her: by up to 2.3 cm in her chest and 3.1 cm beside it for Sunbringer in Moonlit, a little less in the default outfit, 1.2 and 2 cm for
   Lindverne. That is mostly at 3.2 and 4.2 seconds, with the arm nearly straight: there the elbow has nowhere to go, and the bones are as far as they go in her clips. In those an upper arm is
   up to 3 to 5 cm in her.

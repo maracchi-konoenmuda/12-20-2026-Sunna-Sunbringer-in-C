@@ -25,7 +25,7 @@ using Newtonsoft.Json.Linq;
 
 static partial class ExtractCharacter
 {
-    const uint Version = 22;
+    const uint Version = 23;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 

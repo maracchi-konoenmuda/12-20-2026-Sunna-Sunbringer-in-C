@@ -24,7 +24,7 @@ using AnimeStudio;
 static partial class ExtractCharacter
 {
     // Who dances, and what stands in the names of her bones where the other's have nothing; whose dance it is, what they are called here, and which clip; and the clip of a mood of
-    // her own that has her eyes shut as they are to be in the dance, or nothing if they are shut as the other's (BorrowedFace.cs); and the bones that have no size in the dance, so that nothing
+    // her own that has her eyes shut as they are to be in the dance and in the face that the owner chose, or nothing if they are shut as the other's (BorrowedFace.cs); and the bones that have no size in the dance, so that nothing
     // of what hangs on them is seen, if any: from Sunbringer's on hang the chain and the strap at each of the clasps at her collar, and nothing else. The clasps hang on the ones above.
     static readonly (string Wanted, string Mark, string Whose, string Called, string Clip, string ShutsAsIn, string TakenOff)[] borrowed =
     {
@@ -50,7 +50,7 @@ static partial class ExtractCharacter
     // Lists it first of all her clips, as her dances are.
     static void AddBorrowed(List<Clip> all, string wanted, Figure figure, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
     {
-        foreach (var (_, mark, whose, called, rest, shutsAsIn, takenOff) in borrowed.Where(x => x.Wanted == wanted))
+        foreach (var (_, mark, whose, called, rest, _, takenOff) in borrowed.Where(x => x.Wanted == wanted))
         {
             Console.WriteLine($"  {called}'s dance for her, which the game has not. From {called}:");
             var name = FigureOf(whose, index);
@@ -60,14 +60,14 @@ static partial class ExtractCharacter
             var clips = FindClips(bundles, index, name, other.Movable, null, whose, $"{Regex.Escape(rest)}|(?:MainCity|MC)_Idle_Loop");
             var (dance, stands) = (clips.Find(c => c.Rest == rest && c.Frames > 0), clips.Find(c => c.Use == Stand));
             if (dance == null || stands == null) throw Wrong($"{called}'s dance, which she is to have, cannot be read");
-            var mood = shutsAsIn == "" ? null : all.Find(c => c.Rest == shutsAsIn && c.Frames > 0) ?? throw Wrong($"she has no {shutsAsIn}, by which she is to shut her eyes in the dance");
+            var mood = ShutsBy(wanted, all);
             var moved = MovedIn(all, figure);
             var hangs = new Dictionary<string, Led>();  // the same in all her outfits that have it, as what her own clips key is
             all.Insert(0, new Clip
             {
                 Name = dance.Name, Rest = dance.Rest, Plain = $"{called}'s dance (chosen, the game has none for her)", Group = dance.Group, Button = $"{called}'s dance", Use = Dance, Order = dance.Order,
                 Frames = dance.Frames, Rate = dance.Rate, Length = dance.Length, GoesRound = dance.GoesRound,
-                Made = (_, on, own) => Carried(dance, stands, other, own, on, mark, mood == null ? null : Read(mood.From[0], on), takenOff, moved, hangs, bundles),
+                Made = (_, on, own) => Carried(dance, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangs, bundles),
             });
         }
     }
@@ -221,8 +221,8 @@ static partial class ExtractCharacter
         Turn(ball, Turned(pose.Round[ball], toesUp), up);
     }
 
-    // The tracks by which one figure does what the other does in the clip. How each stands says how thick their soles are; in the mood, if there is one, her eyes are shut as they are to be.
-    static List<Track> Carried(Clip clip, Clip stands, Figure from, List<Clip> ownClips, Figure to, string mark, Clip mood, string takenOff,
+    // The tracks by which one figure does what the other does in the clip. How each stands says how thick their soles are; her lids are as her own clips have them, if those are given.
+    static List<Track> Carried(Clip clip, Clip stands, Figure from, List<Clip> ownClips, Figure to, string mark, Lids lids, string takenOff,
         HashSet<(int Moves, string Bone)> moved, Dictionary<string, Led> hangs, Bundles bundles)
     {
         var ownStands = ownClips.First(c => c.Use == Stand);
@@ -413,7 +413,7 @@ static partial class ExtractCharacter
             if (shape >= 0) face.Add(track with { Target = shape });
             else if (track.Keys.Max() > .02f) missing.Add(from.Shapes[track.Target].Name);
         }
-        tracks.AddRange(mood == null ? face : ShutAsIn(mood, face, to.Shapes, clip.Frames, clip.Rate));
+        tracks.AddRange(lids == null ? face : ShutAsIn(lids, face, to.Shapes, clip.Frames, clip.Rate));
         tracks.AddRange(clip.Tracks.Where(t => t.Moves > 3));
 
         Console.WriteLine($"  carried over onto {to.Name}: {same.Count(j => j >= 0)} of {same.Length} bones, {tracks.Count(t => t.Moves == 3)} shapes, {ownNames.Count(hangs.ContainsKey)} bones of hers go along, {larger:0.000} times as large, hips {higher * 100:0.0} cm higher than that" +

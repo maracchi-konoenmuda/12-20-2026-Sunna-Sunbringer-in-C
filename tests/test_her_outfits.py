@@ -545,9 +545,10 @@ class LindvernesOutfits(HerOutfits):
     WORKED_OUT = HerOutfits.BY_ITS_CLOTHES
     SPECIALS = COUNTER_CHAIN_ULTIMATE
     FIGHT_LASTS = 0.35, 0.5, 0.6, 1.1, 2.7, 5, 0.3, 0.4
-    NOT_COMPARED = {"Moonlit": (0, 120, 113, 3031)}  # in the dance two of them what holds her hair, and 24 those of her chest and elbows
+    # In the dance two of them what holds her hair, and 24 those of her chest and elbows. The two clips by which her face with eyes shut comes and goes are faces as the others: 113 each.
+    NOT_COMPARED = {"Moonlit": (0, 120, 113, 3257)}
     MOOD = "press 3\n"
-    CLIPS, PARTS, BONES = 130, 5, 130  # there are 138 clips and six parts; and in her still faces and poses all of her hair swings: 113 bones
+    CLIPS, PARTS, BONES = 130, 5, 130  # there are 160 clips and six parts; and in her still faces and poses all of her hair swings: 113 bones
     ENDS = "Ctr_Wis_L_String_C_06", "Ctr_Wis_R_String_C_06"
     EARS = tuple(f"Ctr_Wis_{side}_Ear_0{i}" for side in "LR" for i in (1, 2))
     KNOTS = "Ctr_Wis_F_Knot_01", "Ctr_Wis_B_Knot_01", *(f"Ctr_Wis_{side}_Knot_{which}_01" for side in "LR" for which in "ABC")

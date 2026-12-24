@@ -34,16 +34,16 @@ def changing(into, first):
             clip("fro and to", OTHER, [track(POSITION, 0, *leaves)], 11, goes_round=0, becomes=into, gone_at=0.5)]
 
 
-def night(by_clip=False, **more):
+def night(by_clip=False, faces=(), **more):
     """Another form: green, and white in her outfit Blue, which has a sash too. She has a mood and no dance; what both have is called alike, though as clips
-    they have other names and stand elsewhere in the list. A bell hangs from her lantern."""
+    they have other names and stand elsewhere in the list. A bell hangs from her lantern. More faces come after her own, which is her ninth clip."""
     lists = lists_of(test_driving.walker)
     lantern, down = len(lists["bones"]), (0, -0.3, 0)
     bones = [bone("night root"), bone("night hips", 0, (0, 0.8, 0)), *lists["bones"][2:], bone("lantern", 1, (0.5, 0.2, 0)), bone("bell", lantern, down)]
     clips = list(lists["clips"])
     clips[0] = clip("night stand", STAND, [track(POSITION, 0, (0, 0, 0))], 21, plain="stand")
     clips[7] = clip("night nod, start", MOOD, [track(POSITION, 1, (0, 0.8, 0), (0, 1, 0))], 2, rate=1, goes_round=0, plain="nod, start", button="nod")
-    clips[8:] = [clip("night only", OTHER, [], 2), clip("night face", EXPRESSION, [track(SHAPE, 0, (0.9,))], 2, plain="face"),
+    clips[8:] = [clip("night only", OTHER, [], 2), clip("night face", EXPRESSION, [track(SHAPE, 0, (0.9,))], 2, plain="face"), *faces,
                  *(changing("Somebody", False) if by_clip else [])]
     small = made_up.box((-0.1, -0.1, -0.1), (0.1, 0.1, 0.1))
     lists.update({"bones": bones, "clips": clips, "called": "Night", "cloths": [cloth("bell", [point(lantern), point(lantern, 0, down)], weight=1)],
@@ -223,6 +223,13 @@ class GoingOn(Forms):
         self.assertTrue(self.is_on(there, "Face, with any clip - night face"))
         self.assertEqual(self.after("press R\nwait 1\npress F5\nwait 1\npress F5\nwait 1\n")["expression"], "face")
         self.assertEqual(self.after("press R\nwait 1\npress F5\npress R\npress F5\nwait 1\n")["expression"], "that of the clip")
+
+    def test_an_expression_that_is_still_coming_goes_on_coming_by_her_own_clip(self):
+        """Her face has a clip to come by, in which her smile waits a tenth of a second and is half there after two. The other's was put on a tenth before she came."""
+        coming = clip("night face, coming", EXPRESSION, [track(SHAPE, 0, (0,), (0,), (0.45,), (0.9,))], 4, goes_round=0, then=9, button="")
+        (form, blue), script = night(faces=[coming]), "press R\nwait 0.1\npress F5\n"
+        smiles = [self.after(f"{script}{wait}", forms={"Night": form}, outfits={"Blue": self.day_blue, "Night.Blue": blue})["shape body smile"] for wait in ("", "wait 0.1\n", "wait 0.2\n")]
+        self.assertEqual(smiles, ["0.0000", "0.4500", "0.9000"])
 
     def test_a_form_that_comes_again_does_not_bring_what_was_asked_of_her_before(self):
         report = self.after("press R\npress 1\nwait 1\npress F5\nwait 0.1\npress R\nwait 3\npress F5\n")

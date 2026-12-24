@@ -29,7 +29,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 22, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 23, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
 enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256, MOST_WAYS_OUT = 32, MOST_COMPANIONS = 256 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
@@ -224,7 +224,9 @@ typedef struct ClipHead {
     uint32_t use;
     uint32_t goes_round;  // 1 if at its length it is where it was at 0, and begins again; otherwise it ends there
     int32_t then;         // the clip that comes after it, -1 for none. One that goes round is left for it when she is let go. An expression
-                          // has the same face here as it blinks
+                          // has the same face here as it blinks. But an expression may have three parts, as a mood has: one that ends and has the
+                          // expression after it is the clip that it comes by, and the one after the expression, if it ends, is then the clip that it
+                          // goes by. Of these two the shapes alone count (expression.h)
     uint32_t frames, tracks;  // how many
     float rate;               // frames a second
     float length;             // in seconds; no frame further on than the last one is needed for it

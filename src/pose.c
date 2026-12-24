@@ -91,6 +91,14 @@ void pose_take(const Character *character, const Moment *moment, Pose *pose)
             pose->placed[i].position = from_to(pose->way, pose->placed[i].position);
 }
 
+void pose_take_shapes(const Moment *moment, Pose *pose)
+{
+    const Clip *clip = moment->clip;
+    for (uint32_t i = 0; clip && i < clip->track_count; i++)
+        if (clip->tracks[i].head->moves == TRACK_SHAPE)
+            take_track(&clip->tracks[i], moment->seconds * clip->head->rate, pose);
+}
+
 void pose_see(const Character *character, const Moment *moment, Pose *pose)
 {
     for (uint32_t i = 0; i < character->part_count; i++)
