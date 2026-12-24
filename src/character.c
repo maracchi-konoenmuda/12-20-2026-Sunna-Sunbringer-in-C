@@ -14,7 +14,7 @@ static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 
 static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 556 && sizeof(TrackHead) == 12);
 static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 96 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36 && sizeof(ClothSpring) == 16 &&
               sizeof(ClothSway) == 32);
-static_assert(sizeof(DrivingHead) == 160 && sizeof(Companion) == 200 && sizeof(WayOut) == 128 && sizeof(DrivenHead) == 80 && sizeof(Crossing) == 44);
+static_assert(sizeof(DrivingHead) == 160 && sizeof(Partner) == 200 && sizeof(WayOut) == 128 && sizeof(DrivenHead) == 80 && sizeof(Crossing) == 44);
 
 enum { LARGEST_TEXTURE = 16384 };
 static const float kFarthest = 1000;  // metres; also the most that anything is scaled by
@@ -649,9 +649,9 @@ static bool read_driving(Character *character, Reader *reader)
     const DrivingHead *head = character->driving = take(reader, 1, sizeof *head, "how they are driven");
     if (!head)
         return false;
-    if (!head->clips && !head->crossings && !head->ways_out && !head->companions)
+    if (!head->clips && !head->crossings && !head->ways_out && !head->partners)
         return true;
-    if (!head->clips || head->clips > MOST_DRIVEN || head->ways_out > MOST_WAYS_OUT || head->companions > MOST_COMPANIONS || !good_legs(character, head) || !good_driving(head))
+    if (!head->clips || head->clips > MOST_DRIVEN || head->ways_out > MOST_WAYS_OUT || head->partners > MOST_PARTNERS || !good_legs(character, head) || !good_driving(head))
         return refuse(reader->why, "how they are driven makes no sense.");
     if (!(character->driven = calloc(head->clips, sizeof *character->driven)))
         return refuse(reader->why, "there is no memory for it.");
@@ -673,13 +673,13 @@ static bool read_driving(Character *character, Reader *reader)
     for (uint32_t i = 0; i < head->ways_out; i++)
         if (!good_name(&character->ways_out[i].form) || !good_name(&character->ways_out[i].state))
             return refuse(reader->why, "way out %u leads nowhere.", i);
-    if (!(character->companions = take(reader, head->companions, sizeof *character->companions, "how they are driven")))
+    if (!(character->partners = take(reader, head->partners, sizeof *character->partners, "how they are driven")))
         return false;
-    for (uint32_t i = 0; i < head->companions; i++) {
-        const Companion *companion = &character->companions[i];
-        if (companion->driven >= head->clips || !good_name(&companion->form) || !*companion->clip.text || !good_words(companion->clip.text, WORDS_SIZE) ||
-            !(companion->until > 0 && companion->until <= kFarthest))
-            return refuse(reader->why, "companion %u is nobody, or is never there.", i);
+    for (uint32_t i = 0; i < head->partners; i++) {
+        const Partner *partner = &character->partners[i];
+        if (partner->driven >= head->clips || !good_name(&partner->form) || !*partner->clip.text || !good_words(partner->clip.text, WORDS_SIZE) ||
+            !(partner->until > 0 && partner->until <= kFarthest))
+            return refuse(reader->why, "partner %u is nobody, or is never there.", i);
     }
     return check_crossings(character, reader->why);
 }

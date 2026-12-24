@@ -27,8 +27,8 @@ static partial class ExtractCharacter
     static List<string> AttackWith(string wanted, Dictionary<(string Kind, string Name), List<string>> index) => formsInFights.TryGetValue(wanted, out var form) && !form.IsThird
         ? formsInFights.Where(f => f.Key != wanted && !f.Value.IsThird).Select(f => FigureOf(f.Key, index)).ToList() : new();
 
-    // Who is seen beside a form in a state of hers, by which clip, and for how long: seconds.
-    sealed record Together(string Form, string Clip, float Until);
+    // Who is seen beside a form in a state of hers, by which clip, and for how long: seconds (Partner in src/character.h).
+    sealed record Partner(string Form, string Clip, float Until);
 
     // The third form is called in by a setting of the game (SummonCampusLead), into states of a controller of her own that begin together with these. She is let go as
     // so many frames of them are over, or stays as long as her clip lasts.
@@ -41,7 +41,7 @@ static partial class ExtractCharacter
 
     const string effectsCalledIn = "1845155442.blk";  // where the table of her effects is then (EventTables.cs)
 
-    static IEnumerable<Together> SeenBeside(string wanted, DrivenClip driven, Figure figure, Bundles bundles)
+    static IEnumerable<Partner> SeenBeside(string wanted, DrivenClip driven, Figure figure, Bundles bundles)
     {
         if (!formsInFights.TryGetValue(wanted, out var form) || form.IsThird) yield break;
         var clip = driven.Clip;

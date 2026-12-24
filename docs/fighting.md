@@ -62,7 +62,7 @@ The keys are Sunna's, and play what the form who is there has. In the game most 
 Held, an evade backwards of Sunbringer's becomes `P2_SwitchTo_P1` as frame 24 is passed. One of Lindverne's becomes Campus Lead's run: the game asks that first, and `P1_SwitchTo_P2` only if Campus Lead is out already.
 
 **Who is seen beside her.** In the game all forms stand in one figure, and a clip moves the bones of two of them. Here each has her part of it in her own file, and the attack names who is there as well, by which clip and
-until when: a *companion* (`Companion` in `src/character.h`). She begins where the other stands as the attack begins, and is played by the same time (`somebody.c`); so she is the same paused, slowed down and looked back at,
+until when: a *partner* (`Partner` in `src/character.h`). She begins where the other stands as the attack begins, and is played by the same time (`somebody.c`); so she is the same paused, slowed down and looked back at,
 and what her clip begins hangs on her. A face that the owner picks meanwhile is hers too, if she has one of that name, and with **G** both look at the camera. Campus Lead is called in by a setting of the game into a controller of her own (`calledIn` in `Forms.cs`).
 
 **When each of them is seen.** The game's table hides one of them in some frames (`Zones.cs`). In others it has her dissolve through a grid of points, or come so: the table of effects says when that begins and ends, and a table of

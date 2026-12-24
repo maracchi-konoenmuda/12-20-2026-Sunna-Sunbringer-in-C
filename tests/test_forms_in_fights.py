@@ -17,7 +17,7 @@ STILL = TO_STAND | TO_STAND_HOLDING
 IDLE, RUN, READY, EVADES, STRIKES, DASHES = range(6)
 
 
-def one(called, colour, ways_out=(), by_bone="hand", companions=(), blend=0, start=0.2, strikes_as_the_other=False, there=(1,), strikes_there=(1,), faces=(), **more):
+def one(called, colour, ways_out=(), by_bone="hand", partners=(), blend=0, start=0.2, strikes_as_the_other=False, there=(1,), strikes_there=(1,), faces=(), **more):
     """Of two forms: she evades, strikes and dashes, 1, 0 and 6 m a second. At the third pose of her evade she goes into another form, if a way out says so: while evading is still asked for. In the clip that is only for being
     seen beside another she is a metre to her right, and there tells how much of her is seen in each of its frames; and strikes_there, in each frame of her strike. With any faces
     she has a head too that can look at something, and each of them lifts her brow so many metres."""
@@ -55,7 +55,7 @@ def one(called, colour, ways_out=(), by_bone="hand", companions=(), blend=0, sta
     crossings = [*acts(IDLE), leaves(IDLE, RUN, MOVING), *acts(RUN), leaves(RUN, IDLE, TO_STAND), *acts(READY), leaves(READY, DASHES, MOVING), *out, leaves(EVADES, READY, first=10, exits=1),
                  *acts(STRIKES), leaves(STRIKES, READY, first=10, exits=1), *acts(DASHES), leaves(DASHES, READY, STILL, 5)]
     return character(called, legs, [plain(*colour, 255)], parts=[part("body", *box((-0.15, -0.8, -0.1), (0.15, 0.8, 0.1)), joints=[joint(1)])], clips=clips,
-                     driving=made_up.driving([[2, 3, 4, 5], [6, 7, 8, 9]], driven, crossings, ways_out=ways_out, companions=companions), **more)
+                     driving=made_up.driving([[2, 3, 4, 5], [6, 7, 8, 9]], driven, crossings, ways_out=ways_out, partners=partners), **more)
 
 
 OUT = made_up.way_out("Night", "Dash")
@@ -138,9 +138,9 @@ class BesideAnother(Fighting):
     """She strikes as the other form, and is seen beside herself in it, until 0.7 of the 1 s that takes."""
     script = "hold W\nwait 0.5\nhold X\n"
 
-    def pair(self, companions=(("Somebody", "Somebody follows", 0.7),), **more):
+    def pair(self, partners=(("Somebody", "Somebody follows", 0.7),), **more):
         return {"character": one("Somebody", (255, 0, 0), [STRIKE], **more),
-                "forms": {"Night": one("Night", (0, 255, 0), by_bone="claw", companions=[made_up.companion(STRIKES, *each) for each in companions])}}
+                "forms": {"Night": one("Night", (0, 255, 0), by_bone="claw", partners=[made_up.partner(STRIKES, *each) for each in partners])}}
 
     def seen(self, seconds=1.4, step=0.02, script=None, **more):
         return self.film(script or self.script, seconds, step, **{**self.pair(), "effects": Effects().file(), **more})
@@ -239,7 +239,7 @@ class BesideAnother(Fighting):
             return [("glad", 0.2), ("cross", 0.4)] if called == "Night" else [("glad", 0.3)]
 
         pair = self.pair((("Somebody", "Somebody follows", 1),), start=0, faces=faces("Somebody"))
-        pair["forms"]["Night"] = one("Night", (0, 255, 0), by_bone="claw", faces=faces("Night"), companions=[made_up.companion(STRIKES, "Somebody", "Somebody follows", 1)])
+        pair["forms"]["Night"] = one("Night", (0, 255, 0), by_bone="claw", faces=faces("Night"), partners=[made_up.partner(STRIKES, "Somebody", "Somebody follows", 1)])
 
         def lifts(report, whose=""):
             return numbers(report[f"{whose}bone brow"])[1] - numbers(report[f"{whose}bone head"])[1] - 0.1
@@ -277,10 +277,10 @@ class BesideAnother(Fighting):
 
 
 class Damaged(Fighting):
-    def test_a_companion_that_makes_no_sense_is_told(self):
+    def test_a_partner_that_makes_no_sense_is_told(self):
         for of, form, clip_of_hers, until in ((99, "Night", "x", 1), (STRIKES, "", "x", 1), (STRIKES, "Night", "", 1), (STRIKES, "Night", "x", 0), (STRIKES, "Night", "x", math.nan)):
             with self.subTest(of=of, form=form, clip=clip_of_hers, until=until):
-                self.do("wait 0.1\nreport now.txt\n", character=one("Somebody", (255, 0, 0), companions=[made_up.companion(of, form, clip_of_hers, until)]))
+                self.do("wait 0.1\nreport now.txt\n", character=one("Somebody", (255, 0, 0), partners=[made_up.partner(of, form, clip_of_hers, until)]))
                 self.assertEqual(self.report("now.txt")["game data"], "refused")
 
     def test_a_way_out_that_makes_no_sense_is_told(self):

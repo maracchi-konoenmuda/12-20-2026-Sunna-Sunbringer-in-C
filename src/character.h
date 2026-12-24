@@ -15,7 +15,7 @@
 //     Felt
 //     cloths: ClothHead, ClothPoint..., ClothBody..., ClothSpring..., ClothSway...
 //     GazeSettings
-//     DrivingHead, driven clips: DrivenHead and its marks, Crossing..., WayOut..., Companion...
+//     DrivingHead, driven clips: DrivenHead and its marks, Crossing..., WayOut..., Partner...
 // The character's own file, whose name ends in .character, has the default outfit. Each other one has a file beside it that ends in .outfit
 // (NAME.OUTFIT.outfit) and is of use only together with that: a clip which is in both holds only the tracks that are not in the
 // default outfit's. Whoever loads it has the whole of it again, as if all lay in one file. Such a clip may be of another length than the default outfit's, if that
@@ -30,7 +30,7 @@
 #include <stdint.h>
 
 enum { CHARACTER_VERSION = 23, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
-enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256, MOST_WAYS_OUT = 32, MOST_COMPANIONS = 256 };
+enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256, MOST_WAYS_OUT = 32, MOST_PARTNERS = 256 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
 // How a texture's bytes are to be read, by the numbers Direct3D has for it (DXGI_FORMAT). What is AS_SEEN is sRGB, not light.
@@ -360,7 +360,7 @@ typedef enum Pace {
 typedef struct DrivingHead {
     uint32_t clips, crossings;  // how many; without any clip they cannot be driven
     uint32_t ways_out;          // and into how many states of other forms some of these lead
-    uint32_t companions;        // and how often another form is seen beside them in one of these
+    uint32_t partners;          // and how often another form is seen beside them in one of these
     uint32_t legs[2][4];        // the bones of the left and the right: thigh, calf, foot, ball of the foot, each on the one before
     float quickly[1 + PACES];   // how quickly they come round while they stand or set off, and at each pace: the share of the way to a second,
     float at_most[1 + PACES];   // and no faster than this
@@ -453,12 +453,12 @@ typedef struct WayOut {
 } WayOut;
 
 // Another of their forms is seen beside them while they are in that state of a fight, by a clip of hers that begins as theirs does, and from where they stood then, facing as they did.
-typedef struct Companion {
+typedef struct Partner {
     uint32_t driven;  // in which of the driven clips
     Name form;
     Words clip;
     float until;      // so many seconds of theirs are over
-} Companion;
+} Partner;
 
 // A character in one of their outfits.
 typedef struct Character {
@@ -481,7 +481,7 @@ typedef struct Character {
     Driven *driven;
     const Crossing *crossings;
     const WayOut *ways_out;
-    const Companion *companions;
+    const Partner *partners;
     bool *put_away;    // of each bone, whether a clip of a fight puts away by it what is seen in one alone
     bool *of_cat;      // and whether only the cat in their own model hangs on it,
     bool *of_weapons;  // or only what is seen in a fight alone

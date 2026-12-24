@@ -440,8 +440,8 @@ static partial class ExtractCharacter
         w.Write(clips.Count);
         w.Write(crossings.Count);
         w.Write(others.Count);
-        var together = clips.SelectMany((c, i) => c.Clip.Fights ? SeenBeside(wanted, c, figure, bundles).Select(b => (Number: i, By: b)) : Array.Empty<(int Number, Together By)>()).ToList();
-        w.Write(together.Count);
+        var partners = clips.SelectMany((c, i) => c.Clip.Fights ? SeenBeside(wanted, c, figure, bundles).Select(b => (Number: i, By: b)) : Array.Empty<(int Number, Partner By)>()).ToList();
+        w.Write(partners.Count);
         foreach (int bone in leg) w.Write(bone);
         WriteNumbers(w, numbers.TurnsQuickly);
         WriteNumbers(w, numbers.TurnsAtMost);
@@ -465,14 +465,14 @@ static partial class ExtractCharacter
             WriteName(w, other.Wanted == figure.Of.Wanted ? figure.Of.Called : Words(other.Wanted));
             WriteName(w, other.State);
         }
-        foreach (var (number, by) in together)
+        foreach (var (number, by) in partners)
         {
             w.Write(number);
             WriteName(w, by.Form == figure.Of.Wanted ? figure.Of.Called : Words(by.Form));
             WriteWords(w, by.Clip, NoteSize);
             WriteNumbers(w, by.Until);
         }
-        if (together.Count > 0) Console.WriteLine($"  seen beside her: {string.Join(", ", together.Select(x => $"{Words(x.By.Form)} in {clips[x.Number].Name}"))}");
+        if (partners.Count > 0) Console.WriteLine($"  seen beside her: {string.Join(", ", partners.Select(x => $"{Words(x.By.Form)} in {clips[x.Number].Name}"))}");
         if (others.Count > 0) Console.WriteLine($"  led into other forms: {string.Join(", ", others.Select(o => $"{o.State} of {Words(o.Wanted)}"))}");
         Console.WriteLine($"  driven by {clips.Count} clips, with {crossings.Count} places to leave one for another: walks {SpeedOf("Walk_Loop"):F2}, runs {SpeedOf("Run_Loop"):F2}, sprints {SpeedOf("Sprint"):F2} m/s");
     }

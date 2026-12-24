@@ -6,7 +6,7 @@
 //
 // They may have other forms too (docs/forms.md). Each is a character by herself, with a skeleton, clips and outfits of her own, and is loaded from the first as well. But who is not
 // there does nothing: she comes where they are as they change into her. If the game has a clip for that, whoever was there is still seen leaving in it. And in some attacks another
-// form is there as well, for as long as the game shows her (Companion in character.h).
+// form is there as well, for as long as the game shows her (Partner in character.h).
 #pragma once
 
 #include "after_images.h"

@@ -409,7 +409,7 @@ static void go_together(Somebody *them, Outfit *was, float blend)
     Playing *playing = &them->worn->playing;
     const Character *character = playing->character;
     uint32_t together = playing->is_driven ? playing->entered.count : 0;
-    if (them->leaves && !character->driving->companions)
+    if (them->leaves && !character->driving->partners)
         return;
     bool goes_on = together && together == them->together && !was;
     Outfit *before[MOST_BESIDE + 1] = {}, *with[MOST_BESIDE];
@@ -417,12 +417,12 @@ static void go_together(Somebody *them, Outfit *was, float blend)
     for (; before_count < them->with_count; before_count++)
         before[before_count] = them->with[before_count];
     before[before_count++] = was;
-    for (uint32_t i = 0; together && i < character->driving->companions && count < MOST_BESIDE; i++) {
-        const Companion *companion = &character->companions[i];
-        if (companion->driven != playing->entered.number || playing->driven.round > 1 || playing->driven.seconds >= companion->until)
+    for (uint32_t i = 0; together && i < character->driving->partners && count < MOST_BESIDE; i++) {
+        const Partner *partner = &character->partners[i];
+        if (partner->driven != playing->entered.number || playing->driven.round > 1 || playing->driven.seconds >= partner->until)
             continue;
-        Outfit *other = somebody_form_named(them, companion->form.text);
-        const Clip *clip = other && other->form != them->worn->form && outfit_can_be_worn(other) ? clip_named(&other->character, companion->clip.text) : nullptr;
+        Outfit *other = somebody_form_named(them, partner->form.text);
+        const Clip *clip = other && other->form != them->worn->form && outfit_can_be_worn(other) ? clip_named(&other->character, partner->clip.text) : nullptr;
         bool was_there = false, twice = false;
         for (int k = 0; k < before_count; k++)
             was_there = was_there || before[k] == other;
@@ -479,7 +479,7 @@ void somebody_wait(Somebody *them, int64_t microseconds)
         int64_t left = microseconds - passed, now = after_image_due_in(them, effects_due_in(&them->cat_effects, cat_due_in(&them->cat, playing, left)));
         if (passed > kSettled && left > 2 * kSettled)
             now = left - kSettled;
-        if (playing_has_ways_out(playing) || playing->character->driving->companions)
+        if (playing_has_ways_out(playing) || playing->character->driving->partners)
             now = playing_stays_for(playing, now);  // up to the moment at which one is to be gone
         effects_wait(effects_of(them, them->worn), playing, now);
         wait_together(them, now);
