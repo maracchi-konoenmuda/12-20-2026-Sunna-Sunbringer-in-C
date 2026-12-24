@@ -41,6 +41,8 @@ def one(called, colour, ways_out=(), by_bone="hand", companions=(), blend=0, sta
              clip(f"{called} follows", OTHER, [track(POSITION, 0, *[(1, 0, i / 10) for i in range(11)]), track(WAY, 0, *[(0, 0, i / 10) for i in range(11)]),
                   track(SEEN, 0, *[(share,) for share in there])], 11, fights=1, goes_round=0),
              *(clip(f"{called} {face}", EXPRESSION, [track(POSITION, neck + 5, (0, 0.1 + lifts, 0))], 2, plain=face, button=face) for face, lifts in faces)]
+    if "over" in more:  # an outfit of hers
+        clips = [made_up.worn(one_of_them) for one_of_them in clips]
     kinds = [(STANDS, 0, 20), (GOES, 1, 5), (STANDS, 0, 20), (ACTS, 0, 11), (ACTS, 0, 11), (GOES, 2, 10)]
     names = ["Idle", "Run", "Ready", "Evade", "Strike", "Dash"]
     driven = [made_up.driven(i, kind, pace, [0 if kind == GOES else DOWN] * poses, names[i]) for i, (kind, pace, poses) in enumerate(kinds)]
@@ -286,6 +288,18 @@ class Damaged(Fighting):
             done = self.run_viewer("wait 0.1\nreport now.txt\n", character=one("Somebody", (255, 0, 0), ways))
             self.assertEqual(done.returncode, 0)
             self.assertEqual(self.report("now.txt")["game data"], "refused")
+
+    def test_an_outfit_whose_ways_out_are_not_those_of_the_default_one_is_told_and_passed_over(self):
+        """They are opened in all of her outfits at once. One that leads to nobody would bring the viewer down as she takes it."""
+        default, night = one("Somebody", (255, 0, 0), [OUT]), one("Night", (0, 255, 0), by_bone="claw")
+        for ways, good in (([OUT], True), ([made_up.way_out("Nobody", "Dash")], False), ([made_up.way_out("Night", "Nothing")], False), ([], False), ([OUT, OUT], False)):
+            with self.subTest(ways=[way.replace(b"\0", b" ").split() for way in ways]):
+                blue = one("Somebody", (0, 0, 255), ways, outfit="Blue", over=(default, [range(11), [-1], [], range(7)]))
+                self.do("resize 640 480\npress V\nreport worn.txt\nhold W\nwait 0.5\nhold X\nwait 0.5\nreport now.txt\n", character=default, outfits={"Blue": blue}, forms={"Night": night},
+                        effects=Effects().file())
+                worn, now = self.report("worn.txt"), self.report("now.txt")
+                self.assertEqual((worn["outfit"], now["character"]), ("Blue" if good else "Default", "Night"))
+                self.assertEqual("driven otherwise" in worn.get("card", ""), not good)
 
 
 if __name__ == "__main__":

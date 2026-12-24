@@ -839,13 +839,15 @@ static bool read_what_is_in_default(Character *character, const Character *defau
            (character->clip_in_default = take_in_default(reader, character->clip_count, defaults->clip_count));
 }
 
-// Somebody goes over from one outfit into another while they are driven: so both have to be driven alike.
+// Somebody goes over from one outfit into another while they are driven: so both have to be driven alike. And whoever opens a way out in one opens that of the same number in all.
 static bool check_driven_alike(const Character *character, const Character *defaults, Reason *why)
 {
-    bool good = character->driving->clips == defaults->driving->clips;
+    bool good = character->driving->clips == defaults->driving->clips && character->driving->ways_out == defaults->driving->ways_out;
     for (uint32_t i = 0; good && i < character->driving->clips; i++)
         good = character->driven[i].head->kind == defaults->driven[i].head->kind && character->driven[i].head->pace == defaults->driven[i].head->pace &&
                !strcmp(character->driven[i].head->state.text, defaults->driven[i].head->state.text);
+    for (uint32_t i = 0; good && i < character->driving->ways_out; i++)
+        good = !strcmp(character->ways_out[i].form.text, defaults->ways_out[i].form.text) && !strcmp(character->ways_out[i].state.text, defaults->ways_out[i].state.text);
     return good || refuse(why, "in it they are driven otherwise than in the default outfit.");
 }
 
