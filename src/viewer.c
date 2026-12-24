@@ -145,7 +145,8 @@ static bool is_on(const Viewer *viewer, const Control *control)
     case DO_ACT: {
         Doing doing = playing_doing(viewer->them.seen);
         uint32_t press = act_key_asks(control->key);
-        return doing.answers == press || doing.waits == press;
+        press |= press == PRESS_COUNTER ? PRESS_HEAVY_BLOW : 0;
+        return (doing.answers | doing.waits) & press;
     }
     case DO_CAT:
         return !viewer->them.cat.hidden;
@@ -689,6 +690,13 @@ static void act(Viewer *viewer, Press press)
     playing_press(&viewer->them.worn->playing, press);
 }
 
+// What that key asks of whoever is there now: the counter's, with Shift, is a heavy blow for who can meet one.
+static Press asked_by(const Viewer *viewer, Key key)
+{
+    Press press = act_key_asks(key);
+    return press == PRESS_COUNTER && viewer->shift && driving_answers(&viewer->them.worn->character, PRESS_HEAVY_BLOW) ? PRESS_HEAVY_BLOW : press;
+}
+
 static void do_deed(Viewer *viewer, const Control *control, Key by)
 {
     switch (control->deed) {
@@ -741,7 +749,9 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
     case DO_ACT:
         if (act_key_asks(control->key) == PRESS_EVADE)
             drive_keys_evade(&viewer->drive_keys, by);
-        act(viewer, act_key_asks(control->key));
+        if (act_key_asks(control->key) == PRESS_ATTACK)
+            drive_keys_attack(&viewer->drive_keys, by);
+        act(viewer, asked_by(viewer, control->key));
         drive(viewer);
         break;
     case DO_END_FIGHT:  // a key that is held drives them on from there, as every day
@@ -872,7 +882,7 @@ void viewer_look_away(Viewer *viewer)
 {
     viewer->takes_mouse = viewer->shift = false;
     viewer->drive_keys.down = 0;
-    viewer->drive_keys.evades = KEY_NONE;
+    viewer->drive_keys.evades = viewer->drive_keys.attacks = KEY_NONE;
     drive_if_live(viewer);
     viewer_let_go(viewer);
 }

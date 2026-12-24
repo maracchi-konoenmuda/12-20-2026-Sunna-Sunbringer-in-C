@@ -416,6 +416,54 @@ class Drawn(Seen):
         self.assertEqual(plain.rows, bent.rows)
 
 
+class WornLight(Seen):
+    """A part of the figure that is drawn as an effect is, such as a flag of light on a weapon: a red box above the head, there from the fourth frame of an attack on."""
+    LOW, HIGH = (-0.2, 1.0, -0.1), (0.2, 1.3, 0.1)
+
+    def wearer(self, **more):
+        flag = made_up.part("flag", *made_up.box(self.LOW, self.HIGH), sections=[(0, 36, 0xFFFFFFFF)], joints=[made_up.joint(1)], shown=4)
+        return fighter(parts=[flag], own={3: [made_up.track(made_up.SEEN, 2, *[(max(0, frame - 3) / 6,) for frame in range(10)])]}, **more)
+
+    def effects(self, **more):
+        effects = Effects()
+        effects.wear("flag", effects.box(self.LOW, self.HIGH, colour=RED), effects.material("worn_ps"), **more)
+        return effects
+
+    def red(self, script, effects=None, **more):
+        report, picture = self.after(script, effects or self.effects(), character=self.wearer(), **more)
+        box = picture.box_of(lambda red, green, blue: red > green + 60 and red > blue + 60)
+        return report.get("worn by Somebody"), box
+
+    def test_it_is_seen_in_the_frames_that_the_clip_says_and_as_much_as_it_says(self):
+        self.assertEqual(self.red("press F\nwait 0.2\n"), (None, None))
+        for seconds, shows in ((0.65, "0.500"), (0.95, "1.000")):
+            told, box = self.red(f"press F\nwait {seconds}\n")
+            self.assertEqual(told, f"flag, shows {shows}")
+            self.assertIsNotNone(box, seconds)
+
+    def test_it_goes_with_the_bone_it_hangs_on(self):
+        """In the attack she is taken ahead, and the picture with her; so against the box that hangs there without being light."""
+        _, light = self.red("press F\nwait 0.95\n")
+        boxed = fighter(parts=[made_up.part("flag", *made_up.box(self.LOW, self.HIGH), joints=[made_up.joint(1)], sections=[(0, 36, 1)])], materials=[made_up.material(0), made_up.material(-1, colour=(1, 0, 0, 1))])
+        _, picture = self.after("press F\nwait 0.95\n", Effects(), character=boxed)
+        solid = picture.box_of(lambda red, green, blue: red > green + 60 and red > blue + 60)
+        for one, other in zip(light, solid):
+            self.assertAlmostEqual(one, other, delta=3)
+
+    def test_out_of_a_fight_with_the_effects_off_or_in_another_outfit_there_is_none(self):
+        self.assertEqual(self.red(""), (None, None))
+        self.assertEqual(self.red("press F\nwait 0.9\npress N\n"), (None, None))
+        self.assertEqual(self.red("press F\nwait 0.9\n", self.effects(outfit="Other")), (None, None))
+
+    def test_looked_back_at_it_is_as_it_was(self):
+        """Once the camera, which goes after her by itself, has caught up with her."""
+        self.after("press F\nwait 0.65\npress Space\nwait 3\n", self.effects(), character=self.wearer())
+        live = (self.folder / "seen.png").read_bytes()
+        report, _ = self.after("press F\nwait 0.65\n" + "wait 0.1\n" * 3 + "press Space\n" + "press Comma\n" * 3 + "wait 3\n", self.effects(), character=self.wearer())
+        self.assertEqual(report["worn by Somebody"], "flag, shows 0.500")
+        self.assertEqual((self.folder / "seen.png").read_bytes(), live)
+
+
 class HeldUp(Seen):
     def test_however_long_the_viewer_was_held_up_it_goes_on_at_once(self):
         """As after a day minimised. What came in the last seconds of that is there, and what is long over is not."""
@@ -495,7 +543,7 @@ class Faults(Seen):
             return effects.file()
         moving = 64 + 12 + 176  # in a pass: behind its head, that of its first buffer, and the numbers of that. Kind, place and how many
         for damaged, why in ((with_number("meshes", -4, 24), "mesh 0 makes no sense"), (with_sheet(source={"meshes": (0,)}).file(), "source 0 of effect flash"),
-                             (with_number("passes", 40, 2), "a program that is not there"), (with_number("passes", moving, 11), "a number that is not known"),
+                             (with_number("passes", 40, 2), "a program that is not there"), (with_number("passes", moving, 12), "a number that is not known"),
                              (with_number("passes", moving + 4, 2), "a number that is not known"),
                              (with_number("passes", moving + 4, 116), "a number that is not known"),
                              (with_number("passes", moving + 8, 17), "a number that is not known"),

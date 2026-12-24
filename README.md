@@ -33,10 +33,10 @@ Double-click `Open Sunna.cmd` or `Open Sunbringer.cmd` in the project's folder f
 | **R T Y U I O P J** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking, and happy with her eyes shut. Again, and it is off |
 | **G** | she looks at the camera, whatever she does; again, and she no longer does. Off whenever the viewer starts |
 | **W A S D** | drive her over the stage, as you see her: she runs. **Shift** to sprint, **Ctrl** to walk. Let go, and she comes to stand |
-| **F** | she attacks; again and again, and she goes through her four attacks. Pressed a little too early it waits. Out of an evade or a run it is another attack. Sunbringer and Lindverne have a set of their own each, Campus Lead has one attack ([how](docs/fighting.md)) |
+| **F** | she attacks; again and again, and she goes through her four attacks. Pressed a little too early it waits. Out of an evade or a run it is another attack. Sunbringer and Lindverne have a set of their own each, Campus Lead has one attack; with all three, hold it and Sunbringer's held attack comes. Pressed again and again, it has Lindverne's fourth attack last longer ([how](docs/fighting.md)) |
 | **X** | she evades: backwards, or forwards while she is driven. Sunbringer's forms: hold it, or **Shift**, in an evade forwards and go on with **W A S D**, and Sunbringer dashes for as long as you go, whichever form began it; **F** then attacks out of the dash |
 | **E**, **Z**, **K** | the special attack, the first and the second EX special attack. **K** soon after Sunna's **Z**, and the one leads into the other. Sunbringer and Lindverne change into each other by all three, with both in view; **Z** out of the fourth attack or the counter has Campus Lead help ([how](docs/fighting.md)) |
-| **8** | the counter; Campus Lead has none |
+| **8** | the counter. For Campus Lead it stands for an enemy's blow, which she parries, and with **Shift** held for a heavy one; Sunbringer then strikes back, or after it **F** brings Lindverne's assist follow-up and **E** Sunbringer's |
 | **Q** | the ultimate. Sunbringer and Lindverne have one each, and Campus Lead becomes Lindverne for it. Its beginning, or nearly all of it with those two, is seen through the game's own camera, which cannot be moved; then you look at her from behind |
 | **M** | the chain attack; Campus Lead has none |
 | **9** | the fight is over: she stands as every day, and Sunna's cat goes |
@@ -112,7 +112,7 @@ if it is damaged, a card says that for a while, with the reason. Only a characte
 has. Sunbringer's plays in a space of its own, built of things and effects, with no such picture: so there is none for her.
 Another file is `assets\cats\Sunna.cat` (12 MB), the cat that comes when she calls it ([how](docs/the-cat.md), `src\cat_file.h`). If it is missing or damaged, a card says so,
 and she is seen without any.
-The last file is `assets\characters\Sunna.effects` (214 MB; `Sunbringer.effects`, 420 MB, for all her forms), the effects of her attacks and evades and of her cat ([what is in it](docs/effects.md)). If it is missing or damaged, a card says so,
+The last file is `assets\characters\Sunna.effects` (214 MB; `Sunbringer.effects`, 432 MB, for all her forms), the effects of her attacks and evades and of her cat ([what is in it](docs/effects.md)). If it is missing or damaged, a card says so,
 and she is seen without them. The tool names each effect that is left out, with the reason; a script's report does too.
 All clips that bear the character's name are in it, and Lindverne's third normal attack and its end, whose names are broken in the game (`mistyped` in `Clips.cs`); of those that cannot be played, such as those laid over another in one outfit, only the name and the
 reason. One that is made for one outfit alone can be picked in that. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Of the tool only this goes

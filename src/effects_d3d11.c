@@ -571,6 +571,7 @@ static void draw_pieces(EffectsCard *card, const Canvas *canvas, const EffectsSe
         const EffectMaterial *material = &card->file->materials[piece->material];
         numbers->of[MOVING_SECONDS][0] = piece->seconds;
         numbers->of[MOVING_SHOWS][0] = piece->shows;
+        numbers->of[MOVING_GONE][0] = piece->gone;
         for (uint32_t p = material->first_pass; p < material->first_pass + material->passes; p++) {
             const EffectPass *pass = &card->file->passes[p];
             const CardPass *on_card = &card->passes[p];

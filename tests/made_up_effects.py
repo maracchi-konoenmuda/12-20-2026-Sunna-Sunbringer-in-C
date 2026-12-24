@@ -11,12 +11,12 @@ import tempfile
 import made_up
 from made_up import name
 
-VERSION = 6
+VERSION = 7
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 LIGHT, BENDS = 0, 1  # what a pass does
 ZERO, ONE, SOURCE_ALPHA, REST_OF_ALPHA = 1, 2, 5, 6  # how it is laid over, as Direct3D numbers it
-TO_WHO_LOOKS, TO_PICTURE, SIZE, DEPTH, WAY_UP, SECONDS, SHOWS = 0, 2, 5, 7, 8, 9, 10  # what moves
+TO_WHO_LOOKS, TO_PICTURE, SIZE, DEPTH, WAY_UP, SECONDS, SHOWS, GONE = 0, 2, 5, 7, 8, 9, 10, 11  # what moves
 POINT, BALL, HALF_BALL, CONE, BOX, WHOLE_CONE, EDGE = 100, 0, 2, 4, 5, 8, 12  # where particles are born
 FACING, STRETCHED, LYING, UPRIGHT, AS_MESH, NOT_DRAWN = range(6)
 TO_VIEW, TO_STAGE, WITH_NODE, TO_EYE, ITS_WAY = range(5)
@@ -45,14 +45,14 @@ class Effects:
     def __init__(self, figure="Somebody"):
         self.figure = figure
         self.lists = {kind: [] for kind in ("keys", "colour_keys", "alpha_keys", "textures", "meshes", "programs", "passes", "materials", "nodes", "moves",
-                                            "bursts", "sources", "effects", "clips", "stays", "beginnings", "after_images", "left_out")}
+                                            "bursts", "sources", "effects", "clips", "stays", "beginnings", "after_images", "worn", "left_out")}
 
     def add(self, kind, *things):
         self.lists[kind] += things
         return len(self.lists[kind]) - len(things)
 
     def file(self, version=VERSION):
-        body = struct.pack("<18I", *map(len, self.lists.values())) + b"".join(b"".join(things) for things in self.lists.values())
+        body = struct.pack("<19I", *map(len, self.lists.values())) + b"".join(b"".join(things) for things in self.lists.values())
         return made_up.sealed(body, version, b"EFFECTS!")
 
     # ---- What changes ----
@@ -83,7 +83,7 @@ class Effects:
     def material(self, function="flat_ps", kind=LIGHT, own=SOURCE_ALPHA, there=REST_OF_ALPHA, nearer=4, sides=1, queue=3000, painting=None,
                  called="stuff", hides=0, corners="flat_vs"):
         """Nearer is how its depth is compared: 4 where it is not behind what is there, 0 always. Sides 1 is both."""
-        moving = [(TO_PICTURE, 0, 16), (SHOWS, 64, 1), (SECONDS, 68, 1), (WAY_UP, 72, 1), (DEPTH, 80, 4), (SIZE, 96, 4),
+        moving = [(TO_PICTURE, 0, 16), (SHOWS, 64, 1), (SECONDS, 68, 1), (WAY_UP, 72, 1), (GONE, 76, 1), (DEPTH, 80, 4), (SIZE, 96, 4),
                   (TO_WHO_LOOKS, 112, 16)]
         numbers = struct.pack("<3I", 0, 176, len(moving)) + bytes(176) + b"".join(struct.pack("<3I", *one) for one in moving)
         textures = [(0, 0, -1)] if function in ("far_from_all_ps", "far_by_its_place_ps", "bends_ps") else []
@@ -98,12 +98,12 @@ class Effects:
         packed = struct.pack("<I", len(code)) + code + bytes(-len(code) % 4)
         return self.lists["programs"].index(packed) if packed in self.lists["programs"] else self.add("programs", packed)
 
-    def box(self, low, high):
+    def box(self, low, high, colour=(1, 1, 1, 1)):
         vertices, indices = made_up.box(low, high)
         corners = []
         for vertex in vertices:
             x, y, z, u, v = struct.unpack_from("<5f", vertex)
-            corners.append(struct.pack("<18f", x, y, z, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, u, v, u, v))
+            corners.append(struct.pack("<18f", x, y, z, 0, 0, 1, 1, 0, 0, 1, *colour, u, v, u, v))
         size = [b - a for a, b in zip(low, high)]
         return self.add("meshes", name("box") + struct.pack("<2I3f", len(corners), len(indices), *size) + b"".join(corners) +
                          struct.pack(f"<{len(indices)}I", *indices))
@@ -139,16 +139,21 @@ class Effects:
         packed = name(called, 128)
         return self.lists["clips"].index(packed) if packed in self.lists["clips"] else self.add("clips", packed)
 
-    def begin(self, effect, clip, seconds=0.0, stays=(), from_there=(0, 0, 0), flies=0, slows=0, flight=0, figure=None, on_bone="", on_camera=0, outfit=""):
+    def begin(self, effect, clip, seconds=0.0, stays=(), from_there=(0, 0, 0), flies=0, slows=0, flight=0, figure=None, on_bone="", on_camera=0, outfit="", state="", without_state=0):
         """It begins at that time of the clip, where they stand, on that bone or on the camera; it is let go in any clip that is none of those it stays in,
-        if there are any. Figure is whose clip it is, if not hers; and it may begin in one outfit alone."""
+        if there are any. Figure is whose clip it is, if not hers; and it may begin in one outfit alone, or
+        in one state of several that play the clip, and then also without any."""
         first = self.add("stays", *[struct.pack("<I", self.clip(one)) for one in stays])
-        self.add("beginnings", name(figure or self.figure) + name(outfit) + name(on_bone) + struct.pack("<If2I6f2I", self.clip(clip), seconds, effect, on_camera,
+        self.add("beginnings", name(figure or self.figure) + name(outfit) + name(on_bone) + name(state) + struct.pack("<2If2I6f2I", without_state, self.clip(clip), seconds, effect, on_camera,
                                                                          *from_there, flies, slows, flight, first, len(stays)))
 
     def leave_images(self, clip, start, until, every, lasts, shows, most=10, figure=None):
         """After-images: shows is a list of (share of its life, how much of it there is)."""
         self.add("after_images", name(figure or self.figure) + struct.pack("<I4f3I", self.clip(clip), start, until, every, lasts, most, *self.curve(*shows)))
+
+    def wear(self, part, mesh, *materials, outfit="Default", figure=None):
+        """A part of theirs is drawn with these, one over the other. The mesh has a corner for each of its vertices."""
+        self.add("worn", name(figure or self.figure) + name(outfit) + name(part) + struct.pack("<6I", mesh, len(materials), *materials, *[0] * (4 - len(materials))))
 
     def leave_out(self, what, why):
         self.add("left_out", name(what) + name(why, 128))

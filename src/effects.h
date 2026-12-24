@@ -22,6 +22,7 @@ typedef struct Acts {
     Doing doing;           // without a clip: they are not there
     Spot spot;
     const Matrix *places;  // of their bones, on the stage; null while no effect asks for them
+    const float *parts;    // of each of their parts, how much of it is seen; null where none is that is drawn as an effect is
     uint32_t came;         // another number: they are at another place at once. What has begun stays behind. 0 for who never does that
     float seen;            // how much of them, from 0 to 1, and with them of what hangs on their bones
 } Acts;
@@ -76,6 +77,8 @@ typedef struct Effects {
     uint32_t *hangs;   // and which of these each beginning has; NO_BONE for none
     Past past;
     Shown shown[MOST_AT_ONCE];
+    const Worn *worn;  // which was seen last; null for none,
+    float worn_shows;  // and how much of it
 } Effects;
 
 // Of that character, whose file it is; they can hang on the bones. That there are none is no fault; if they cannot be used that is told in why_not.
@@ -99,7 +102,7 @@ Acts effects_acts(const Playing *playing, const Pose *pose);  // what somebody d
 // Adds what is to be seen of them, looked at from there, as they were while they did this. What a shot has behind them is so many times as large as the game has it.
 void effects_show(Effects *effects, const Acts *acts, const Eye *eye, float larger, EffectsSeen *seen);
 
-// Whether there are any, each that was seen last, and what is left out of them: "name: value" on each line.
+// Whether there are any, each that was seen last, what they wear of that kind, and what is left out of them: "name: value" on each line.
 void effects_report(const Effects *effects, FILE *out);
 void effects_report_whether(const Effects *effects, const char *called, FILE *out);  // only whether there are any, on a line of that name
 void effects_report_shown(const Effects *effects, const char *called, FILE *out);  // only each that was seen last, by that name

@@ -14,19 +14,19 @@
 //     programs: how many bytes, those, and up to 3 more
 //     passes: PassHead, and for its vertex program and then its pixel program: buffers: BufferHead, its bytes, Moving...; then TextureUse...
 //     EffectMaterial..., nodes: Bone..., NodeMove..., Burst..., Source..., Effect...
-//     names of clips: Words...; numbers of those, for Beginning; Beginning..., AfterImages..., LeftOut...
+//     names of clips: Words...; numbers of those, for Beginning; Beginning..., AfterImages..., Worn..., LeftOut...
 // Who changes any of it raises EFFECTS_VERSION, and follows in tools/extract_character/Effects.cs and tests/made_up_effects.py.
 #pragma once
 
 #include "character.h"
 
-enum { EFFECTS_VERSION = 6 };
+enum { EFFECTS_VERSION = 7 };
 enum { MOST_BUFFERS = 8, MOST_TEXTURES_USED = 16, MOST_STREAMS = 16, MOST_MESHES_USED = 4 };  // of one program; of one source
-enum { MOST_AFTER_IMAGES = 10 };
+enum { MOST_AFTER_IMAGES = 10, MOST_LAID_OVER = 4 };
 
 typedef struct EffectsHead {
     uint32_t keys, colour_keys, alpha_keys, textures, meshes, programs, passes, materials, nodes, moves, bursts, sources, effects, clips, stays,
-        beginnings, after_images, left_out;
+        beginnings, after_images, worn, left_out;
 } EffectsHead;
 
 // ---- Numbers and colours that change ----
@@ -132,7 +132,8 @@ typedef enum MovingKind {
     MOVING_PLANES = 8,           // -1, as the upper edge of the picture is its beginning and yet up is up in it; near, far, one over far
     MOVING_SECONDS = 9,          // since the effect began
     MOVING_SHOWS = 10,           // how much of it shows while it comes or goes: from 0 to 1
-    MOVING_KINDS = 11,
+    MOVING_GONE = 11,            // how much is gone of what somebody wears (Worn): from 0 to 1
+    MOVING_KINDS = 12,
 } MovingKind;
 
 typedef struct Moving {
@@ -336,6 +337,8 @@ typedef struct Beginning {
     Name figure;    // whose clip it is
     Name outfit;    // in which alone it begins; empty for any
     Name bone;      // of theirs, on which it hangs; empty: it is where they stand
+    Name state;     // of several that play the same clip, in which alone it begins; empty for any
+    uint32_t without_state;  // 1: and also when they are not driven by the clip, as one that was picked
     uint32_t clip;  // which name
     float seconds;  // of the clip
     uint32_t effect;
@@ -354,6 +357,15 @@ typedef struct AfterImages {
     uint32_t most;        // that there are at a time, up to MOST_AFTER_IMAGES
     Curve shows;          // how much of one there is, while it lasts: from 0 to 1, by the share of that
 } AfterImages;
+
+// A part of a figure that is drawn as an effect is, such as a flag of light on a weapon. Where it is and how much of it is seen says the character's file (PART_AS_EFFECT);
+// the corners of its mesh are that part's vertices, one after the other.
+typedef struct Worn {
+    Name figure, outfit;  // who wears it, and in which outfit
+    Name part;
+    uint32_t mesh;
+    uint32_t materials, material[MOST_LAID_OVER];  // each is laid over the one before
+} Worn;
 
 typedef struct LeftOut {
     Name what;
@@ -381,6 +393,7 @@ typedef struct EffectsFile {
     const uint32_t *stays;
     const Beginning *beginnings;
     const AfterImages *after_images;
+    const Worn *worn;
     const LeftOut *left_out;
 } EffectsFile;
 

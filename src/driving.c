@@ -10,6 +10,11 @@
 static const float kLetsGo = 0.06f;
 
 static const float kFadeInPassing = 0.3f;  // seconds over which what was seen as they were first asked goes away
+// A key to attack that is down for less than this is only pressed: ours, as the game's was not found. Its shortest attack that is left by a key that is kept down lasts longer.
+static const float kHolds = 0.25f;
+// And so long after it was pressed they still count as pressing it again and again: the game's own (ClickingModifier).
+static const float kMashes = 0.25f;
+
 static const float kMoment = 1 / 60.0f;    // by which it is found out how fast something goes
 static const float kCarries = 0.05f;    // seconds in which they get most of the way from turning about one foot to turning about the other
 static const float kLandsSoon = 0.07f;   // seconds before a foot comes down in which it is seen to where
@@ -112,7 +117,7 @@ static Moment moment_of(const Gait *gait, float seconds)
     float length = end_of(gait);
     if (gait->clip->head->goes_round)
         seconds = seconds < 0 ? seconds + length : seconds >= length ? seconds - length : seconds;
-    return (Moment){gait->clip, between(0, seconds, length), 1};
+    return (Moment){gait->clip, between(0, seconds, length), 1, gait->driven};
 }
 
 // How they are at that moment, over the middle of the stage and facing the front.
@@ -159,7 +164,7 @@ static bool turns_foot(Driving *driving, const Gait *gait, int side)
     for (uint32_t pose = 0; pose < gait->driven->head->poses; pose++) {
         bool down = gait->driven->marks[pose] >> side & 1;
         if (down) {
-            pose_take(character, &(Moment){gait->clip, between(0, (float)pose / gait->clip->head->rate, end_of(gait)), 1}, &driving->now);
+            pose_take(character, &(Moment){.clip = gait->clip, .seconds = between(0, (float)pose / gait->clip->head->rate, end_of(gait))}, &driving->now);
             float now = feet_lies(character, &driving->now, side);
             came_down = was_down ? came_down : now;
             furthest = fmaxf(furthest, fabsf(way_round(now - came_down)));
@@ -459,6 +464,15 @@ bool driving_has_state(const Character *character, const char *state)
     return false;
 }
 
+// What waits once they have gone over for that key, or for none. One that is held can lead on while another waits: that one is not answered by it.
+static uint32_t still_waits(uint32_t pressed, uint32_t answered) { return pressed == answered ? 0 : pressed; }
+
+// The same as it is for who comes in: a heavy blow, if they can meet none, is what its key asks for without Shift.
+static uint32_t waits_for(const Character *character, uint32_t waits)
+{
+    return waits == PRESS_HEAVY_BLOW && !driving_answers(character, PRESS_HEAVY_BLOW) ? PRESS_COUNTER : waits;
+}
+
 bool driving_come_in(Driving *driving, const DrivingState *was, const char *called, float start, float later, Press answers, DrivingState *state)
 {
     const Character *character = &driving->character;
@@ -467,7 +481,7 @@ bool driving_come_in(Driving *driving, const DrivingState *was, const char *call
         return false;
     memset(state, 0, driving_state_size(character));
     *state = (DrivingState){.asked = was->asked, .let_go = was->let_go, .now = (uint32_t)(gait - driving->gaits), .seconds = start - later, .round = 1, .entered = 1, .from_start = start,
-        .spot = was->spot, .acts = was->asked.way, .pressed = answers ? 0 : was->pressed, .answers = answers, .since = -later, .from = -1, .passing = kFadeInPassing};
+        .spot = was->spot, .acts = was->asked.way, .pressed = waits_for(character, still_waits(was->pressed, answers)), .answers = answers, .attack_held = was->attack_held, .mashes = was->mashes, .since = -later, .from = -1, .passing = kFadeInPassing};
     Vector way = turned(turn_about_up(state->spot.turned), goes(gait, start - later, start));
     state->spot.x -= way.x;
     state->spot.z -= way.z;
@@ -479,6 +493,11 @@ bool driving_come_in(Driving *driving, const DrivingState *was, const char *call
 
 void driving_ask(DrivingState *state, Asked asked)
 {
+    if (state->asked.holds_attack != asked.holds_attack) {
+        state->attack_held = 0;
+        state->wish = 0;  // so that a crossing is chosen anew
+    }
+    state->asked.holds_attack = asked.holds_attack;
     state->asked.holds = asked.holds;
     if (asked.goes) {
         state->asked = asked;
@@ -490,6 +509,8 @@ void driving_ask(DrivingState *state, Asked asked)
 void driving_press(DrivingState *state, Press press)
 {
     state->pressed = press;
+    if (press == PRESS_ATTACK)
+        state->mashes = kMashes;
     state->wish = 0;  // so that a crossing is chosen anew
 }
 
@@ -516,7 +537,7 @@ static bool can(const Driving *driving, const DrivingState *state, uint32_t wish
     uint32_t pose = pose_at(gait, state->seconds);
     for (uint32_t i = 0; i < gait->count; i++) {
         const Crossing *crossing = &driving->character.crossings[gait->first + i];
-        if (crossing->when & wish && !crossing->pressed && crossing->first <= pose && pose <= crossing->last)
+        if (crossing->when & wish && !crossing->pressed && !crossing->only && crossing->first <= pose && pose <= crossing->last)
             return true;
     }
     return false;
@@ -571,7 +592,13 @@ static void choose(const Driving *driving, uint32_t wish, DrivingState *state)
         uint32_t clips = driving->character.driving->clips;
         if (crossing->to >= clips && !(driving->open >> (crossing->to - clips) & 1))
             continue;
+        if (crossing->only & ONLY_HOLDING_ATTACK && !state->asked.holds_attack)
+            continue;
         float earliest = state->seconds + fmaxf((float)crossing->played / rate - state->since, 0);
+        if (crossing->only & ONLY_HOLDING_ATTACK)
+            earliest = fmaxf(earliest, state->seconds + kHolds - state->attack_held);
+        if (crossing->only & ONLY_NOT_MASHING)
+            earliest = fmaxf(earliest, state->seconds + state->mashes);
         for (int round = 0; round < rounds; round++) {
             float from = (float)crossing->first / rate + (float)round * length, to = (float)(crossing->last + 1) / rate + (float)round * length;
             float at = crossing->exits ? from : fmaxf(from, earliest);
@@ -596,6 +623,8 @@ float driving_due_in(const Driving *driving, DrivingState *state)
         choose(driving, wish, state);
     return state->wish ? fmaxf(state->due - state->seconds, 0) : INFINITY;
 }
+
+Press driving_answered_by(const Crossing *crossing) { return crossing->only & ONLY_HOLDING_ATTACK ? PRESS_ATTACK : crossing->pressed; }
 
 const Crossing *driving_crossing(const Driving *driving, const DrivingState *state) { return &driving->character.crossings[state->crossing]; }
 
@@ -666,10 +695,9 @@ void driving_cross(Driving *driving, const Crossing *crossing, const Swing *swin
     state->now = crossing->to;
     state->seconds = state->from_start = seconds;
     state->entered++;
-    state->answers = crossing->pressed;
+    state->answers = driving_answered_by(crossing);
     state->acts = state->asked.way;
-    if (crossing->pressed)
-        state->pressed = 0;
+    state->pressed = still_waits(state->pressed, state->answers);
     state->round = 1;
     state->wish = 0;
     if (to->driven->head->kind == DRIVEN_TURNS_BACK)
@@ -832,6 +860,9 @@ void driving_pass(Driving *driving, float seconds, DrivingState *state)
     }
     state->since += seconds;
     state->passing += seconds;
+    state->mashes = fmaxf(state->mashes - seconds, 0);
+    if (state->asked.holds_attack)
+        state->attack_held += seconds;
     if (!state->asked.goes)
         state->let_go += seconds;
     hold_feet(driving, seconds, state);
@@ -860,7 +891,7 @@ bool driving_is_cut_short(const DrivingState *state) { return state->from < 0 &&
 Moment driving_moment(const Driving *driving, const DrivingState *state)
 {
     const Gait *gait = &driving->gaits[state->now];
-    return (Moment){gait->clip, between(0, state->seconds, end_of(gait)), state->round};
+    return (Moment){gait->clip, between(0, state->seconds, end_of(gait)), state->round, gait->driven};
 }
 
 // ---- In another outfit ----

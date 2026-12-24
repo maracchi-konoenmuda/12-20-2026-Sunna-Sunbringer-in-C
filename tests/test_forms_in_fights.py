@@ -1,5 +1,6 @@
 """Attacks and evades by key that lead from one form of somebody into another, with made-up characters: a crossing of the one names the other and the state in which she is then."""
 
+import itertools
 import math
 import struct
 import unittest
@@ -8,7 +9,7 @@ import made_up
 from made_up import EXPRESSION, OTHER, POSITION, SEEN, WAY, box, character, clip, joint, part, plain, track
 from made_up_effects import Effects
 from test_driving import ALL, DOWN, GOES, STANDS, TO_STAND
-from test_fighting import ACTS, ATTACK, EVADE, Fighting
+from test_fighting import ACTS, ATTACK, COUNTER, EVADE, HEAVY_BLOW, SPECIAL, Fighting
 from test_fighting import MOVING as TO_GO
 
 TO_STAND_HOLDING, TO_SPRINT = 128, 8
@@ -17,10 +18,11 @@ STILL = TO_STAND | TO_STAND_HOLDING
 IDLE, RUN, READY, EVADES, STRIKES, DASHES = range(6)
 
 
-def one(called, colour, ways_out=(), by_bone="hand", partners=(), blend=0, start=0.2, strikes_as_the_other=False, there=(1,), strikes_there=(1,), faces=(), **more):
+def one(called, colour, ways_out=(), by_bone="hand", partners=(), blend=0, start=0.2, strikes_as_the_other=False, there=(1,), strikes_there=(1,), faces=(), ways=(), **more):
     """Of two forms: she evades, strikes and dashes, 1, 0 and 6 m a second. At the third pose of her evade she goes into another form, if a way out says so: while evading is still asked for. In the clip that is only for being
     seen beside another she is a metre to her right, and there tells how much of her is seen in each of its frames; and strikes_there, in each frame of her strike. With any faces
-    she has a head too that can look at something, and each of them lifts her brow so many metres."""
+    she has a head too that can look at something, and each of them lifts her brow so many metres. There may be more
+    ways from one clip into another, which are tried first."""
     legs = [made_up.bone("root"), made_up.bone("hips", 0, (0, 0.8, 0))]
     for side in (-0.1, 0.1):
         at = len(legs)
@@ -54,6 +56,7 @@ def one(called, colour, ways_out=(), by_bone="hand", partners=(), blend=0, start
     out = [leaves(EVADES, len(kinds) + i, TO_SPRINT | TO_STAND_HOLDING, 3, exits=1, start=start, blend=blend) for i in range(len(ways_out))]
     crossings = [*acts(IDLE), leaves(IDLE, RUN, MOVING), *acts(RUN), leaves(RUN, IDLE, TO_STAND), *acts(READY), leaves(READY, DASHES, MOVING), *out, leaves(EVADES, READY, first=10, exits=1),
                  *acts(STRIKES), leaves(STRIKES, READY, first=10, exits=1), *acts(DASHES), leaves(DASHES, READY, STILL, 5)]
+    crossings = sorted([*(made_up.crossing(**way) for way in ways), *crossings], key=lambda each: struct.unpack_from("<I", each))
     return character(called, legs, [plain(*colour, 255)], parts=[part("body", *box((-0.15, -0.8, -0.1), (0.15, 0.8, 0.1)), joints=[joint(1)])], clips=clips,
                      driving=made_up.driving([[2, 3, 4, 5], [6, 7, 8, 9]], driven, crossings, ways_out=ways_out, partners=partners), **more)
 
@@ -94,6 +97,36 @@ class IntoAnotherForm(Fighting):
         script = "hold W\nwait 0.5\npress F\n"
         self.assertEqual(self.in_turn(self.seen(script, character=day, forms={"Night": night}), "character"), ["Somebody", "Night"])
         self.assertEqual(self.in_turn(self.seen(script + "wait 0.3\npress F\n", character=day, forms={"Night": night}), "character"), ["Night", "Somebody"])
+
+    def test_another_key_that_waits_as_a_held_one_leads_into_her_is_answered_by_her(self):
+        """Her strike leads into the other's from its seventh pose on while the key is kept down; the evade that was asked for before that comes there, from the third pose on. The key that is held does not wait there itself."""
+        day = one("Somebody", (255, 0, 0), [STRIKE], ways=[dict(of_driven=STRIKES, at=6, last=9, when=ALL | TO_STAND_HOLDING, to=6, only=1), dict(of_driven=STRIKES, at=9, when=ALL, to=EVADES, pressed=SPECIAL)])
+        night = one("Night", (0, 255, 0), by_bone="claw", ways=[dict(of_driven=STRIKES, at=2, last=9, when=ALL, to=EVADES, pressed=SPECIAL)])
+        for waits, expected in (("press E\n", ["Somebody strikes", "Night strikes", "Night evades"]), ("", ["Somebody strikes", "Night strikes"])):
+            with self.subTest(waits=waits):
+                self.assertEqual(self.in_turn(self.seen(f"hold F\nwait 0.3\n{waits}", 0.9, character=day, forms={"Night": night})), expected)
+
+    def test_a_heavy_blow_that_waits_as_she_comes_in_counts_as_the_counter_unless_she_meets_heavy_ones_too(self):
+        """Both keys have the one strike, which leads into the other's at its seventh pose; and there the key that was pressed again meanwhile leads on, from the sixth pose on."""
+        def there(*pressed):
+            return one("Night", (0, 255, 0), by_bone="claw", ways=[dict(of_driven=STRIKES, at=5, last=9, when=ALL | TO_STAND_HOLDING, to=to, pressed=key) for key, to in pressed])
+
+        day = one("Somebody", (255, 0, 0), [STRIKE], ways=[*(dict(of_driven=IDLE, at=0, last=19, when=ALL | TO_STAND_HOLDING, to=STRIKES, pressed=key) for key in (COUNTER, HEAVY_BLOW)),
+                                                          dict(of_driven=STRIKES, at=6, when=ALL | TO_STAND_HOLDING, to=6, exits=1)])
+        both_strikes, only, both = ["Somebody strikes", "Night strikes"], there((COUNTER, EVADES)), there((COUNTER, EVADES), (HEAVY_BLOW, DASHES))
+        for shift, night, then in (("", only, "Night evades"), ("hold Shift\nwait 0.02\n", only, "Night evades"), ("hold Shift\nwait 0.02\n", both, "Night dashes")):
+            with self.subTest(shift=shift, then=then):
+                pair = {"character": day, "forms": {"Night": night}, "effects": Effects().file()}
+                script = f"resize 800 700\n{shift}press 8\nwait 0.3\npress 8\nlet go Shift\n"
+                counter = "button Fight - Counter"
+                later = self.after(script + "hold W\nwait 3\n", "800 700", **pair)  # going on, she is still driven, and nothing that waits is forgotten
+                self.assertRegex(later[counter], "key 8, on$" if later["clip"] == "Night dashes" and night is both else "key 8, off$")  # that dash is what the key asked for
+                self.do(script + "".join(f"wait 0.02\nreport {i}.txt\n" for i in range(60)) + "press Space\n" + "".join(f"report back {i}.txt\npress Comma\n" for i in reversed(range(60))), **pair)
+                live, back = ([self.report(f"{name}{i}.txt") for i in range(60)] for name in ("", "back "))
+                self.assertEqual(self.in_turn(live)[:3], [*both_strikes, then])
+                self.assertEqual([(report["clip"], report[counter]) for report in back], [(report["clip"], report[counter]) for report in live])
+                while_waiting = [report[counter] for report in live if report["clip"] in both_strikes]
+                self.assertTrue(all(says.endswith("key 8, on") for says in while_waiting), while_waiting)
 
     def test_shift_holds_it_as_well(self):
         self.assertEqual(self.in_turn(self.seen("hold Shift\nhold W\nwait 0.5\npress X\n"), "character"), ["Somebody", "Night"])
@@ -222,6 +255,27 @@ class BesideAnother(Fighting):
         alone = self.seen(**self.pair(who[2:]))
         self.assertFalse([report for report in alone if "beside 1" in report])
 
+    def test_she_can_come_in_the_midst_of_it_by_a_clip_that_began_later_and_beside_where_the_other_stood(self):
+        """From half a second on, by a clip that began at three tenths, two metres to the right and one behind."""
+        film = [report for report in self.seen(**self.pair((("Somebody", "Somebody follows", 0.9, 0.5, 0.3, 2, -1),))) if report["character"] == "Night"]
+        beside = [report for report in film if "beside 1" in report]
+        moments = [float(report["moment"].split()[0]) for report in beside]
+        self.assertAlmostEqual(moments[0], 0.5, delta=0.021)
+        self.assertAlmostEqual(moments[-1], 0.9, delta=0.021)
+        faces = math.radians(float(film[0]["facing"].split()[0]))
+        for report, moment in zip(beside, moments):
+            x, z = numbers(report["place"])
+            into = numbers(report["beside 1 is at"].split()[0])[0]
+            self.assertAlmostEqual(into, moment - 0.3, delta=0.0002)
+            is_x, _, is_z = numbers(report["beside 1 bone root"])
+            self.assertLess(math.dist((is_x, is_z), (x + math.cos(faces) * 3 + math.sin(faces) * (into - 1), z - math.sin(faces) * 3 + math.cos(faces) * (into - 1))), 0.04)  # which way she faces is told in whole degrees
+
+    def test_she_can_go_over_from_one_clip_into_another_in_the_midst_of_it(self):
+        film = self.seen(**self.pair((("Somebody", "Somebody follows", 0.5), ("Somebody", "Somebody strikes", 0.8, 0.5, 0.5))))
+        self.assertEqual([name for name, _ in itertools.groupby(report.get("beside 1 plays") for report in film if report["character"] == "Night")], ["Somebody follows", "Somebody strikes", None])
+        later = next(report for report in film if report.get("beside 1 plays") == "Somebody strikes")
+        self.assertLess(numbers(later["beside 1 is at"].split()[0])[0], 0.021)
+
     def test_it_is_the_same_at_any_rate_slowed_down_and_looked_back_at(self):
         what = ("beside 1", "beside 1 plays", "beside 1 is at", "beside 1 bone root", "beside 1 bone hand")
         at_once = self.after(self.script + "wait 0.6\n", **self.pair(blend=0.2))
@@ -278,9 +332,10 @@ class BesideAnother(Fighting):
 
 class Damaged(Fighting):
     def test_a_partner_that_makes_no_sense_is_told(self):
-        for of, form, clip_of_hers, until in ((99, "Night", "x", 1), (STRIKES, "", "x", 1), (STRIKES, "Night", "", 1), (STRIKES, "Night", "x", 0), (STRIKES, "Night", "x", math.nan)):
+        for of, form, clip_of_hers, until in ((99, "Night", "x", 1), (STRIKES, "", "x", 1), (STRIKES, "Night", "", 1), (STRIKES, "Night", "x", 0), (STRIKES, "Night", "x", math.nan),
+                                                 *((STRIKES, "Night", "x", (1, *rest)) for rest in ((1,), (-1,), (0.5, 0.6), (0.5, -1), (0.5, 0.5, math.nan)))):
             with self.subTest(of=of, form=form, clip=clip_of_hers, until=until):
-                self.do("wait 0.1\nreport now.txt\n", character=one("Somebody", (255, 0, 0), partners=[made_up.partner(of, form, clip_of_hers, until)]))
+                self.do("wait 0.1\nreport now.txt\n", character=one("Somebody", (255, 0, 0), partners=[made_up.partner(of, form, clip_of_hers, *(until if isinstance(until, tuple) else (until,)))]))
                 self.assertEqual(self.report("now.txt")["game data"], "refused")
 
     def test_a_way_out_that_makes_no_sense_is_told(self):

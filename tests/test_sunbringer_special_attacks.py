@@ -2,6 +2,7 @@
 it: which state follows which and from which frame on, who of them is seen in which frames, when the game's camera is looked through, and at which frames effects begin. Only who has
 them can run these."""
 
+import itertools
 import math
 import re
 import unittest
@@ -26,7 +27,7 @@ BY_KEY = {
         "8": (L, [("Attack_Counter_01", 145), ("Attack_Counter_01_End", 151), ("Idle", None)]),
         "Q": (L, [("SwitchIn_Attack_Ex_P2_Start", 180), ("SwitchIn_Attack_Ex_P2", 180), ("SwitchIn_Attack_Ex_P2_End", 218), ("Idle", None)]),
         "M": (L, [("SwitchIn_Attack_P1", 166), ("SwitchIn_Attack_P1_End", 284), ("Idle", None)])}}
-# The third form has neither counter nor chain attack; by the other keys Sunbringer takes over from her as from Lindverne, and the ultimate is Lindverne's.
+# The third form has no chain attack, and by the key of the counter she meets a blow (test_sunbringer_further_moves.py); by the other keys Sunbringer takes over from her as from Lindverne, and the ultimate is Lindverne's.
 BY_KEY[C] = {key: BY_KEY[L][key] for key in "EZKQ"}
 STRONGER = {S: (L, "Attack_P2_SwitchTo_P1_01_Enhance", 158), L: (S, "Attack_P1_SwitchTo_P2_01_Enhance", 140)}  # Z out of the counter
 # Who is seen in some frames of each state: by the table of what is hidden, and by the curves with which the game has each of them dissolve or come.
@@ -34,10 +35,10 @@ SEEN = {
     "P2_SwitchTo_P1": {4: {S}, 10: {S, L}, 20: {L}, 200: {L}}, "P1_SwitchTo_P2": {4: {L}, 10: {S, L}, 20: {S}, 200: {S}},
     "Attack_P2_SwitchTo_P1_01": {20: {S}, 47: {S, L}, 60: {L}, 140: {L}}, "Attack_P2_SwitchTo_P1_01_End": {60: {L}},
     "Attack_P2_SwitchTo_P1_01_Enhance": {20: {S, C}, 46: {C}, 60: {L}, 140: {L}},
-    "Attack_P2_SwitchTo_P1_02": {3: {S}, 30: {S, L}, 60: {L}, 200: {L}}, "Attack_P2_SwitchTo_P1_02_End": {60: {L}},
+    "Attack_P2_SwitchTo_P1_02": {3: {S}, 30: {S, L}, 60: {L}, 145: {L}, 150: {S, L, C}, 160: {S, L, C}, 176: {L}, 200: {L}}, "Attack_P2_SwitchTo_P1_02_End": {60: {L}},
     "Attack_P1_SwitchTo_P2_01": {10: {L}, 18: {S, L}, 26: {L}, 45: {S}, 130: {S}}, "Attack_P1_SwitchTo_P2_01_End": {60: {S}},
     "Attack_P1_SwitchTo_P2_01_Enhance": {10: {L, C}, 26: {L}, 45: {S}, 130: {S}},
-    "Attack_P1_SwitchTo_P2_02": {2: {L}, 20: {S, L}, 60: {S}, 103: {S, L}, 117: {L}, 130: {S}, 220: {S}}, "Attack_P1_SwitchTo_P2_02_End": {60: {S}},
+    "Attack_P1_SwitchTo_P2_02": {2: {L}, 20: {S, L}, 60: {S}, 103: {S, L}, 117: {L}, 130: {S}, 135: {S, L, C}, 160: {S, L, C}, 190: {S, L, C}, 201: {S}, 220: {S}}, "Attack_P1_SwitchTo_P2_02_End": {60: {S}},
     "SwitchIn_Attack": {5: {S, L}, 35: {L}, 60: {S, L}, 110: {S}}, "SwitchIn_Attack_End": {60: {S}},
     "SwitchIn_Attack_P1": {5: {S, L}, 35: {L}, 60: {S, L}, 110: {L}}, "SwitchIn_Attack_P1_End": {60: {L}},
     "SwitchIn_Attack_Ex_Start": {3: {S}, 9: {S, C}, 20: {S, C}, 30: {S}, 60: {S, L, C}, 100: {S}}, "SwitchIn_Attack_Ex": {5: {S}, 230: {S}}, "SwitchIn_Attack_Ex_End": {60: {S}},
@@ -48,7 +49,7 @@ CAMERA = {"Attack_P1_SwitchTo_P2_02": 105, "SwitchIn_Attack_Ex_Start": 204, "Swi
 # At which frames of each state the game's table has effects begin, on whoever is seen in it: those that are left out here as well (NOT_HERE). The last ones of Sunbringer's are what a setting has her lance bear from there on.
 BEGIN = {
     "P2_SwitchTo_P1": {7, 12, 15, 33, 35}, "P1_SwitchTo_P2": {7, 11, 28, 142}, "Attack_P2_SwitchTo_P1_01": {1, 6, 15, 38, 43, 48, 50, 69, 85},
-    "Attack_P2_SwitchTo_P1_02": {0, 10, 12, 58, 59, 75, 77, 79, 95, 96, 107, 109, 112, 119, 128, 134, 136, 149, 150, 152, 157, 203},
+    "Attack_P2_SwitchTo_P1_02": {0, 10, 12, 58, 59, 75, 77, 79, 95, 96, 107, 109, 112, 119, 134, 136, 149, 150, 152, 157, 203},
     "Attack_P1_SwitchTo_P2_01": {8, 15, 22, 23, 32, 38, 39, 45, 47, 54, 62, 63},
     "Attack_P1_SwitchTo_P2_02": {0, 1, 4, 6, 8, 9, 26, 27, 28, 43, 47, 52, 56, 99, 100, 102, 106, 111, 118, 122, 123, 125, 136, 156, 158, 178},
     "P2_Attack_Counter_01": {2, 3, 4, 26, 47, 116, 129}, "P2_Attack_Counter_01_End": {43, 45, 69}, "SwitchIn_Attack_Ex_End": {130}, "SwitchIn_Attack_End": {67}, "Attack_P1_SwitchTo_P2_01_End": {93}, "Attack_P1_SwitchTo_P2_02_End": {60}, "Attack_Counter_01": {8, 10, 30, 32, 33, 75},
@@ -61,7 +62,6 @@ BEGIN = {
 NO_PART, EMPTY, NOT_KNOWN = "Nothing of it can be shown here", "Nothing in it that could be seen is switched on in the game's files either", "It begins at a place, size or condition that is not known yet"
 NOT_HERE = {
     "Attack_P2_SwitchTo_P1_01": {1: {"Attack_P2_SwitchTo_P1_01_07_X-Weapon": NO_PART}},
-    "Attack_P2_SwitchTo_P1_02": {128: {f"Attack_P2_SwitchTo_P1_02_{number}_Mod": NOT_KNOWN for number in (44, 45, 46, 47)}},
     "Attack_P1_SwitchTo_P2_01": {38: {"Attack_P1_SwitchTo_P2_01_09_X-Weapon": NO_PART}, 39: {"Attack_P1_SwitchTo_P2_01_20_Trail": NOT_KNOWN}, 54: {"Attack_P1_SwitchTo_P2_01_21_X-Weapon": EMPTY}},
     "Attack_P1_SwitchTo_P2_02": {27: {"Attack_P1_SwitchTo_P2_02_15_Smoke": EMPTY}, 123: {"Attack_P1_SwitchTo_P2_02_48_Flash": NOT_KNOWN}},
     "SwitchIn_Attack": {22: {"Attack_QTE_29_Smoke": NO_PART}, 65: {"Attack_QTE_34_X-Weapon": NO_PART}},
@@ -112,10 +112,27 @@ class SunbringerSpecialAttacks(SunbringerFilms):
             for frame, who in SEEN.get(state, {}).items():
                 self.assertEqual(found[state, frame], who, (state, frame))
 
-    def test_the_third_form_has_neither_counter_nor_chain_attack(self):
-        for key in "8M":
-            self.assertEqual({report["character"] for report in self.film(f"{FORMS[C]}press {key}\n", 0.5, 0.1)}, {C})
-            self.assertEqual(self.through(self.film(f"{FORMS[C]}press {key}\n", 0.5, 0.1)), [])
+    def test_the_third_form_has_no_chain_attack(self):
+        film = self.film(f"{FORMS[C]}press M\n", 0.5, 0.1)
+        self.assertEqual({report["character"] for report in film}, {C})
+        self.assertEqual(self.through(film), [])
+
+    def test_in_the_second_ex_special_attack_all_three_land_side_by_side(self):
+        """Each on the ground, and none nearer to another than half a metre nor further than twelve. The two who are not driven by the keys come as the curve on their materials in the game has it, and go so."""
+        for outfit, wear in OUTFITS.items():
+            for form, key_frame, first, gone in ((L, 170, 131, 200), (S, 165, 147.5, 174.5)):
+                with self.subTest(outfit=outfit, form=form):
+                    film = self.film(f"{wear}{FORMS[form]}press K\n", 210 * FRAME)
+                    three = [self.frame(report) for report in film if len(seen(report)) == 3]
+                    self.assertAlmostEqual(three[0], first, delta=2)
+                    self.assertAlmostEqual(three[-1], gone, delta=2)
+                    there = min(film, key=lambda report: abs(self.frame(report) - key_frame))
+                    hips = [[float(x) for x in there[line].split()] for line in there if re.fullmatch(r"(beside \d )?bone Bip00\d", line)]
+                    self.assertEqual(len(hips), 3)
+                    for x, y, z in hips:
+                        self.assertTrue(0.3 < y < 1.3, hips)
+                    for one, other in itertools.combinations(hips, 2):
+                        self.assertTrue(0.5 < math.dist(one, other) < 12, hips)
 
     def test_out_of_her_counter_the_second_is_the_stronger_one_and_campus_lead_helps(self):
         for form, (becomes, state, length) in STRONGER.items():

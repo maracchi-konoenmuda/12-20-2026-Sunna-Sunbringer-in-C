@@ -36,7 +36,8 @@ typedef struct Playing {
     bool held;        // a gesture that is to go on until it is let go
     bool leaves;      // what goes round is left for what follows it once its first round is over
     bool goes_along;  // with another form who is driven (playing_go_along): then what comes after their clip is hers to say
-    Spot along;       // and their clip takes them over the stage from there
+    Spot along;       // and their clip takes them over the stage from there,
+    Vector stands_off;  // which is so far from where the other began, as that one faced
     Spot spot;        // where they stand, and which way they face
     Gaze gaze;          // whether they look at the camera,
     Gazed gazed;        // and what that made of them when they were taken last
@@ -130,9 +131,10 @@ void playing_turn_into(Playing *worn, Playing *playing);
 // Over how many seconds they went over into the clip they are driven by, or are to by the way out that they are to go now.
 float playing_blends(const Playing *playing);
 
-// She does what they do in a fight, by that clip of hers: it is as far as theirs, and began where they stood. Whoever was there until now goes over into it within so many seconds;
+// She does what they do in a fight, by that clip of hers: it is as far as theirs, or began at a later moment of theirs, and where they stood or beside that, as their data has it. Whoever was there until now goes over into it within so many seconds;
 // or else she is there at once. Her time passes as theirs does (playing_wait), and after each while of it she is to be told where they are by now.
-void playing_go_along(Playing *worn, Playing *playing, const Clip *clip, bool was_there, float blend);
+void playing_go_along(Playing *worn, Playing *playing, const Clip *clip, const Partner *partner, bool was_there, float blend);
+bool playing_goes_along_by(const Playing *playing, const Clip *clip);  // whether it is by that one
 void playing_stay_beside(const Playing *worn, Playing *playing);
 
 // The same by the clip in which they leave and she comes, both on the spot where they are. They pass into it from what they do, and she is as at its beginning until then. From then on both

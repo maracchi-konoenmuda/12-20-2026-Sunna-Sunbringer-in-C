@@ -15,7 +15,7 @@
 //     Felt
 //     cloths: ClothHead, ClothPoint..., ClothBody..., ClothSpring..., ClothSway...
 //     GazeSettings
-//     DrivingHead, driven clips: DrivenHead and its marks, Crossing..., WayOut..., Partner...
+//     DrivingHead, driven clips: DrivenHead, its marks, and tracks as a clip has them, Crossing..., WayOut..., Partner...
 // The character's own file, whose name ends in .character, has the default outfit. Each other one has a file beside it that ends in .outfit
 // (NAME.OUTFIT.outfit) and is of use only together with that: a clip which is in both holds only the tracks that are not in the
 // default outfit's. Whoever loads it has the whole of it again, as if all lay in one file. Such a clip may be of another length than the default outfit's, if that
@@ -29,7 +29,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 23, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 25, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
 enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256, MOST_WAYS_OUT = 32, MOST_PARTNERS = 256 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
@@ -169,6 +169,7 @@ typedef enum PartShown {
     PART_SHOWN = 1,
     PART_IN_FIGHT = 2,  // only in a fight, such as a weapon: which frames of a clip have it (TRACK_SEEN), and how large its bones are there, down to nothing
     PART_CAT = 3,       // the cat in their own model, only in clips that show it: these too have its bones at no size while it is not there
+    PART_AS_EFFECT = 4, // as PART_IN_FIGHT, but drawn as an effect is, by the file of those (Worn in effects_file.h), such as a flag of light on a weapon
 } PartShown;
 
 typedef struct PartHead {
@@ -400,11 +401,13 @@ typedef struct DrivenHead {
     uint32_t clip;
     uint32_t kind, pace;  // what they do in it, and which pace it belongs to
     uint32_t poses;       // of one that goes round, without its last, which is its first again
+    uint32_t tracks;      // how many of its own it has, all TRACK_SEEN: of those parts they count, and not the clip's, as another state may play that too
 } DrivenHead;
 
 typedef struct Driven {
     const DrivenHead *head;
     const uint32_t *marks;
+    Track *tracks;
 } Driven;
 
 // What they are to do next.
@@ -429,8 +432,16 @@ typedef enum Press {
     PRESS_COUNTER = 32,
     PRESS_ULTIMATE = 64,
     PRESS_CHAIN_ATTACK = 128,
-    PRESS_ALL = 255,
+    PRESS_HEAVY_BLOW = 256,  // that they meet: by the key of the counter, with Shift
+    PRESS_ALL = 511,
 } Press;
+
+// What else has to be so for a crossing that takes no press, or for how one is pressed.
+typedef enum Only {
+    ONLY_HOLDING_ATTACK = 1,  // the key to attack is kept down
+    ONLY_NOT_MASHING = 2,     // it was not pressed just now: who presses it again and again stays in the clip for longer
+    ONLY_ALL = 3,
+} Only;
 
 // A place where one of the driven clips can be left for another. They stand by the clip they leave, and by the pose they leave it at.
 // Where they leave one clip for another, as the game's controller has it (Unity's transition). Those of one clip are in the order the game
@@ -443,6 +454,7 @@ typedef struct Crossing {
     uint32_t pressed;      // and only once this was pressed: one of Press, or 0 for nothing
     uint32_t to;           // another; or, counted on after the last of the clips, a way out
     uint32_t exits;        // 1: only just as that pose, the first, is passed
+    uint32_t only;         // bits of Only that have to be so
     float start, by;       // they go into the other so many seconds in, and so many more for each second they were into this one
     float blend;           // seconds over which the one is mixed into the other
 } Crossing;
@@ -452,12 +464,15 @@ typedef struct WayOut {
     Name form, state;
 } WayOut;
 
-// Another of their forms is seen beside them while they are in that state of a fight, by a clip of hers that begins as theirs does, and from where they stood then, facing as they did.
+// Another of their forms is seen beside them while they are in that state of a fight, by a clip of hers that begins as theirs does or at a later moment of it, from
+// where they stood as theirs began or so far from there, facing as they did.
 typedef struct Partner {
     uint32_t driven;  // in which of the driven clips
     Name form;
     Words clip;
-    float until;      // so many seconds of theirs are over
+    float from, until;  // while so many seconds of theirs are over: from the first number to the second
+    float begins;       // at so many her clip does
+    float aside, ahead; // metres, to the right and forwards as they faced
 } Partner;
 
 // A character in one of their outfits.

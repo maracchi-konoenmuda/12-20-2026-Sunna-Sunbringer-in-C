@@ -10,7 +10,7 @@ NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
 SHADES_FACE = 0xFFFFFFFE  # instead of a material: what the shadow of the hair on the face has the form of
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 23
+VERSION = 25
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK, SEEN, CAMERA = range(9)  # what a track moves, or says of a part or of the camera
@@ -72,7 +72,7 @@ def joint(of_bone=0, from_stage=(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)):
 
 
 def part(called, vertices, indices, sections=None, joints=None, shown=1, head=NO_BONE, faces=(0, 0, 1), top=(0, 1, 0)):
-    """It is shown always (1), in a fight alone (2), as the cat in their own model (3) or never (0). The head is the bone its face turns with, if it has or goes with one; that faces +z if that bone is not turned."""
+    """It is shown always (1), in a fight alone (2), as the cat in their own model (3), in a fight alone and drawn as an effect is (4), or never (0). The head is the bone its face turns with, if it has or goes with one; that faces +z if that bone is not turned."""
     joints = joints or [joint()]
     sections = sections or [(0, len(indices), 0)]
     return b"".join([
@@ -184,17 +184,18 @@ def cloth(called, points, bodies=(), weight=0, carried=(0, 0), carried_turn=0, s
         b"".join([*points, *bodies, *springs, *sways])
 
 
-def driven(which, kind, pace, marks, state="state"):
+def driven(which, kind, pace, marks, state="state", seen=()):
     """A clip that somebody is driven by: its number, what they do in it and how fast; and for each of its poses which feet are down: 1 the
-    left, 2 the right, 3 both. The state is what the game's controller calls it."""
-    return name(state) + struct.pack(f"<4I{len(marks)}I", which, kind, pace, len(marks), *marks)
+    left, 2 the right, 3 both. The state is what the game's controller calls it. In it some parts can be seen otherwise than the clip says: by these tracks."""
+    return name(state) + struct.pack(f"<5I{len(marks)}I", which, kind, pace, len(marks), len(seen), *marks) + b"".join(seen)
 
 
-def crossing(of_driven, at, when, to, start=0, last=None, played=0, exits=0, by=0, blend=0, pressed=0):
+def crossing(of_driven, at, when, to, start=0, last=None, played=0, exits=0, by=0, blend=0, pressed=0, only=0):
     """Where one driven clip can be left for another, for those wishes: from that pose to the last, once so many poses were played; only as
     that pose is passed, if it exits. They go so many seconds into the other, and so many more for each second they were into the one, over
-    a blend of so many seconds. If a key is to be pressed for it, that is the bit of what it asks for."""
-    return struct.pack("<8I3f", of_driven, at, at if last is None else last, played, when, pressed, to, exits, start, by, blend)
+    a blend of so many seconds. If a key is to be pressed for it, that is the bit of what it asks for;
+    and 1 for only while the key to attack is kept down, 2 for only while it is not pressed again and again."""
+    return struct.pack("<9I3f", of_driven, at, at if last is None else last, played, when, pressed, to, exits, only, start, by, blend)
 
 
 def way_out(form, state):
@@ -202,9 +203,10 @@ def way_out(form, state):
     return name(form) + name(state)
 
 
-def partner(of_driven, form, clip, until):
-    """Another form who is seen beside them while they are in that driven clip, by that clip of hers, for so many seconds of it."""
-    return struct.pack("<I", of_driven) + name(form) + name(clip, 128) + struct.pack("<f", until)
+def partner(of_driven, form, clip, until, since=0, begins=0, aside=0, ahead=0):
+    """Another form who is seen beside them while they are in that driven clip, by that clip of hers, for so many seconds of it; or
+    from a later one on, by a clip that began at so many, so many metres to the right of where they stood and ahead of it."""
+    return struct.pack("<I", of_driven) + name(form) + name(clip, 128) + struct.pack("<5f", since, until, begins, aside, ahead)
 
 
 NOT_DRIVEN = bytes(160)

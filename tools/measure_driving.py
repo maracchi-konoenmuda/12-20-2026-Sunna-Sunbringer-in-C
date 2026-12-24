@@ -26,7 +26,7 @@ import made_up  # noqa: E402
 
 VIEWER = ROOT / "build" / "sunna_viewer.exe"
 NUMBERS = 13  # of DrivingHead, that are searched
-CROSSING, WAY_OUT, PARTNER, CLIP_HEAD = 44, 128, 200, 556  # bytes of each Crossing, WayOut, Partner and ClipHead (src/character.h)
+CROSSING, WAY_OUT, PARTNER, CLIP_HEAD = 48, 128, 216, 556  # bytes of each Crossing, WayOut, Partner and ClipHead (src/character.h)
 ON_THE_GROUND = 0.045  # metres: no higher is the ball of a foot that stands in any clip
 STILL = 0.3  # metres a second: a foot slower than this is down, as tools/extract_character/Driving.cs has it
 
@@ -79,12 +79,19 @@ class Data:
         driven, crossings, ways_out, partners, *legs = struct.unpack_from("<12I", data, at)
         self.legs, self.numbers = (legs[:4], legs[4:]), list(struct.unpack_from("<28f", data, at + 48))
         at += 160
-        self.driven, self.states = [], []  # clip, kind, pace, poses, marks; and what the controller calls each
+        self.driven, self.states, self.seen_in_state = [], [], []  # clip, kind, pace, poses, marks; and what the controller calls each
         for _ in range(driven):
             head = struct.unpack_from("<4I", data, at + 64)  # behind the name of its state
             self.states.append(self.words(at, 64))
-            self.driven.append((*head, struct.unpack_from(f"<{head[3]}I", data, at + 80)))
-            at += 80 + 4 * head[3]
+            self.driven.append((*head, struct.unpack_from(f"<{head[3]}I", data, at + 84)))
+            tracks = struct.unpack_from("<I", data, at + 80)[0]
+            at += 84 + 4 * head[3]
+            seen = {}  # of each part that the state itself has seen otherwise than its clip: how much, in each frame or in all
+            for _ in range(tracks):
+                _, part, keys = struct.unpack_from("<3I", data, at)
+                seen[part] = struct.unpack_from(f"<{keys}f", data, at + 12)
+                at += 12 + 4 * keys
+            self.seen_in_state.append(seen)
         self.crossings = data[at:at + CROSSING * crossings]
         self.ways_out = data[at + CROSSING * crossings:][:WAY_OUT * ways_out]  # where some of them lead: into states of other forms
         self.partners = data[at + CROSSING * crossings + WAY_OUT * ways_out:][:PARTNER * partners]  # and who of them is seen beside her in which

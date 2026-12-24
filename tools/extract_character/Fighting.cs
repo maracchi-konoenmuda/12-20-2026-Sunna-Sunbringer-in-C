@@ -17,6 +17,9 @@ static partial class ExtractCharacter
     // Leads: wherever its trigger leads to an attack, it leads to that one instead, from its beginning. By the number of the form (formsInFights), 0 for who has none.
     sealed record PressedKey(int Press, string Pulls, string[] Also = null, Dictionary<int, string> Leads = null)
     {
+        public bool OfThird;     // of no other form
+        public (string Of, int Is) Number;  // what is not only so but a number, other than 1
+        public int NumberOf(string what) => what == Number.Of ? Number.Is : 1;
         public bool Says(string what) => what == Pulls || Also?.Contains(what) == true;
         public string LeadsTo((int Number, bool IsThird) form) => form.IsThird ? "" : Leads.GetValueOrDefault(form.Number, "");  // the third has neither counter nor chain attack
     }
@@ -28,11 +31,23 @@ static partial class ExtractCharacter
         new(32, "Trigger_PressAttackA", new[] { "Trigger_PerfectEvade" }, new() { [0] = "Attack_Counter", [1] = "Attack_Counter_01", [2] = "P2_Attack_Counter_01" }),  // in the game out of an evade at the last moment alone
         new(64, "Trigger_PressExQTE", new[] { "Bool_CanUseExQTE" }),
         new(128, "Trigger_PressExQTE", new[] { "Bool_CanUseExQTE" }, new() { [0] = "SwitchIn_Attack", [1] = "SwitchIn_Attack_P1", [2] = "SwitchIn_Attack" }),  // in the game only as she comes in for a comrade
+        // The third form meets a blow: 1 is a light one, 2 a heavy one. There is no enemy here, so the key stands for the blow, and with Shift for the heavy one.
+        new(32, "Trigger_Hit", new[] { "Int_P3ParryLevel" }) { OfThird = true },
+        new(256, "Trigger_Hit", new[] { "Int_P3ParryLevel" }) { OfThird = true, Number = ("Int_P3ParryLevel", 2) },
     };
 
-    // What the controller asks in a fight and neither a key nor anything else in the viewer brings about: hits, comrades, a target that is near, a key for an attack
-    // that is held, and what a player earns for them. Sunbringer's held attack (CanHoldAttackA) takes points that only blows which land bring in, as a setting of the game says.
-    static readonly Regex neverSo = new("^(Trigger_(Hit|PressAid|PressQTESolo|Switch_In|Switch_Out|EtherEyes|Interactive|AFK|P3LightGPSuccess)" +
+    // After she has met one, the assist follow-up. She has it in the controller of her own by which she is a comrade (Attack_ParryAid_L and _H, the same clips as here), from which frame on it says;
+    // and there the form who was there before comes in for her, whichever that was. The viewer has no comrade: so the key to attack brings the one, and the special attack the other.
+    // A light blow is met in two clips here and in one there: that is as long as the first and the part of the second that is played.
+    static readonly (string State, int First, int Press, string Into)[] followUps =
+    {
+        ("P3_Parry_L", 10, 1, "Attack_AssaultAid"), ("P3_Parry_L", 10, 4, "P2_Attack_AssaultAid"), ("P3_Parry_L_End", 0, 1, "Attack_AssaultAid"), ("P3_Parry_L_End", 0, 4, "P2_Attack_AssaultAid"),
+        ("P3_Parry_H", 30, 1, "Attack_AssaultAid"), ("P3_Parry_H", 30, 4, "P2_Attack_AssaultAid"),
+    };
+
+    // What the controller asks in a fight and neither a key nor anything else in the viewer brings about: hits, comrades, a target that is near, the key for the special attack
+    // that is held, and what a player earns for them. That Sunbringer's held attack takes points that only blows which land bring in is left out (Ask in Driving.cs); Sunna has no such attack.
+    static readonly Regex neverSo = new("^(Trigger_(Hit|PressAid|PressQTESolo|Switch_In|Switch_Out|EtherEyes|Interactive|AFK|P3LightGPSuccess|SawExplode)" +
         "|Bool_(HoldAttackA|HoldAttackB|CanHoldAttackA|EnableBranchAttack|IsClicking|Has[A-Za-z]+Point|CanEnhanceSwitch|CanUseExQTE|IsEnhance|IsFrozen|Talent_[0-9]+|CloseToTarget|QTESolo|ForcedDodge|IsOverheat|UnLockExSp[0-9]+" +
         "|[A-Za-z]+Card[0-9]+_Upgrade[0-9]+)|Int_(SwitchType_In|SwitchType_Out|AFKType|HitEffect|GroundHitIndex|HitForwardType|P3ParryLevel))$");
 
@@ -82,6 +97,8 @@ static partial class ExtractCharacter
             ("P2_Normal_01_To_Walk", SetsOff, Walks), ("P2_Attack_Rush_01", Acts, Runs), ("P2_Attack_Rush_01_End", Stops, Walks),
             ("Dash_Loop_Start", Goes, Sprints), ("Dash_Loop", Goes, Sprints), ("Dash_Evade", Acts, Sprints), ("Dash_Attack_01", Acts, Sprints),
             ("P2_Attack_Counter_01", Acts, Walks), ("P2_Attack_Counter_01_End", Stops, Walks),
+            ("P2_Attack_Normal_Enhance", Acts, Walks), ("P2_Attack_Normal_Enhance_End", Stops, Walks),  // the key to attack held,
+            ("P2_Attack_AssaultAid", Acts, Walks), ("P2_Attack_AssaultAid_End", Stops, Walks),          // and the assist follow-up
             // By these she comes in for Lindverne.
             ("P1_SwitchTo_P2", Acts, Walks), ("Attack_P1_SwitchTo_P2_01", Acts, Walks), ("Attack_P1_SwitchTo_P2_01_End", Stops, Walks),
             ("Attack_P1_SwitchTo_P2_01_Enhance", Acts, Walks), ("Attack_P1_SwitchTo_P2_01_Enhance_End", Stops, Walks), ("Attack_P1_SwitchTo_P2_02", Acts, Walks), ("Attack_P1_SwitchTo_P2_02_End", Stops, Walks),
@@ -97,6 +114,7 @@ static partial class ExtractCharacter
             ("Attack_Normal_03", Acts, Walks), ("Attack_Normal_03_End", Stops, Walks), ("Attack_Normal_04", Acts, Walks), ("Attack_Normal_04_Explode", Acts, Walks), ("Attack_Normal_04_End", Stops, Walks),
             ("Normal_01_To_Walk", SetsOff, Walks), ("Normal_04_To_Walk", SetsOff, Walks), ("Attack_Rush_01", Acts, Runs), ("Attack_Rush_01_End", Stops, Walks),
             ("Attack_Counter_01", Acts, Walks), ("Attack_Counter_01_End", Stops, Walks),
+            ("Attack_AssaultAid", Acts, Walks), ("Attack_AssaultAid_Explode", Acts, Walks), ("Attack_AssaultAid_End", Stops, Walks),
             // By these she comes in for Sunbringer.
             ("P2_SwitchTo_P1", Acts, Walks), ("Attack_P2_SwitchTo_P1_01", Acts, Walks), ("Attack_P2_SwitchTo_P1_01_End", Stops, Walks),
             ("Attack_P2_SwitchTo_P1_01_Enhance", Acts, Walks), ("Attack_P2_SwitchTo_P1_01_Enhance_End", Stops, Walks), ("Attack_P2_SwitchTo_P1_02", Acts, Walks), ("Attack_P2_SwitchTo_P1_02_End", Stops, Walks),
@@ -107,12 +125,13 @@ static partial class ExtractCharacter
         {
             ("P3_Idle", Stands, Walks), ("P3_Run_Start", SetsOff, Runs), ("P3_Run_Loop", Goes, Runs), ("P3_Run_End", Stops, Runs), ("P3_TurnBack", TurnsBack, Runs),
             ("P3_Evade_Front", Acts, Runs), ("P3_Evade_Back", Acts, Walks), ("P3_Attack_Light", Acts, Walks),
+            ("P3_Parry_L", Acts, Walks), ("P3_Parry_L_End", Acts, Walks), ("P3_Parry_H", Acts, Walks),
         },
     };
 
     // A weapon, or what else the table of that names: the game draws it in a fight alone, in the frames that a table of its own has (Zones.cs), and as large as the clip has the bones it hangs on.
     // The figures of town have it hidden, and the clips of a fight give it no size but at the moments when she holds it.
-    static bool OnlyInFight(Part part) => !part.Shown && part.Stuffs.Any(x => x != null) && (part.AtTimes || Regex.IsMatch(part.Name, "_Weapon(_|$)"));
+    static bool OnlyInFight(Part part) => !part.Shown && (part.Light != null ? part.AtTimes : part.Stuffs.Any(x => x != null) && (part.AtTimes || Regex.IsMatch(part.Name, "_Weapon(_|$)")));
 
     // The two controllers know nothing of one another. Out of town a key does what it does in the state of a fight that is most like the one
     // they are in: by what they do in town and how fast.

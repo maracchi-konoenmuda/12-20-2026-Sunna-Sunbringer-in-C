@@ -22,6 +22,9 @@ static partial class ExtractCharacter
         KnowByClip(ControllerOf(figure.InFight, bundles), FadesIn(figure.Of.Wanted, figure.Fighter, effectPlaces[figure.Of.Wanted].Effects, bundles), ofClip, bundles, clip => attacksOfBoth.IsMatch(RestOf(clip)));
         if (figure.OwnInFight != figure.InFight && calledIn.FirstOrDefault(c => figure.Name.EndsWith($"_{c.Form}")).Form is { } called)
             KnowByClip(ControllerOf(figure.OwnInFight, bundles), FadesIn(called, figure.Name, effectsCalledIn, bundles), ofClip, bundles, clip => calledIn.Any(c => clip == $"{figure.Name}_Ani_{c.Clip}"));
+        // Whoever is a figure in an effect dissolves by that.
+        foreach (var one in inEffects.Where(e => figure.Name.EndsWith($"_{e.Form}")))
+            ofClip[$"{figure.Name}_Ani_{one.Clip}"] = new() { new(new(), 0, float.MaxValue, one.SeenAfter) };
         return ofClip;
     }
 

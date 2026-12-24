@@ -132,13 +132,19 @@ static bool is_theirs(const Effects *effects, const Beginning *beginning, uint32
            (!*beginning->outfit.text || !effects->whose || !strcmp(beginning->outfit.text, effects->whose->outfit));
 }
 
+// Whether it begins in that state of the game's controller, of all that play its clip; null if they are in none, as in a clip that was picked.
+static bool is_of_state(const Beginning *beginning, const char *state)
+{
+    return !*beginning->state.text || (state ? !strcmp(beginning->state.text, state) : beginning->without_state);
+}
+
 // Begins all that the clip has from one time on until another.
-static void begin_between(Effects *effects, const Clip *clip, int64_t since, float from_frame, int64_t from, int64_t until, const Acts *acts)
+static void begin_between(Effects *effects, const Clip *clip, const char *state, int64_t since, float from_frame, int64_t from, int64_t until, const Acts *acts)
 {
     const EffectsFile *file = &effects->file;
     uint32_t name = name_of(file, clip);
     for (uint32_t i = 0; name != kNoClip && i < file->head->beginnings; i++) {
-        if (!is_theirs(effects, &file->beginnings[i], name))
+        if (!is_theirs(effects, &file->beginnings[i], name) || !is_of_state(&file->beginnings[i], state))
             continue;
         for (int64_t at = begins_from(&file->beginnings[i], clip, since, from_frame, from); at < until; at = begins_from(&file->beginnings[i], clip, since, from_frame, at + 1))
             begin(effects, i, clip, since, at, acts);
@@ -247,16 +253,16 @@ void effects_note(Effects *effects, const Acts *acts)
     }
     bool goes_on = before >= 0 && llabs(doing.since - past->since) < kRoundedOff && (doing.clip == past->clip || acts->character != past->character);
     if (goes_on) {
-        begin_between(effects, doing.clip, past->since, past->from, before + 1, now + 1, acts);
+        begin_between(effects, doing.clip, doing.state, past->since, past->from, before + 1, now + 1, acts);
     } else {
         // A clip that was picked begins once they have got to it; but they have left. And what a key asks for counts from the step before it was
         // pressed (playing.h), so from a time up to which the clip before has been noted already.
         int64_t left = doing.clip && doing.since < now ? doing.since : now;
         left = left > 0 ? left : 0;
         if (past->clip)
-            begin_between(effects, past->clip, past->since, past->from, before + 1, left, acts);
+            begin_between(effects, past->clip, past->state, past->since, past->from, before + 1, left, acts);
         let_go(effects, &doing, left);
-        begin_between(effects, doing.clip, doing.since, doing.from, left, now + 1, acts);
+        begin_between(effects, doing.clip, doing.state, doing.since, doing.from, left, now + 1, acts);
         past->since = doing.since;
         past->from = doing.from;
     }
@@ -285,7 +291,8 @@ int64_t effects_due_in(const Effects *effects, int64_t most)
 
 Acts effects_acts(const Playing *playing, const Pose *pose)
 {
-    return (Acts){.time = playing->time, .character = playing->character, .doing = playing_doing(playing), .spot = playing->spot, .places = pose ? pose->places : nullptr, .seen = 1};
+    return (Acts){.time = playing->time, .character = playing->character, .doing = playing_doing(playing), .spot = playing->spot, .places = pose ? pose->places : nullptr,
+        .parts = pose && playing_fights(playing) ? pose->seen : nullptr, .seen = 1};
 }
 
 static bool hangs_any(const Effects *effects, const Clip *clip)
@@ -501,6 +508,67 @@ static void enlarge(const Eye *eye, float larger, SeenCorner *corners, size_t co
     }
 }
 
+// ---- What they wear ----
+
+static const Part *part_called(const Character *character, const char *name)
+{
+    for (uint32_t i = 0; i < character->part_count; i++)
+        if (!strcmp(character->parts[i].head->name.text, name))
+            return &character->parts[i];
+    return nullptr;
+}
+
+// Its corners on the stage, as its bones have them now. False if there is no memory for it. As the mesh is not that of a particle, its program is given what the mesh itself has.
+static bool show_worn(const EffectsFile *file, const Worn *worn, const Acts *acts, const Part *part, float shows, const Eye *eye, EffectsSeen *seen)
+{
+    const EffectMesh *mesh = &file->meshes[worn->mesh];
+    if (!seen_make_room(seen, mesh->head->corners, mesh->head->indices))
+        return false;
+    uint32_t from = (uint32_t)seen->corner_count, first = (uint32_t)seen->index_count;
+    const Pose pose = {.places = (Matrix *)acts->places};
+    Vector low = {INFINITY, INFINITY, INFINITY}, high = scaled(low, -1);
+    for (uint32_t i = 0; i < mesh->head->corners; i++) {
+        const EffectCorner *corner = &mesh->corners[i];
+        Vertex out = part->vertices[i];
+        SeenCorner now = {.place = pose_point(&pose, part, &out), .tangent = {1, 0, 0, 1}};
+        out.position = sum(out.position, corner->normal);
+        now.normal = from_to(now.place, pose_point(&pose, part, &out));
+        memcpy(now.colour, corner->colour, sizeof now.colour);
+        for (int k = 0; k < 2; k++)
+            memcpy(now.given[k], (float[]){corner->uv[k][0], corner->uv[k][1], 0, 1}, sizeof now.given[k]);
+        seen->corners[seen->corner_count++] = now;
+        low = (Vector){fminf(low.x, now.place.x), fminf(low.y, now.place.y), fminf(low.z, now.place.z)};
+        high = (Vector){fmaxf(high.x, now.place.x), fmaxf(high.y, now.place.y), fmaxf(high.z, now.place.z)};
+    }
+    for (uint32_t i = 0; i < mesh->head->indices; i++)
+        seen->indices[seen->index_count++] = from + mesh->indices[i];
+    float away = along(from_to(eye->at, scaled(sum(low, high), 0.5f)), eye->ahead);
+    for (uint32_t i = 0; i < worn->materials; i++)
+        if (!seen_add_piece(seen, (Piece){.material = worn->material[i], .first = first, .count = mesh->head->indices, .queue = file->materials[worn->material[i]].queue, .away = away,
+                                          .shows = 1, .seconds = (float)((double)acts->time / 1e6), .gone = 1 - shows}))
+            return false;
+    return true;
+}
+
+static void show_what_they_wear(Effects *effects, const Acts *acts, const Eye *eye, EffectsSeen *seen)
+{
+    const EffectsFile *file = &effects->file;
+    effects->worn = nullptr;
+    for (uint32_t i = 0; effects_can_be_seen(effects) && !effects->off && acts->parts && i < file->head->worn; i++) {
+        const Worn *worn = &file->worn[i];
+        if (strcmp(worn->figure.text, effects->figure.text) || strcmp(worn->outfit.text, acts->character->outfit))
+            continue;
+        const Part *part = part_called(acts->character, worn->part.text);
+        if (!part || part->head->shown != PART_AS_EFFECT || part->head->vertices != file->meshes[worn->mesh].head->corners)
+            continue;
+        float shows = acts->parts[part - acts->character->parts];
+        if (shows > 0 && show_worn(file, worn, acts, part, shows, eye, seen)) {
+            effects->worn = worn;
+            effects->worn_shows = shows;
+        }
+    }
+}
+
 void effects_show(Effects *effects, const Acts *acts, const Eye *eye, float larger, EffectsSeen *seen)
 {
     const Past *past = &effects->past;
@@ -525,6 +593,7 @@ void effects_show(Effects *effects, const Acts *acts, const Eye *eye, float larg
     for (int i = 0; i < MOST_AT_ONCE; i++)
         if (!effects->shown[i].seen)
             stop_showing(&effects->shown[i]);
+    show_what_they_wear(effects, acts, eye, seen);
 }
 
 void effects_report_shown(const Effects *effects, const char *called, FILE *out)
@@ -538,6 +607,8 @@ void effects_report_shown(const Effects *effects, const char *called, FILE *out)
             (double)begun_by_number(&effects->past, shown->number)->at / 1e6, (double)shown->now.time / 1e6, (double)played_shows(&shown->now),
             played_particles(&shown->now), (double)here->row[0][3], (double)here->row[1][3], (double)here->row[2][3]);
     }
+    if (effects->worn)
+        fprintf(out, "worn by %s: %s, shows %.3f\n", effects->figure.text, effects->worn->part.text, (double)effects->worn_shows);
 }
 
 void effects_report_whether(const Effects *effects, const char *called, FILE *out)

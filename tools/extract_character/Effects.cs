@@ -11,7 +11,7 @@ using AnimeStudio;
 
 static partial class ExtractCharacter
 {
-    const uint EffectsVersion = 6;
+    const uint EffectsVersion = 7;
     const int PlayerClass = 111;
     const string OlderSystem = "887CD9A3", OlderDrawn = "59ABFCDA", NewerDrawn = "AC829B6F";  // the layouts of each, by the game's hash
 
@@ -26,7 +26,7 @@ static partial class ExtractCharacter
             public Part() => W = new(bytes);
             public byte[] Bytes => bytes.ToArray();
         }
-        readonly Part keys = new(), colourKeys = new(), alphaKeys = new(), nodes = new(), moves = new(), bursts = new(), sources = new(), effects = new(), clips = new(), stays = new(), beginnings = new(), afterImages = new(), leftOut = new();
+        readonly Part keys = new(), colourKeys = new(), alphaKeys = new(), nodes = new(), moves = new(), bursts = new(), sources = new(), effects = new(), clips = new(), stays = new(), beginnings = new(), afterImages = new(), worn = new(), leftOut = new();
 
         readonly Bundles bundles;
         readonly EffectPlaces places;
@@ -437,6 +437,9 @@ static partial class ExtractCharacter
                 catch (NotTaken e) { LeaveOut(name, $"Its part \"{NameOf(t).Trim()}\" {e.Message}"); }
             }
 
+            if (!ShownBeside(name) && its.Where(Seen).Any(t => Components(t).OfType<SkinnedMeshRenderer>().Any()))
+                LeaveOut(name, "A figure, or something else that is moved by bones, is in it. Here it is not drawn.");
+
             if (sources.Count == firstSource)
             {
                 LeaveOut(name, shows || scripts.ContainsKey("MonoEffectPluginScreenEffect") ? "Nothing of it can be shown here, for the reasons that are told of its parts or of the kinds of things in it."
@@ -517,6 +520,8 @@ static partial class ExtractCharacter
                 WriteName(w, figure);
                 WriteWords(w, start.Outfit, NameSize);
                 if (start.Bone == "") w.Write(new byte[NameSize]); else WriteName(w, start.Bone);
+                WriteWords(w, start.Alone ? start.State : "", NameSize);
+                w.Write(start.Alone && start.First ? 1 : 0);
                 w.Write(ClipOf(name));
                 w.Write(start.Seconds);
                 w.Write(effect);
@@ -529,16 +534,29 @@ static partial class ExtractCharacter
             }
         }
 
+        // What of a figure is drawn as an effect is. The corners of a mesh lie as the vertices of its part do.
+        public void Wear(string who, string outfit, ExtractCharacter.Part part)
+        {
+            var w = worn.W;
+            foreach (var words in new[] { who, outfit, part.Name }) WriteName(w, words);
+            w.Write(materials.MeshOf(part.Mesh));
+            if (part.Light.Count > 4 || part.Mesh.m_SubMeshes.Count != 1) throw Wrong($"{part.Name} is made of more than is known here");
+            w.Write(part.Light.Count);
+            for (int i = 0; i < 4; i++) w.Write(i < part.Light.Count ? materials.MaterialOfWorn(part.Light[i]) : 0);
+            worn.Count++;
+            Console.WriteLine($"  {who} wears {part.Name} in {outfit}, of {part.Light.Count} materials one over the other");
+        }
+
         public byte[] Body()
         {
             var body = new MemoryStream();
             var w = new BinaryWriter(body);
             var with = materials.Counts;
             foreach (int count in new[] { keys.Count, colourKeys.Count, alphaKeys.Count, with.Textures, with.Meshes, with.Programs, with.Passes, with.Materials, nodes.Count, moves.Count, bursts.Count, sources.Count,
-                         effects.Count, clips.Count, stays.Count, beginnings.Count, afterImages.Count, leftOut.Count }) w.Write(count);
+                         effects.Count, clips.Count, stays.Count, beginnings.Count, afterImages.Count, worn.Count, leftOut.Count }) w.Write(count);
             foreach (var part in new[] { keys, colourKeys, alphaKeys }) w.Write(part.Bytes);
             materials.Write(w);
-            foreach (var part in new[] { nodes, moves, bursts, sources, effects, clips, stays, beginnings, afterImages, leftOut }) w.Write(part.Bytes);
+            foreach (var part in new[] { nodes, moves, bursts, sources, effects, clips, stays, beginnings, afterImages, worn, leftOut }) w.Write(part.Bytes);
             Console.WriteLine($"  {effects.Count} effects of {sources.Count} sources begin {beginnings.Count} times, and after-images {afterImages.Count}; {with.Materials} materials, {with.Programs} programs, {with.Textures} textures, {with.Meshes} meshes; {leftOut.Count} things left out");
             return body.ToArray();
         }
@@ -562,7 +580,6 @@ static partial class ExtractCharacter
     {
         ["Sunbringer"] = new()
         {
-            ("Banner on the lance", "A glowing cloth hangs from it as she rests in the game. It is drawn as an effect is, which a figure cannot be here."),
             ("Glow of the figure", "In some attacks and a dash she and her weapon get a glowing rim or outline in the game. Here they stay as they are."),
             ("The whole picture", "The game changes its colours in her fourth attack and blurs it outwards in a dash. Here it stays as it is."),
         },
@@ -598,18 +615,28 @@ static partial class ExtractCharacter
         {
             Console.WriteLine("Effects");
             var writer = new EffectsWriter(bundles, places);
+            // The states of a form that play the same clip as another of hers, and which of them is the first.
+            var sharing = new Dictionary<(string Who, string State), bool>();
+            foreach (var form in forms.Where(form => fights.ContainsKey(form.Wanted)))
+            {
+                var plays = PlaysIn(form.Figure, bundles);
+                foreach (var same in fights[form.Wanted].Select(s => s.State).Where(plays.ContainsKey).GroupBy(s => plays[s]).Where(g => g.Count() > 1))
+                    foreach (var state in same) sharing[(form.Called, state)] = state == same.First();
+            }
             void BeginAll(string who, List<Start> starts, List<Images> images, Func<string, IEnumerable<string>> played)
             {
                 foreach (var one in images) writer.Leave(who, one, played);
                 writer.WithCamera.UnionWith(starts.Where(s => s.OnCamera).Select(s => s.Effect));
                 foreach (var start in starts.Where(s => s.Form == "").OrderBy(s => s.State, StringComparer.Ordinal).ThenBy(s => s.Seconds))
                     if (effectsLeftOut.TryGetValue(start.Effect, out var why)) writer.LeaveOut(start.Effect, why);
-                    else writer.Begin(who, start, played);
+                    else writer.Begin(who, sharing.TryGetValue((who, start.State), out bool first) ? start with { Alone = true, First = first } : start, played);
             }
             var settings = bundles.Read(places.Settings).SelectMany(f => f.Objects).OfType<TextAsset>().Select(t => t.m_Name).ToHashSet();
             var drives = fights.Where(f => forms.Any(form => form.Wanted == f.Key)).SelectMany(f => f.Value).Select(s => s.State).ToHashSet();
             foreach (var form in forms.Where(form => fights.ContainsKey(form.Wanted)))
             {
+                foreach (var (outfit, figure) in form.Outfits.Select(o => (o.Name, o.Figure)).Prepend(("Default", form.Figure)))
+                    foreach (var part in figure.Parts.Where(p => p.Light != null && OnlyInFight(p))) writer.Wear(form.Called, outfit, part);
                 var states = fights[form.Wanted].Select(s => s.State).ToHashSet();
                 var images = new List<Images>();
                 var points = PointsOf(form.Figure, bundles);

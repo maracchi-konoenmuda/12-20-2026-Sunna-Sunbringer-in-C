@@ -28,7 +28,33 @@ static partial class ExtractCharacter
         ? formsInFights.Where(f => f.Key != wanted && !f.Value.IsThird).Select(f => FigureOf(f.Key, index)).ToList() : new();
 
     // Who is seen beside a form in a state of hers, by which clip, and for how long: seconds (Partner in src/character.h).
-    sealed record Partner(string Form, string Clip, float Until);
+    sealed record Partner(string Form, string Clip, float Until, float From = 0, float Begins = 0, float Aside = 0, float Ahead = 0);
+
+    // In the second EX special attack all three are there. The two others are figures in effects of the game that begin in that state, each with a clip of her own: at which frame, and so far from the one who attacks,
+    // that is as the effect hangs on a point of hers (FX_Root) and the figure in it. How much of her is seen goes by a curve on her materials (_DitherAlpha): from one point to the next in a straight line, by the share
+    // of the seconds that the effect lasts. The same effects are there for the other outfit.
+    sealed record InEffect(string State, string Form, string Clip, string Effect, int Begins, float Lasts, float Aside, float Ahead, (float At, float Seen)[] Shows)
+    {
+        public float SeenAfter(float seconds)
+        {
+            float at = seconds / Lasts;
+            int next = Array.FindIndex(Shows, s => s.At > at);
+            if (next <= 0) return 0;
+            var (a, b) = (Shows[next - 1], Shows[next]);
+            return a.Seen + (b.Seen - a.Seen) * (at - a.At) / (b.At - a.At);
+        }
+        public float From => Begins / FramesASecond + Shows[0].At * Lasts;
+        public float Until => Begins / FramesASecond + Shows[^1].At * Lasts;
+    }
+    static readonly (float, float)[] landing = { (.596f, 0), (.613f, 1), (.883f, 1), (.91f, 0) }, comingDown = { (.361f, 0), (.427f, 1), (.72f, 1), (.86f, 0) };
+    static readonly InEffect[] inEffects =
+    {
+        new("Attack_P1_SwitchTo_P2_02", "Lindverne", "Attack_ExSp_02_Sw_02_N", "Attack_P1_SwitchTo_P2_02_5[46]_Mod", 0, 3.66f, 0, 0, landing),
+        new("Attack_P1_SwitchTo_P2_02", "CampusLead", "Attack_ExSp_02_Sw_02", "Attack_P1_SwitchTo_P2_02_5[35]_Mod", 0, 3.66f, 0, 0, landing),
+        new("Attack_P2_SwitchTo_P1_02", "Sunbringer", "Attack_ExSp_01_Sw_02_N", "Attack_P2_SwitchTo_P1_02_4[57]_Mod", 128, .9f, -2.5f, -3.75f, comingDown),
+        new("Attack_P2_SwitchTo_P1_02", "CampusLead", "Attack_ExSp_01_Sw_02", "Attack_P2_SwitchTo_P1_02_4[46]_Mod", 128, .9f, 1, -2.75f, comingDown),
+    };
+    static bool ShownBeside(string effect) => inEffects.Any(e => Regex.IsMatch(effect, $"_{e.Effect}$"));
 
     // The third form is called in by a setting of the game (SummonCampusLead), into states of a controller of her own that begin together with these. She is let go as
     // so many frames of them are over, or stays as long as her clip lasts.
@@ -48,7 +74,9 @@ static partial class ExtractCharacter
         if (attacksOfBoth.IsMatch(RestOf(clip.Name)))
             foreach (var other in formsInFights.Where(f => f.Key != wanted && !f.Value.IsThird).Select(f => f.Key))
                 if (!ZonesIn($"AnimatorZone_{figure.Fighter}", zonePlaces[figure.Of.Wanted], bundles).Any(z =>
-                    z.State == driven.Name && z.Zone.Part == $"{other}_Body_1" && !z.Zone.Drawn && z.Zone.First <= 0 && z.Zone.Until >= clip.Length * FramesASecond)) yield return new(other, clip.Name, clip.Length);
+                    z.State == driven.Name && z.Zone.Part == $"{other}_Body_1" && !z.Zone.Drawn && z.Zone.First <= 0 && z.Zone.Until >= clip.Length * FramesASecond)) yield return new(other, clip.Name, MathF.Min(clip.Length, inEffects.Where(e => e.State == driven.Name && e.Form == other).Select(e => e.From).DefaultIfEmpty(clip.Length).Min()));
+        foreach (var one in inEffects.Where(e => e.State == driven.Name))
+            yield return new(one.Form, $"{FigureIn(figure.InFight, one.Form)}_Ani_{one.Clip}", MathF.Min(one.Until, clip.Length), one.From, one.Begins / FramesASecond, one.Aside, one.Ahead);
         foreach (var called in calledIn.Where(c => c.State == driven.Name))
             yield return new(called.Form, $"{FigureIn(figure.InFight, called.Form)}_Ani_{called.Clip}", MathF.Min(called.Frames / FramesASecond, clip.Length));
     }

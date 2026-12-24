@@ -11,7 +11,7 @@ import unittest
 import made_up
 from hidden_run import VIEWER, HiddenRun
 from test_driving import walker
-from test_fighting import fighter
+from test_fighting import ONE, fighter
 from those_here import ASSETS, FILES
 from made_up import (BLINK, CAMERA, DANCE, EXPRESSION, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SCALE, SEEN, SHAPE, STAND, TURN, WAY, body, bone, box, camera, character, clip,
                      clip_not_to_be_played, cloth, gaze, joint, material, part, plain, point, sealed, shape, spring, stuff,
@@ -171,7 +171,7 @@ class Damaged(HiddenRun):
             "triangles past all numbers": dict(parts=[part("p", plate, turn, sections=[(0xFFFFFFFF, 3, 0)])]),
             "two thirds of a triangle": dict(parts=[part("p", plate, turn, sections=[(0, 2, 0)])]),
             "a material that is not there": dict(parts=[part("p", plate, turn, sections=[(0, 3, 1)])]),
-            "neither shown nor hidden, nor in a fight alone, nor the cat": dict(parts=[good, part("p", plate, turn, shown=4)]),
+            "neither shown nor hidden, nor in a fight alone, nor the cat": dict(parts=[good, part("p", plate, turn, shown=5)]),
             "nothing to be seen": dict(parts=[]),
             "a shape of no part": dict(shapes=[shape("s", [], 1)]),
             "a shape without a name": dict(shapes=[shape("", [])]),
@@ -260,11 +260,16 @@ class Damaged(HiddenRun):
     def test_a_fight_that_makes_no_sense_is_refused(self):
         """What her first attack is, and what key the last crossing in the file asks for."""
         good = fighter()
-        attack, last_pressed = good.index(made_up.name("Attack_01")), len(good) - 44 + 20
+        attack, last_pressed = good.index(made_up.name("Attack_01")), len(good) - 48 + 20
         for wrong, at, number in (("doing what nobody does", attack + 68, 7), ("standing by what does not go round", attack + 68, 0), ("a state without a name", attack, 0),
-                                  ("a key there is not", last_pressed, 256), ("two keys at once", last_pressed, 3)):
+                                  ("more to be seen in it than there are parts", attack + 80, 9),
+                                  ("a key there is not", last_pressed, 512), ("two keys at once", last_pressed, 3)):
             with self.subTest(wrong):
                 self.told(sealed(good[HEAD:at] + struct.pack("<I", number) + good[at + 4:]))
+        for wrong, its in (("a part that is not there", track(SEEN, 9, (1,))), ("less than nothing seen", track(SEEN, 0, (-1,))), ("not a key for each frame", track(SEEN, 0, (1,), (0,))),
+                           ("a state that moves a bone", track(POSITION, 0, (0, 0, 0)))):
+            with self.subTest(wrong):
+                self.told(fighter(seen={ONE: [its]}))
 
     def test_numbers_of_things_that_cannot_be(self):
         good = whole()

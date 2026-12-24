@@ -23,6 +23,7 @@ typedef struct Asked {
     float way;  // as Spot has it
     Pace pace;
     bool holds;  // the key for evading is kept down: then in a fight some clips lead on otherwise, also for who stands
+    bool holds_attack;  // and so is the one to attack: some clips are left for others by that alone
 } Asked;
 
 // How far a bone is from where the clip has it: a turn is an axis as long as its angle.
@@ -46,6 +47,8 @@ typedef struct DrivingState {
     float turning;    // how fast they come round by what is asked, in radians to the second
     uint32_t pressed;  // the key that was pressed last and waits to be answered (Press); 0 for none
     uint32_t answers;  // the one that led them into the clip they are in; 0 if none did
+    float attack_held;  // seconds since the key to attack was kept down
+    float mashes;       // for so many seconds more it counts as pressed just now, if above 0
     uint32_t entered;  // how often they have gone into a clip since they are driven, this one included,
     float from_start;  // and how far into it they were then: seconds
     uint32_t wish;    // of the crossing they have chosen; 0 for none
@@ -101,6 +104,7 @@ bool driving_answers(const Character *character, Press press);  // whether they 
 // of it before, and takes it up after.
 float driving_due_in(const Driving *driving, DrivingState *state);
 const Crossing *driving_crossing(const Driving *driving, const DrivingState *state);
+Press driving_answered_by(const Crossing *crossing);  // the key that it answers: pressed, or held; or 0
 const WayOut *driving_leads_out(const Driving *driving, const Crossing *crossing);  // null if it leads into another clip of theirs: a way out is not for driving_cross
 void driving_cross(Driving *driving, const Crossing *crossing, const Swing *swing, const Pose *seen, DrivingState *state);
 

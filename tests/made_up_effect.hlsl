@@ -5,7 +5,7 @@ cbuffer Moving : register(b0)
     float shows;
     float seconds;
     float way_up;
-    float gap;
+    float gone;
     float4 depth_numbers;
     float4 size;
     float4x4 to_view;
@@ -52,6 +52,12 @@ Pixel nearer_vs(Corner corner)
 float4 flat_ps(Pixel pixel) : SV_Target
 {
     return float4(pixel.colour.rgb, pixel.colour.a * shows);
+}
+
+// The same, as far as it is not gone.
+float4 worn_ps(Pixel pixel) : SV_Target
+{
+    return float4(pixel.colour.rgb, pixel.colour.a * shows * (1 - gone));
 }
 
 // The same, but only from two metres before who looks on. As the game's do, it goes by a view in which what is ahead lies below 0.

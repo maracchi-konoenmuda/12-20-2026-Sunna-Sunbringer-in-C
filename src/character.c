@@ -14,7 +14,7 @@ static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 
 static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 556 && sizeof(TrackHead) == 12);
 static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 96 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36 && sizeof(ClothSpring) == 16 &&
               sizeof(ClothSway) == 32);
-static_assert(sizeof(DrivingHead) == 160 && sizeof(Partner) == 200 && sizeof(WayOut) == 128 && sizeof(DrivenHead) == 80 && sizeof(Crossing) == 44);
+static_assert(sizeof(DrivingHead) == 160 && sizeof(Partner) == 216 && sizeof(WayOut) == 128 && sizeof(DrivenHead) == 84 && sizeof(Crossing) == 48);
 
 enum { LARGEST_TEXTURE = 16384 };
 static const float kFarthest = 1000;  // metres; also the most that anything is scaled by
@@ -219,7 +219,7 @@ static bool read_parts(Character *character, Reader *reader)
         const PartHead *head = part->head = take(reader, 1, sizeof *head, "a part");
         if (!head)
             return false;
-        if (!good_name(&head->name) || head->shown > PART_CAT)
+        if (!good_name(&head->name) || head->shown > PART_AS_EFFECT)
             return refuse(reader->why, "part %u makes no sense.", i);
         if (!(part->vertices = take(reader, head->vertices, sizeof *part->vertices, "a part")) ||
             !(part->joints = take(reader, head->joints, sizeof *part->joints, "a part")) ||
@@ -574,6 +574,16 @@ static bool read_driven(Character *character, uint32_t number, Reader *reader)
     bool as_long = fabsf(clip->length * clip->rate - (float)(head->poses - !round)) <= 0.5f;
     if (head->poses > clip->frames || !as_long || (number == 0 && clip->use != CLIP_STAND))
         return refuse(reader->why, "driven clip %s cannot be as it says.", clip->name.text);
+    if (head->tracks > character->part_count)
+        return refuse(reader->why, "driven clip %u makes no sense.", number);
+    if (!(driven->tracks = calloc((size_t)head->tracks + 1, sizeof *driven->tracks)))
+        return refuse(reader->why, "there is no memory for it.");
+    for (uint32_t i = 0; i < head->tracks; i++) {
+        if (!read_track(character, clip, &driven->tracks[i], reader))
+            return false;
+        if (driven->tracks[i].head->moves != TRACK_SEEN)
+            return refuse(reader->why, "driven clip %u makes no sense.", number);
+    }
     return true;
 }
 
@@ -665,6 +675,7 @@ static bool read_driving(Character *character, Reader *reader)
         if (crossing->from >= head->clips || crossing->to >= head->clips + head->ways_out || crossing->first > crossing->last ||
             crossing->last >= character->driven[crossing->from].head->poses || crossing->played > kMostPlayed || !crossing->when ||
             crossing->when >= WISH_STAND_HOLDING * 2 || crossing->pressed > PRESS_ALL || crossing->pressed & (crossing->pressed - 1) || crossing->exits > 1 || (crossing->exits && crossing->first != crossing->last) ||
+            crossing->only > ONLY_ALL || ((crossing->pressed || crossing->exits) && crossing->only) ||
             !within(&crossing->start, 2, kFarthest) || !(crossing->blend >= 0 && crossing->blend <= kLongestBlend) || crossing->from < before->from)
             return refuse(reader->why, "crossing %u leads nowhere.", i);
     }
@@ -678,7 +689,8 @@ static bool read_driving(Character *character, Reader *reader)
     for (uint32_t i = 0; i < head->partners; i++) {
         const Partner *partner = &character->partners[i];
         if (partner->driven >= head->clips || !good_name(&partner->form) || !*partner->clip.text || !good_words(partner->clip.text, WORDS_SIZE) ||
-            !(partner->until > 0 && partner->until <= kFarthest))
+            !(partner->until > 0 && partner->until <= kFarthest) || !(partner->from >= 0 && partner->from < partner->until) ||
+            !(partner->begins >= 0 && partner->begins <= partner->from) || !within(&partner->aside, 2, kFarthest))
             return refuse(reader->why, "partner %u is nobody, or is never there.", i);
     }
     return check_crossings(character, reader->why);
@@ -994,6 +1006,8 @@ void character_free(Character *character)
     free(character->clips);
     free(character->borrowed);
     free(character->cloths);
+    for (uint32_t i = 0; character->driven && i < character->driving->clips; i++)
+        free(character->driven[i].tracks);
     free(character->driven);
     free(character->put_away);
     free(character->of_cat);
