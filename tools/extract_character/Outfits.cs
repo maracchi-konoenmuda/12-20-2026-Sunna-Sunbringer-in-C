@@ -27,7 +27,7 @@ static partial class ExtractCharacter
 
     // One that cannot be taken is left out, if there is no file of it yet. If there is, it would no longer go with the default outfit's:
     // then no file is changed.
-    static List<Outfit> OutfitsOf(Figure defaults, List<Clip> clips, Dictionary<string, List<Zone>> zones, Dictionary<string, List<Fade>> fades, string wanted, string called, uint checksum, string path, Bundles bundles,
+    static List<Outfit> OutfitsOf(Figure defaults, List<Clip> clips, Dictionary<string, List<Zone>> zones, Dictionary<string, List<Fade>> fades, Dictionary<string, List<Fade>> light, string wanted, string called, uint checksum, string path, Bundles bundles,
         Dictionary<(string Kind, string Name), List<string>> index, List<int> armed)  // in which clips a form has what she has in the menus alone; null for no form
     {
         var all = new List<Outfit>();
@@ -44,7 +44,7 @@ static partial class ExtractCharacter
                 if (armed != null) figure.InFight = defaults.InFight;
                 foreach (var part in figure.Parts) part.IsCat = defaults.Parts.Any(p => p.IsCat && p.Name == part.Name);
                 var own = WornIn(clips, figure, defaults, name, bundles, index);
-                SayWhatIsDrawn(figure, own, zones, fades);
+                SayWhatIsDrawn(figure, own, zones, fades, light);
                 if (armed != null) ShowAtTimes(figure, own, armed, fights.ContainsKey(wanted));
                 all.Add(OutfitOf(words, figure, defaults, clips, own, wanted, called, checksum, bundles));
             }

@@ -219,7 +219,7 @@ static bool read_parts(Character *character, Reader *reader)
         const PartHead *head = part->head = take(reader, 1, sizeof *head, "a part");
         if (!head)
             return false;
-        if (!good_name(&head->name) || head->shown > PART_CAT)
+        if (!good_name(&head->name) || head->shown > PART_AS_EFFECT)
             return refuse(reader->why, "part %u makes no sense.", i);
         if (!(part->vertices = take(reader, head->vertices, sizeof *part->vertices, "a part")) ||
             !(part->joints = take(reader, head->joints, sizeof *part->joints, "a part")) ||

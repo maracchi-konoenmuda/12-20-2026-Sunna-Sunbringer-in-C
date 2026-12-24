@@ -42,7 +42,7 @@ static partial class ExtractCharacter
             if (!figure.Parts.Any(p => p.Name == zone.Part))
                 if (formsInFights.ContainsKey(figure.Of.Wanted)) continue;  // of another form
                 else throw Wrong($"in {state} there is something of {zone.Part}, which the figure does not have");
-            else if (formsInFights.ContainsKey(figure.Of.Wanted) && figure.Parts.First(p => p.Name == zone.Part) is { Shown: false } never && !OnlyInFight(never)) continue;  // it is hidden at all times
+            else if (formsInFights.ContainsKey(figure.Of.Wanted) && figure.Parts.First(p => p.Name == zone.Part) is { Shown: false, Light: null } never && !OnlyInFight(never)) continue;  // it is hidden at all times
             if (!ofState.TryGetValue(state, out var its)) ofState[state] = its = new();
             its.Add(zone);
         }
@@ -78,7 +78,7 @@ static partial class ExtractCharacter
     }
 
     // Tells each clip which parts of this figure it has drawn, where that is not all the time. One that the controller does not play says it of a weapon by the sizes of its bones alone.
-    static void SayWhatIsDrawn(Figure figure, List<Clip> clips, Dictionary<string, List<Zone>> zones, Dictionary<string, List<Fade>> fades)
+    static void SayWhatIsDrawn(Figure figure, List<Clip> clips, Dictionary<string, List<Zone>> zones, Dictionary<string, List<Fade>> fades, Dictionary<string, List<Fade>> light)
     {
         var told = zones.Values.SelectMany(z => z).Select(z => z.Part).ToHashSet();
         var fading = fades.Values.SelectMany(f => f).SelectMany(f => f.Parts).ToHashSet();
@@ -95,7 +95,8 @@ static partial class ExtractCharacter
                 if (!isTold && !(fades.ContainsKey(clip.Name) && (part.Shown || OnlyInFight(part)))) continue;
                 var its = (zones.GetValueOrDefault(clip.Name) ?? new()).Where(z => z.Part == InTable(part)).ToList();
                 var drawn = Enumerable.Range(0, clip.Frames).Select(frame => frame / clip.Rate * FramesASecond + .001f)
-                    .Select(at => !isTold || (its.FirstOrDefault(z => z.First <= at && at < z.Until)?.Drawn ?? (part.Shown || there.Contains(InTable(part)))) ? ShareAt(fades.GetValueOrDefault(clip.Name), InTable(part), at) : 0).ToArray();
+                    .Select(at => !isTold || (its.FirstOrDefault(z => z.First <= at && at < z.Until)?.Drawn ?? (part.Shown || there.Contains(InTable(part))))
+                        ? part.Light != null ? ShareOfLight(light.GetValueOrDefault(clip.Name), part, at) : ShareAt(fades.GetValueOrDefault(clip.Name), InTable(part), at) : 0).ToArray();
                 if (drawn.All(x => x == drawn[0])) drawn = new[] { drawn[0] };
                 if (drawn.Length > 1 || drawn[0] < 1) clip.Tracks.Add(new Track(SeenAtTimes, number, 1, drawn));
             }

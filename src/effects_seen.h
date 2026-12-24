@@ -16,6 +16,7 @@ typedef struct Piece {  // triangles that are drawn together
     int32_t order, queue;   // the higher, the later it is drawn,
     float away;             // and of the same order the furthest first
     float shows, seconds;   // how much of its effect, and how long that has gone on
+    float gone;             // of what somebody wears, how much of it is
 } Piece;
 
 typedef struct EffectsSeen {

@@ -34,6 +34,9 @@ static partial class ExtractCharacter
     };
 
     // All else of the weather and the scenes is 0. Corners are on the stage already, so what takes them there changes nothing.
+    // Of what a figure wears (WornLight.cs) the viewer says how far it has gone. Of an effect the material does.
+    const int Gone = 11;
+
     static readonly float[] same = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
     static readonly Dictionary<string, float[]> neutral = new()
     {
@@ -65,6 +68,7 @@ static partial class ExtractCharacter
         readonly List<object> meshes = new();    // a Mesh, or the name of the square
         readonly List<byte[]> programs = new();
         readonly Dictionary<Material, int> known = new();
+        readonly HashSet<Material> worn = new();
         readonly Dictionary<Material, string> refused = new();
         readonly Dictionary<Shader, ShaderSubProgram[][]> compiled = new();
         readonly MemoryStream passBytes = new(), materialBytes = new();
@@ -94,6 +98,13 @@ static partial class ExtractCharacter
         public int MeshOfCube => PlaceOf(meshes, Cube);
 
         // ---- A material ----
+
+        public int MaterialOfWorn(Material m)
+        {
+            if (known.ContainsKey(m) && !worn.Contains(m)) throw Wrong($"{m.m_Name} is on an effect and on a figure");
+            worn.Add(m);
+            return MaterialOf(m);
+        }
 
         public int MaterialOf(Material m)
         {
@@ -187,7 +198,7 @@ static partial class ExtractCharacter
                 w.Write(buffers.Count);
                 w.Write(best.m_TextureParams.Count);
                 var use = new BinaryWriter(uses);
-                foreach (var buffer in buffers) WriteBuffer(use, buffer, slots[buffer.m_NameIndex], names, values);
+                foreach (var buffer in buffers) WriteBuffer(use, buffer, slots[buffer.m_NameIndex], names, values, worn.Contains(m));
                 foreach (var t in best.m_TextureParams)
                 {
                     // The two that are the engine's own have none that is called after them, but the only one that is by itself.
@@ -239,12 +250,17 @@ static partial class ExtractCharacter
             return all.m_SubPrograms;
         }
 
-        static void WriteBuffer(BinaryWriter w, ConstantBuffer buffer, int slot, Dictionary<int, string> names, Dictionary<string, float[]> values)
+        static void WriteBuffer(BinaryWriter w, ConstantBuffer buffer, int slot, Dictionary<int, string> names, Dictionary<string, float[]> values, bool isWorn)
         {
             var bytes = new byte[buffer.m_Size + 15 & ~15];
             var moves = new List<(int Kind, int At, int Numbers)>();
             void Put(string name, int at, int count, bool whole)
             {
+                if (isWorn && name == HowFarGone)
+                {
+                    moves.Add((Gone, at, 1));
+                    return;
+                }
                 if (moving.TryGetValue(name, out var how))
                 {
                     foreach (int into in how.Into) moves.Add((how.Kind, at + into, how.Numbers == 0 ? count : how.Numbers));

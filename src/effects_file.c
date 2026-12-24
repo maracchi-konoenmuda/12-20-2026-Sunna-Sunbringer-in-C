@@ -7,11 +7,11 @@
 #include <string.h>
 
 // The file holds these as they are, so none may have gaps, and all begin at a multiple of 4.
-static_assert(sizeof(EffectsHead) == 72 && sizeof(CurveKey) == 28 && sizeof(ColourKey) == 16 && sizeof(AlphaKey) == 8 &&
+static_assert(sizeof(EffectsHead) == 76 && sizeof(CurveKey) == 28 && sizeof(ColourKey) == 16 && sizeof(AlphaKey) == 8 &&
               sizeof(Changing) == 28 && sizeof(Tint) == 76);
 static_assert(sizeof(TextureEdges) == 12 && sizeof(EffectCorner) == 72 && sizeof(EffectMeshHead) == 84 && sizeof(BufferHead) == 12 && sizeof(Moving) == 12 &&
               sizeof(TextureUse) == 12 && sizeof(PassHead) == 64 && sizeof(EffectMaterial) == 76);
-static_assert(sizeof(NodeMove) == 20 && sizeof(Burst) == 44 && sizeof(Effect) == 128 && sizeof(Beginning) == 240 && sizeof(AfterImages) == 96 && sizeof(LeftOut) == 192);
+static_assert(sizeof(NodeMove) == 20 && sizeof(Burst) == 44 && sizeof(Effect) == 128 && sizeof(Beginning) == 240 && sizeof(AfterImages) == 96 && sizeof(Worn) == 216 && sizeof(LeftOut) == 192);
 static_assert(sizeof(Source) == 376 + SOURCE_NUMBERS * sizeof(Changing) + SOURCE_TINTS * sizeof(Tint));
 
 enum { MOST_OF_A_KIND = 1 << 20, LARGEST_BUFFER = 65536, LARGEST_PROGRAM = 1 << 20 };
@@ -244,6 +244,14 @@ static bool good_after_images(const EffectsFile *effects, const AfterImages *ima
            images->lasts > 0 && images->most <= MOST_AFTER_IMAGES && good_curve(effects, images->shows);
 }
 
+static bool good_worn(const EffectsFile *effects, const Worn *worn)
+{
+    bool good = good_name(&worn->figure) && good_name(&worn->outfit) && good_name(&worn->part) && worn->mesh < effects->head->meshes && worn->materials - 1 < MOST_LAID_OVER;
+    for (uint32_t i = 0; good && i < worn->materials; i++)
+        good = worn->material[i] < effects->head->materials;
+    return good;
+}
+
 static bool check_all(const EffectsFile *effects, Reason *why)
 {
     const EffectsHead *head = effects->head;
@@ -271,6 +279,9 @@ static bool check_all(const EffectsFile *effects, Reason *why)
     for (uint32_t i = 0; i < head->after_images; i++)
         if (!good_after_images(effects, &effects->after_images[i]))
             return refuse(why, "the after-images of a clip make no sense.");
+    for (uint32_t i = 0; i < head->worn; i++)
+        if (!good_worn(effects, &effects->worn[i]))
+            return refuse(why, "what somebody wears is drawn with something that is not there.");
     for (uint32_t i = 0; i < head->left_out; i++)
         if (!good_name(&effects->left_out[i].what) || !good_words(effects->left_out[i].why.text, WORDS_SIZE))
             return refuse(why, "what is left out has no proper name.");
@@ -297,7 +308,7 @@ static bool read_effects(EffectsFile *effects, Reader *reader)
 #define LIST(name) (effects->name = take(reader, head->name, sizeof *effects->name, "its " #name))
     if (!LIST(keys) || !LIST(colour_keys) || !LIST(alpha_keys) || !read_textures(effects, reader) || !read_meshes(effects, reader) ||
         !read_programs(effects, reader) || !read_passes(effects, reader) || !LIST(materials) || !LIST(nodes) || !LIST(moves) || !LIST(bursts) ||
-        !LIST(sources) || !LIST(effects) || !LIST(clips) || !LIST(stays) || !LIST(beginnings) || !LIST(after_images) || !LIST(left_out))
+        !LIST(sources) || !LIST(effects) || !LIST(clips) || !LIST(stays) || !LIST(beginnings) || !LIST(after_images) || !LIST(worn) || !LIST(left_out))
         return false;
 #undef LIST
     if (reader->left)

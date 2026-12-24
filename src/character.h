@@ -29,7 +29,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 23, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 24, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
 enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256, MOST_WAYS_OUT = 32, MOST_PARTNERS = 256 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
@@ -169,6 +169,7 @@ typedef enum PartShown {
     PART_SHOWN = 1,
     PART_IN_FIGHT = 2,  // only in a fight, such as a weapon: which frames of a clip have it (TRACK_SEEN), and how large its bones are there, down to nothing
     PART_CAT = 3,       // the cat in their own model, only in clips that show it: these too have its bones at no size while it is not there
+    PART_AS_EFFECT = 4, // as PART_IN_FIGHT, but drawn as an effect is, by the file of those (Worn in effects_file.h), such as a flag of light on a weapon
 } PartShown;
 
 typedef struct PartHead {

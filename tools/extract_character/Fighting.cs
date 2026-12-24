@@ -112,7 +112,7 @@ static partial class ExtractCharacter
 
     // A weapon, or what else the table of that names: the game draws it in a fight alone, in the frames that a table of its own has (Zones.cs), and as large as the clip has the bones it hangs on.
     // The figures of town have it hidden, and the clips of a fight give it no size but at the moments when she holds it.
-    static bool OnlyInFight(Part part) => !part.Shown && part.Stuffs.Any(x => x != null) && (part.AtTimes || Regex.IsMatch(part.Name, "_Weapon(_|$)"));
+    static bool OnlyInFight(Part part) => !part.Shown && (part.Light != null ? part.AtTimes : part.Stuffs.Any(x => x != null) && (part.AtTimes || Regex.IsMatch(part.Name, "_Weapon(_|$)")));
 
     // The two controllers know nothing of one another. Out of town a key does what it does in the state of a fight that is most like the one
     // they are in: by what they do in town and how fast.

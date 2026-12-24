@@ -171,7 +171,7 @@ class Damaged(HiddenRun):
             "triangles past all numbers": dict(parts=[part("p", plate, turn, sections=[(0xFFFFFFFF, 3, 0)])]),
             "two thirds of a triangle": dict(parts=[part("p", plate, turn, sections=[(0, 2, 0)])]),
             "a material that is not there": dict(parts=[part("p", plate, turn, sections=[(0, 3, 1)])]),
-            "neither shown nor hidden, nor in a fight alone, nor the cat": dict(parts=[good, part("p", plate, turn, shown=4)]),
+            "neither shown nor hidden, nor in a fight alone, nor the cat": dict(parts=[good, part("p", plate, turn, shown=5)]),
             "nothing to be seen": dict(parts=[]),
             "a shape of no part": dict(shapes=[shape("s", [], 1)]),
             "a shape without a name": dict(shapes=[shape("", [])]),

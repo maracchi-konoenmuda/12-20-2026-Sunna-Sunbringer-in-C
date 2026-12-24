@@ -43,6 +43,13 @@ left out with its reason, never silently.
 **Sunbringer's** are in one file with those of her forms, `Sunbringer.effects`: each beginning names the figure that has the clip. Each form has a set of what she let go, and as one goes over into another, what the first let
 go stays.
 
+**The flag on Sunbringer's lance** is a part of her figure and moves with its bones, but the game draws it as an effect: by three materials of the kind that effects have, one over the other. So her file only has its
+shape, and how much of it is there in each frame of a fight (`PART_AS_EFFECT` in `src/character.h`); what draws it is in the file of effects, for each outfit (`Worn` in `src/effects_file.h`). It takes no light from the
+stage and throws no shadow, and goes with the button for effects.
+- When: the game's table has it as she rests, in the dash, and from some frame of each attack's end on (`Zones.cs`).
+- How it comes: one of the game's settings (`P2NormalAttackEffect`) lays a curve over it as it begins. It is unseen for 0.04 s, and 0.3 s after the beginning it is there but for a fifth, which stays dissolved at the edge
+  by the lance (`WornLight.cs`). In the dash and in the chain attack there is no such curve, and it is as its material has it.
+
 ## How one is worked out
 
 `src/effects.c` is told what she is doing (`playing_doing`) as time passes. It keeps that alone: what began, when, and where she stood. An effect is worked out from its
@@ -92,7 +99,7 @@ Of the effects of her attacks and evades and of the cat's, this is left out:
 | Specks of one or two centimetres where the cat lands, in the special and the second EX special attack, and in the last blow of her ultimate and her chain attack | Other particles bear them as they fly, or carry each along by a share of its own. Nothing here does |
 | Five of the game's scripts on some of the effects: `MonoEffectPluginHitWallScratch`, `MonoEffectPluginDither`, `MonoEffectPluginTransform`, `MonoEffectSelfAttachPoint`, `MonoEffectExtensionData` | What they do there is not known |
 
-Of Sunbringer's and her forms' effects this is left out too. The tool and a script's report name every one with its reason, 839 in all, of 340 effects with 3712 parts:
+Of Sunbringer's and her forms' effects this is left out too. The tool and a script's report name every one with its reason, 838 in all, of 340 effects with 3712 parts:
 
 | What | Why |
 |---|---|
@@ -113,7 +120,7 @@ Of Sunbringer's and her forms' effects this is left out too. The tool and a scri
 | A blur of the picture outwards, in 16 effects | Its values were not found |
 | Effects in clips that no key plays | They come with a key |
 | After-images in a colour of their own as she evades and lunges | They are drawn by a material that is not known here |
-| A glowing rim or outline on her and the weapon, and a glowing cloth on the lance as she rests | A figure has no such material here |
+| A glowing rim or outline on her and the weapon | A figure has no such material here |
 | Other colours of the picture in her fourth attack and in both ultimates | The shot has only the camera, the dark behind her and the effects |
 | Smoke that a trail leaves as it is taken away early | Here it only ends |
 

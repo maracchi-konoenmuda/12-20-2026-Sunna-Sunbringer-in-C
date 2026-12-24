@@ -168,7 +168,7 @@ class SunbringerFighting(SunbringerFilms):
         report = self.report("now.txt")
         left_out = [says for name, says in report.items() if name.startswith("left out")]
         self.assertTrue(left_out)
-        for what in ("X-Weapon", "glowing cloth", "changes its colours"):
+        for what in ("X-Weapon", "glowing rim", "changes its colours"):
             self.assertTrue(any(what in says for says in left_out), what)
 
 

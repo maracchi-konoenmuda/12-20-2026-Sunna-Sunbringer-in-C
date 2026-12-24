@@ -25,7 +25,7 @@ using Newtonsoft.Json.Linq;
 
 static partial class ExtractCharacter
 {
-    const uint Version = 23;
+    const uint Version = 24;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 
@@ -188,6 +188,7 @@ static partial class ExtractCharacter
         public List<Stuff> Stuffs;  // null for what is never seen as it is
         public bool IsCat;          // the one in their own model
         public bool AtTimes;        // hidden, but for some frames of clips of a fight (Zones.cs)
+        public List<Material> Light;  // its materials, if it is drawn as an effect is (WornLight.cs); else null
         public bool ShadesFace;     // and such a thing has the form of the hair's shadow on the face
 
         // Each is on the mesh's section of the same number. If there are more of them, the rest lie on the last section as well; if
@@ -301,6 +302,7 @@ static partial class ExtractCharacter
             Joints = r.m_Bones.Select(p => p.TryGet(out var bone) ? bone : throw Wrong($"{NameOf(t)}: a bone is missing")).ToList(),
             Stuffs = stuffs,
             ShadesFace = shades,
+            Light = !shades && stuffs.All(x => x == null) && materials.All(m => IsAsEffect(bundles, m)) ? materials : null,
         };
     }
 
@@ -437,7 +439,7 @@ static partial class ExtractCharacter
                 foreach (uint v in mesh.m_Indices.Skip(first).Take(length)) backHasOwnUv[v] = true;
 
         WriteName(w, part.Name);
-        foreach (int x in new[] { part.Shown ? 1 : part.IsCat ? 3 : fights && OnlyInFight(part) ? 2 : 0, count, part.Joints.Count, mesh.m_Indices.Count, part.Stuffs.Count }) w.Write(x);
+        foreach (int x in new[] { part.Shown ? 1 : part.IsCat ? 3 : fights && OnlyInFight(part) ? part.Light != null ? 4 : 2 : 0, count, part.Joints.Count, mesh.m_Indices.Count, part.Stuffs.Count }) w.Write(x);
         WriteHead(w, part, heads, bones);
         void Some(float[] from, int vertex, int numbers)
         {
@@ -642,7 +644,7 @@ static partial class ExtractCharacter
         foreach (var part in parts)
         {
             WritePart(w, part, heads, bones, stuffs, isInFights);
-            Console.WriteLine($"  {(part.ShadesFace ? "shade " : part.Shown ? "shown " : part.IsCat ? "cat   " : isInFights && OnlyInFight(part) ? "fight " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
+            Console.WriteLine($"  {(part.ShadesFace ? "shade " : part.Shown ? "shown " : part.IsCat ? "cat   " : isInFights && OnlyInFight(part) ? part.Light != null ? "light " : "fight " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
         }
         foreach (var shape in shapes) WriteShape(w, shape);
         for (int i = 0; i < clips.Count; i++) WriteClip(w, clips[i], clips, defaults == null ? clips[i].Tracks : OwnTracks(clips[i], i, defaults), isInFights);
@@ -687,14 +689,15 @@ static partial class ExtractCharacter
         var cat = CatOf(wanted, figure, clips, bundles, index);
         var zones = ZonesOf(figure, bundles);
         var fades = FadesOf(figure, bundles);
-        SayWhatIsDrawn(figure, clips, zones, fades);
+        var light = WornLightOf(figure, bundles);
+        SayWhatIsDrawn(figure, clips, zones, fades, light);
         AddShots(clips, ShotsOf(wanted, figure, bundles, index));
         byte[] body;
         List<Outfit> outfits;  // all is read before any file is changed
         do
         {
             body = BodyOf(figure, clips, wanted, called, "Default", bundles);
-            outfits = OutfitsOf(figure, clips, zones, fades, wanted, called, Checksum(body), path, bundles, index, armed);
+            outfits = OutfitsOf(figure, clips, zones, fades, light, wanted, called, Checksum(body), path, bundles, index, armed);
         }
         while (SayWhatIsNotThere(clips, outfits));  // then all are made once more, as each lists the clips of the others
         return new(wanted, called, path, figure, clips, body, outfits, cat);

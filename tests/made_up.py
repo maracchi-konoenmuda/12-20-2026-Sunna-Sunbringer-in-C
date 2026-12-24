@@ -10,7 +10,7 @@ NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
 SHADES_FACE = 0xFFFFFFFE  # instead of a material: what the shadow of the hair on the face has the form of
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 23
+VERSION = 24
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK, SEEN, CAMERA = range(9)  # what a track moves, or says of a part or of the camera
@@ -72,7 +72,7 @@ def joint(of_bone=0, from_stage=(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)):
 
 
 def part(called, vertices, indices, sections=None, joints=None, shown=1, head=NO_BONE, faces=(0, 0, 1), top=(0, 1, 0)):
-    """It is shown always (1), in a fight alone (2), as the cat in their own model (3) or never (0). The head is the bone its face turns with, if it has or goes with one; that faces +z if that bone is not turned."""
+    """It is shown always (1), in a fight alone (2), as the cat in their own model (3), in a fight alone and drawn as an effect is (4), or never (0). The head is the bone its face turns with, if it has or goes with one; that faces +z if that bone is not turned."""
     joints = joints or [joint()]
     sections = sections or [(0, len(indices), 0)]
     return b"".join([
