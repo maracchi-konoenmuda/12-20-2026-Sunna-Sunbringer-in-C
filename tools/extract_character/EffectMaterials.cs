@@ -62,7 +62,7 @@ static partial class ExtractCharacter
         readonly Bundles bundles;
         readonly Action<string, string> leaveOut;
         readonly List<object> textures = new();  // a Texture2D, or the name of a plain one
-        readonly List<Mesh> meshes = new();
+        readonly List<object> meshes = new();    // a Mesh, or the name of the square
         readonly List<byte[]> programs = new();
         readonly Dictionary<Material, int> known = new();
         readonly Dictionary<Material, string> refused = new();
@@ -84,7 +84,13 @@ static partial class ExtractCharacter
             return at;
         }
 
+        // Twelve pictures lie unpacked in the game, up to 4000 pixels wide: the writing about her as her ultimate begins, and behind her. Whole they would be 0.5 GB.
+        // At half the size the edges of the largest writing are a little softer in a picture of 3840 x 2160, if one looks for it.
+        const int LongestSide = 2048;
+
+        const string Square = "Square";  // the one that Unity has built in: it is not in the game's files
         public int MeshOf(Mesh mesh) => PlaceOf(meshes, mesh);
+        public int MeshOfSquare => PlaceOf(meshes, Square);
 
         // ---- A material ----
 
@@ -277,7 +283,7 @@ static partial class ExtractCharacter
                 {
                     var (across, down, smooth) = EdgesOf(t);
                     foreach (int x in new[] { edges[across], edges[down], smooth }) w.Write(x);
-                    WriteTexture(w, t);
+                    WriteTexture(w, t, LongestSide);
                     continue;
                 }
                 foreach (int x in new[] { 1, 1, 1 }) w.Write(x);
@@ -285,7 +291,9 @@ static partial class ExtractCharacter
                 foreach (int x in new[] { 28, 1, 1, 1, 4 }) w.Write(x);
                 w.Write(plainTextures[(string)texture]);
             }
-            foreach (var mesh in meshes) WriteMesh(w, mesh);
+            foreach (var mesh in meshes)
+                if (mesh is Mesh m) WriteMesh(w, m);
+                else WriteSquare(w);
             foreach (var program in programs)
             {
                 w.Write(program.Length);
@@ -305,6 +313,17 @@ static partial class ExtractCharacter
             int at = raw.AsSpan(0, Math.Min(raw.Length, 512)).IndexOf(known);
             int down = at < 0 ? -1 : BitConverter.ToInt32(raw, at + 16);
             return down is >= 0 and <= 3 ? (g.m_WrapMode, down, g.m_FilterMode != 0 ? 1 : 0) : throw Wrong($"{t.m_Name} is not laid out as expected");
+        }
+
+        // 1 by 1, seen from where -z is.
+        static void WriteSquare(BinaryWriter w)
+        {
+            WriteName(w, Square);
+            w.Write(4);
+            w.Write(6);
+            WriteNumbers(w, 1, 1, 0);
+            foreach (var (u, v) in new[] { (0f, 0f), (1f, 0f), (0f, 1f), (1f, 1f) }) WriteNumbers(w, u - .5f, v - .5f, 0, 0, 0, -1, 1, 0, 0, -1, 1, 1, 1, 1, u, v, u, v);
+            foreach (int i in new[] { 0, 3, 1, 3, 0, 2 }) w.Write(i);
         }
 
         static void WriteMesh(BinaryWriter w, Mesh m)

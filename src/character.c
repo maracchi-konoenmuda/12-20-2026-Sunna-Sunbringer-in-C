@@ -21,6 +21,7 @@ static const float kFarthest = 1000;  // metres; also the most that anything is 
 static const uint32_t kMostPlayed = 100000;  // poses of a clip played before they may leave it
 static const float kLongestBlend = 10;       // seconds over which one clip is mixed into another
 static const float kFastest = 1000;     // frames a second
+static const float kNarrowest = 0.01f, kWidest = 3;  // radians that a camera sees from the lower to the upper edge
 static const float kFarthestRound = 10000;  // of a texture that goes on and on: the game has some vertices 1111 of it off
 static const float kShortest = 0.001f;  // seconds
 
@@ -263,6 +264,8 @@ uint32_t numbers_in_key(uint32_t moves)
     case TRACK_BLINK:
     case TRACK_SEEN:
         return 1;
+    case TRACK_CAMERA:
+        return 8;
     default:
         return 0;
     }
@@ -291,8 +294,11 @@ static bool read_track(const Character *character, const ClipHead *clip, Track *
         bool good = within(key, numbers, kFarthest);
         if (good && head->moves == TRACK_SEEN)
             good = *key == 0 || *key == 1;
-        if (good && numbers == 4)
-            good = fabsf(key[0] * key[0] + key[1] * key[1] + key[2] * key[2] + key[3] * key[3] - 1) < 0.01f;
+        if (good && head->moves == TRACK_CAMERA)
+            good = key[7] >= kNarrowest && key[7] <= kWidest;
+        const float *turn = numbers == 4 ? key : &key[3];
+        if (good && numbers >= 4)
+            good = fabsf(turn[0] * turn[0] + turn[1] * turn[1] + turn[2] * turn[2] + turn[3] * turn[3] - 1) < 0.01f;
         if (!good)
             return refuse(reader->why, "clip %s leads nowhere at frame %u.", clip->name.text, i);
     }

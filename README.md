@@ -37,6 +37,8 @@ Double-click `Open Sunna.cmd` or `Open Sunbringer.cmd` in the project's folder f
 | **X** | Sunna evades: backwards, or forwards while she is driven |
 | **E**, **Z**, **K** | Sunna's special attack, her first and her second EX special attack. **K** soon after **Z**, and the one leads into the other |
 | **8** | Sunna's counter |
+| **Q** | Sunna's ultimate. Its beginning is seen through the game's own camera, which cannot be moved; then you look at her from behind |
+| **M** | Sunna's chain attack |
 | **9** | the fight is over: Sunna stands as every day, and her cat goes |
 | **C** | Sunna's cat, which **E**, **Z** and **K** call: hidden, and shown again |
 | **N** | the effects of Sunna's attacks and evades, and of her cat: off, and on again |
@@ -110,7 +112,7 @@ if it is damaged, a card says that for a while, with the reason. Only a characte
 has. Sunbringer's plays in a space of its own, built of things and effects, with no such picture: so there is none for her.
 Another file is `assets\cats\Sunna.cat` (12 MB), the cat that comes when she calls it ([how](docs/the-cat.md), `src\cat_file.h`). If it is missing or damaged, a card says so,
 and she is seen without any.
-The last file is `assets\characters\Sunna.effects` (47 MB), the effects of her attacks and evades and of her cat ([what is in it](docs/effects.md)). If it is missing or damaged, a card says so,
+The last file is `assets\characters\Sunna.effects` (214 MB), the effects of her attacks and evades and of her cat ([what is in it](docs/effects.md)). If it is missing or damaged, a card says so,
 and she is seen without them. The tool names each effect that is left out, with the reason; a script's report does too.
 All clips that bear the character's name are in it, but for Lindverne's third normal attack and its end, whose names are broken in the game (#38); of those that cannot be played, such as those laid over another in one outfit, only the name and the
 reason. One that is made for one outfit alone can be picked in that. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Four things alone in the tool go
@@ -203,13 +205,16 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `feet.c` | keeps a foot where it came down meanwhile |
 | `drive_keys.c` | the keys for that |
 | `act_keys.c` | the keys that ask for something once: to attack in one way or another, or to evade ([how she does it](docs/fighting.md)) |
+| `shot.c` | the game's own camera, for as long as they are in a clip that has one ([when](docs/fighting.md)) |
 | `effects.c` | the effects of a clip: what began when and where, and how it is at any moment ([how](docs/effects.md)) |
 | `effects_file.c` | the file they are in: what is in it, and whether it is whole; `reader.c` takes any such file apart |
 | `particles.c`, `particles_seen.c` | what the particles of an effect do, and the sheets, ribbons and shapes they are seen as |
+| `effects_seen.c` | what is to be seen of all effects in one picture: which triangles, and what each is drawn with |
+| `after_images.c` | how she was a moment ago, which stays behind for a while in some attacks |
 | `changing.c`, `swirl.c` | numbers and colours that change with time, and the noise that carries particles about |
 | `effects_d3d11.c`, `effect.hlsl` | draws them by the game's own programs, and has light spread and the picture bend |
 | `swing.c` | how what hangs on them swings where the clip leaves it still ([what does](docs/what-swings.md)) |
-| `camera.c`, `vector.h` | the camera that goes round, glides and follows, and places and turns in space |
+| `camera.c`, `sight.h`, `vector.h` | the camera that goes round, glides and follows; where a picture is seen from; and places and turns in space |
 | `framing.c` | where she, her upper body and her face are for the one-key views, and which way they face |
 | `outside.c` | how far the camera has to stay away so as not to be inside her |
 | `saved_picture.c` | the pictures you save, and their names |

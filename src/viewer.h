@@ -47,10 +47,13 @@ typedef struct Viewer {
     Camera camera;  // as the owner wants it
     const Form *framed;  // whom of their forms its view was made for; null for nobody yet
     Sight sight;    // and as it is: it stays outside of whoever is on the stage,
-    float distance;  // so far from the point it looks at
+    float distance;  // so far from the point it looks at;
+    bool in_shot;       // but the sight is that of the game's own camera (shot.h),
+    bool shot_is_over;  // which has just left off
 
     Somebody them;  // who is on the stage
     Figure figures[MOST_FIGURES];  // all of them, as they were given to be drawn last
+    Figure after_images[MOST_AFTER_IMAGES];  // and how one of them was a moment ago
     Stage stage;    // where they are
     bool without_glow;
     bool light_on_stage;  // where it is on the stage, and not as seen from the camera

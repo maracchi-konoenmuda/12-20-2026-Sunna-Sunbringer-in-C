@@ -110,7 +110,7 @@ class OutfitFile:
             for _ in range(tracks):
                 moves, target, keys = self.numbers("3I", at)
                 shared |= {self.bones[target]} if moves < 3 and self.in_default[target] >= 0 else set()
-                at += 12 + 4 * keys * (3, 4, 3, 1, 3, 4, 1, 1)[moves]
+                at += 12 + 4 * keys * (3, 4, 3, 1, 3, 4, 1, 1, 8)[moves]
             if not why_not:
                 before = found.get(name, (set(), False))
                 found[name] = shared | before[0], bool(leaves) or before[1]
@@ -129,6 +129,7 @@ class HerOutfits(HiddenRun):
     WHO = "Sunna"
     # What of the default outfit is to be seen in the others too: her face, and what is on her belt.
     SEEN_IN_ALL = {"Summer_Eyebrow", "Summer_Face", "Summer_Shy", "Summer_Weapon_3"}
+    UNTEXTURED = ["Summer_Phone_Screen"]  # what is to be seen and has no texture in the game: that screen is off
     ALONE = {}  # the clips that only this outfit has: they are picked in it, and changed into the default one
     OF_ANOTHER_LENGTH = ()  # those of the clips it has instead that are not as long as the default one's
     AFTER_SHORT_CLIPS = False  # whether what swung in a clip that is over after 0.6 s may still hang otherwise in the outfit
@@ -180,13 +181,13 @@ class HerOutfits(HiddenRun):
 
     def test_each_has_all_of_her_and_nothing_of_another(self):
         """In its file. Whatever of her has something on it in the default outfit has so in each, but for bones that this one has not, which are counted. Of the parts that the default
-        outfit has too, those are to be seen that are named above, and no other. And nothing that is to be seen lacks a texture."""
+        outfit has too, those are to be seen that are named above, and no other. And nothing that is to be seen lacks a texture but what is named above."""
         for file in FOLDER.glob(f"{self.WHO}.character"):
             default = OutfitFile(file)
-            self.assertEqual(default.untextured, [])
+            self.assertEqual(default.untextured, self.UNTEXTURED)
             for outfit in map(OutfitFile, FOLDER.glob(f"{file.stem}.*.outfit")):
                 with self.subTest(outfit=outfit.outfit):
-                    self.assertEqual(outfit.untextured, [])
+                    self.assertEqual(outfit.untextured, self.UNTEXTURED)
                     self.assertEqual(default.carry & set(outfit.bones) - outfit.carry, set())
                     if outfit.outfit in self.NOT_THERE:
                         self.assertEqual({part for part in outfit.seen if part in default.parts}, self.SEEN_IN_ALL)
@@ -513,6 +514,7 @@ class SunbringersOutfits(HerOutfits):
     NOT_THERE = {"Moonlit": 104}
     OF_ITS_OWN_PARTS = {"Moonlit": 4}
     SEEN_IN_ALL = {"Sunbringer_Body_3", "Sunbringer_Eyebrow", "Sunbringer_Face", "Sunbringer_Hair", "Sunbringer_HairShadow"}
+    UNTEXTURED = []
     ALONE = {"Moonlit": ["S3CH04_SquareMusicPose"]}
     OF_ANOTHER_LENGTH = "UI_MainPage_01",
     AFTER_SHORT_CLIPS = True
@@ -541,6 +543,7 @@ class LindvernesOutfits(HerOutfits):
     NOT_THERE = {"Moonlit": 29}
     OF_ITS_OWN_PARTS = {"Moonlit": 2}
     SEEN_IN_ALL = {"Lindverne_Eyebrow", "Lindverne_Face", "Lindverne_Hair", "Lindverne_HairShadow"}
+    UNTEXTURED = []
     ALONE = {"Moonlit": ["S3CH04_StreetChasePose", "S3CH04_TeaShopTalkPose"]}
     AFTER_SHORT_CLIPS = True
     DANCES = picked("UI_CharSel_Loop_03"), picked("MC_Sprint_Loop")
@@ -561,6 +564,7 @@ class CampusLeadsOutfits(HerOutfits):
     NOT_THERE = {"Moonlit": 11}  # her wristbands and her collar
     OF_ITS_OWN_PARTS = {"Moonlit": 2}
     SEEN_IN_ALL = {"CampusLead_Eyebrow", "CampusLead_Face", "CampusLead_Hair", "CampusLead_HairShadow", "CampusLead_Weapon"}
+    UNTEXTURED = []
     ALONE = {"Moonlit": ["S3CH04_CampusPlayPose", "S3CH04_CampusRunPose"]}
     OF_ANOTHER_LENGTH = "UI_MainPage_01",
     AFTER_SHORT_CLIPS = True

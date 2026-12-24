@@ -7,11 +7,11 @@
 #include <string.h>
 
 // The file holds these as they are, so none may have gaps, and all begin at a multiple of 4.
-static_assert(sizeof(EffectsHead) == 68 && sizeof(CurveKey) == 28 && sizeof(ColourKey) == 16 && sizeof(AlphaKey) == 8 &&
+static_assert(sizeof(EffectsHead) == 72 && sizeof(CurveKey) == 28 && sizeof(ColourKey) == 16 && sizeof(AlphaKey) == 8 &&
               sizeof(Changing) == 28 && sizeof(Tint) == 76);
 static_assert(sizeof(TextureEdges) == 12 && sizeof(EffectCorner) == 72 && sizeof(EffectMeshHead) == 84 && sizeof(BufferHead) == 12 && sizeof(Moving) == 12 &&
               sizeof(TextureUse) == 12 && sizeof(PassHead) == 64 && sizeof(EffectMaterial) == 76);
-static_assert(sizeof(NodeMove) == 20 && sizeof(Burst) == 44 && sizeof(Effect) == 128 && sizeof(Beginning) == 172 && sizeof(LeftOut) == 192);
+static_assert(sizeof(NodeMove) == 20 && sizeof(Burst) == 44 && sizeof(Effect) == 128 && sizeof(Beginning) == 176 && sizeof(AfterImages) == 96 && sizeof(LeftOut) == 192);
 static_assert(sizeof(Source) == 376 + SOURCE_NUMBERS * sizeof(Changing) + SOURCE_TINTS * sizeof(Tint));
 
 enum { MOST_OF_A_KIND = 1 << 20, LARGEST_BUFFER = 65536, LARGEST_PROGRAM = 1 << 20 };
@@ -213,17 +213,35 @@ static bool check_effect(const EffectsFile *effects, const Effect *effect, Reaso
     return true;
 }
 
+// Where a camera was before is not kept. So what goes with one is to go with it all the time, with all that it has.
+static bool can_go_with_a_camera(const EffectsFile *effects, const Beginning *beginning)
+{
+    const Effect *effect = &effects->effects[beginning->effect];
+    bool goes = beginning->on_camera == 1 && !*beginning->bone.text && effect->with_place && effect->with_turn;
+    for (uint32_t i = 0; goes && i < effect->sources; i++) {
+        const Source *source = &effects->sources[effect->first_source + i];
+        goes = !source->on_stage && !source->ribbon_on_stage;
+    }
+    return goes;
+}
+
 static bool check_beginning(const EffectsFile *effects, const Beginning *beginning)
 {
     const EffectsHead *head = effects->head;
     if (!good_name(&beginning->figure) || !good_words(beginning->bone.text, NAME_SIZE) || beginning->clip >= head->clips || !(beginning->seconds >= 0 && beginning->seconds <= kFurthest) ||
         beginning->effect >= head->effects || !within(&beginning->from_there.x, 6, kFurthest) ||
-        !among(beginning->first_stay, beginning->stays, head->stays))
+        !among(beginning->first_stay, beginning->stays, head->stays) || (beginning->on_camera && !can_go_with_a_camera(effects, beginning)))
         return false;
     for (uint32_t i = 0; i < beginning->stays; i++)
         if (effects->stays[beginning->first_stay + i] >= head->clips)
             return false;
     return true;
+}
+
+static bool good_after_images(const EffectsFile *effects, const AfterImages *images)
+{
+    return good_name(&images->figure) && images->clip < effects->head->clips && within(&images->from, 4, kFurthest) && images->from >= 0 && images->every > 0 &&
+           images->lasts > 0 && images->most <= MOST_AFTER_IMAGES && good_curve(effects, images->shows);
 }
 
 static bool check_all(const EffectsFile *effects, Reason *why)
@@ -249,7 +267,10 @@ static bool check_all(const EffectsFile *effects, Reason *why)
             return refuse(why, "a clip has no proper name.");
     for (uint32_t i = 0; i < head->beginnings; i++)
         if (!check_beginning(effects, &effects->beginnings[i]))
-            return refuse(why, "beginning %u is of an effect or a clip that is not there.", i);
+            return refuse(why, "beginning %u is of an effect or a clip that is not there, or at a place where that cannot be.", i);
+    for (uint32_t i = 0; i < head->after_images; i++)
+        if (!good_after_images(effects, &effects->after_images[i]))
+            return refuse(why, "the after-images of a clip make no sense.");
     for (uint32_t i = 0; i < head->left_out; i++)
         if (!good_name(&effects->left_out[i].what) || !good_words(effects->left_out[i].why.text, WORDS_SIZE))
             return refuse(why, "what is left out has no proper name.");
@@ -276,7 +297,7 @@ static bool read_effects(EffectsFile *effects, Reader *reader)
 #define LIST(name) (effects->name = take(reader, head->name, sizeof *effects->name, "its " #name))
     if (!LIST(keys) || !LIST(colour_keys) || !LIST(alpha_keys) || !read_textures(effects, reader) || !read_meshes(effects, reader) ||
         !read_programs(effects, reader) || !read_passes(effects, reader) || !LIST(materials) || !LIST(nodes) || !LIST(moves) || !LIST(bursts) ||
-        !LIST(sources) || !LIST(effects) || !LIST(clips) || !LIST(stays) || !LIST(beginnings) || !LIST(left_out))
+        !LIST(sources) || !LIST(effects) || !LIST(clips) || !LIST(stays) || !LIST(beginnings) || !LIST(after_images) || !LIST(left_out))
         return false;
 #undef LIST
     if (reader->left)

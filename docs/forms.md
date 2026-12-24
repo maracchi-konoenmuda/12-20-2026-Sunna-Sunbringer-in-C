@@ -38,7 +38,7 @@ ground in them, and so she comes: out of the ground, whirling. The other goes to
 2 m away: that can be seen to happen. What the game's camera does meanwhile is not known here.
 
 In the file the clip by which she leaves says into whom, and when she is gone (`becomes` and `gone_at` in `src/character.h`). Both parts are at the same moment always; whoever leaves passes into it from what she
-did, for some 0.3 s, and the other waits under the ground for it. While somebody is leaving, the ground hides what is under it, which it does not otherwise.
+did, for some 0.3 s, and the other waits under the ground for it. While somebody is leaving, the ground hides all that is under it; at other times it hides the cat alone (`docs/look.md`).
 
 | F5 is pressed | What happens |
 |---|---|

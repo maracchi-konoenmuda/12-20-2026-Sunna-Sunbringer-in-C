@@ -88,6 +88,8 @@ float3 tiles(float2 place, float from_middle, float2 pixel)
 // A plain bright stage: pale tiles that fade into white far off, and above them white, pink and lilac. The ring marks the middle.
 float4 stage_ps(Full input) : SV_Target
 {
+    if (bare)
+        return float4(0, 0, 0, 1);
     float3 ray = normalize(forward + input.at.x * to_right + input.at.y * to_top);
 
     float up = saturate(ray.y);
@@ -126,7 +128,7 @@ float4 backdrop_ps(Full input) : SV_Target
     uint width, height;
     backdrop.GetDimensions(width, height);
     float wide = length(to_right) / length(to_top) * height / width;    // how much of its width there is to see at its whole height
-    float2 at = input.at * float2(min(wide, 1), -min(1 / wide, 1)) * 0.5 + 0.5;
+    float2 at = input.at * float2(wide, -1) * min(backdrop_seen, min(1, 1 / wide)) * 0.5 + 0.5;    // never beyond its edges
     float4 behind = backdrop.Sample(bounded, at);
 
     float3 ray = forward + input.at.x * to_right + input.at.y * to_top;
@@ -134,7 +136,7 @@ float4 backdrop_ps(Full input) : SV_Target
     float from_middle = length(place.xz - middle.xz);
     float pixel = max(fwidth(from_middle), 1e-5);
     float2 place_pixel = fwidth(place.xz);
-    if (ray.y >= 0)
+    if (ray.y >= 0 || bare)
         return behind;
     float there = 1 - smoothstep(0.9, 2.6, from_middle);
     float3 hue = backdrop.SampleLevel(bounded, 0.5, 16).rgb;    // of all of it: its smallest size is a single pixel

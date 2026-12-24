@@ -163,7 +163,7 @@ static partial class ExtractCharacter
         b:Size | C:grows C:grows_y C:grows_z b:grows_apart |
         b:Turns | C:turns_x C:turns_y C:turns b:turns_apart |
         b:Fades | G:fades
-        b:Sheet | i:sheet_of i:sheet_by f C:picture C:first_picture f2 i:across i:down i:rows i f:rounds i2 Sprites[ r ] f:flip_u f:flip_v
+        b:Sheet | i:sheet_of i:sheet_by f:pictures_a_second C:picture C:first_picture f2 i:across i:down i:rows i f:rounds i i:row_by Sprites[ r ] f:flip_u f:flip_v
         b:Pushed | C:push C:push_y C:push_z C:orbit C:orbit_y C:orbit_z C:middle_x C:middle_y C:middle_z C:away C:times b:pushed_on_stage |
         b:Carried | i:carried_how C:carried
         b:Force | C:force_x C:force_y C:force_z b2 |

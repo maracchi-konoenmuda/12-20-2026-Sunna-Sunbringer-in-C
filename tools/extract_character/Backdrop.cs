@@ -14,7 +14,7 @@ using AnimeStudio;
 
 static partial class ExtractCharacter
 {
-    const uint BackdropVersion = 1;                   // src/backdrop.h
+    const uint BackdropVersion = 2;                   // src/backdrop.h
     const float Moment = 1;                           // seconds
     const int BackdropWidth = 3440, BackdropHeight = 1440;  // wide enough for the widest screens; narrower ones see the middle
     const int ParticleSystemClass = 198, ParticleRendererClass = 199;
@@ -356,6 +356,7 @@ static partial class ExtractCharacter
         var body = new MemoryStream();
         var w = new BinaryWriter(body);
         var sizes = Smaller(pixels, BackdropWidth, BackdropHeight);
+        w.Write(half);
         WriteName(w, found.m_Name);
         foreach (int x in new[] { 29, BackdropWidth, BackdropHeight, sizes.Count, sizes.Sum(s => s.Length) }) w.Write(x);
         foreach (var size in sizes) w.Write(size);

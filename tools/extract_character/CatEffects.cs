@@ -1,5 +1,5 @@
 // What the effects of the cat's own clips go by besides the game's tables of what begins when (EventTables.cs): which of its states it gets into here and what
-// it plays in each, and which of its bones the points are by which the tables name a place on it.
+// it plays in each, and which bones of a figure the points are by which the tables name a place on it.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,12 +9,17 @@ static partial class ExtractCharacter
 {
     const string PointsLayout = ScriptLayout + " i Points[ t:name r:bone ]";
 
-    // A script on the figure has them.
-    static Dictionary<string, string> PointsOf(Transform top, Bundles bundles)
+    // A script on the figure of a fight has them. The tables name some bones as they are, too.
+    static Dictionary<string, string> PointsOf(Figure figure, Bundles bundles)
     {
-        var script = Components(top).OfType<MonoBehaviour>().FirstOrDefault(b => bundles.Follow(b, b.m_Script)?.m_ClassName == "MonoAttachPoint") ?? throw Wrong("nothing says which bones the cat's points are");
-        string BoneOf((int File, long Number) reference) => bundles.Follow(script.assetsFile, reference.File, reference.Number) is Transform bone ? NameOf(bone) : throw Wrong("one of the cat's points is no bone of its");
-        return Held.Read(script.GetRawData(), PointsLayout).List("Points").ToDictionary(p => p.Text("name"), p => BoneOf(p.Reference("bone")));
+        var top = Object(figure.InFight).m_Transform;
+        var script = Components(top).OfType<MonoBehaviour>().FirstOrDefault(b => bundles.Follow(b, b.m_Script)?.m_ClassName == "MonoAttachPoint") ?? throw Wrong($"nothing says which bones the points of {figure.Name} are");
+        string BoneOf((int File, long Number) reference) => bundles.Follow(script.assetsFile, reference.File, reference.Number) is Transform bone ? NameOf(bone) : throw Wrong($"one of the points of {figure.Name} is no bone");
+        var bones = figure.Bones.Select(NameOf).ToHashSet();
+        var points = bones.ToDictionary(name => name);
+        foreach (var point in Held.Read(script.GetRawData(), PointsLayout).List("Points"))
+            if (BoneOf(point.Reference("bone")) is var bone && bones.Contains(bone)) points[point.Text("name")] = bone;
+        return points;
     }
 
     // The states into which it is called, and the name of the clip that it plays in each.

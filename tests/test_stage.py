@@ -2,6 +2,7 @@
 
 How dark or bright any of it is has been set by eye, so nothing here asks for its colour: each test holds one picture against another."""
 
+import math
 import struct
 import unittest
 
@@ -174,7 +175,7 @@ class TwoStages(OnStage):
         good = self.background()
         size_wrong = made_up.name("x") + struct.pack("<5I", made_up.RGBA8_SRGB, 4, 4, 1, 60) + bytes(60)
         for what, damaged in {"cut off": good[:-9], "its checksum": good[:-1] + b"\x01", "version": made_up.stage(b"", 9), "more in it": good + b"x",
-                              "not a stage": made_up.speck(), "no picture": made_up.stage(b"short"), "no picture ": made_up.stage(size_wrong),
+                              "not a stage": made_up.speck(), "no picture": made_up.stage(b"short"), "no picture ": made_up.stage(size_wrong), "no size": made_up.stage(texture(bytes(4), 1, 1), high=0), "no size ": made_up.stage(texture(bytes(4), 1, 1), high=math.nan),
                               "not a stage's": b""}.items():
             with self.subTest(what=what):
                 self.do("press B\npicture seen.png\nreport seen.txt\n", stage=damaged)

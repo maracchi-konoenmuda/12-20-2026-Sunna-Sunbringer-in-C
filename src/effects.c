@@ -1,5 +1,7 @@
 #include "effects.h"
 
+#include "shot.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -46,6 +48,13 @@ static Matrix standing(Spot spot)
     return (Matrix){{{c, 0, s, spot.x}, {0, 1, 0, 0}, {-s, 0, c, spot.z}}};
 }
 
+// Who looks: +x is to the right in the picture, +y up in it, and +z ahead.
+static Matrix looking(const Eye *eye)
+{
+    Vector x = eye->right, y = eye->up, z = eye->ahead, at = eye->at;
+    return (Matrix){{{x.x, y.x, z.x, at.x}, {x.y, y.y, z.y, at.y}, {x.z, y.z, z.z, at.z}}};
+}
+
 static Matrix hanging(const Effect *effect, const Matrix *bone, Spot spot)
 {
     Matrix here = effect->as_bone ? *bone : standing(spot);
@@ -58,20 +67,47 @@ static const Effect *effect_of(const Effects *effects, uint32_t beginning) { ret
 
 static Matrix *hung_at_step(const Effects *effects, int64_t step) { return &effects->past.hung[step % SPOTS_KEPT * effects->bone_count]; }
 
+// They may have changed into another outfit, which has the same bones by other numbers.
+static void know_bones(Effects *effects, const Character *character)
+{
+    if (effects->whose == character)
+        return;
+    pose_free(&effects->pose);
+    for (uint32_t i = 0; i < effects->bone_count; i++) {
+        Hanger *bone = &effects->bones[i];
+        bone->number = 0;
+        while (bone->number < character->bone_count && strcmp(character->bones[bone->number].name.text, bone->name))
+            bone->number++;
+        bone->number = bone->number < character->bone_count ? bone->number : NO_BONE;
+    }
+    effects->whose = character;
+}
+
+// Where one of those bones is now on the stage; one that this outfit lacks is where they stand.
+static Matrix bone_now(const Effects *effects, uint32_t bone, const Acts *acts)
+{
+    uint32_t number = effects->bones[bone].number;
+    return number == NO_BONE ? standing(acts->spot) : acts->places[number];
+}
+
 // Where they are now, as far as that beginning goes by it.
 static Matrix is_at(const Effects *effects, uint32_t beginning, const Acts *acts)
 {
     uint32_t bone = effects->hangs[beginning];
-    return bone == NO_BONE ? standing(acts->spot) : hanging(effect_of(effects, beginning), &acts->places[effects->bones[bone]], acts->spot);
+    if (bone == NO_BONE)
+        return standing(acts->spot);
+    Matrix at = bone_now(effects, bone, acts);
+    return hanging(effect_of(effects, beginning), &at, acts->spot);
 }
 
-static void begin(Effects *effects, uint32_t which, int64_t at, const Acts *acts)
+static void begin(Effects *effects, uint32_t which, const Clip *clip, int64_t since, int64_t at, const Acts *acts)
 {
     Past *past = &effects->past;
     const Effect *effect = effect_of(effects, which);
     Begun *begun = begun_by_number(past, past->count);
+    bool by_steps = effects->hangs[which] == NO_BONE && !acts->came;  // who came there at once was elsewhere at the steps before
     *begun = (Begun){.beginning = which, .number = past->count++, .at = at, .let_go = at + in_microseconds(effect->seconds), .left = INT64_MAX,
-        .from = acts->places ? is_at(effects, which, acts) : standing(stood_at(past, at))};
+        .from = by_steps ? standing(stood_at(past, at)) : is_at(effects, which, acts), .since = since, .of_shot = shot_has_camera(clip), .left_shot = INT64_MAX};
 }
 
 // When that one begins in the clip, from that time on; INT64_MAX if it does not. What they do goes on from since, where it is so many frames in.
@@ -99,15 +135,35 @@ static void begin_between(Effects *effects, const Clip *clip, int64_t since, flo
         if (!is_theirs(effects, &file->beginnings[i], name))
             continue;
         for (int64_t at = begins_from(&file->beginnings[i], clip, since, from_frame, from); at < until; at = begins_from(&file->beginnings[i], clip, since, from_frame, at + 1))
-            begin(effects, i, at, acts);
+            begin(effects, i, clip, since, at, acts);
     }
 }
 
-// They have gone into that clip: what may not live on in it is let go.
-static void let_go(Effects *effects, const Clip *clip, int64_t at)
+static bool hangs(const Effects *effects, uint32_t beginning) { return effects->hangs[beginning] != NO_BONE && effect_of(effects, beginning)->with_place; }
+
+static bool in_its_clip(const Begun *begun, const Doing *doing) { return doing->clip && llabs(doing->since - begun->since) < kRoundedOff; }
+
+// Whether there can be anything of it while they do that. Before they went into its clip there is nothing: what a key asks for counts from a little
+// before it was pressed, and they were seen doing something else then. And what is made for the game's camera, before it or behind them, is there only
+// while that looks; but what hangs on them is so whoever looks. Beyond that clip it goes on in the fight that the game always has follow, and in nothing else.
+static bool can_be_there(const Effects *effects, const Begun *begun, const Doing *doing, int64_t time)
+{
+    if (!doing->clip)
+        return true;
+    if (begun->since - doing->since >= kRoundedOff)
+        return false;
+    if (!begun->of_shot)
+        return true;
+    if (in_its_clip(begun, doing))
+        return doing->state || hangs(effects, begun->beginning);
+    return !effects->file.beginnings[begun->beginning].on_camera && time <= begun->left_shot && doing->state && doing->clip->head->fights;
+}
+
+// They do that from then on: what may not live on in its clip is let go.
+static void let_go(Effects *effects, const Doing *doing, int64_t at)
 {
     const EffectsFile *file = &effects->file;
-    uint32_t name = name_of(file, clip);
+    uint32_t name = name_of(file, doing->clip);
     for (uint32_t i = first_begun(&effects->past); i < effects->past.count; i++) {
         Begun *begun = begun_by_number(&effects->past, i);
         const Beginning *beginning = &file->beginnings[begun->beginning];
@@ -116,10 +172,10 @@ static void let_go(Effects *effects, const Clip *clip, int64_t at)
             stays = file->stays[beginning->first_stay + k] == name;
         if (!stays)
             begun->let_go = at > begun->at ? at : begun->at;
+        if (begun->left_shot > at && !can_be_there(effects, begun, doing, at))
+            begun->left_shot = at;
     }
 }
-
-static bool hangs(const Effects *effects, uint32_t beginning) { return effects->hangs[beginning] != NO_BONE && effect_of(effects, beginning)->with_place; }
 
 // They are gone from there: what has begun stays behind, and what hung on them is let go.
 static void leave_behind(Effects *effects, int64_t at)
@@ -148,8 +204,8 @@ static void keep_places(Effects *effects, const Acts *acts)
     if (acts->time % EFFECT_STEP || !acts->doing.clip)
         return;
     *spot_at_step(past, step) = acts->spot;
-    for (uint32_t i = 0; i < effects->bone_count; i++)
-        hung_at_step(effects, step)[i] = acts->places[effects->bones[i]];
+    for (uint32_t i = 0; acts->places && i < effects->bone_count; i++)
+        hung_at_step(effects, step)[i] = bone_now(effects, i, acts);
 }
 
 void effects_note(Effects *effects, const Acts *acts)
@@ -159,6 +215,7 @@ void effects_note(Effects *effects, const Acts *acts)
     Past *past = &effects->past;
     Doing doing = acts->doing;
     int64_t now = acts->time, before = past->noted;
+    know_bones(effects, acts->character);
     keep_places(effects, acts);
     if (doing.clip && acts->came != past->came) {
         leave_behind(effects, doing.since);
@@ -176,7 +233,7 @@ void effects_note(Effects *effects, const Acts *acts)
         left = left > 0 ? left : 0;
         if (past->clip)
             begin_between(effects, past->clip, past->since, past->from, before + 1, left, acts);
-        let_go(effects, doing.clip, left);
+        let_go(effects, &doing, left);
         begin_between(effects, doing.clip, doing.since, doing.from, left, now + 1, acts);
         past->since = doing.since;
         past->from = doing.from;
@@ -203,14 +260,74 @@ int64_t effects_due_in(const Effects *effects, int64_t most)
     return due - past->noted < most ? due - past->noted : most;
 }
 
-Acts effects_acts(const Playing *playing)
+Acts effects_acts(const Playing *playing, const Pose *pose)
 {
-    return (Acts){.time = playing->time, .character = playing->character, .doing = playing_doing(playing), .spot = playing->spot, .seen = 1};
+    return (Acts){.time = playing->time, .character = playing->character, .doing = playing_doing(playing), .spot = playing->spot, .places = pose ? pose->places : nullptr, .seen = 1};
 }
 
-static void note(Effects *effects, const Playing *playing)
+static bool hangs_any(const Effects *effects, const Clip *clip)
 {
-    Acts acts = effects_acts(playing);
+    uint32_t name = name_of(&effects->file, clip);
+    for (uint32_t i = 0; name != kNoClip && i < effects->file.head->beginnings; i++)
+        if (effects->hangs[i] != NO_BONE && is_theirs(effects, &effects->file.beginnings[i], name))
+            return true;
+    return false;
+}
+
+// To find out where their bones are is much work for each step. It matters while any effect hangs on one that began, or that their clip may begin.
+static bool asks_for_bones(const Effects *effects, const Playing *playing)
+{
+    const Past *past = &effects->past;
+    if (!effects->bone_count)
+        return false;
+    if (hangs_any(effects, playing_doing(playing).clip) || hangs_any(effects, past->clip))
+        return true;
+    for (uint32_t i = first_begun(past); i < past->count; i++) {
+        const Begun *begun = begun_by_number(past, i);
+        if (effects->hangs[begun->beginning] != NO_BONE && past->noted < begun->let_go + in_microseconds(effect_of(effects, begun->beginning)->goes))
+            return true;
+    }
+    return false;
+}
+
+static void stop_showing(Shown *shown)
+{
+    played_free(&shown->steps);
+    played_free(&shown->now);
+}
+
+// Nothing is left but the file.
+static void forget_all(Effects *effects)
+{
+    for (int i = 0; i < MOST_AT_ONCE; i++)
+        stop_showing(&effects->shown[i]);
+    free(effects->past.spots);
+    free(effects->past.begun);
+    free(effects->past.hung);
+    free(effects->hangs);
+    free(effects->bones);
+    pose_free(&effects->pose);
+    *effects = (Effects){.file = effects->file, .lent = effects->lent, .figure = effects->figure};
+}
+
+// The file stays, as others may have borrowed it.
+static bool no_memory(Effects *effects)
+{
+    forget_all(effects);
+    return refuse(&effects->why_not, "there is no memory for it.");
+}
+
+static void note(Effects *effects, Playing *playing)
+{
+    bool asks = asks_for_bones(effects, playing);
+    know_bones(effects, playing->character);
+    if (asks && !effects->pose.places && !pose_create(playing->character, &effects->pose)) {
+        no_memory(effects);
+        return;
+    }
+    if (asks)
+        playing_take(playing, &effects->pose);
+    Acts acts = effects_acts(playing, asks ? &effects->pose : nullptr);
     effects_note(effects, &acts);
 }
 
@@ -230,13 +347,13 @@ void effects_wait(Effects *effects, Playing *playing, int64_t microseconds)
     }
     int64_t until = playing->time + microseconds;
     note(effects, playing);  // something else may have been asked of them
-    while (playing->time < until) {
+    while (playing->time < until && effects->past.spots) {
         if (until - playing->time > 2 * OVER_BY_THEN && !playing->is_driven)  // what they are driven through goes from step to step anyway
             skip_ahead(effects, playing, until - OVER_BY_THEN);
-        int64_t next = (playing->time / EFFECT_STEP + 1) * EFFECT_STEP;
-        playing_wait(playing, (next < until ? next : until) - playing->time);
+        playing_wait(playing, effects_due_in(effects, until - playing->time));  // from step to step, and to each moment at which one begins on a bone
         note(effects, playing);
     }
+    playing_wait(playing, until - playing->time);
 }
 
 // ---- How one is ----
@@ -299,18 +416,13 @@ static Shown *shown_of(Effects *effects, uint32_t number)
     return is_free;
 }
 
-static void stop_showing(Shown *shown)
-{
-    played_free(&shown->steps);
-    played_free(&shown->now);
-}
-
-// Has it be as it was at that time, while they did this. False if there is no memory for it.
-static bool bring_to(Effects *effects, const Begun *begun, const Acts *acts, Shown *shown)
+// Has it be as it was at that time, while they did this, looked at from there. False if there is no memory for it.
+static bool bring_to(Effects *effects, const Begun *begun, const Acts *acts, const Eye *eye, Shown *shown)
 {
     int64_t time = acts->time;
     const EffectsFile *file = &effects->file;
     const Effect *effect = &file->effects[file->beginnings[begun->beginning].effect];
+    bool on_camera = file->beginnings[begun->beginning].on_camera;  // where that was before is not known, and does not matter: only what is seen now is brought there
     int64_t last_step = time / EFFECT_STEP * EFFECT_STEP;
     if (shown->steps.effect && shown->number == begun->number && begun->at + shown->steps.time > last_step && shown->steps.time)
         played_free(&shown->steps);  // it is further on than that: from its beginning again
@@ -324,7 +436,7 @@ static bool bring_to(Effects *effects, const Begun *begun, const Acts *acts, Sho
     steps->let_go = begun->let_go - begun->at;
     for (int64_t at = begun->at + steps->time; at < last_step;) {
         int64_t next = (at / EFFECT_STEP + 1) * EFFECT_STEP;
-        Matrix here = placed(file, begun, next, was_at(effects, begun, next / EFFECT_STEP));
+        Matrix here = placed(file, begun, next, on_camera ? begun->from : was_at(effects, begun, next / EFFECT_STEP));
         played_step(steps, next - at, &here);
         at = next;
     }
@@ -332,28 +444,61 @@ static bool bring_to(Effects *effects, const Begun *begun, const Acts *acts, Sho
         return false;
     int64_t rest = time - begun->at - steps->time;
     bool goes_along = acts->doing.clip && time < begun->left;
-    Matrix here = placed(file, begun, time, goes_along ? is_at(effects, begun->beginning, acts) : was_at(effects, begun, time / EFFECT_STEP));
+    Matrix here = placed(file, begun, time, on_camera ? begun->from : goes_along ? is_at(effects, begun->beginning, acts) : was_at(effects, begun, time / EFFECT_STEP));
     if (rest > 0)
         played_step(&shown->now, rest, &here);
+    if (on_camera) {
+        Matrix looks = looking(eye);
+        here = placed(file, begun, time, looks);
+        played_place(&shown->now, &here);
+    }
     shown->now.seen = !hangs(effects, begun->beginning) ? 1 : goes_along ? acts->seen : 0;
     return true;
 }
 
-void effects_show(Effects *effects, const Acts *acts, const Eye *eye, EffectsSeen *seen)
+// The time it is seen at. What they did next let go of it, but they are not seen doing that yet, as between two pictures that are looked back at: then it is as it was just then.
+static int64_t seen_at(const Effects *effects, const Begun *begun, const Acts *acts)
+{
+    bool cut_short = begun->let_go < begun->at + in_microseconds(effect_of(effects, begun->beginning)->seconds);
+    return cut_short && acts->time > begun->let_go && in_its_clip(begun, &acts->doing) ? begun->let_go : acts->time;
+}
+
+// What a shot has behind them: it goes with the camera, and the game takes it away with that clip.
+static bool is_background(const Effects *effects, const Begun *begun)
+{
+    const Beginning *beginning = &effects->file.beginnings[begun->beginning];
+    return begun->of_shot && beginning->on_camera && beginning->stays;
+}
+
+// From the middle of the picture on.
+static void enlarge(const Eye *eye, float larger, SeenCorner *corners, size_t count)
+{
+    for (size_t i = 0; i < count; i++) {
+        Vector to = from_to(eye->at, corners[i].place), aside = sum(scaled(eye->right, along(to, eye->right)), scaled(eye->up, along(to, eye->up)));
+        corners[i].place = sum(corners[i].place, scaled(aside, larger - 1));
+    }
+}
+
+void effects_show(Effects *effects, const Acts *acts, const Eye *eye, float larger, EffectsSeen *seen)
 {
     const Past *past = &effects->past;
-    int64_t time = acts->time;
+    know_bones(effects, acts->character);
     for (int i = 0; i < MOST_AT_ONCE; i++)
         effects->shown[i].seen = false;
     for (uint32_t i = first_begun(past); !effects->off && past->spots && i < past->count; i++) {
         const Begun *begun = begun_by_number(past, i);
-        const Effect *effect = effect_of(effects, begun->beginning);
-        if (time < begun->at || time >= begun->let_go + in_microseconds(effect->goes))
+        Acts then = *acts;
+        then.time = seen_at(effects, begun, acts);
+        if (then.time < begun->at || then.time > begun->let_go + in_microseconds(effect_of(effects, begun->beginning)->goes) ||
+            !can_be_there(effects, begun, &acts->doing, acts->time))
             continue;
         Shown *shown = shown_of(effects, i);
         if (!shown)
             break;
-        shown->seen = bring_to(effects, begun, acts, shown) && played_show(&shown->now, eye, seen);
+        size_t before = seen->corner_count;
+        shown->seen = bring_to(effects, begun, &then, eye, shown) && played_show(&shown->now, eye, seen);
+        if (larger != 1 && is_background(effects, begun))
+            enlarge(eye, larger, seen->corners + before, seen->corner_count - before);
     }
     for (int i = 0; i < MOST_AT_ONCE; i++)
         if (!effects->shown[i].seen)
@@ -394,16 +539,7 @@ void effects_report(const Effects *effects, FILE *out)
 
 // ---- All of it ----
 
-static bool no_memory(Effects *effects)
-{
-    Reason why = {};
-    refuse(&why, "there is no memory for it.");
-    effects_free(effects);
-    effects->why_not = why;
-    return false;
-}
-
-// Of that character are the bones on which they hang; null if they can hang on none.
+// Of that character are the bones on which they hang.
 static bool make_room(const Character *character, Effects *effects)
 {
     const EffectsFile *file = &effects->file;
@@ -416,25 +552,26 @@ static bool make_room(const Character *character, Effects *effects)
         effects->hangs[i] = NO_BONE;
         if (!*beginning->bone.text || strcmp(beginning->figure.text, effects->figure.text))
             continue;
-        uint32_t bone = 0, known = 0;
-        while (character && bone < character->bone_count && strcmp(character->bones[bone].name.text, beginning->bone.text))
-            bone++;
-        if (!character || bone == character->bone_count)
-            return refuse(&effects->why_not, "an effect of %s hangs on %s, which is no bone of theirs that is known here.", effects->figure.text, beginning->bone.text);
-        while (known < effects->bone_count && effects->bones[known] != bone)
+        uint32_t known = 0;
+        while (known < effects->bone_count && strcmp(effects->bones[known].name, beginning->bone.text))
             known++;
         if (known == effects->bone_count)
-            effects->bones[effects->bone_count++] = bone;
+            effects->bones[effects->bone_count++].name = beginning->bone.text;
         effects->hangs[i] = known;
     }
+    know_bones(effects, character);
+    for (uint32_t i = 0; i < effects->bone_count; i++)
+        if (effects->bones[i].number == NO_BONE)
+            return refuse(&effects->why_not, "an effect of %s hangs on %s, which is no bone of theirs that is known here.", effects->figure.text, effects->bones[i].name);
     effects->past.spots = calloc(SPOTS_KEPT, sizeof *effects->past.spots);
     effects->past.begun = calloc(MOST_BEGUN, sizeof *effects->past.begun);
     effects->past.hung = calloc((size_t)SPOTS_KEPT * effects->bone_count + 1, sizeof *effects->past.hung);
     return (effects->past.spots && effects->past.begun && effects->past.hung) || no_memory(effects);
 }
 
-void effects_create(const char *character_file, const char *figure, Effects *effects)
+void effects_create(const char *character_file, const Character *character, Effects *effects)
 {
+    const char *figure = character->name;
     *effects = (Effects){.past.noted = -1};
     snprintf(effects->figure.text, NAME_SIZE, "%s", figure);
     if (!effects_load(character_file, &effects->file, &effects->why_not) || !effects->file.file)
@@ -447,7 +584,7 @@ void effects_create(const char *character_file, const char *figure, Effects *eff
         refuse(&effects->why_not, "it has the effects of %s, and none of %s.", file->beginnings[0].figure.text, figure);
         return;
     }
-    make_room(nullptr, effects);
+    make_room(character, effects);
 }
 
 void effects_create_beside(const Effects *first, const Character *character, Effects *effects)
@@ -462,13 +599,7 @@ bool effects_can_be_seen(const Effects *effects) { return effects->past.spots; }
 
 void effects_free(Effects *effects)
 {
-    for (int i = 0; i < MOST_AT_ONCE; i++)
-        stop_showing(&effects->shown[i]);
-    free(effects->past.spots);
-    free(effects->past.begun);
-    free(effects->past.hung);
-    free(effects->hangs);
-    free(effects->bones);
+    forget_all(effects);
     if (!effects->lent)
         effects_unload(&effects->file);
     *effects = (Effects){};

@@ -9,11 +9,11 @@ import subprocess
 import unittest
 
 import made_up
-from made_up import AT, OTHER, POSITION, ROTATION, STAND, WAY, bone, box, call, cat, character, clip, joint, leave, material, part, plain, track, way
+from made_up import AT, CAMERA, OTHER, POSITION, ROTATION, STAND, WAY, bone, box, call, camera, cat, character, clip, joint, leave, material, part, plain, track, way
 from hidden_run import ROOT, VIEWER, HiddenRun
 from made_up_effects import Effects
 from test_character import GREEN, RED, OnStage
-from test_fighting import Fighting, fighter
+from test_fighting import BEGIN, Fighting, fighter
 from test_forms import changing, night
 
 IDLE, LEAP, POUNCE, COMING_IN = range(4)
@@ -343,6 +343,24 @@ class WithTheCamera(WithBoth):
         report = self.after(pick("menu") + "wait 0.5\n", character=near, cat=cat(the_cat()))
         self.assertEqual(report["cat"], "in their own model")
         self.assertAlmostEqual(self.share_in_the_middle(GREEN), (0.25 - 0.05) / 0.45, delta=0.07)
+
+    def test_and_so_is_what_she_left_behind_of_it(self):
+        """Her after-images show as much as she does here, and are where she is: what is left out of the cat is left out of them."""
+        left = Effects()
+        left.leave_images("menu", 0, 9, 0.1, 5, [(0, 1), (1, 1)])
+        x, y, z = (float(x) for x in self.after(pick("menu") + "wait 0.5\n")["camera"].split())
+        for away, share in ((0.6, 1), (0.35, (0.25 - 0.05) / 0.45), (0.12, 0)):
+            near = her(clips=[clip("menu", OTHER, [track(POSITION, 1, (0, 0.8, 0)), track(POSITION, OWN_CAT, (x, y, z - away))], 11, shows_cat=1)])
+            report = self.after(pick("menu") + "wait 0.1\n" * 5, character=near, cat=cat(the_cat()), effects=left.file())
+            self.assertIn("after-image 3", report)
+            self.assertAlmostEqual(self.share_in_the_middle(GREEN), share, delta=0.07)
+
+    def test_but_a_shot_shows_all_of_it_however_near_it_is(self):
+        """The game's camera is where it is to be. The cat goes as fast ahead as she does back in that clip."""
+        ways = [track(CAMERA, 0, camera((0, 1.2, 3), yaw=180, view=40)), track(POSITION, OWN_CAT, *[(0, 1.2, 2.65 - 0.1 * frame) for frame in range(10)])]
+        report = self.after("press Q\nwait 0.3\n", character=her(own={BEGIN: ways}, shows=(BEGIN,)))
+        self.assertEqual((report["seen through"], report["cat"]), ("the game's camera", "in their own model"))
+        self.assertEqual(self.share_in_the_middle(GREEN), 1)
 
 
 class TogetherWithHer(WithBoth):

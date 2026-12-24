@@ -40,20 +40,14 @@ void pose_free(Pose *pose)
     *pose = (Pose){};
 }
 
-// Takes what a track has at so many frames from the beginning of its clip.
+// Takes what a track has at so many frames from the beginning of its clip, if that is of them.
 static void take_track(const Track *track, double frame, Pose *pose)
 {
-    uint32_t last = track->head->keys - 1, target = track->head->target, moves = track->head->moves, numbers = numbers_in_key(moves);
-    uint32_t before = frame < last ? (uint32_t)frame : last, after = before < last ? before + 1 : last;
-    float share = before < last ? (float)(frame - before) : 0;
-    const float *from = &track->keys[(size_t)before * numbers], *to = &track->keys[(size_t)after * numbers];
-
-    // A turn can be written down in two ways, each the other times -1. From one to the next it goes the short way round.
-    float sign = 1, value[4];
-    if (numbers == 4 && from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + from[3] * to[3] < 0)
-        sign = -1;
-    for (uint32_t i = 0; i < numbers; i++)
-        value[i] = from[i] + (sign * to[i] - from[i]) * share;
+    uint32_t target = track->head->target, moves = track->head->moves;
+    if (moves >= TRACK_SEEN)
+        return;
+    float value[4];
+    track_take(track, frame, value);
 
     switch (moves) {
     case TRACK_POSITION:

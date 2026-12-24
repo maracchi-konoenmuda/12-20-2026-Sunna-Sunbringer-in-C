@@ -4,6 +4,7 @@
 #include <string.h>
 
 static const int64_t kApart = 50000;  // microseconds: between two further apart than that nobody saw how they got there
+static const int64_t kAtOnce = SWING_STEP;  // and these are at the same time, to whoever asks for one
 
 static size_t place_floats(const Character *character) { return (size_t)character->bone_count * (sizeof(Matrix) / sizeof(float)); }
 
@@ -164,12 +165,10 @@ static float way_to(const Recorded *then, const Recorded *after, int64_t time)
     return since > 0 && apart <= kApart ? (float)since / (float)apart : 0;
 }
 
-// How somebody was in that moment, or between it and the one after it, if they were there then too. What they played in between is written into that.
-static const Playing *take(const Recorded *then, const Recorded *after, int64_t time, Playing *between, Pose *pose)
+// How somebody was in that moment, or so much of the way to the one after it.
+static void take_pose(const Recorded *then, const Recorded *after, float share, Pose *pose)
 {
     const Character *character = then->playing.character;
-    float share = way_to(then, after, time);
-
     Pose own = *pose;
     *pose = then->pose;
     pose->places = own.places;
@@ -182,13 +181,33 @@ static const Playing *take(const Recorded *then, const Recorded *after, int64_t 
     if (share > 0) {
         lay_between(&then->pose.places->row[0][0], &after->pose.places->row[0][0], share, places, &pose->places->row[0][0]);
         lay_between(then->pose.shapes, after->pose.shapes, share, shapes, pose->shapes);
+    } else {  // to the last bit
+        memcpy(pose->places, then->pose.places, places * sizeof(float));
+        memcpy(pose->shapes, then->pose.shapes, shapes * sizeof(float));
+    }
+}
+
+bool recording_take_pose(const Recording *recording, int64_t time, const Character *character, Pose *pose)
+{
+    const Recorded *then = recording->count ? recording_moment(recording, recording_nearest(recording, time)) : nullptr;
+    if (!then || llabs(then->at - time) > kAtOnce || then->playing.character != character)
+        return false;
+    take_pose(then, nullptr, 0, pose);
+    return true;
+}
+
+// How somebody was in that moment, or between it and the one after it, if they were there then too. What they played in between is written into that.
+static const Playing *take(const Recorded *then, const Recorded *after, int64_t time, Playing *between, Pose *pose)
+{
+    float share = way_to(then, after, time);
+    take_pose(then, after, share, pose);
+    if (share > 0) {
         *between = then->playing;
         const Spot *from = &then->playing.spot, *to = &after->playing.spot;
         between->spot = (Spot){from->x + (to->x - from->x) * share, from->z + (to->z - from->z) * share, from->turned};
         between->under_way += (after->playing.under_way - then->playing.under_way) * share;
-    } else {  // to the last bit
-        memcpy(pose->places, then->pose.places, places * sizeof(float));
-        memcpy(pose->shapes, then->pose.shapes, shapes * sizeof(float));
+        if (after->playing.is_driven && after->playing.entered.count == then->playing.entered.count && after->playing.driven.seconds > then->playing.driven.seconds)
+            between->driven.seconds += (after->playing.driven.seconds - then->playing.driven.seconds) * share;
     }
     return share > 0 ? between : &then->playing;
 }

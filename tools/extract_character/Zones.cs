@@ -50,16 +50,17 @@ static partial class ExtractCharacter
         return ofClip;
     }
 
-    // Tells each clip which parts of this figure it has drawn, where that is not all the time. One that the controller does not play says it by the sizes of its bones alone.
+    // Tells each clip which parts of this figure it has drawn, where that is not all the time. One that the controller does not play says it of a weapon by the sizes of its bones alone.
     static void SayWhatIsDrawn(Figure figure, List<Clip> clips, Dictionary<string, List<Zone>> zones)
     {
         var told = zones.Values.SelectMany(z => z).Select(z => z.Part).ToHashSet();
-        foreach (var clip in clips.Where(c => c.Fights && c.Frames > 0 && zones.ContainsKey(c.Name)))
+        foreach (var part in figure.Parts.Where(p => told.Contains(p.Name) && !p.Shown && !OnlyInFight(p))) part.AtTimes = true;  // such as a phone, which clips have at its size without its being there
+        foreach (var clip in clips.Where(c => c.Fights && c.Frames > 0))
             for (int number = 0; number < figure.Parts.Count; number++)
             {
                 var part = figure.Parts[number];
-                if (!told.Contains(part.Name) || !part.Shown && !OnlyInFight(part)) continue;
-                var its = zones[clip.Name].Where(z => z.Part == part.Name).ToList();
+                if (!told.Contains(part.Name) || !zones.ContainsKey(clip.Name) && !part.AtTimes) continue;
+                var its = (zones.GetValueOrDefault(clip.Name) ?? new()).Where(z => z.Part == part.Name).ToList();
                 var drawn = Enumerable.Range(0, clip.Frames).Select(frame => frame / clip.Rate * FramesASecond + .001f)
                     .Select(at => its.FirstOrDefault(z => z.First <= at && at < z.Until)?.Drawn ?? part.Shown).Select(on => on ? 1f : 0).ToArray();
                 if (drawn.All(x => x == drawn[0])) drawn = new[] { drawn[0] };

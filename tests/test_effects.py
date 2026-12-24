@@ -69,9 +69,9 @@ class Seen(HiddenRun):
                                                "particles": int(particles), "place": [float(x) for x in place]}
         return found
 
-    def assertPlace(self, place, wanted, delta=0.002):
+    def assertPlace(self, place, wanted, delta=0.002, msg=None):
         for one, other in zip(place, wanted, strict=True):
-            self.assertAlmostEqual(one, other, delta=delta, msg=f"{place} and not {wanted}")
+            self.assertAlmostEqual(one, other, delta=delta, msg=f"{place} and not {wanted}, {msg}")
 
 
 class Beginnings(Seen):
