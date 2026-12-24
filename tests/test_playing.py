@@ -231,6 +231,12 @@ SHUT = [
     clip("shut, going", EXPRESSION, [track(SHAPE, 0, (0.3,), (0.8,), (0.8,), (0.2,), (0,)), track(SHAPE, 1, (1,), (0.6,), (0.2,), (0,), (0,))], 5, goes_round=0, button=""),
 ]
 ASLEEP = clip("asleep", DANCE, [up(1, 1), track(SHAPE, 0, (0.3,)), track(SHAPE, 1, (1,))], 2)  # a second dance, which has her face just as that one
+# Another such face: it lifts her brow further, and the clip that it goes by moves her lids alone.
+SMILE = [
+    clip("smile, coming", EXPRESSION, [track(SHAPE, 1, (0,), (1,))], 2, goes_round=0, then=10, button=""),
+    clip("smile", EXPRESSION, [track(SHAPE, 0, (0.4,)), track(SHAPE, 1, (1,))], 2, then=11),
+    clip("smile, going", EXPRESSION, [track(SHAPE, 1, (1,), (1,), (0.5,), (0,), (0,))], 5, goes_round=0, button=""),
+]
 
 
 class Expressions(Playing):
@@ -299,6 +305,34 @@ class Expressions(Playing):
             with self.subTest(script=script):
                 film = {(report["shape body brow"], report["shape body eyes"]) for report in self.along(script, 0.5, 25, body)}
                 self.assertEqual(film, {("0.3000", "1.0000")})
+
+    def test_one_without_a_clip_to_come_by_is_not_left_by_the_clip_after_it(self):
+        """The clip after such a face is the same face as it blinks, also when it has no blink in it, as some of the game's have not. Only a face of three parts, as a mood
+        has them, goes by the last."""
+        calm = [clip("calm", EXPRESSION, [track(SHAPE, 0, (0.3,)), track(SHAPE, 1, (1,))], 2, then=10), SHUT[2]]
+        film = [float(report["shape body brow"]) for report in self.along("press T\nwait 0.3\npress T\n", 0.5, 25, actor(faces=calm))]
+        self.assertEqual((film[0], film[10], max(film)), (0.3, 0, 0.3))
+
+    def test_taken_off_before_it_has_come_it_goes_as_any_other_does(self):
+        """After a tenth of a second her lids have not moved yet: there is nothing for the clip that it goes by to lead back from."""
+        film = [self.shapes("press T\nwait 0.1\npress T\n" + (f"wait {seconds}\n" if seconds else ""), actor(faces=SHUT)) for seconds in (0, 0.05, 0.1, 0.15, 0.2, 0.4)]
+        self.assertEqual((film[0], film[4], film[5]), ((0.15, 0), (0, 0), (0, 0)))
+        self.assertEqual(max(film), film[0])
+
+    def test_what_the_clip_that_it_goes_by_does_not_move_takes_as_long_to_go(self):
+        """Her lids take two fifths of a second by that clip. Her brow, which a face else lets go of within one fifth, is half gone after one, and gone with them: taken off, and
+        as another face comes."""
+        body, worn = actor(faces=SMILE), "press T\nwait 0.3\n"
+        self.assertEqual(self.shapes(worn, body), (0.4, 1))
+        self.assertEqual([self.shapes(f"{worn}press T\nwait {seconds}\n", body) for seconds in (0.1, 0.2, 0.4)], [(0.3375, 1), (0.2, 0.5), (0, 0)])
+        self.assertEqual([self.shapes(f"{worn}press R\nwait {seconds}\n", body) for seconds in (0.2, 0.4)], [(0.5, 0.5), (0.6, 0.2)])
+
+    def test_her_face_is_as_such_a_clip_begins_if_no_shape_is_a_tenth_off(self):
+        """Her lids five hundredths less shut than that: what is laid over them comes by the clip, and from just how they are. Three tenths less: it comes as ever."""
+        dozing, drowsy = (clip("asleep", DANCE, [up(1, 1), track(SHAPE, 0, (0.3,)), track(SHAPE, 1, (shut,))], 2) for shut in (0.95, 0.7))
+        asleep = "press 2\nwait 1\npress R\n"
+        self.assertEqual([self.shapes(f"{asleep}{wait}", actor(faces=[*SHUT, dozing])) for wait in ("", "wait 0.2\n")], [(0.3, 0.95), (0.8, 0.2)])
+        self.assertEqual(self.shapes(f"{asleep}wait 0.1\n", actor(faces=[*SHUT, drowsy])), (0.45, 0.45))
 
     def test_one_that_is_over_in_a_moment_takes_itself_off(self):
         self.assertEqual(self.after(self.pick("blinking") + "wait 0.1\n")["expression"], "face, blinking")

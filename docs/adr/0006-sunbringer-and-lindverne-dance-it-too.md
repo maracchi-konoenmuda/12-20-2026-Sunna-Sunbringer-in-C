@@ -33,9 +33,11 @@ turned about the same axes, so a limb of theirs goes the way hers does.
 - **Where the dance shuts both her eyes, they go by the frames of her own Happy mood.** The straight way from open to shut, which Sunna's clip goes, is one that the game does not
   go on her face. The clip by which her mood begins widens her eyes and shuts them within a fifth of a second, by two shapes of its own on the way. The clip by which it ends turns the
   smile into a blink and opens that, within two fifths. Her eyes are shut when Sunna's are, and begin to open when Sunna's do; each frame on the way there and back is one of those two
-  clips, as fast as there, whatever time Sunna takes. Where they stay shut for a quarter of a second or longer, her brows and her mouth are as in the middle of that mood: three times, at
+  clips, as fast as there, whatever time Sunna takes. Shut for a moment only, her mood has not come to rest when they open again: of the twelfth that her lids go further than they stay,
+  what is left goes on top of the way back. Where they stay shut for a quarter of a second or longer, her brows and her mouth are as in the middle of that mood: three times, at
   0.7, 5 and 6 seconds, and that comes and goes with the lids of Sunna's clip. Six times both are shut for less, and only the lids are her mood's, or her mouth would twitch. All of it is
-  her own data; that it is used in this dance, and when, is ours. Sunbringer's face is Sunna's all through: neither she nor Campus Lead has a mood that shuts her eyes.
+  her own data; that it is used in this dance, and when, is ours. Sunbringer's face is Sunna's all through, and so is Campus Lead's: the owner asked this of Lindverne, and the Happy
+  mood of neither shuts her eyes.
 - **Sunbringer's two straps are taken off while she dances.** In the default outfit a chain and a long strap hang from each of the two clasps at her collar. They took the eye off how she
   moves, and her forearms went through them. The game never hides them: that they are gone in this dance, and in no other clip, is the owner's choice. They hang on bones of their own that carry
   nothing else, and the dance has keys that leave the first of these no size. So they shrink into the clasp as the dance begins and grow out of it as it ends, within the third of a second that

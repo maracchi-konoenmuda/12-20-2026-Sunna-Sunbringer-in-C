@@ -17,14 +17,18 @@ wink shapes, which is not the game's either (#32).
 She has a mood that shuts her eyes, her Happy one, and it does so otherwise than by the wink shapes all the way: it has them at nine tenths, and nothing else of her lids. The owner
 saw on 2026-12-23 that her face on **J** did not shut her eyes with the movement of that mood, and sprang open as her idle face came. So hers is her happy face with her lids as in the
 middle of her Happy mood. It comes by the frames by which that mood shuts her eyes, from where they first move to where they rest, and goes by those by which it opens them. Her
-brows and her mouth are her happy face's, as for the others. Who has no mood that shuts her eyes keeps the face as above: Sunna, Sunbringer and Campus Lead.
+brows and her mouth are her happy face's, as for the others. The owner asked this of Lindverne. Sunna, Sunbringer and Campus Lead keep the face as above; of them Sunna has such a
+mood too, and it shuts her eyes by the wink shapes all the way.
 
 ## Consequences
 
 - The character extractor makes the face: it is listed after her own faces as "Happy face, eyes shut (chosen, not the game's)", with
   the button "Happy, eyes shut" on key J, and it is held until it is taken off. A character without a Happy face or those two shapes has none.
 - She does not blink with it.
-- A face can have a clip to come by and one to go by (`then` in `src/character.h`), which the extractor makes for Lindverne's. Her eyes then take two fifths of a second to open,
-  as in her mood, where a face else comes and goes within one fifth, as the game's controller has it.
-- Whatever face is put on while her own clip has her eyes shut as in that mood, in her Happy mood or in the dance, has them open by the same clip. The game mixes a face in
-  within a fifth of a second there too; that her eyes open the mood's way under it is ours.
+- A face can have three parts, as a mood has: a clip to come by and one to go by (`then` in `src/character.h`), which the extractor makes for Lindverne's. Her eyes then take two
+  fifths of a second to open, as in her mood, and all of her face takes as long to go: a face else comes and goes within one fifth, as the game's controller has it. The smile of her
+  happy face is up to 18 in a hundred wider than her mood's, so the corners of her mouth go by as much faster than there.
+- Whatever face is put on while her eyes are seen shut as in that mood, in her Happy mood or in the dance, has them open by the same clip, in those two fifths. The game mixes a face
+  in within one fifth there too; that her eyes open the mood's way under it is ours.
+- Taken off before her eyes have shut, it goes as any face does, within a fifth of a second.
+- The two clips are listed with her others, as "... as it comes" and "... as it goes", without a button.

@@ -64,16 +64,13 @@ static const Clip *coming_of(const Character *character, const Clip *clip)
     return nullptr;
 }
 
-// The clip that an expression goes by: the one after it, if that ends and has no blink in it. One that has is the same face as it blinks.
+// The clip that an expression goes by: the one after it, if that ends, and if the expression has one to come by as well: three parts, as a mood has them. Of any
+// other the clip after it is the same face as it blinks.
 static const Clip *going_of(const Character *character, const Clip *clip)
 {
-    const Clip *next = clip && clip->head->goes_round ? clip_after(character, clip) : nullptr;
-    if (!next || next->head->use != CLIP_EXPRESSION || next->head->goes_round)
-        return nullptr;
-    for (uint32_t i = 0; i < next->track_count; i++)
-        if (next->tracks[i].head->moves == TRACK_BLINK)
-            return nullptr;
-    return next;
+    bool has_three = clip && clip->head->use == CLIP_EXPRESSION && clip->head->goes_round && coming_of(character, clip);
+    const Clip *next = has_three ? clip_after(character, clip) : nullptr;
+    return next && next->head->use == CLIP_EXPRESSION && !next->head->goes_round ? next : nullptr;
 }
 
 // The track by which a clip moves a shape; null if it does not, or if there is no clip.
@@ -124,17 +121,16 @@ static bool will_be_as(const Clip *way, const Clip *comes, const Pose *pose)
     return true;
 }
 
-// The clip by which their face leaves as an expression comes, or as none does: that of the expression that goes, or that of any, if their face is just as it
-// begins. None if their face would be the same again afterwards.
+// The clip by which their face leaves as an expression comes, or as none does: the one that some expression goes by, if their face is seen just as it begins,
+// whoever has it so. None if their face would be the same again afterwards.
 static const Clip *way_out(const Character *character, const Clip *comes, const Pose *pose, const Expression *expression)
 {
-    const Clip *way = going_of(character, expression->clip);
-    for (uint32_t i = 0; !way && i < character->clip_count; i++) {
-        const Clip *one = going_of(character, &character->clips[i]);
-        if (one && is_seen_as(character, one, 0, pose, expression))
-            way = one;
+    for (uint32_t i = 0; i < character->clip_count; i++) {
+        const Clip *way = going_of(character, &character->clips[i]);
+        if (way && is_seen_as(character, way, 0, pose, expression))
+            return will_be_as(way, comes, pose) ? nullptr : way;
     }
-    return way && !will_be_as(way, comes, pose) ? way : nullptr;
+    return nullptr;
 }
 
 // The moment at which the eyes are shut furthest in the clip by which it blinks.
@@ -158,12 +154,11 @@ static void work_out(const Character *character, int64_t time, float blink, Expr
 {
     const Clip *clip = expression->clip;
     uint32_t bones = character->bone_count, things = bones + character->shape_count;
-    float come = softly((float)(time - expression->since) / 1e6f / kComes);
-    // What the one before goes by gives way only in the last of that clip.
+    // Where the one before goes by a clip, all of the face takes as long as that; and what that clip moves gives way only in the last of it.
     const Clip *goes_by = expression->goes_by;
-    float going = goes_by ? (float)clip_length(goes_by) / 1e6f : 0;
-    float late = softly(((float)(time - expression->since) / 1e6f - fmaxf(going - kComes, 0)) / kComes);
-    const Clip *blinking = clip ? clip_after(character, clip) : nullptr;
+    float seconds = (float)(time - expression->since) / 1e6f, going = goes_by ? (float)clip_length(goes_by) / 1e6f : 0;
+    float come = softly(seconds / fmaxf(kComes, going)), late = softly((seconds - fmaxf(going - kComes, 0)) / kComes);
+    const Clip *blinking = clip && !going_of(character, clip) ? clip_after(character, clip) : nullptr;
     Moment shut = blinking && blink > 0 ? shut_in(blinking) : (Moment){};
 
     Moment now = clip_moment(clip, time - expression->since);
@@ -197,9 +192,9 @@ static void work_out(const Character *character, int64_t time, float blink, Expr
         if (shut.clip)
             *worn = mixed(*worn, expression->shut.shapes[i], blink);
         if (leaves) {
-            // As that clip has it. What there was more or less of than it begins with is gone as soon as anything comes.
+            // As that clip has it. What there was more or less of than it begins with is gone as soon as any face comes.
             float more = expression->before.shapes[i] - shape_at(leaves, goes_by, 0);
-            float left = fminf(fmaxf(shape_at(leaves, goes_by, time - expression->since) + more * (1 - come), 0), 1);
+            float left = fminf(fmaxf(shape_at(leaves, goes_by, time - expression->since) + more * (1 - softly(seconds / kComes)), 0), 1);
             bool taken = track_of(clip, i);
             *worn = taken ? mixed(left, *worn, late) : left;
             expression->share[bones + i] = taken ? 1 : 1 - late;

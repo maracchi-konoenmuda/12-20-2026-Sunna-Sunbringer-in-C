@@ -59,6 +59,18 @@ class HerClips(HiddenRun):
             self.assertEqual(off["expression"], "that of the clip")
             self.assertLess(self.of_her_face(off, "Fac_Eye_L_Wink"), 0.01)
 
+    def test_a_face_without_a_clip_to_go_by_is_gone_within_a_fifth_of_a_second(self):
+        """Thinking, as her idle face comes with Y. The clip after a face is the same face as it blinks, and Sunbringer's and Lindverne's thinking one has no blink in it: it
+        is not for all that a clip that the face goes by. A little over a fifth of a second after Y her face is as if Thinking had never been on."""
+        for file in FILES:
+            faces = []
+            for script in ("press P\nwait 1.2\npress Y\nwait 0.22\n", "press Y\nwait 1.42\n"):
+                report = self.after(script, file.stem)
+                self.assertTrue(report["expression"].endswith("_Facial_Idle"), file.stem)
+                faces.append({name: float(value) for name, value in report.items() if name.startswith("shape ")})
+            self.assertGreater(len(faces[0]), 40)
+            self.assertEqual({name for name, value in faces[0].items() if abs(value - faces[1][name]) > 0.001}, set(), file.stem)
+
     def of_her_face(self, report, shape):
         """How far a shape is there, on the one part that is a face."""
         value, = (float(about) for name, about in report.items() if name.startswith("shape ") and name.endswith(f"_Face {shape}"))

@@ -1,7 +1,9 @@
 // An expression laid over whatever the body does: of the pose it changes only what it moves itself. It comes and goes softly, and while
 // it is there the character blinks when their clip has them blink, as that expression blinks. One may have a clip to come by and one to go by
 // (character.h, "then"): the shapes that such a clip moves are as it has them for as long as it lasts. Coming, they are then as the expression has
-// them; going, they give way to what comes next only as that clip ends.
+// them. Going, they give way to what comes next only as that clip ends, and all else of the face takes as long. Their face goes by that clip whenever it
+// is seen just as the clip begins, whoever has it so, and something else is to come; neither clip is gone through where it would only lead back to the
+// same face.
 #pragma once
 
 #include "pose.h"
