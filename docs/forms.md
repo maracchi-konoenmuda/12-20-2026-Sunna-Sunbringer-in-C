@@ -52,7 +52,7 @@ The viewer never begins with the clip. A view of her body or face (**F1** to **F
 
 **Into Campus Lead and out of her there is no such clip**: none of the game's turns another form into her alone, or her into another. So she is there at once, where the other stood, and stands.
 
-The fights have clips for it as well, `P1SwitchToP2` and `P2SwitchToP1`. In them whoever leaves runs 9 m away, and they belong to attacks (#38).
+The fights have clips for it as well, `P1SwitchToP2` and `P2SwitchToP1`. In them whoever leaves runs 9 m away, and they belong to special attacks (#39). An evade that is held changes the form at once: `docs/fighting.md`.
 
 ## What is Lindverne's own
 
@@ -68,7 +68,7 @@ The fights have clips for it as well, `P1SwitchToP2` and `P2SwitchToP1`. In them
 - **Her weapon**, a shield that folds out into four leaves, is seen where the game shows it in the menus: in the three clips of a signal search, sitting on it in the second and third of "Chosen", and in the default
   outfit on the main page. In the other clips of the menus the game has it under the floor, though it is switched on; and her figure in town has none, so she walks and stands without it, also in her moods. So it is in the
   file without size, and those six clips give it one. As she passes into such a clip or out of it, it grows and shrinks for up to 0.35 s; the game would have it come up through the floor. In the clips of a
-  fight, which can be picked from the list, it is not seen yet (#38).
+  fight it is seen.
 - **Moonlit** has a main page of its own, which is played instead of the default outfit's, without the weapon. Waiting (`MC_AFK`) has Moonlit's name and can be played in both outfits; two poses can be in Moonlit alone.
 - On the main page she stands 7 to 9 m above the floor, much as Sunbringer does, and so out of the picture: the game has a camera of its own there.
 - **Driven**, she has numbers of her own, and is the slowest of the three at a run and a sprint, as her clips are.
@@ -76,9 +76,8 @@ The fights have clips for it as well, `P1SwitchToP2` and `P2SwitchToP1`. In them
 
 ## What is not there
 
-- **Sunbringer's lance and Lindverne's weapon.** Here both are hidden everywhere until the attacks are built (#38), and that differs from the game: it shows the lance in nearly all of Sunbringer's clips of the menus as well.
+- **Sunbringer's lance and Lindverne's weapon outside of a fight.** Both are seen in the clips of a fight alone, and that differs from the game: it shows the lance in nearly all of Sunbringer's clips of the menus as well.
   Lindverne's weapon is switched on in the figure of the menus that she shares with Sunbringer, and off in the one of her own, which is taken here. In town neither has one.
-- **Lindverne's third normal attack and its end.** The game's names for these two clips are broken, and the tool goes by names: so they are not even in the list. They come with her attacks (#38).
 - **A background of their ultimates**: the game has no flat picture for one.
 - `Gal_Facial_Angry` with the body cannot be unpacked for either of them, nor Lindverne's `SL_Attack_Execute_02`; the list says so.
 - Some pieces for Lindverne's chest that would have to be moved, and not only turned; two strings there swing in Moonlit alone.

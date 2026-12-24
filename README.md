@@ -33,15 +33,15 @@ Double-click `Open Sunna.cmd` or `Open Sunbringer.cmd` in the project's folder f
 | **R T Y U I O P J** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking, and happy with her eyes shut. Again, and it is off |
 | **G** | she looks at the camera, whatever she does; again, and she no longer does. Off whenever the viewer starts |
 | **W A S D** | drive her over the stage, as you see her: she runs. **Shift** to sprint, **Ctrl** to walk. Let go, and she comes to stand |
-| **F** | Sunna attacks (Sunbringer and her forms do not yet); again and again, and she goes through her four attacks. Pressed a little too early it waits. Out of an evade or a run it is another attack |
-| **X** | Sunna evades: backwards, or forwards while she is driven |
+| **F** | she attacks; again and again, and she goes through her four attacks. Pressed a little too early it waits. Out of an evade or a run it is another attack. Sunbringer and Lindverne have a set of their own each, Campus Lead has one attack ([how](docs/fighting.md)) |
+| **X** | she evades: backwards, or forwards while she is driven. Sunbringer's forms: hold it, or **Shift**, in an evade forwards and go on with **W A S D**, and Sunbringer dashes for as long as you go, whichever form began it; **F** then attacks out of the dash |
 | **E**, **Z**, **K** | Sunna's special attack, her first and her second EX special attack. **K** soon after **Z**, and the one leads into the other |
 | **8** | Sunna's counter |
 | **Q** | Sunna's ultimate. Its beginning is seen through the game's own camera, which cannot be moved; then you look at her from behind |
 | **M** | Sunna's chain attack |
-| **9** | the fight is over: Sunna stands as every day, and her cat goes |
+| **9** | the fight is over: she stands as every day, and Sunna's cat goes |
 | **C** | Sunna's cat, which **E**, **Z** and **K** call: hidden, and shown again |
-| **N** | the effects of Sunna's attacks and evades, and of her cat: off, and on again |
+| **N** | the effects of her attacks and evades, and of Sunna's cat: off, and on again |
 | **Tab** | the mouse looks round, as in a game; its left button then attacks and its right one evades. **Tab** or **Esc** gives the cursor back |
 | **0** | she stands again where she is, facing the front, and no longer as in a fight; a mood ends by its own clip first |
 | **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves. Driven, she keeps her way until you press anew or turn the camera |
@@ -112,12 +112,12 @@ if it is damaged, a card says that for a while, with the reason. Only a characte
 has. Sunbringer's plays in a space of its own, built of things and effects, with no such picture: so there is none for her.
 Another file is `assets\cats\Sunna.cat` (12 MB), the cat that comes when she calls it ([how](docs/the-cat.md), `src\cat_file.h`). If it is missing or damaged, a card says so,
 and she is seen without any.
-The last file is `assets\characters\Sunna.effects` (214 MB), the effects of her attacks and evades and of her cat ([what is in it](docs/effects.md)). If it is missing or damaged, a card says so,
+The last file is `assets\characters\Sunna.effects` (214 MB; `Sunbringer.effects`, 173 MB, for all her forms), the effects of her attacks and evades and of her cat ([what is in it](docs/effects.md)). If it is missing or damaged, a card says so,
 and she is seen without them. The tool names each effect that is left out, with the reason; a script's report does too.
-All clips that bear the character's name are in it, but for Lindverne's third normal attack and its end, whose names are broken in the game (#38); of those that cannot be played, such as those laid over another in one outfit, only the name and the
+All clips that bear the character's name are in it, and Lindverne's third normal attack and its end, whose names are broken in the game (`mistyped` in `Clips.cs`); of those that cannot be played, such as those laid over another in one outfit, only the name and the
 reason. One that is made for one outfit alone can be picked in that. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Four things alone in the tool go
 by who it is: the numbers by which each is driven (`Driving.cs`), which two clips have Sunbringer and Lindverne change into one another (`Forms.cs`), who dances another's dance (`Borrowed.cs`), and who fights by
-keys, with which attacks, effects and cat (`Fighting.cs`, `Zones.cs`, `Effects.cs`, `Cat.cs`): Sunna alone, so far.
+keys, with which attacks, effects and cat (`Fighting.cs`, `Zones.cs`, `Effects.cs`, `Cat.cs`).
 
 `tools\extract_character.cmd Summer --controller` prints how the game goes from clip to clip: of each state of a controller its clip, and each way
 into another, from which frame, for what, into which frame and over how long. It takes the figure in town; name another after it, such as one of

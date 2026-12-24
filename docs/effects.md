@@ -39,6 +39,9 @@ The tables call some states otherwise than her controller: `calledInTables` has 
 One more attack needs a line in `Fighting.cs`; its effects then come by themselves, as far as the viewer knows what they are made of. What it does not know is
 left out with its reason, never silently.
 
+**Sunbringer's** are in one file with those of her forms, `Sunbringer.effects`: each beginning names the figure that has the clip. Each form has a set of what she let go, and as one goes over into another, what the first let
+go stays.
+
 ## How one is worked out
 
 `src/effects.c` is told what she is doing (`playing_doing`) as time passes. It keeps that alone: what began, when, and where she stood. An effect is worked out from its
@@ -88,7 +91,25 @@ Of the effects of her attacks and evades and of the cat's, this is left out:
 | Specks of one or two centimetres where the cat lands, in the special and the second EX special attack, and in the last blow of her ultimate and her chain attack | Other particles bear them as they fly, or carry each along by a share of its own. Nothing here does |
 | Five of the game's scripts on some of the effects: `MonoEffectPluginHitWallScratch`, `MonoEffectPluginDither`, `MonoEffectPluginTransform`, `MonoEffectSelfAttachPoint`, `MonoEffectExtensionData` | What they do there is not known |
 
+Of Sunbringer's and her forms' effects this is left out too. The tool and a script's report name every one with its reason, 294 in all:
+
+| What | Why |
+|---|---|
+| Nine effects of which nothing can be shown: the bright copy of the lance that swings with it (four times), and four of dust or smoke and one of light | Each part of them is of a kind that stands below |
+| Cracks in the floor, in most of the blows | The game's program for them needs its whole lit scene |
+| Lamps | They would light her and the floor, which our light does not take in |
+| Splinters of stone and other solid things | They are drawn by a program for things of the scene, which is not known here |
+| 35 parts of particles that are born on a ring or in one of two other shapes | These shapes are not known here |
+| About 25 parts that are slowed or pushed in another way, and 13 that other particles bear as they fly | Not known here |
+| What six clips change of a material, and not of a node | Not known here |
+| After-images in a colour of their own as she evades and lunges | They are drawn by a material that is not known here |
+| A glowing rim or outline on her and the weapon, and a glowing cloth on the lance as she rests | A figure has no such material here |
+| Other colours of the picture in her fourth attack, and a blur outwards in the dash | The shot alone changes the picture |
+| Smoke that a trail leaves as it is taken away early | Here it only ends |
+
 ## What differs from the game
+
+- Eight parts of Sunbringer's dust are there in full at once in the game. Here they come little by little.
 
 - How much light spreads, and from which brightness on, is set by eye beside footage (`kSpreadsFrom`, `kSpreadsMuch`, `kWider`). The curve that holds it back is the game's.
 - The game draws some materials at half the size of the picture. Here all are as sharp as she is.
@@ -98,7 +119,7 @@ Of the effects of her attacks and evades and of the cat's, this is left out:
 - In the second EX special attack a wind blows about her in the game. What it moves is not known.
 - The rings of that attack begin at the same frame each time. In the game they also begin earlier if she is made to leave the attack from frame 25 on, and are smaller if the space of the attack before is still open.
 - Twelve large pictures that the game has unpacked are written at half their size, or the file would have 609 MB. At 3840 x 2160 the edges of the largest writing are a little softer for it, if one looks for it.
-- Some of the smoke behind her as the ultimate begins is mirrored by lot in the game. Here none is.
+- Some of the smoke behind her as the ultimate begins, and 64 parts of Sunbringer's effects, are mirrored by lot in the game. Here none is.
 - A few sparks of the first EX special attack are pushed aside by less than 5 cm in the game. Here they are not.
 - The grid through which after-images and the cat fade is seen as such in a picture that stands still. How far the game smooths it is not known.
 - Her after-images lie over her where they are nearer to the camera than she is. Whether the game keeps them behind her there is not known.

@@ -1,4 +1,4 @@
-# How Sunna attacks and evades
+# How they attack and evade
 
 **F** attacks and **X** evades; **E**, **Z**, **K** and **8** are her special attack, her two EX special attacks and her counter; **Q** is her ultimate and **M** her chain attack.
 It is driving (`docs/driving.md`) with more clips: the states of her controller in a fight stand in her data file behind
@@ -8,7 +8,7 @@ those of town, with every crossing between them, and `src/driving.c` goes from o
 
 `tools/extract_character/Fighting.cs` has two lists and reads the rest from the controller:
 
-- `movesInFight` and `attacks`: which states there are, and what she does in each. One more attack is its states, one line each.
+- `movesInFight` and `fights`: which states there are, and what she does in each, for Sunna and for each of Sunbringer's forms. One more attack is its states, one line each.
 - `keys`: which trigger of the controller a key of the viewer is, and what else is so while it is asked for (`Press` in `src/character.h`; the keys are in `src/act_keys.c`).
 
 What the controller asks and nothing in the viewer brings about, such as a hit or a comrade, is in `neverSo`: a crossing that needs it is left out.
@@ -27,6 +27,25 @@ In the game one button does all three special attacks, and what she has at the t
 The viewer has neither energy nor enemies, so each has a key of its own. **K** in the first 0.6 s of the first EX special leads straight into the second, as holding the button does in the game.
 If an enemy is close, the game plays another clip in place of the first EX special, in which she leaps back and not forwards. It never comes here, and is in the list of all clips.
 
+## Sunbringer and her forms
+
+One controller has all three in a fight. A number in it says who is there, and each state belongs to one of them (`formsInFights`). So each form's file has the states of that form, and **F** and **X** play the set of the
+form that is there; **F5** chooses it.
+
+| | Normal attacks | Out of an evade or a run | Evades | More |
+|---|---|---|---|---|
+| Sunbringer | four; after the fourth comes the rush attack, and then the second again | the rush attack | forwards, backwards | the dash, its attack, and an evade out of it |
+| Lindverne | four; the fourth ends in a blast by itself | the rush attack | forwards, backwards | |
+| Campus Lead | one, again and again | the same | forwards, backwards | |
+
+**A crossing can lead into another form.** The dash is Sunbringer's alone, but an evade forwards of any form becomes it as frame 17 is passed if the key of the evade is held; so Lindverne's and Campus Lead's lead into
+hers. An evade backwards of Lindverne's that is held becomes a run of Campus Lead's, and one of Campus Lead's becomes Sunbringer's rush attack. Such a crossing names a *way out*: the form and its state (`WayOut` in
+`src/character.h`). The other form is there at once, where the first had got to, in the same outfit. `P1SwitchToP2` and `P2SwitchToP1`, in which both are seen, belong to other attacks (#39).
+
+Held is the key **X** or **Shift**. The right mouse button evades too, but does not count as held.
+
+**Moonlit** has clips of its own for all that Sunbringer does by these keys but the evade out of the dash. For Lindverne and Campus Lead the game has none, so theirs are the default outfit's.
+
 ## Her ultimate and her chain attack
 
 **Q** begins the ultimate out of whatever else she does, and **M** can begin wherever **Q** can. Both begin as a cut. In the game the ultimate needs her full power, and the chain attack is played only as
@@ -39,7 +58,7 @@ The cat in both is the one in her own model (`docs/the-cat.md`).
 ## The game's own camera
 
 The first part of the ultimate, 2.9 s, is a **shot**: it is seen through a camera of the game's, which has a clip of its own. `tools/extract_character/Shots.cs` finds it by its name, which has that of the
-state in it, and writes it into her clip as one more track (`TRACK_CAMERA`): where the camera is, how it is turned, and how much it sees, for each frame. One more shot needs nothing but its state in `attacks`.
+state in it, and writes it into her clip as one more track (`TRACK_CAMERA`): where the camera is, how it is turned, and how much it sees, for each frame. One more shot needs nothing but its state in `fights`.
 
 - **Where**: it counts from where she stood, and the way she faced, as the state began. The clip takes her further meanwhile; `src/shot.c` takes that off again.
 - **When**: for as long as she is driven by such a clip. It goes by what she is doing alone, so it is the same paused, slowed down, stepped, and looked back at later. Out of the list of all clips the same clip is
@@ -68,6 +87,9 @@ Outside of a fight her weapons are put away, though the clips of town leave them
 Those clips also have them lying metres away from her. So where one clip goes over into another, a weapon that only one of the two shows is in her hand as that one has it, from the
 first to the last, and only its size is mixed (`pose_weapon` in `src/pose.h`). One that both show goes over as she does.
 
+Of Sunbringer's and her forms' weapons the table only says when one is gone, and they are drawn at all other times of a fight: Sunbringer's lance is not there in frames 38 to 100 of her fourth attack, in which an
+effect has its place.
+
 Her phone is drawn in the first part of her ultimate alone. The clips of her EX specials have it at full size, but under the ground.
 
 ## What she is doing
@@ -90,5 +112,9 @@ at which she is, which key it answers, and which one waits. Two attacks of the s
 - In a fight the camera goes up with her when she leaps, as soon as her head or her middle is a little higher than as she stands (in the third attack a
   few centimetres), and looks a moment ahead, so that her head stays in the picture. **F2** and **F3** stay close on her. How the game's camera does it is not known.
 - The camera pays no heed to her weapons. Her hammer is as large as she is: where it swings past the camera, it fills the picture for a moment.
+
+- Holding the attack key does nothing. In the game it charges an attack once she has earned points by wounding enemies, and has Lindverne's third attack go over into her fourth.
+- Campus Lead stays until **F5**. In the game she is there for a while only. Her parries need an enemy's blow, and are not there.
+- An evade backwards of Sunbringer's that is held brings Lindverne in the game, with both seen. That comes with the clips for it (#39).
 
 The controller has no sprint in a fight, and no way from the run back to the walk but by stopping. So **Shift** makes no difference there, and **Ctrl** only as she sets off.

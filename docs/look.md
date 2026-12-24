@@ -113,9 +113,9 @@ taken out of the game, the tool names each value it does not know, and each it l
 Of Sunbringer in her default outfit no such value is left: what her materials have beyond Sunna's (`_SpecialWeaponEmission`, `_EnableBlush`, `_MultiplyGI`,
 `_TransmissionTexture`) is switched off, or a texture that is not there. Not drawn of her are:
 
-- **Her lance.** It is a part of her figure in the menus, and the game shows it in nearly all of her clips there; her figure in town has none. Here it is hidden everywhere until her attacks are built (#38).
+- **Her lance.** It is a part of her figure in the menus, and the game shows it in nearly all of her clips there; her figure in town has none. Here it is seen in the clips of a fight alone.
 - **Three shimmers about the lance** (`Sunbringer_Weapon_FX`), which are effects and go with it.
-- **All of Lindverne**, who hangs on the same figure: she has files of her own (`docs/forms.md`). Her weapon is switched on in this figure and off in the one of her own; here it is hidden until #38 as well.
+- **All of Lindverne**, who hangs on the same figure: she has files of her own (`docs/forms.md`). Her weapon is switched on in this figure and off in the one of her own; here it is seen in the clips of a fight alone.
   Campus Lead's weapon is drawn, in the clips of the menus in which the game shows it.
 
 ## What differs from the trailer
