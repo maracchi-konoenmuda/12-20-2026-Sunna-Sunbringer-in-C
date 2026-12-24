@@ -86,8 +86,8 @@ const Clip *driving_stands_by(const Driving *driving, const Clip *clip);  // whi
 bool driving_go_on(Driving *driving, const Driving *others, const DrivingState *was, DrivingState *state);
 
 // Has them be driven from there as somebody else was, who went out by a way: in the clip of that state, so many seconds into it. That is how they are to be so many seconds later.
-// False if they have no such state.
-bool driving_come_in(Driving *driving, const DrivingState *was, const char *state, float start, float later, DrivingState *drives);
+// A key that led them there is answered with it. False if they have no such state.
+bool driving_come_in(Driving *driving, const DrivingState *was, const char *state, float start, float later, Press answers, DrivingState *drives);
 bool driving_has_state(const Character *character, const char *state);  // of a fight
 
 void driving_ask(DrivingState *state, Asked asked);

@@ -7,7 +7,7 @@
 typedef struct Pose {
     Matrix *places;     // of each bone on the stage
     float *shapes;      // how much of each shape there is, from 0 to 1
-    bool *seen;         // of each part, whether the clip has it seen now
+    float *seen;        // of each part, how much of it the clip has seen now, from 0 to 1
     Placement *placed;  // of each bone as seen from its parent: what places are made of
     float blink;        // how far the eyes are shut by a blink, from 0 to 1
     Vector way;         // where the clip has gone to, which is taken off placed

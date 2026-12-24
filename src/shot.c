@@ -15,23 +15,23 @@ float shot_enlarges(float shape) { return fmaxf(shape / kWidest, 1); }
 
 bool shot_has_camera(const Clip *clip) { return track_of(clip, TRACK_CAMERA); }
 
-bool shot_take(const Playing *playing, Sight *sight)
+bool shot_take(const Playing *playing, Shot *shot)
 {
     Moment now = playing_moment(playing);
     const Track *camera = playing->is_driven && now.clip ? track_of(now.clip, TRACK_CAMERA) : nullptr;
     if (!camera)
         return false;
-    const Track *way = track_of(now.clip, TRACK_WAY), *turn = track_of(now.clip, TRACK_TURN);
     double frame = now.seconds * now.clip->head->rate;
-    float at[8], gone[3] = {}, by[4] = {0, 0, 0, 1};
+    float at[9], before[9], after[9];
     track_take(camera, frame, at);
-    if (way)
-        track_take(way, frame, gone);
-    if (turn)
-        track_take(turn, frame, by);
-    // The clip has taken them so far since, and turned them: from where they are now that is taken off again.
-    Quaternion faced = turn_about_up(playing->spot.turned - 2 * atan2f(by[1], by[3])), turned_by = both(faced, whole((Quaternion){at[3], at[4], at[5], at[6]}));
-    Vector place = sum((Vector){playing->spot.x, 0, playing->spot.z}, turned(faced, (Vector){at[0] - gone[0], at[1], at[2] - gone[2]}));
-    *sight = (Sight){place, sum(place, turned(turned_by, (Vector){0, 0, 1})), turned(turned_by, (Vector){0, 1, 0}), at[7]};
+    track_take(camera, floor(frame), before);
+    track_take(camera, floor(frame) + 1, after);
+    if (!before[7])
+        return false;
+    // From where they stood as the clip began.
+    Spot spot = playing_began_at(playing);
+    Quaternion faced = turn_about_up(spot.turned), turned_by = both(faced, whole((Quaternion){at[3], at[4], at[5], at[6]}));
+    Vector place = sum((Vector){spot.x, 0, spot.z}, turned(faced, (Vector){at[0], at[1], at[2]}));
+    *shot = (Shot){.sight = {place, sum(place, turned(turned_by, (Vector){0, 0, 1})), turned(turned_by, (Vector){0, 1, 0}), after[7] ? at[7] : before[7]}, .dark = before[8]};
     return true;
 }

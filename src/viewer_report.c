@@ -7,11 +7,19 @@ static void report_parts(const Character *character, const Pose *pose, uint32_t 
     const char *between = "";
     fprintf(out, "%s parts: ", shown ? "shown" : "hidden");
     for (uint32_t i = 0; i < character->part_count; i++)
-        if ((part_is_there(&character->parts[i], pose->seen[i], pose->places, too) && pose_has_size(pose, &character->parts[i])) == shown) {
+        if ((part_is_there(&character->parts[i], pose->seen[i] > 0, pose->places, too) && pose_has_size(pose, &character->parts[i])) == shown) {
             fprintf(out, "%s%s", between, character->parts[i].head->name.text);
             between = ", ";
         }
     fputc('\n', out);
+}
+
+// How much is seen of what is there only in part, as it dissolves or comes.
+static void report_dissolving(const Character *character, const Pose *pose, uint32_t too, FILE *out)
+{
+    for (uint32_t i = 0; i < character->part_count; i++)
+        if (pose->seen[i] < 1 && part_is_there(&character->parts[i], pose->seen[i] > 0, pose->places, too))
+            fprintf(out, "%s is seen: %.2f of it\n", character->parts[i].head->name.text, pose->seen[i]);
 }
 
 static void report_box(const Box *box, FILE *out)
@@ -134,6 +142,7 @@ static void report_character(const Character *character, const Pose *pose, const
     fprintf(out, "character: %s\noutfit: %s\n", character->name, character->outfit);
     report_parts(character, pose, too, true, out);
     report_parts(character, pose, too, false, out);
+    report_dissolving(character, pose, too, out);
     report_boxes(character, pose, too, swing, clip, out);
     for (uint32_t i = 0; i < character->shape_count; i++) {
         const ShapeHead *shape = character->shapes[i].head;
@@ -145,13 +154,37 @@ static void report_character(const Character *character, const Pose *pose, const
 }
 
 // Whoever is leaving while another form comes.
-static void report_beside(const Outfit *beside, const Playing *playing, FILE *out)
+static void report_leaving(const Outfit *beside, const Playing *playing, FILE *out)
 {
     Moment now = playing_moment(playing);
     fprintf(out, "leaving: %s in %s\nshe leaves by: %s\nshe is at: %.4f s\n", beside->form->name.text, beside->name.text, now.clip->head->name.text, now.seconds);
     for (uint32_t i = 0; i < beside->character.bone_count; i++)
         fprintf(out, "her bone %s: %.4f %.4f %.4f\n", beside->character.bones[i].name.text, beside->pose.places[i].row[0][3], beside->pose.places[i].row[1][3],
             beside->pose.places[i].row[2][3]);
+}
+
+// Whoever fights beside them, by her number.
+static void report_beside(int number, const Outfit *beside, const Playing *playing, FILE *out)
+{
+    Moment now = playing_moment(playing);
+    char called[32];
+    snprintf(called, sizeof called, "beside %d", number);
+    fprintf(out, "%s: %s in %s\n%s plays: %s\n%s is at: %.4f s\n", called, beside->form->name.text, beside->name.text, called, now.clip->head->name.text, called, now.seconds);
+    for (uint32_t i = 0; i < beside->character.part_count; i++) {
+        const Part *part = &beside->character.parts[i];
+        if (!part_is_seen(part, SEEN_IN_FIGHT))
+            continue;
+        bool there = part_is_there(part, beside->pose.seen[i] > 0, beside->pose.places, SEEN_IN_FIGHT);
+        fprintf(out, "%s part %s: %s", called, part->head->name.text, there ? "seen" : "not seen");
+        if (there && beside->pose.seen[i] < 1)
+            fprintf(out, ", %.2f of it", beside->pose.seen[i]);
+        fputc('\n', out);
+    }
+    for (uint32_t i = 0; i < beside->character.bone_count; i++)
+        fprintf(out, "%s bone %s: %.4f %.4f %.4f\n", called, beside->character.bones[i].name.text, beside->pose.places[i].row[0][3], beside->pose.places[i].row[1][3],
+            beside->pose.places[i].row[2][3]);
+    snprintf(called, sizeof called, "beside %d effect", number);
+    effects_report_shown(&beside->form->effects, called, out);
 }
 
 static void report_after_images(const Somebody *them, FILE *out)
@@ -230,8 +263,11 @@ void viewer_report(const Viewer *viewer, FILE *out)
         effects_report_whether(&viewer->them.cat_effects, "cat's effects", out);
         effects_report_shown(&viewer->them.cat_effects, "cat's effect", out);
         swing_report(&viewer->them.shown->playing.swing, viewer->them.seen->clip, &viewer->them.shown->pose, out);
-        if (viewer->them.beside)
-            report_beside(viewer->them.beside, viewer->them.seen_beside, out);
+        for (int i = 0; i < viewer->them.beside_count; i++)
+            if (somebody_changes(&viewer->them))
+                report_leaving(viewer->them.beside[i], viewer->them.seen_beside[i], out);
+            else
+                report_beside(i + 1, viewer->them.beside[i], viewer->them.seen_beside[i], out);
     }
 }
 

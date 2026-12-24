@@ -5,6 +5,11 @@
 #include "playing.h"
 #include "sight.h"
 
-bool shot_take(const Playing *playing, Sight *sight);  // false if they are not seen through it now
+typedef struct Shot {
+    Sight sight;
+    bool dark;  // the game shows nothing of its place meanwhile
+} Shot;
+
+bool shot_take(const Playing *playing, Shot *shot);  // false if they are not seen through it now: it may leave off before the clip is over
 float shot_enlarges(float shape);                      // what is behind them, so that it fills a window that is so many times as wide as high
 bool shot_has_camera(const Clip *clip);                // whoever is driven by it is seen through its own

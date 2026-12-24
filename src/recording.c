@@ -34,13 +34,20 @@ const Recorded *recording_moment(const Recording *recording, size_t number) { re
 int64_t recording_first(const Recording *recording) { return recording_moment(recording, 0)->at; }
 int64_t recording_last(const Recording *recording) { return recording_moment(recording, recording->count - 1)->at; }
 
-static size_t size_of(const Recorded *moment) { return moment->size + (moment->beside ? moment->beside->size : 0); }
+static size_t size_of(const Recorded *moment)
+{
+    size_t size = moment->size;
+    for (int i = 0; i < MOST_BESIDE; i++)
+        size += moment->beside[i] ? moment->beside[i]->size : 0;
+    return size;
+}
 
 static void drop_first(Recording *recording)
 {
     Recorded **first = slot(recording, 0);
     recording->taken -= size_of(*first);
-    free((*first)->beside);
+    for (int i = 0; i < MOST_BESIDE; i++)
+        free((*first)->beside[i]);
     free(*first);
     *first = nullptr;
     recording->first = (recording->first + 1) % recording->room;
@@ -116,9 +123,12 @@ void recording_add_beside(Recording *recording, const Playing *playing, const Po
     while (recording->count > 1 && recording->taken + size > RECORDING_LARGEST)
         drop_first(recording);
     Recorded *last = recording->count ? *slot(recording, recording->count - 1) : nullptr;
-    if (!last || last->beside || !(last->beside = malloc(size)))
+    int which = 0;
+    while (last && which < MOST_BESIDE && last->beside[which] && last->beside[which]->playing.character != playing->character)
+        which++;
+    if (!last || which == MOST_BESIDE || last->beside[which] || !(last->beside[which] = malloc(size)))
         return;
-    write_down(last->beside, last->at, playing, pose, nullptr);
+    write_down(last->beside[which], last->at, playing, pose, nullptr);
     recording->taken += size;
 }
 
@@ -241,19 +251,22 @@ CatNow recording_take_cat(const Recording *recording, int64_t time, const Charac
     return now;
 }
 
-static const Recorded *beside_then(const Recording *recording, int64_t time)
+static const Recorded *beside_then(const Recording *recording, int64_t time, int which)
 {
-    return recording_moment(recording, recording_before(recording, time))->beside;
+    return recording_moment(recording, recording_before(recording, time))->beside[which];
 }
 
-const Character *recording_outfit_beside(const Recording *recording, int64_t time)
+const Character *recording_outfit_beside(const Recording *recording, int64_t time, int which)
 {
-    const Recorded *then = beside_then(recording, time);
+    const Recorded *then = beside_then(recording, time, which);
     return then ? then->playing.character : nullptr;
 }
 
-const Playing *recording_take_beside(Recording *recording, int64_t time, Pose *pose)
+const Playing *recording_take_beside(Recording *recording, int64_t time, int which, Pose *pose)
 {
-    const Recorded *then = beside_then(recording, time), *after = moment_after(recording, time);
-    return then ? take(then, after ? after->beside : nullptr, time, &recording->beside, pose) : nullptr;
+    const Recorded *then = beside_then(recording, time, which), *after = moment_after(recording, time), *hers = nullptr;
+    for (int i = 0; then && after && i < MOST_BESIDE; i++)
+        if (after->beside[i] && after->beside[i]->playing.character == then->playing.character)
+            hers = after->beside[i];
+    return then ? take(then, hers, time, &recording->beside[which], pose) : nullptr;
 }

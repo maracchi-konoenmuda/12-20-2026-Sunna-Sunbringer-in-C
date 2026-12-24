@@ -459,7 +459,7 @@ bool driving_has_state(const Character *character, const char *state)
     return false;
 }
 
-bool driving_come_in(Driving *driving, const DrivingState *was, const char *called, float start, float later, DrivingState *state)
+bool driving_come_in(Driving *driving, const DrivingState *was, const char *called, float start, float later, Press answers, DrivingState *state)
 {
     const Character *character = &driving->character;
     const Gait *gait = gait_named(driving, called);
@@ -467,7 +467,7 @@ bool driving_come_in(Driving *driving, const DrivingState *was, const char *call
         return false;
     memset(state, 0, driving_state_size(character));
     *state = (DrivingState){.asked = was->asked, .let_go = was->let_go, .now = (uint32_t)(gait - driving->gaits), .seconds = start - later, .round = 1, .entered = 1, .from_start = start,
-        .spot = was->spot, .acts = was->asked.way, .pressed = was->pressed, .since = -later, .from = -1, .passing = kFadeInPassing};
+        .spot = was->spot, .acts = was->asked.way, .pressed = answers ? 0 : was->pressed, .answers = answers, .since = -later, .from = -1, .passing = kFadeInPassing};
     Vector way = turned(turn_about_up(state->spot.turned), goes(gait, start - later, start));
     state->spot.x -= way.x;
     state->spot.z -= way.z;

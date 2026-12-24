@@ -14,7 +14,7 @@ static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 
 static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 556 && sizeof(TrackHead) == 12);
 static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 96 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36 && sizeof(ClothSpring) == 16 &&
               sizeof(ClothSway) == 32);
-static_assert(sizeof(DrivingHead) == 156 && sizeof(WayOut) == 128 && sizeof(DrivenHead) == 80 && sizeof(Crossing) == 44);
+static_assert(sizeof(DrivingHead) == 160 && sizeof(Companion) == 200 && sizeof(WayOut) == 128 && sizeof(DrivenHead) == 80 && sizeof(Crossing) == 44);
 
 enum { LARGEST_TEXTURE = 16384 };
 static const float kFarthest = 1000;  // metres; also the most that anything is scaled by
@@ -265,7 +265,7 @@ uint32_t numbers_in_key(uint32_t moves)
     case TRACK_SEEN:
         return 1;
     case TRACK_CAMERA:
-        return 8;
+        return 9;
     default:
         return 0;
     }
@@ -293,9 +293,9 @@ static bool read_track(const Character *character, const ClipHead *clip, Track *
         const float *key = &track->keys[(size_t)i * numbers];
         bool good = within(key, numbers, kFarthest);
         if (good && head->moves == TRACK_SEEN)
-            good = *key == 0 || *key == 1;
+            good = *key >= 0 && *key <= 1;
         if (good && head->moves == TRACK_CAMERA)
-            good = key[7] >= kNarrowest && key[7] <= kWidest;
+            good = (key[7] == 0 || (key[7] >= kNarrowest && key[7] <= kWidest)) && (key[8] == 0 || key[8] == 1);
         const float *turn = numbers == 4 ? key : &key[3];
         if (good && numbers >= 4)
             good = fabsf(turn[0] * turn[0] + turn[1] * turn[1] + turn[2] * turn[2] + turn[3] * turn[3] - 1) < 0.01f;
@@ -649,9 +649,9 @@ static bool read_driving(Character *character, Reader *reader)
     const DrivingHead *head = character->driving = take(reader, 1, sizeof *head, "how they are driven");
     if (!head)
         return false;
-    if (!head->clips && !head->crossings && !head->ways_out)
+    if (!head->clips && !head->crossings && !head->ways_out && !head->companions)
         return true;
-    if (!head->clips || head->clips > MOST_DRIVEN || head->ways_out > MOST_WAYS_OUT || !good_legs(character, head) || !good_driving(head))
+    if (!head->clips || head->clips > MOST_DRIVEN || head->ways_out > MOST_WAYS_OUT || head->companions > MOST_COMPANIONS || !good_legs(character, head) || !good_driving(head))
         return refuse(reader->why, "how they are driven makes no sense.");
     if (!(character->driven = calloc(head->clips, sizeof *character->driven)))
         return refuse(reader->why, "there is no memory for it.");
@@ -673,6 +673,14 @@ static bool read_driving(Character *character, Reader *reader)
     for (uint32_t i = 0; i < head->ways_out; i++)
         if (!good_name(&character->ways_out[i].form) || !good_name(&character->ways_out[i].state))
             return refuse(reader->why, "way out %u leads nowhere.", i);
+    if (!(character->companions = take(reader, head->companions, sizeof *character->companions, "how they are driven")))
+        return false;
+    for (uint32_t i = 0; i < head->companions; i++) {
+        const Companion *companion = &character->companions[i];
+        if (companion->driven >= head->clips || !good_name(&companion->form) || !*companion->clip.text || !good_words(companion->clip.text, WORDS_SIZE) ||
+            !(companion->until > 0 && companion->until <= kFarthest))
+            return refuse(reader->why, "companion %u is nobody, or is never there.", i);
+    }
     return check_crossings(character, reader->why);
 }
 

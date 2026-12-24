@@ -10,7 +10,7 @@ NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
 SHADES_FACE = 0xFFFFFFFE  # instead of a material: what the shadow of the hair on the face has the form of
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 21
+VERSION = 22
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK, SEEN, CAMERA = range(9)  # what a track moves, or says of a part or of the camera
@@ -119,11 +119,11 @@ def track(moves, target, *keys):
     return struct.pack("<3I", moves, target, len(keys)) + b"".join(struct.pack(f"<{len(key)}f", *key) for key in keys)
 
 
-def camera(eye, yaw=0, pitch=0, roll=0, view=35):
+def camera(eye, yaw=0, pitch=0, roll=0, view=35, dark=1):
     """How the game's own camera is in one frame, seen from where whoever is on the stage stood as the clip began: where, turned to the right, up and
-    over to its own right by so many degrees, and how many it sees from the lower edge to the upper."""
+    over to its own right by so many degrees, and how many it sees from the lower edge to the upper: 0 once the game no longer looks through it. And whether all behind them is dark."""
     (sy, cy), (sp, cp), (sr, cr) = ((math.sin(math.radians(a) / 2), math.cos(math.radians(a) / 2)) for a in (yaw, -pitch, -roll))
-    return (*eye, cy * sp * cr + sy * cp * sr, sy * cp * cr - cy * sp * sr, cy * cp * sr - sy * sp * cr, cy * cp * cr + sy * sp * sr, math.radians(view))
+    return (*eye, cy * sp * cr + sy * cp * sr, sy * cp * cr - cy * sp * sr, cy * cp * sr - sy * sp * cr, cy * cp * cr + sy * sp * sr, math.radians(view), dark)
 
 
 def clip(called, use, tracks, frames, rate=10, length=None, goes_round=1, then=-1, plain=None, group="Clips", button=None, leaves_outfit=0, why="", becomes="",
@@ -202,14 +202,19 @@ def way_out(form, state):
     return name(form) + name(state)
 
 
-NOT_DRIVEN = bytes(156)
+def companion(of_driven, form, clip, until):
+    """Another form who is seen beside them while they are in that driven clip, by that clip of hers, for so many seconds of it."""
+    return struct.pack("<I", of_driven) + name(form) + name(clip, 128) + struct.pack("<f", until)
+
+
+NOT_DRIVEN = bytes(160)
 
 
 def driving(legs, clips, crossings, quickly=(12,) * 4, at_most=(8,) * 4, astray=0.05, left_behind=0.15, left_far=0.16, step_takes=0.16, lets_go=0.06,
-            lowest_ball=-1, lowest_ankle=-1, ways_out=(), body=(0.22, 0.8, 0.05, 0.09, 0.004, 0.04, 0.06, 0.05, 0.015, 0.1, 0.3, math.radians(135), math.radians(60))):
+            lowest_ball=-1, lowest_ankle=-1, ways_out=(), companions=(), body=(0.22, 0.8, 0.05, 0.09, 0.004, 0.04, 0.06, 0.05, 0.015, 0.1, 0.3, math.radians(135), math.radians(60))):
     """How somebody is driven: the bones of both legs, four each, the clips and where one can be left for another."""
-    return struct.pack("<11I28f", len(clips), len(crossings), len(ways_out), *legs[0], *legs[1], *quickly, *at_most, astray, left_behind, left_far, step_takes,
-                       lets_go, *body, lowest_ball, lowest_ankle) + b"".join([*clips, *crossings, *ways_out])
+    return struct.pack("<12I28f", len(clips), len(crossings), len(ways_out), len(companions), *legs[0], *legs[1], *quickly, *at_most, astray, left_behind, left_far, step_takes,
+                       lets_go, *body, lowest_ball, lowest_ankle) + b"".join([*clips, *crossings, *ways_out, *companions])
 
 
 def gaze(neck, head, eyes, neck_share=0.3, head_share=0.3, eyes_share=0.075, clamps=(0.5, 0.5, 0.5)):

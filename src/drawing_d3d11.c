@@ -995,7 +995,7 @@ static void take_in(Vector *low, Vector *high, const OnCard *on_card)
     const float *reach = on_card->reach;
     for (uint32_t i = 0; i < character->part_count; i++) {
         const Part *part = &character->parts[i];
-        bool there = part_is_there(part, on_card->figure->seen[i], on_card->figure->places, on_card->figure->too);
+        bool there = part_is_there(part, on_card->figure->seen[i] > 0, on_card->figure->places, on_card->figure->too);
         for (uint32_t k = 0; k < part->head->joints; k++, reach++) {
             if (*reach < 0 || !there)
                 continue;
@@ -1095,8 +1095,9 @@ static bool is_of_cat(const Figure *figure, const Part *part) { return figure->i
 // How much of a part is not drawn in that pass, from 0 to 1.
 static float left_out(const Figure *figure, const Part *part, Pass pass)
 {
+    float seen = figure->seen[part - figure->character->parts];
     bool close = pass != PASS_SHADOW && is_of_cat(figure, part);
-    return 1 - (1 - figure->faded) * (1 - (close ? figure->cat_left_out : 0));
+    return 1 - seen * (1 - figure->faded) * (1 - (close ? figure->cat_left_out : 0));
 }
 
 static void give_material(Drawing *drawing, const OnCard *on_card, const Material *material, uint32_t first_joint, bool shows_through, float faded, bool of_cat)
@@ -1212,7 +1213,7 @@ static void draw_sections(Drawing *drawing, const OnCard *on_card, Pass pass)
     for (uint32_t i = 0; i < character->part_count; i++) {
         const Part *part = &character->parts[i];
         uint32_t too = on_card->figure->too;
-        bool there = part_is_there(part, on_card->figure->seen[i], on_card->figure->places, too);
+        bool there = part_is_there(part, on_card->figure->seen[i] > 0, on_card->figure->places, too);
         if (there)
             give_head(drawing, on_card->figure, part->head);
         for (uint32_t k = 0; k < part->head->sections; k++) {

@@ -26,7 +26,7 @@ import made_up  # noqa: E402
 
 VIEWER = ROOT / "build" / "sunna_viewer.exe"
 NUMBERS = 13  # of DrivingHead, that are searched
-CROSSING, WAY_OUT, CLIP_HEAD = 44, 128, 556  # bytes of each Crossing, WayOut and ClipHead (src/character.h)
+CROSSING, WAY_OUT, COMPANION, CLIP_HEAD = 44, 128, 200, 556  # bytes of each Crossing, WayOut, Companion and ClipHead (src/character.h)
 ON_THE_GROUND = 0.045  # metres: no higher is the ball of a foot that stands in any clip
 STILL = 0.3  # metres a second: a foot slower than this is down, as tools/extract_character/Driving.cs has it
 
@@ -76,9 +76,9 @@ class Data:
             points, bodies, springs, sways = struct.unpack_from("<4I", data, at + 64)
             at += 96 + 76 * points + 36 * bodies + 16 * springs + 32 * sways
         at += 40
-        driven, crossings, ways_out, *legs = struct.unpack_from("<11I", data, at)
-        self.legs, self.numbers = (legs[:4], legs[4:]), list(struct.unpack_from("<28f", data, at + 44))
-        at += 156
+        driven, crossings, ways_out, companions, *legs = struct.unpack_from("<12I", data, at)
+        self.legs, self.numbers = (legs[:4], legs[4:]), list(struct.unpack_from("<28f", data, at + 48))
+        at += 160
         self.driven, self.states = [], []  # clip, kind, pace, poses, marks; and what the controller calls each
         for _ in range(driven):
             head = struct.unpack_from("<4I", data, at + 64)  # behind the name of its state
@@ -87,6 +87,7 @@ class Data:
             at += 80 + 4 * head[3]
         self.crossings = data[at:at + CROSSING * crossings]
         self.ways_out = data[at + CROSSING * crossings:][:WAY_OUT * ways_out]  # where some of them lead: into states of other forms
+        self.companions = data[at + CROSSING * crossings + WAY_OUT * ways_out:][:COMPANION * companions]  # and who of them is seen beside her in which
 
     def words(self, at, size):
         return self.data[at:at + size].split(b"\0")[0].decode()
@@ -99,7 +100,7 @@ class Data:
         at += CLIP_HEAD
         for _ in range(tracks):
             moves, target, keys = struct.unpack_from("<3I", self.data, at)
-            size = keys * 4 * (3, 4, 3, 1, 3, 4, 1, 1, 8)[moves]
+            size = keys * 4 * (3, 4, 3, 1, 3, 4, 1, 1, 9)[moves]
             clip["tracks"][moves, target] = (at + 12, keys)
             at += 12 + size
         self.clips.append(clip)
@@ -688,9 +689,9 @@ def legs_alone(data, numbers=None):
         clips.append(made_up.clip(clip["name"], clip["use"], tracks, clip["frames"], clip["rate"], clip["length"], clip["round"], plain=f"{i}", fights=clip["fights"]))
         driven.append(made_up.driven(i, kind, pace, marks, data.states[i]))
     legs = [number[bone] for side in data.legs for bone in side]
-    head = struct.pack("<11I28f", len(driven), len(data.crossings) // CROSSING, len(data.ways_out) // WAY_OUT, *legs, *(numbers or data.numbers))
+    head = struct.pack("<12I28f", len(driven), len(data.crossings) // CROSSING, len(data.ways_out) // WAY_OUT, len(data.companions) // COMPANION, *legs, *(numbers or data.numbers))
     speck = [made_up.part("speck", *made_up.box((-0.001, 0, -0.001), (0.001, 0.002, 0.001)))]
-    return made_up.character("Legs", bones=bones, parts=speck, clips=clips, driving=head + b"".join(driven) + data.crossings + data.ways_out)
+    return made_up.character("Legs", bones=bones, parts=speck, clips=clips, driving=head + b"".join(driven) + data.crossings + data.ways_out + data.companions)
 
 
 def put(folder, character):

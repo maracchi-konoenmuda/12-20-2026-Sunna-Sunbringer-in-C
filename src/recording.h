@@ -5,12 +5,13 @@
 // of it later lies in Playing itself and not behind a pointer.
 //
 // Each moment is in the outfit they wore then, which is the character of its Playing, and has the size of that one. The outfits have to stay for as
-// long as what is recorded of them. While one of their forms leaves and another comes, whoever leaves is beside them in it, and is kept just so.
+// long as what is recorded of them. While one of their forms leaves and another comes, or fights beside them, she is beside them in it, and is kept just so.
 #pragma once
 
 #include "cat.h"
 #include "playing.h"
 
+enum { MOST_BESIDE = 2 };  // forms who are seen beside them at once
 enum { RECORDING_KEEPS = 120 * 1000000 };               // microseconds of their time,
 enum { RECORDING_LARGEST = 256 * 1024 * 1024 };         // but no more than so many bytes
 
@@ -20,7 +21,7 @@ typedef struct Recorded {
     Pose pose;        // places and shapes are its own; it has no placed, and what is seen of it says its playing
     CatNow cat;
     float *cats;      // its places and shapes, one behind the other; null if it was not there
-    struct Recorded *beside;  // who was seen beside them; null for nobody. The cat is not in that
+    struct Recorded *beside[MOST_BESIDE];  // who were seen beside them; null for nobody. The cat is not in that
     size_t size;      // of all this but beside, in bytes
     float numbers[];  // for places and shapes
 } Recorded;
@@ -30,7 +31,7 @@ typedef struct Recording {
     size_t room, first, count;
     Recorded *begin;     // memory for the very first, so that there always is one
     size_t taken;        // how many bytes there are of them, and of the ring
-    Playing between, beside;  // what they, and who was beside them, played between two moments, where it was looked at last
+    Playing between, beside[MOST_BESIDE];  // what they, and who were beside them, played between two moments, where it was looked at last
 } Recording;
 
 size_t recording_size(const Character *character, const Character *cat);  // of one moment in that outfit, in bytes, with that cat; null for none
@@ -43,7 +44,7 @@ void recording_free(Recording *recording);
 // when they are too long ago, or there is no more room, in whichever outfit they are.
 void recording_add(Recording *recording, const Playing *playing, const Pose *pose, const Cat *cat);
 
-// To the last one belongs somebody who is seen beside them, if nobody is there yet. Without memory for her she is left out.
+// To the last one belongs somebody who is seen beside them, if she is not there yet. Without memory for her, or beyond so many, she is left out.
 void recording_add_beside(Recording *recording, const Playing *playing, const Pose *pose);
 
 // Once there is something in it. Moments go by their time (at), and are numbered from the earliest.
@@ -61,9 +62,9 @@ const Character *recording_outfit(const Recording *recording, int64_t time);
 // the place where they were, and as far into the clip they are driven by; that stays until something is added, or this is asked for again.
 const Playing *recording_take(Recording *recording, int64_t time, Pose *pose);
 
-// The same of whoever was beside them; null for nobody.
-const Character *recording_outfit_beside(const Recording *recording, int64_t time);
-const Playing *recording_take_beside(Recording *recording, int64_t time, Pose *pose);
+// The same of whoever was beside them, by their number from 0 on; null for nobody.
+const Character *recording_outfit_beside(const Recording *recording, int64_t time, int which);
+const Playing *recording_take_beside(Recording *recording, int64_t time, int which, Pose *pose);
 
 // Only how they were, and what was seen of them, at the moment that was taken in at that time, or at most a step of theirs from it. False if there is none, or
 // they wore another outfit then.

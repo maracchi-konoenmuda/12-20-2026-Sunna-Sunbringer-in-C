@@ -93,13 +93,14 @@ void pose_take(const Character *character, const Moment *moment, Pose *pose)
 
 void pose_see(const Character *character, const Moment *moment, Pose *pose)
 {
-    memset(pose->seen, true, character->part_count * sizeof *pose->seen);
+    for (uint32_t i = 0; i < character->part_count; i++)
+        pose->seen[i] = 1;
     const Clip *clip = moment->clip;
     for (uint32_t i = 0; clip && i < clip->track_count; i++) {
         const TrackHead *head = clip->tracks[i].head;
         double frame = fmin(moment->seconds * clip->head->rate, head->keys - 1);
         if (head->moves == TRACK_SEEN)
-            pose->seen[head->target] = clip->tracks[i].keys[(uint32_t)frame] > 0;
+            pose->seen[head->target] = clip->tracks[i].keys[(uint32_t)frame];
     }
 }
 
@@ -154,7 +155,7 @@ bool pose_lacks_weapon(const Character *character, const Pose *pose, uint32_t bo
         return false;
     for (uint32_t i = 0; i < character->part_count; i++) {
         const Part *part = &character->parts[i];
-        if (part->head->shown == PART_IN_FIGHT && hangs_on(character, part, bone) && part_is_there(part, pose->seen[i], pose->places, SEEN_IN_FIGHT))
+        if (part->head->shown == PART_IN_FIGHT && hangs_on(character, part, bone) && part_is_there(part, pose->seen[i] > 0, pose->places, SEEN_IN_FIGHT))
             return false;
     }
     return true;
@@ -251,7 +252,7 @@ bool pose_box(const Character *character, const Pose *pose, uint32_t number, uin
 bool pose_box_without(const Character *character, const Pose *pose, uint32_t number, uint32_t too, const bool *bones, Box *box)
 {
     const Part *part = &character->parts[number];
-    Vertex *vertices = part_is_there(part, pose->seen[number], pose->places, too) && pose_has_size(pose, part) ? malloc(part->head->vertices * sizeof *vertices) : nullptr;
+    Vertex *vertices = part_is_there(part, pose->seen[number] > 0, pose->places, too) && pose_has_size(pose, part) ? malloc(part->head->vertices * sizeof *vertices) : nullptr;
     if (!vertices)
         return false;
     shifted_vertices(character, number, pose->shapes, vertices);

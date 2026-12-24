@@ -436,6 +436,7 @@ static Framing framing(const Viewer *viewer, View view)
 static void look(Viewer *viewer)
 {
     Camera camera = viewer->camera;
+    Shot shot;
     // Further back it may have to be higher above the ground, and there it may have to be still further back.
     for (int i = 0; somebody_is_there(&viewer->them) && i < 16; i++) {
         float distance = outside_distance(
@@ -445,9 +446,9 @@ static void look(Viewer *viewer)
         camera_keep_away(&camera, distance);
     }
     viewer->distance = camera.distance;
-    viewer->in_shot = somebody_is_there(&viewer->them) && shot_take(viewer->them.seen, &viewer->sight);
-    if (!viewer->in_shot)
-        viewer->sight = (Sight){camera_eye(&camera), camera_target(&camera), {0, 1, 0}, camera_height_of_view()};
+    viewer->in_shot = somebody_is_there(&viewer->them) && shot_take(viewer->them.seen, &shot);
+    viewer->dark = viewer->in_shot && shot.dark;
+    viewer->sight = viewer->in_shot ? shot.sight : (Sight){camera_eye(&camera), camera_target(&camera), {0, 1, 0}, camera_height_of_view()};
 }
 
 // The owner has turned the camera: ahead is where it looks now.
@@ -504,12 +505,12 @@ static void take_up_other(Viewer *viewer)
 static void go_on(Viewer *viewer, int64_t microseconds)
 {
     Playing *playing = &viewer->them.worn->playing;
-    Sight sight;
-    bool in_shot = shot_take(playing, &sight);
+    Shot shot;
+    bool in_shot = shot_take(playing, &shot);
     playing_look(playing, playing->gaze.on, viewer->sight.position);
     const Outfit *was = viewer->them.worn;
     somebody_wait(&viewer->them, microseconds);
-    viewer->shot_is_over = in_shot && !shot_take(&viewer->them.worn->playing, &sight);
+    viewer->shot_is_over = in_shot && !shot_take(&viewer->them.worn->playing, &shot);
     if (viewer->them.worn != was)
         take_up_other(viewer);
 }
@@ -670,7 +671,7 @@ static void go_to_next_form(Viewer *viewer)
 static void pick_view(Viewer *viewer, View view)
 {
     Camera *camera = &viewer->camera;
-    if (viewer->them.beside) {
+    if (somebody_changes(&viewer->them)) {
         camera->view = view;
         camera->moved = false;
         viewer->framed = nullptr;
@@ -978,7 +979,7 @@ static void follow_with_camera(Viewer *viewer, int64_t microseconds)
     Camera *camera = &viewer->camera;
     const Somebody *them = &viewer->them;
     Framing now = framing(viewer, camera->view);
-    if (camera->view != VIEW_STAGE && them->beside) {
+    if (camera->view != VIEW_STAGE && somebody_changes(them)) {
         now = camera->to;
         now.at = camera->there;
     } else if (viewer->framed != them->shown->form) {
@@ -1134,10 +1135,11 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
     // The outfits that are not seen are hidden there too, so that the graphics card has all of them before they are worn.
     for (int i = 0; somebody_is_there(them) && i < them->outfit_count; i++) {
         const Outfit *outfit = &them->outfits[i];
-        uint32_t too = somebody_seen_too(them, outfit == them->beside ? them->seen_beside : them->seen);
+        const Playing *beside = somebody_beside(them, outfit);
+        uint32_t too = somebody_seen_too(them, beside ? beside : them->seen);
         if (outfit_can_be_worn(outfit) && count < MOST_FIGURES)
             figures[count++] = (Figure){.character = &outfit->character, .places = outfit->pose.places, .shapes = outfit->pose.shapes, .seen = outfit->pose.seen,
-                .hidden = outfit != them->shown && outfit != them->beside, .too = too};
+                .hidden = outfit != them->shown && !beside, .too = too};
         if (outfit == them->shown && count)
             figures[count - 1].cat_left_out = own_cat_left_out(viewer, &outfit->pose);
     }
@@ -1175,7 +1177,7 @@ static const EffectsSeen *show_effects(Viewer *viewer)
 Frame viewer_frame(Viewer *viewer)
 {
     bool effects = somebody_is_there(&viewer->them) && effects_can_be_seen(somebody_effects(&viewer->them));
-    const Texture *backdrop = viewer->stage == STAGE_ULTIMATE || (viewer->in_shot && viewer->them.backdrop.file) ? &viewer->them.backdrop.texture : nullptr;
+    const Texture *backdrop = viewer->stage == STAGE_ULTIMATE || (viewer->dark && viewer->them.backdrop.file) ? &viewer->them.backdrop.texture : nullptr;
     const Picture *notice = &viewer->notice;
     int left = (viewer->width - notice->width) / 2, top = (viewer->height - notice->height) / 2;
     return (Frame){
@@ -1188,14 +1190,14 @@ Frame viewer_frame(Viewer *viewer)
         .after_image_count = put_after_images(viewer, viewer->after_images),
         .middle = stands_at(viewer),
         .marks = viewer->them.seen->under_way,
-        .ground_hides = viewer->them.beside,
+        .ground_hides = viewer->them.beside_count,
         .effects = effects ? &somebody_effects(&viewer->them)->file : nullptr,
         .effects_seen = effects ? show_effects(viewer) : nullptr,
         .without_glow = viewer->without_glow,
         .light_on_stage = viewer->light_on_stage,
         .backdrop = backdrop,
         .backdrop_seen = viewer->in_shot && backdrop ? tanf(viewer->sight.height_of_view / 2) / viewer->them.backdrop.high : 1,
-        .bare = viewer->in_shot,
+        .bare = viewer->dark,
         .overlays = {
             overlay_of(&viewer->controls.picture, viewer->controls.version,
                 controls_are_seen(&viewer->controls) ? viewer->controls.area : (Area){}),
