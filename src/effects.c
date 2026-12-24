@@ -58,6 +58,11 @@ static Matrix looking(const Eye *eye)
 static Matrix hanging(const Effect *effect, const Matrix *bone, Spot spot)
 {
     Matrix here = effect->as_bone ? *bone : standing(spot);
+    for (int axis = 0; axis < 3 && effect->as_bone == 2; axis++) {
+        float large = sqrtf(here.row[0][axis] * here.row[0][axis] + here.row[1][axis] * here.row[1][axis] + here.row[2][axis] * here.row[2][axis]);
+        for (int i = 0; i < 3 && large > 0; i++)
+            here.row[i][axis] /= large;
+    }
     for (int i = 0; i < 3; i++)
         here.row[i][3] = bone->row[i][3];
     return here;
@@ -123,7 +128,8 @@ static int64_t begins_from(const Beginning *beginning, const Clip *clip, int64_t
 
 static bool is_theirs(const Effects *effects, const Beginning *beginning, uint32_t clip)
 {
-    return beginning->clip == clip && !strcmp(beginning->figure.text, effects->figure.text);
+    return beginning->clip == clip && !strcmp(beginning->figure.text, effects->figure.text) &&
+           (!*beginning->outfit.text || !effects->whose || !strcmp(beginning->outfit.text, effects->whose->outfit));
 }
 
 // Begins all that the clip has from one time on until another.
