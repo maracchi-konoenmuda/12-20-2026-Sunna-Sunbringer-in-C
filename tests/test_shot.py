@@ -83,8 +83,8 @@ class Shot(Fighting):
         """Where it was, and it goes on from there; and there is ground again, which hides what is still under it. Looked back at it is the shot."""
         what = ("clip", "seen through", "camera", "camera looks at", "height of view")
         two = {"character": in_a_shot(clips=changing("Night", True)), "forms": {"Night": night(by_clip=True)[0]}, "effects": Effects().file()}
-        self.do("resize 480 360\npress H\ndrag 60 10\nwait 0.1\nreport owner.txt\npress Q\n" + "wait 0.05\n" * 8 + "report shot.txt\npress F5\nreport comes.txt\nwait 0.05\npicture comes.png\n" +
-                "wait 0.05\n" * 20 + "report there.txt\npress Space\n" + "press Comma\n" * 21 + "report back.txt\n", **two)
+        self.do("resize 480 360\npress H\ndrag 60 10\nwait 0.1\nreport owner.txt\npress Q\n" + "wait 0.05\n" * 8 + "report shot.txt\npress F5\nreport comes.txt\n" +
+                "wait 0.05\n" * 7 + "picture amid.png\n" + "wait 0.05\n" * 20 + "report there.txt\npicture there.png\npress Space\n" + "press Comma\n" * 27 + "report back.txt\n", **two)
         owner, shot, comes, there, back = (self.report(f"{name}.txt") for name in ("owner", "shot", "comes", "there", "back"))
         self.assertEqual((shot["seen through"], comes["seen through"], there["seen through"]), ("the game's camera", "the owner's camera", "the owner's camera"))
         self.assertEqual((comes["character"], "leaving" in comes, there["character"], "leaving" in there), ("Night", True, "Night", False))
@@ -93,8 +93,8 @@ class Shot(Fighting):
         self.assertLess(math.dist(away, still), 0.01)
         self.assertEqual(back["character"], "Somebody")
         self.assertEqual({name: back[name] for name in what}, {name: shot[name] for name in what})
-        seen = self.picture("comes.png")
-        self.assertIsNone(seen.box_of(lambda red, green, blue: green > 90 and max(red, blue) < 70), "she who comes is 2 m under the ground")
+        amid, there = (self.picture(f"{name}.png").box_of(lambda red, green, blue: green > 90 and max(red, blue) < 70) for name in ("amid", "there"))
+        self.assertLess(amid[3] - amid[1], 0.8 * (there[3] - there[1]), "she is not all out of the ground yet")
 
     def test_paused_slowed_down_stepped_and_looked_back_at_it_is_the_same_shot(self):
         """Long after it as well, and the owner's camera is where it was when they go on."""

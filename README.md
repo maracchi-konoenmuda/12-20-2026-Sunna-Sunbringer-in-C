@@ -209,11 +209,12 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `effects.c` | the effects of a clip: what began when and where, and how it is at any moment ([how](docs/effects.md)) |
 | `effects_file.c` | the file they are in: what is in it, and whether it is whole; `reader.c` takes any such file apart |
 | `particles.c`, `particles_seen.c` | what the particles of an effect do, and the sheets, ribbons and shapes they are seen as |
+| `effects_seen.c` | what is to be seen of all effects in one picture: which triangles, and what each is drawn with |
 | `after_images.c` | how she was a moment ago, which stays behind for a while in some attacks |
 | `changing.c`, `swirl.c` | numbers and colours that change with time, and the noise that carries particles about |
 | `effects_d3d11.c`, `effect.hlsl` | draws them by the game's own programs, and has light spread and the picture bend |
 | `swing.c` | how what hangs on them swings where the clip leaves it still ([what does](docs/what-swings.md)) |
-| `camera.c`, `vector.h` | the camera that goes round, glides and follows, and places and turns in space |
+| `camera.c`, `sight.h`, `vector.h` | the camera that goes round, glides and follows; where a picture is seen from; and places and turns in space |
 | `framing.c` | where she, her upper body and her face are for the one-key views, and which way they face |
 | `outside.c` | how far the camera has to stay away so as not to be inside her |
 | `saved_picture.c` | the pictures you save, and their names |

@@ -14,7 +14,7 @@ and a turn of her own there, and two in which she waits when nobody plays (`Idle
 | The one in her own model | some of her own parts (`PART_CAT` in `src/character.h`), moved by her clips | in the clips that show it: some of the menus and of the signal search, and her chain attack, her ultimate and what she comes in with |
 
 As a clip begins that shows the one in her model, the other is taken away at once. A second after such a clip of a fight one comes to her side, if she fights on.
-Within such a clip the one in her model may be put away for a while: its bones have no size then, or lie beneath the ground. Then it is not drawn: neither ground hides anything by itself (docs/look.md).
+Within such a clip the one in her model may be put away for a while: its bones have no size then, or lie beneath the ground. Then it is not drawn: the viewer sees to that, as a painted ground hides nothing by itself (docs/look.md).
 
 ## Where it is written
 
