@@ -632,7 +632,7 @@ static bool drive_on(Playing *worn, Playing *playing)
     if (!out)
         return worn->is_driven && driving_go_on(&playing->driving, &worn->driving, worn->drives, playing->drives);
     float since = (float)(playing->time - playing->swung->step * SWING_STEP) / 1e6f;
-    return driving_come_in(&playing->driving, worn->shown, driving_leads_out(&worn->driving, out)->state.text, out->start, since, out->pressed, playing->drives);
+    return driving_come_in(&playing->driving, worn->shown, driving_leads_out(&worn->driving, out)->state.text, out->start, since, driving_answered_by(out), playing->drives);
 }
 
 // As playing_become has it, but if there is a clip she is in that, so many microseconds after it began at that spot.

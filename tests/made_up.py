@@ -190,11 +190,12 @@ def driven(which, kind, pace, marks, state="state"):
     return name(state) + struct.pack(f"<4I{len(marks)}I", which, kind, pace, len(marks), *marks)
 
 
-def crossing(of_driven, at, when, to, start=0, last=None, played=0, exits=0, by=0, blend=0, pressed=0):
+def crossing(of_driven, at, when, to, start=0, last=None, played=0, exits=0, by=0, blend=0, pressed=0, only=0):
     """Where one driven clip can be left for another, for those wishes: from that pose to the last, once so many poses were played; only as
     that pose is passed, if it exits. They go so many seconds into the other, and so many more for each second they were into the one, over
-    a blend of so many seconds. If a key is to be pressed for it, that is the bit of what it asks for."""
-    return struct.pack("<8I3f", of_driven, at, at if last is None else last, played, when, pressed, to, exits, start, by, blend)
+    a blend of so many seconds. If a key is to be pressed for it, that is the bit of what it asks for;
+    and 1 for only while the key to attack is kept down, 2 for only while it is not pressed again and again."""
+    return struct.pack("<9I3f", of_driven, at, at if last is None else last, played, when, pressed, to, exits, only, start, by, blend)
 
 
 def way_out(form, state):

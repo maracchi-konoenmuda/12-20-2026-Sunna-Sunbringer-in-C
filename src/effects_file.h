@@ -337,6 +337,8 @@ typedef struct Beginning {
     Name figure;    // whose clip it is
     Name outfit;    // in which alone it begins; empty for any
     Name bone;      // of theirs, on which it hangs; empty: it is where they stand
+    Name state;     // of several that play the same clip, in which alone it begins; empty for any
+    uint32_t without_state;  // 1: and also when they are not driven by the clip, as one that was picked
     uint32_t clip;  // which name
     float seconds;  // of the clip
     uint32_t effect;

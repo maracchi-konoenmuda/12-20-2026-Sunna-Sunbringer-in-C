@@ -433,6 +433,13 @@ typedef enum Press {
     PRESS_ALL = 255,
 } Press;
 
+// What else has to be so for a crossing that takes no press, or for how one is pressed.
+typedef enum Only {
+    ONLY_HOLDING_ATTACK = 1,  // the key to attack is kept down
+    ONLY_NOT_MASHING = 2,     // it was not pressed just now: who presses it again and again stays in the clip for longer
+    ONLY_ALL = 3,
+} Only;
+
 // A place where one of the driven clips can be left for another. They stand by the clip they leave, and by the pose they leave it at.
 // Where they leave one clip for another, as the game's controller has it (Unity's transition). Those of one clip are in the order the game
 // tries them: the first that may be taken is.
@@ -444,6 +451,7 @@ typedef struct Crossing {
     uint32_t pressed;      // and only once this was pressed: one of Press, or 0 for nothing
     uint32_t to;           // another; or, counted on after the last of the clips, a way out
     uint32_t exits;        // 1: only just as that pose, the first, is passed
+    uint32_t only;         // bits of Only that have to be so
     float start, by;       // they go into the other so many seconds in, and so many more for each second they were into this one
     float blend;           // seconds over which the one is mixed into the other
 } Crossing;

@@ -741,6 +741,8 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
     case DO_ACT:
         if (act_key_asks(control->key) == PRESS_EVADE)
             drive_keys_evade(&viewer->drive_keys, by);
+        if (act_key_asks(control->key) == PRESS_ATTACK)
+            drive_keys_attack(&viewer->drive_keys, by);
         act(viewer, act_key_asks(control->key));
         drive(viewer);
         break;
@@ -872,7 +874,7 @@ void viewer_look_away(Viewer *viewer)
 {
     viewer->takes_mouse = viewer->shift = false;
     viewer->drive_keys.down = 0;
-    viewer->drive_keys.evades = KEY_NONE;
+    viewer->drive_keys.evades = viewer->drive_keys.attacks = KEY_NONE;
     drive_if_live(viewer);
     viewer_let_go(viewer);
 }

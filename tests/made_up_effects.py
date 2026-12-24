@@ -139,11 +139,12 @@ class Effects:
         packed = name(called, 128)
         return self.lists["clips"].index(packed) if packed in self.lists["clips"] else self.add("clips", packed)
 
-    def begin(self, effect, clip, seconds=0.0, stays=(), from_there=(0, 0, 0), flies=0, slows=0, flight=0, figure=None, on_bone="", on_camera=0, outfit=""):
+    def begin(self, effect, clip, seconds=0.0, stays=(), from_there=(0, 0, 0), flies=0, slows=0, flight=0, figure=None, on_bone="", on_camera=0, outfit="", state="", without_state=0):
         """It begins at that time of the clip, where they stand, on that bone or on the camera; it is let go in any clip that is none of those it stays in,
-        if there are any. Figure is whose clip it is, if not hers; and it may begin in one outfit alone."""
+        if there are any. Figure is whose clip it is, if not hers; and it may begin in one outfit alone, or
+        in one state of several that play the clip, and then also without any."""
         first = self.add("stays", *[struct.pack("<I", self.clip(one)) for one in stays])
-        self.add("beginnings", name(figure or self.figure) + name(outfit) + name(on_bone) + struct.pack("<If2I6f2I", self.clip(clip), seconds, effect, on_camera,
+        self.add("beginnings", name(figure or self.figure) + name(outfit) + name(on_bone) + name(state) + struct.pack("<2If2I6f2I", without_state, self.clip(clip), seconds, effect, on_camera,
                                                                          *from_there, flies, slows, flight, first, len(stays)))
 
     def leave_images(self, clip, start, until, every, lasts, shows, most=10, figure=None):

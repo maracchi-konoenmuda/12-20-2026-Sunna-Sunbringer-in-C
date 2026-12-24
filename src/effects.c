@@ -132,13 +132,19 @@ static bool is_theirs(const Effects *effects, const Beginning *beginning, uint32
            (!*beginning->outfit.text || !effects->whose || !strcmp(beginning->outfit.text, effects->whose->outfit));
 }
 
+// Whether it begins in that state of the game's controller, of all that play its clip; null if they are in none, as in a clip that was picked.
+static bool is_of_state(const Beginning *beginning, const char *state)
+{
+    return !*beginning->state.text || (state ? !strcmp(beginning->state.text, state) : beginning->without_state);
+}
+
 // Begins all that the clip has from one time on until another.
-static void begin_between(Effects *effects, const Clip *clip, int64_t since, float from_frame, int64_t from, int64_t until, const Acts *acts)
+static void begin_between(Effects *effects, const Clip *clip, const char *state, int64_t since, float from_frame, int64_t from, int64_t until, const Acts *acts)
 {
     const EffectsFile *file = &effects->file;
     uint32_t name = name_of(file, clip);
     for (uint32_t i = 0; name != kNoClip && i < file->head->beginnings; i++) {
-        if (!is_theirs(effects, &file->beginnings[i], name))
+        if (!is_theirs(effects, &file->beginnings[i], name) || !is_of_state(&file->beginnings[i], state))
             continue;
         for (int64_t at = begins_from(&file->beginnings[i], clip, since, from_frame, from); at < until; at = begins_from(&file->beginnings[i], clip, since, from_frame, at + 1))
             begin(effects, i, clip, since, at, acts);
@@ -247,16 +253,16 @@ void effects_note(Effects *effects, const Acts *acts)
     }
     bool goes_on = before >= 0 && llabs(doing.since - past->since) < kRoundedOff && (doing.clip == past->clip || acts->character != past->character);
     if (goes_on) {
-        begin_between(effects, doing.clip, past->since, past->from, before + 1, now + 1, acts);
+        begin_between(effects, doing.clip, doing.state, past->since, past->from, before + 1, now + 1, acts);
     } else {
         // A clip that was picked begins once they have got to it; but they have left. And what a key asks for counts from the step before it was
         // pressed (playing.h), so from a time up to which the clip before has been noted already.
         int64_t left = doing.clip && doing.since < now ? doing.since : now;
         left = left > 0 ? left : 0;
         if (past->clip)
-            begin_between(effects, past->clip, past->since, past->from, before + 1, left, acts);
+            begin_between(effects, past->clip, past->state, past->since, past->from, before + 1, left, acts);
         let_go(effects, &doing, left);
-        begin_between(effects, doing.clip, doing.since, doing.from, left, now + 1, acts);
+        begin_between(effects, doing.clip, doing.state, doing.since, doing.from, left, now + 1, acts);
         past->since = doing.since;
         past->from = doing.from;
     }

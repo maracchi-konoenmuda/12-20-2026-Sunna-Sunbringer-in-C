@@ -14,7 +14,7 @@ static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 
 static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 556 && sizeof(TrackHead) == 12);
 static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 96 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36 && sizeof(ClothSpring) == 16 &&
               sizeof(ClothSway) == 32);
-static_assert(sizeof(DrivingHead) == 160 && sizeof(Partner) == 216 && sizeof(WayOut) == 128 && sizeof(DrivenHead) == 80 && sizeof(Crossing) == 44);
+static_assert(sizeof(DrivingHead) == 160 && sizeof(Partner) == 216 && sizeof(WayOut) == 128 && sizeof(DrivenHead) == 80 && sizeof(Crossing) == 48);
 
 enum { LARGEST_TEXTURE = 16384 };
 static const float kFarthest = 1000;  // metres; also the most that anything is scaled by
@@ -665,6 +665,7 @@ static bool read_driving(Character *character, Reader *reader)
         if (crossing->from >= head->clips || crossing->to >= head->clips + head->ways_out || crossing->first > crossing->last ||
             crossing->last >= character->driven[crossing->from].head->poses || crossing->played > kMostPlayed || !crossing->when ||
             crossing->when >= WISH_STAND_HOLDING * 2 || crossing->pressed > PRESS_ALL || crossing->pressed & (crossing->pressed - 1) || crossing->exits > 1 || (crossing->exits && crossing->first != crossing->last) ||
+            crossing->only > ONLY_ALL || ((crossing->pressed || crossing->exits) && crossing->only) ||
             !within(&crossing->start, 2, kFarthest) || !(crossing->blend >= 0 && crossing->blend <= kLongestBlend) || crossing->from < before->from)
             return refuse(reader->why, "crossing %u leads nowhere.", i);
     }

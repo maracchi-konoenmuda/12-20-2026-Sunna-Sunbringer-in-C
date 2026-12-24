@@ -24,7 +24,7 @@ WEAPONS = {"Sunbringer": "Sunbringer_Weapon", "Lindverne": "Lindverne_Weapon", "
 # What she goes through as the key is pressed again and again, and at which frame she leaves each.
 COMBINATIONS = {
     "Sunbringer": [("P2_Attack_Normal_01", 22), ("P2_Attack_Normal_02", 40), ("P2_Attack_Normal_03", 48), ("P2_Attack_Normal_04", 60), ("P2_Attack_Rush_01", 28), ("P2_Attack_Normal_02", 40)],
-    "Lindverne": [("Attack_Normal_01", 36), ("Attack_Normal_02", 42), ("Attack_Normal_03", 58), ("Attack_Normal_04", 72), ("Attack_Normal_04_Explode", None)],
+    "Lindverne": [("Attack_Normal_01", 36), ("Attack_Normal_02", 42), ("Attack_Normal_03", 58), ("Attack_Normal_04", 84), ("Attack_Normal_04_Explode", None)],
     "Campus Lead": [("P3_Attack_Light", 75), ("P3_Attack_Light", 75)]}
 # At which frames of each state effects begin, but for those of which nothing can be shown here.
 BEGIN = {

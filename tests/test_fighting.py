@@ -4,6 +4,7 @@ as it has poses."""
 
 import itertools
 import math
+import struct
 import unittest
 
 import made_up
@@ -26,10 +27,10 @@ HIGH = {TWO: [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]}  # she leaps, so many metres
 BLADE = {ONE: [0, 0, 1, 1, 1, 0, 0, 0, 0, 0], TWO: [2, 2, 2, 0, 0, 0, 0, 0, 0, 0]}
 
 
-def fighter(bones=(), parts=(), clips=(), moves=(), own={}, sizes={}, late=0, leap=None, shows=(), **more):
+def fighter(bones=(), parts=(), clips=(), moves=(), own={}, sizes={}, late=0, leap=None, shows=(), ways=(), **more):
     """With more bones, parts and clips, if any; those that are not her own do not move but by these tracks, in every clip of hers,
     or by its own, for some of her attacks, each by its number; and so with how large her hilt is. And if that is said, she comes out of the evade back into her second attack so many seconds late; or that takes her so far up and ahead. Some of her
-    attacks, by their numbers, show the cat in her own model."""
+    attacks, by their numbers, show the cat in her own model. And there may be more ways from one clip into another, which are tried first."""
     def doing(name, number, use=OTHER, goes_round=0, fights=1):
         high, ways = leap if leap and number == TWO else (HIGH.get(number, [0] * 10), AHEAD[number])
         large = sizes.get(number, BLADE.get(number, [0]))
@@ -69,6 +70,7 @@ def fighter(bones=(), parts=(), clips=(), moves=(), own={}, sizes={}, late=0, le
                  leaves(THROW, SPIN, first=3, exits=1, pressed=SECOND_EX_SPECIAL), leaves(THROW, SPIN, first=7, pressed=SECOND_EX_SPECIAL),
                  leaves(THROW, READY, first=9, exits=1), leaves(SPIN, READY, first=9, exits=1), leaves(STRIKE_BACK, READY, first=9, exits=1),
                  leaves(BEGIN, SMASH, first=9, exits=1, blend=0), leaves(CHAIN, READY, first=9, exits=1), leaves(SMASH, READY, first=9, exits=1)]
+    crossings = sorted([*(made_up.crossing(**way) for way in ways), *crossings], key=lambda each: struct.unpack_from("<I", each))
     legs = [bone("root"), bone("hips", 0, (0, 0.8, 0))]
     for side in (-0.1, 0.1):
         at = len(legs)
@@ -97,6 +99,65 @@ class Fighting(Driving):
     @staticmethod
     def in_turn(film, what="clip"):
         return [value for value, _ in itertools.groupby(report[what] for report in film)]
+
+
+class HeldOrPressedAgainAndAgain(Fighting):
+    """The first attack goes over into the smash from its seventh pose on while the key is kept down; and her special attack into the spin from its fourth on, but not while
+    the key is pressed again and again."""
+    HOLDING, NOT_MASHING = 1, 2
+    held = [dict(of_driven=ONE, at=6, last=9, when=ALL, to=SMASH, only=HOLDING, blend=0.1)]
+    mashed = [dict(of_driven=SHOOT, at=3, last=9, when=ALL, to=SPIN, only=NOT_MASHING, blend=0.1)]
+
+    def test_kept_down_the_key_leads_on_from_the_frame_of_the_controller(self):
+        film = self.film("hold F\nwait 0.01\n", 1, character=fighter(ways=self.held))
+        self.assertEqual(self.in_turn(film), ["strike one", "smash"])
+        self.assertAlmostEqual(sum(report["clip"] == "strike one" for report in film) * 0.02, 0.6, delta=0.041)
+
+    def test_pressed_once_or_let_go_before_it_does_not(self):
+        for script in ("press F\n", "hold F\nwait 0.5\nlet go F\n", "hold F\nwait 0.3\nlook away\n"):
+            with self.subTest(script=script):
+                self.assertNotIn("smash", self.in_turn(self.film(script, 1.2, character=fighter(ways=self.held))))
+
+    def test_a_short_press_is_not_yet_holding(self):
+        """Late in the attack it asks for the next, as ever, though the key is down for a tenth of a second."""
+        film = self.film("press F\nwait 0.65\nhold F\nwait 0.1\nlet go F\n", 0.3, character=fighter(ways=self.held))
+        self.assertEqual(film[0]["clip"], "strike two")
+
+    def test_what_is_held_is_answered_as_the_attack_key_and_nothing_waits_after_it(self):
+        film = self.film("hold F\nwait 0.8\nlet go F\n", 2.5, character=fighter(ways=self.held))
+        self.assertEqual(self.in_turn(film), ["smash", "ready"])
+
+    def test_the_key_held_is_looked_back_at_and_slowed_down_as_it_was(self):
+        self.do("resize 64 64\nhold F\n" + f"wait {1 / 60}\n" * 42 + "report live.txt\n" + f"wait {1 / 60}\n" * 20 + "press Space\n" + "press Comma\n" * 20 + "report back.txt\n", character=fighter(ways=self.held))
+        live, back = self.report("live.txt"), self.report("back.txt")
+        self.assertEqual((live["clip"], live["moment"]), (back["clip"], back["moment"]))
+        self.assertEqual(live["clip"], "smash")
+
+    def test_pressed_again_and_again_she_stays_in_the_attack_for_longer(self):
+        def stays(script):
+            film = self.film(f"press E\n{script}", 1.2, character=fighter(ways=self.mashed), step=0.01)
+            return round(sum(report["clip"] == "shoot" for report in film) * 0.01, 2)
+
+        self.assertAlmostEqual(stays(""), 0.3, delta=0.021)
+        self.assertAlmostEqual(stays("wait 0.04\npress F\n"), 0.26, delta=0.021)
+        self.assertAlmostEqual(stays("wait 0.2\npress F\n"), 0.25, delta=0.021)  # of which a fifth of a second had passed
+        self.assertAlmostEqual(stays("wait 0.2\npress F\nwait 0.2\npress F\n"), 0.25, delta=0.021)
+        self.assertAlmostEqual(stays("wait 0.2\npress Q\n"), 0.1, delta=0.021, msg="another key does not count")
+
+
+class OneClipInTwoStates(Fighting):
+    """The controller can play one clip in two states, each of which begins something of its own."""
+
+    def test_each_state_begins_its_own_and_a_clip_that_is_picked_that_of_the_first(self):
+        made = Effects()
+        first, second = (made.effect(name, made.source(made.material(), lasts=0.5), seconds=0.5) for name in ("of the first", "of the second"))
+        made.begin(first, "strike one", 0, state="Attack_01", without_state=1)
+        made.begin(second, "strike one", 0, state="Elsewhere")
+        picked = self.after("press L\ntype strike one\npress Enter\nwait 0.3\n", effects=made.file())
+        driven = self.after("press F\nwait 0.3\n", effects=made.file())
+        for report in (picked, driven):
+            self.assertEqual(report["clip"], "strike one")
+            self.assertEqual([value.split(":")[0].split(",")[0].strip('"') for key, value in report.items() if key.startswith("effect ")], ["of the first"])
 
 
 class Attacks(Fighting):

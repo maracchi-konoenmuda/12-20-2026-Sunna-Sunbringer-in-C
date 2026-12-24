@@ -520,6 +520,8 @@ static partial class ExtractCharacter
                 WriteName(w, figure);
                 WriteWords(w, start.Outfit, NameSize);
                 if (start.Bone == "") w.Write(new byte[NameSize]); else WriteName(w, start.Bone);
+                WriteWords(w, start.Alone ? start.State : "", NameSize);
+                w.Write(start.Alone && start.First ? 1 : 0);
                 w.Write(ClipOf(name));
                 w.Write(start.Seconds);
                 w.Write(effect);
@@ -613,13 +615,21 @@ static partial class ExtractCharacter
         {
             Console.WriteLine("Effects");
             var writer = new EffectsWriter(bundles, places);
+            // The states of a form that play the same clip as another of hers, and which of them is the first.
+            var sharing = new Dictionary<(string Who, string State), bool>();
+            foreach (var form in forms.Where(form => fights.ContainsKey(form.Wanted)))
+            {
+                var plays = PlaysIn(form.Figure, bundles);
+                foreach (var same in fights[form.Wanted].Select(s => s.State).Where(plays.ContainsKey).GroupBy(s => plays[s]).Where(g => g.Count() > 1))
+                    foreach (var state in same) sharing[(form.Called, state)] = state == same.First();
+            }
             void BeginAll(string who, List<Start> starts, List<Images> images, Func<string, IEnumerable<string>> played)
             {
                 foreach (var one in images) writer.Leave(who, one, played);
                 writer.WithCamera.UnionWith(starts.Where(s => s.OnCamera).Select(s => s.Effect));
                 foreach (var start in starts.Where(s => s.Form == "").OrderBy(s => s.State, StringComparer.Ordinal).ThenBy(s => s.Seconds))
                     if (effectsLeftOut.TryGetValue(start.Effect, out var why)) writer.LeaveOut(start.Effect, why);
-                    else writer.Begin(who, start, played);
+                    else writer.Begin(who, sharing.TryGetValue((who, start.State), out bool first) ? start with { Alone = true, First = first } : start, played);
             }
             var settings = bundles.Read(places.Settings).SelectMany(f => f.Objects).OfType<TextAsset>().Select(t => t.m_Name).ToHashSet();
             var drives = fights.Where(f => forms.Any(form => form.Wanted == f.Key)).SelectMany(f => f.Value).Select(s => s.State).ToHashSet();

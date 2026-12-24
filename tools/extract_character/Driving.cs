@@ -175,6 +175,8 @@ static partial class ExtractCharacter
 
     // ---- The controller: where one clip is left for another ----
 
+    const int OnlyHoldingAttack = 1, OnlyNotMashing = 2;  // Only in src/character.h
+
     // How the game compares a number with a condition's (AnimatorConditionMode, and the game's own 9).
     const int If = 1, IfNot = 2, Greater = 3, Less = 4, Equal = 6, NotEqual = 7, AtLeast = 9;
 
@@ -182,11 +184,20 @@ static partial class ExtractCharacter
     // are in to which, and after how many frames in it.
     sealed class Asks
     {
-        public int When = All, First, Last = int.MaxValue, Played, Pressed;
+        public int When = All, First, Last = int.MaxValue, Played, Pressed, Only;
     }
 
-    static void Ask(Asks asks, string what, int mode, float than, bool inFight, PressedKey key, (int Number, bool IsThird) form, bool stronger)  // null for no key
+    static void Ask(Asks asks, string what, int mode, float than, bool inFight, PressedKey key, (int Number, bool IsThird) form, bool stronger, bool holdsAlone)  // null for no key
     {
+        // The key to attack is kept down, or pressed again and again. Of Sunna neither is so, as her tickets had it.
+        if (inFight && form.Number > 0 && what is ("Bool_HoldAttackA" or "Bool_CanHoldAttackA" or "Bool_IsClicking"))
+        {
+            if (mode != (what == "Bool_IsClicking" ? IfNot : If)) throw Wrong($"the controller asks {what} by {mode}");
+            if (what == "Bool_HoldAttackA") asks.Only |= OnlyHoldingAttack;
+            else if (what == "Bool_IsClicking") asks.Only |= OnlyNotMashing;
+            else if (holdsAlone) asks.When = 0;
+            return;
+        }
         if (inFight && (what == HersNext || strongerOutOf.Values.Any(x => x.Says == what)))
         {
             if (mode is not (If or IfNot)) throw Wrong($"the controller asks {what} by {mode}");
@@ -246,7 +257,7 @@ static partial class ExtractCharacter
     }
 
     // To is the driven clip; behind the last of them come the states of other forms into which one leads.
-    sealed record Crossing(int From, int First, int Last, int Played, int When, int Pressed, int To, bool Exits, float Start, float By, float Blend);
+    sealed record Crossing(int From, int First, int Last, int Played, int When, int Pressed, int To, bool Exits, float Start, float By, float Blend, int Only = 0);
     sealed record OfOther(string Wanted, string State);
 
     // All the places where they leave one clip for another, as that controller has them, of town or of a fight: of each state those that lead to another
@@ -269,17 +280,21 @@ static partial class ExtractCharacter
             if (!others.Contains(other)) others.Add(other);
             return clips.Count + others.IndexOf(other);
         }
+        // Where the key held leads on by itself as well as to the held attack, which takes what a player earns, the viewer has it lead on: there is nothing to earn, and else those ways were never seen.
+        var holdsAlone = states.Where(s => s.m_TransitionConstantArray.Select(t => t.m_ConditionConstantArray.Select(c => named(c.m_EventID)).ToList())
+            .Any(asked => asked.Contains("Bool_HoldAttackA") && !asked.Contains("Bool_CanHoldAttackA") && !asked.Any(what => what != "Bool_HoldAttackA" && neverSo.IsMatch(what)))).Select(s => named(s.m_NameID)).ToHashSet();
+
         Asks AsksOf(IEnumerable<ConditionConstant> conditions, PressedKey key, int from)
         {
             var asks = new Asks();
-            foreach (var c in conditions) Ask(asks, named(c.m_EventID), (int)c.m_ConditionMode, c.m_EventThreshold, inFight, key, form, strongerOut.Contains(clips[from].Name));
+            foreach (var c in conditions) Ask(asks, named(c.m_EventID), (int)c.m_ConditionMode, c.m_EventThreshold, inFight, key, form, strongerOut.Contains(clips[from].Name), holdsAlone.Contains(clips[from].Name));
             return asks;
         }
         // Where a selector (the way into or out of a group of states) takes them for that wish and that key; -1 for nowhere they are driven.
         int Selected(uint selector, int wish, PressedKey key, int from)
         {
             foreach (var t in machine.m_SelectorStateConstantArray[(int)selector - 30000].m_TransitionConstantArray)
-                if ((AsksOf(t.m_ConditionConstantArray, key, from).When & wish) != 0)
+                if (AsksOf(t.m_ConditionConstantArray, key, from) is { Only: 0 } asked && (asked.When & wish) != 0)  // none asks there for a key that is held
                     return t.m_Destination >= 30000 ? Selected(t.m_Destination, wish, key, from) : DrivenOrOther(StateName(t.m_Destination));
             return -1;
         }
@@ -311,6 +326,7 @@ static partial class ExtractCharacter
             }
             bool exits = t.m_HasExitTime;
             // Turned round, they go on from that frame on, and not only as it is passed: a key pressed later is answered at once too.
+            if (asks.Only != 0 && (exits || asks.Pressed != 0)) throw Wrong($"{leaves.Name} is left by a key that is held in a way that is not known here");
             if (exits && goesOn && leaves.Kind == TurnsRound)
                 (exits, last) = (false, leaves.Poses - 1);
             if (first > last || asks.When == 0) return;
@@ -335,7 +351,7 @@ static partial class ExtractCharacter
                 if (key?.Leads != null) start = by = 0;
                 float blend = t.m_HasFixedDuration ? t.m_TransitionDuration : t.m_TransitionDuration * lengthFrom;
                 int when = to.Where(x => x.Value == there).Sum(x => x.Key);
-                var crossing = new Crossing(from, first, last, asks.Played, when, asks.Pressed, there, exits, start, by, blend);
+                var crossing = new Crossing(from, first, last, asks.Played, when, asks.Pressed, there, exits, start, by, blend, asks.Only);
                 if (!crossings.Any(c => c with { Start = 0, By = 0, Blend = 0 } == crossing with { Start = 0, By = 0, Blend = 0 }))
                     crossings.Add(crossing);
             }
@@ -457,7 +473,7 @@ static partial class ExtractCharacter
         }
         foreach (var c in crossings)
         {
-            foreach (int x in new[] { c.From, c.First, c.Last, c.Played, c.When, c.Pressed, c.To, c.Exits ? 1 : 0 }) w.Write(x);
+            foreach (int x in new[] { c.From, c.First, c.Last, c.Played, c.When, c.Pressed, c.To, c.Exits ? 1 : 0, c.Only }) w.Write(x);
             WriteNumbers(w, c.Start, c.By, c.Blend);
         }
         foreach (var other in others)

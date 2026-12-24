@@ -31,13 +31,16 @@ void drive_keys_touch(DriveKeys *keys, Key key, float looks)
 
 void drive_keys_evade(DriveKeys *keys, Key key) { keys->evades = key; }
 
+void drive_keys_attack(DriveKeys *keys, Key key) { keys->attacks = key; }
+
 bool drive_keys_release(DriveKeys *keys, Key key)
 {
     uint32_t bit = bit_of(key);
-    bool evaded = key && key == keys->evades;
+    bool evaded = key && key == keys->evades, attacked = key && key == keys->attacks;
     keys->evades = evaded ? KEY_NONE : keys->evades;
+    keys->attacks = attacked ? KEY_NONE : keys->attacks;
     keys->down &= ~bit;
-    return bit || evaded;
+    return bit || evaded || attacked;
 }
 
 bool drive_keys_hold(const DriveKeys *keys, Key key)
@@ -55,5 +58,6 @@ Asked drive_keys_ask(const DriveKeys *keys)
         .way = keys->looks + atan2f((float)right, (float)ahead),
         .pace = sprints ? PACE_SPRINT : walks ? PACE_WALK : PACE_RUN,
         .holds = sprints,
+        .holds_attack = keys->attacks,
     };
 }

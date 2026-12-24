@@ -205,7 +205,8 @@ static partial class ExtractCharacter
 
     // What flies does so by itself, from a place before whoever sends it out: so fast ahead, slower by so much each second, and for so long.
     sealed record Flight(float[] FromThere, float Ahead, float Slows, float Seconds);
-    sealed record Start(string State, float Seconds, string Effect, Flight Flight, string Bone = "", bool OnCamera = false, HashSet<string> Lives = null, string Outfit = "", string Form = "");  // on that bone of theirs, or where they stand; or on the camera. It goes on in those states alone, if they are named; begins in that outfit alone, if one is; and hangs on that other form, who is beside them, if one is
+    sealed record Start(string State, float Seconds, string Effect, Flight Flight, string Bone = "", bool OnCamera = false, HashSet<string> Lives = null, string Outfit = "", string Form = "",
+        bool Alone = false, bool First = false);  // on that bone of theirs, or where they stand; or on the camera. It goes on in those states alone, if they are named; begins in that outfit alone, if one is; and hangs on that other form, who is beside them, if one is. If another state plays the same clip it begins in this one alone, or, of the first, also when the clip is picked
 
     // Whose events: their states, which the tables name with that before each, and which of their bones the points are that the tables name.
     sealed record Whose(string Before, string Figure, HashSet<string> States, Dictionary<string, string> Points, bool IsCat = false)
@@ -249,8 +250,8 @@ static partial class ExtractCharacter
                 var form = point == "" || points.ContainsKey(point) ? "" : whose.Beside.FirstOrDefault(b => b.Value.ContainsKey(point) && whose.IsBeside(b.Key, its)).Key ?? "";
                 var tags = entry.Texts("AnimatorZoneTagsV2").Where(t => t != "Default").ToList();
                 var outfit = tags.Count == 1 ? outfitByTag.GetValueOrDefault(tags[0], "") : "";
-                if (entry.On("maxFrame") || point != "" && form == "" && !points.ContainsKey(point) || place != null && (point != "" || !IsOnCamera(place)) || new[] { "X", "Y", "Z" }.Any(a => entry.Number("OverrideScale" + a) != 1) ||
                 if (point == "FX_Root" && ShownBeside(effect)) continue;  // nothing is in it but the figure, who is a partner here (Forms.cs)
+                if (entry.On("maxFrame") || point != "" && form == "" && !points.ContainsKey(point) || place != null && (point != "" || !IsOnCamera(place)) || new[] { "X", "Y", "Z" }.Any(a => entry.Number("OverrideScale" + a) != 1) ||
                     tags.Count > 0 && outfit == "" || entry.Texts("AnimateStateTagsV2").Any(t => t != "Default"))
                     leaveOut(effect, "It begins at a place, size or condition that is not known yet.");
                 else

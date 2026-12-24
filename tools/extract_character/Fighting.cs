@@ -82,6 +82,7 @@ static partial class ExtractCharacter
             ("P2_Normal_01_To_Walk", SetsOff, Walks), ("P2_Attack_Rush_01", Acts, Runs), ("P2_Attack_Rush_01_End", Stops, Walks),
             ("Dash_Loop_Start", Goes, Sprints), ("Dash_Loop", Goes, Sprints), ("Dash_Evade", Acts, Sprints), ("Dash_Attack_01", Acts, Sprints),
             ("P2_Attack_Counter_01", Acts, Walks), ("P2_Attack_Counter_01_End", Stops, Walks),
+            ("P2_Attack_Normal_Enhance", Acts, Walks), ("P2_Attack_Normal_Enhance_End", Stops, Walks),  // the key to attack held,
             // By these she comes in for Lindverne.
             ("P1_SwitchTo_P2", Acts, Walks), ("Attack_P1_SwitchTo_P2_01", Acts, Walks), ("Attack_P1_SwitchTo_P2_01_End", Stops, Walks),
             ("Attack_P1_SwitchTo_P2_01_Enhance", Acts, Walks), ("Attack_P1_SwitchTo_P2_01_Enhance_End", Stops, Walks), ("Attack_P1_SwitchTo_P2_02", Acts, Walks), ("Attack_P1_SwitchTo_P2_02_End", Stops, Walks),
