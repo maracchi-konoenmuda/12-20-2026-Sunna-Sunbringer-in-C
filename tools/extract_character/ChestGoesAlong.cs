@@ -1,16 +1,18 @@
 // How her chest goes along with a dance that was carried over onto her (Borrowed.cs), and how an arm that comes against it gets out of its way.
 //
-// Sunbringer and Lindverne have four bones on each side for it, whose animators moved them by hand in nearly all their clips; Sunna has none of them. So it is worked out here, in three steps:
+// Sunbringer and Lindverne have four bones on each side for it, whose animators moved them by hand in nearly all their clips; Sunna has none of them. So it is worked out here, in four steps:
 //   - It lags behind the body, swings on and comes to rest. How softly was found by letting it follow them in clips of their own and holding that against the animators' keys. In those clips the
 //     first bone of each side turns, and where the other three are and how they are turned goes with that, always by the same measure, which is read from the same clips.
 //   - Where an arm comes against it, it keeps its shape, as in their own clips: there it is as it ever is, and an upper arm is a little in its side. So an upper arm may be in it here, as deep
 //     as there. To a forearm or a hand that lies across it, as theirs hardly ever do, a side gives way as one piece: all four bones are set back by the same, never sideways, and by no more than
 //     their own clips have them from where they are as she stands with an arm against her.
+//   - For an upper arm that is more than a centimetre in it a side turns inwards as one piece, by the bone its four bones hang on, about a line that stands upright in her. That is ours: no clip
+//     of Sunbringer's own moves that bone. The owner chose it, live, over a chest that did nothing for an upper arm.
 //   - What of an arm is too deep even so is mended by the arm, where that can be: it turns about the line from the shoulder to the hand, so that the elbow goes outwards and the hand stays just
 //     as it is.
 // Until #60 an arm pressed her chest in: each bone that carries the spot was pushed out of its way by itself, by up to 7 cm, and made narrower. Where both upper arms squeeze it, nearly straight,
-// the elbows have nowhere to go, and all of it fell to her chest: that was pressed flat and creased, which the owner saw. A side that gave way by the turn of its first bone was tried too: 11
-// degrees of it took a third of a centimetre off how deep the arm was.
+// the elbows have nowhere to go, and all of it fell to her chest: that was pressed flat and creased, which the owner saw. A side that gave way by the turn of the first of its four bones was tried
+// too: 11 degrees of it took a third of a centimetre off how deep the arm was.
 // How deep an arm is in her is seen from the skins as they are drawn, clothes and all: so each outfit is worked out for itself.
 using System;
 using System.Collections.Generic;
@@ -39,8 +41,8 @@ static partial class ExtractCharacter
     // A side turns inwards as one piece for an upper arm, by the bone its four bones hang on.
     const float chestTurns = 15 * MathF.PI / 180;  // radians that it turns at most
     const float mayPress = .01f;                   // metres that an upper arm may be in a side that can still turn
-    const float turnGains = .02f, turnAtOnce = .08f;                               // metres for each radian below which it is not asked to, and radians in one try
-    const int turnEvened = 9;                                                      // frames over which that comes and goes
+    const float turnGains = .02f, turnAtOnce = .08f;  // metres for each radian below which it is not asked to, and radians in one try
+    const int turnEvened = 9;                      // frames over which that comes and goes
 
     sealed class Chest
     {
@@ -438,9 +440,8 @@ static partial class ExtractCharacter
                 float turn = Math.Clamp(gives[chests.Count + c].X, 0, chestTurns);
                 gives[chests.Count + c] = new(turn, 0, 0);
                 int hangsOn = parents[chest.Parent];
-                var stands = chest.Base;
                 var about = TurnBy(body.Up * (turn * inwards[c]));
-                pose.Place[chest.Parent] = stands + Turned(about, chest.Base - stands);
+                pose.Place[chest.Parent] = chest.Base;
                 pose.Turn[chest.Parent] = Unit(Both(about, chest.BaseTurn));
                 pose.At[chest.Parent] = pose.At[hangsOn] + Turned(pose.Round[hangsOn], pose.Place[chest.Parent]);
                 pose.Round[chest.Parent] = Unit(Both(pose.Round[hangsOn], pose.Turn[chest.Parent]));
@@ -470,8 +471,8 @@ static partial class ExtractCharacter
         var sideOf = Enumerable.Repeat(-1, figure.Bones.Count).ToArray();
         for (int c = 0; c < chests.Count; c++) foreach (int bone in chests[c].Bones) sideOf[bone] = c;
 
-        // Has each side give way at one frame to a forearm or a hand that is too deep in it: the spot of her skin that it is nearest to is to go inwards by as much, but not sideways. Whether
-        // anything gave.
+        // Has each side give way at one frame. To a forearm or a hand that is too deep in it: the spot of her skin that it is nearest to is to go inwards by as much, but not sideways. And to an
+        // upper arm, by its turn. Whether anything gave.
         bool Press(int f, Vector3[] gives)
         {
             bool any = false;

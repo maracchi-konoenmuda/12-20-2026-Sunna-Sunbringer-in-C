@@ -317,11 +317,10 @@ class SunnasDanceInAnotherSize(InHerRoom):
                         most[b] = max(most.get(b, 0), math.degrees(math.acos(min(1, sum(x * y for x, y in zip(way(hers, a, b), way(own, a, b)))))))
                 self.assertLess(most.pop("foot"), 0.015)  # metres, beside where Sunna's is
                 self.assertLess(most.pop("high"), 0.012)  # and over the ground: Sunna's right foot goes into it, theirs does not
-                # Degrees that any limb goes another way than Sunna's. In Moonlit one of Sunbringer's sleeves is thick, and that elbow goes out for her chest. Since their chest keeps its shape for
-                # an arm (#60) their elbows go out further than while it was pressed in: Sunbringer's left forearm by up to 14.7 degrees in the default outfit, Lindverne's by 13 in Moonlit.
+                # Degrees that any limb goes another way than Sunna's. In Moonlit one of Sunbringer's sleeves is thick, and that elbow goes out for her chest.
                 if (who, outfit) == ("Sunbringer", "Moonlit"):
                     self.assertLess(max(most.pop(f"{side} {bone}") for side in "LR" for bone in ("Forearm", "Hand")), 36)
-                self.assertLess(max(most.values()), 15, most)
+                self.assertLess(max(most.values()), 12.5, most)
 
     def test_a_foot_that_stands_is_flat_on_the_ground_from_the_ball_to_the_tip(self):
         """In both outfits, at each frame at which that foot of Sunna's stands: also when its heel is up. The twentieth of a second in which it comes down or leaves the ground is left out. Her clip bends her toes up by some 23 degrees all the time, which is seen on shoes with heels
@@ -505,8 +504,8 @@ class SunnasDanceInAnotherSize(InHerRoom):
 
     def assert_no_arm_goes_into_the_chest_and_hands_still_meet(self, who):
         """At every frame. Left as it was, a forearm went 4 cm into it as the arms crossed, a thumb 2.6 and an upper arm 5. An upper arm that lies at her side is always in her a little: in their own clips by up to 3 to 5 cm.
-        Her chest keeps its shape for an upper arm, as in their own clips (#60). So where both squeeze it, nearly straight, at 3.2 and 4.2 seconds, they are 5 cm in Sunbringer and 4 in Lindverne:
-        there an elbow has nowhere to go. To a forearm a side gives way by 2 cm as one piece, and the elbow goes out for the rest: but the thick sleeve of Sunbringer's Moonlit is 2.5 cm in
+        Her chest keeps its shape for an upper arm, as in their own clips, and only turns inwards (#60). So where both squeeze it, nearly straight, at 3.2 and 4.2 seconds, they are 4.3 cm in
+        Sunbringer and 3.8 in Lindverne: there an elbow has nowhere to go. To a forearm a side gives way by 2 cm as one piece, and the elbow goes out for the rest: but the thick sleeve of Sunbringer's Moonlit is 2.5 cm in
         her for a moment as her arms cross, with that elbow as far out as it goes."""
         sunna = measured.Data(OWN / "Sunna.character")
         theirs = next(clip for clip in sunna.clips if clip["name"].endswith("_Dancing01_Loop"))
@@ -528,8 +527,8 @@ class SunnasDanceInAnotherSize(InHerRoom):
                     what = "forearm or hand" if not is_upper else "upper arm in her chest" if in_chest else "upper arm at her side"
                     deepest[what] = max(deepest.get(what, (0, "")), (deep, f"{where}, frame {frame}, {side}: {what}"))
             self.assertLess(deepest["forearm or hand"][0], 0.026, deepest)
-            self.assertLess(deepest["upper arm in her chest"][0], 0.053, deepest)
-            self.assertLess(deepest["upper arm at her side"][0], 0.054, deepest)
+            self.assertLess(deepest["upper arm in her chest"][0], 0.044, deepest)
+            self.assertLess(deepest["upper arm at her side"][0], 0.038, deepest)
 
     def test_no_arm_goes_into_sunbringers_chest_and_hands_that_meet_still_meet(self):
         self.assert_no_arm_goes_into_the_chest_and_hands_still_meet("Sunbringer")
@@ -630,6 +629,32 @@ class SunnasDanceInAnotherSize(InHerRoom):
                 squeezed = max((math.hypot(*back[0][frame]), frame) for frame in (*range(180, 200), *range(246, 260)))
                 self.assertLess(squeezed[0], 0.001, f"{where}, {side}, frame {squeezed[1]}")
 
+    def test_a_side_of_their_chest_turns_inwards_for_an_upper_arm_and_no_further_than_the_owner_chose(self):
+        """The owner saw Sunbringer's upper arms go into a chest that did nothing for them, and accepted this (#60): the bone that the four of a side hang on turns towards her other side about a
+        line that stands upright in her, by 15 degrees at most. It is as far as that at some moment for each, and for Sunbringer where both arms squeeze her, at 3.2 and 4.2 seconds; and for a
+        good part of the dance it is not turned at all."""
+        for where, data, dance in self.in_both_outfits():
+            base = {side: next(i for i, (name, _, _) in enumerate(data.bones) if re.search(f"^Skn_.*{side}_Chest$", name)) for side in "LR"}
+            self.assertEqual(data.bones[base["L"]][1], data.bones[base["R"]][1], where)
+            for side, other in ("LR", "RL"):
+                built = data.bones[base[side]][2]
+                ahead = next(one for name, _, one in data.bones if name.endswith(f"_{side}_Chest_Cj_02"))[:3]  # the one straight before it
+                across = [b - a for a, b in zip(built, data.bones[base[other]][2][:3])]
+                far, inwards = [], []
+                for frame in range(round(dance["length"] * dance["rate"])):
+                    self.assertLess(math.dist((data.key(dance, 0, base[side], frame, 3) or built)[:3], built[:3]), 1e-5, (where, side, frame))
+                    x, y, z, w = measured.both(data.key(dance, 1, base[side], frame, 4) or built[3:7], (-built[3], -built[4], -built[5], built[6]))
+                    far.append(math.degrees(2 * math.atan2(math.hypot(x, y, z), abs(w))))
+                    if far[-1] > 1:
+                        self.assertLess(abs(z), 0.01 * math.hypot(x, y, z), (where, side, frame))  # she does not nod or lean by it
+                        now, was = (measured.turned(q, ahead) for q in (measured.both((x, y, z, w), built[3:7]), built[3:7]))
+                        inwards.append(sum((a - b) * c for a, b, c in zip(now, was, across)))
+                self.assertLess(max(far), 15.01, (where, side))
+                self.assertGreater(min([max(far)] + [far[frame] for frame in (192, 252) if where.startswith("Sunbringer")]), 14, (where, side))
+                self.assertGreater(sum(one < 0.05 for one in far), len(far) / 4, (where, side))
+                self.assertLess(max(abs(b - a) for a, b in zip(far, far[1:] + far[:1])), 2.6, (where, side))  # degrees from frame to frame
+                self.assertGreater(min(inwards), 0, (where, side))
+
     def test_sunbringers_long_hair_bends_as_in_her_own_clips_and_comes_down_again(self):
         """It swung as one stiff piece: against one another its pieces turned less than half as far as when she only walks."""
         def swing(keys):
@@ -696,8 +721,8 @@ class SunnasDanceInAnotherSize(InHerRoom):
                 self.assertLess(max(min(off[i:i + 90]) for i in range(len(off) - 90)), 48, f"{where}: {data.bones[tip][0]}")
 
     def assert_no_lock_goes_into_her(self, outfit):
-        """At no frame. The game's settings name no body for it; as it was it went 4 cm into a shoulder or an arm. In Moonlit one lock at her back is up to 1.3 cm in her for four frames at
-        9.6 seconds, since her elbows go out further (#60)."""
+        """At no frame. The game's settings name no body for it; as it was it went 4 cm into a shoulder or an arm. In Moonlit one lock at her back is up to 2.3 cm in her for five frames at
+        9.65 seconds, since her chest and elbows go another way there (#60); it was not to be seen from any of three sides, and the owner accepted it."""
         (data, dance), = ((data, dance) for where, data, dance in self.in_both_outfits() if where == f"Sunbringer in {outfit}")
         hair = measured.LongHair(data)
         self.assertGreater(min(len(hair.arms), len(hair.outer)), 2000)
@@ -705,7 +730,7 @@ class SunnasDanceInAnotherSize(InHerRoom):
         walked = [max((deep for deep, _ in hair.deepest(walks, frame).values()), default=0) for frame in range(0, walks["frames"], 10)]
         self.assertEqual(max(walked), 0)
         deepest = max((deep, f"frame {frame}") for frame in range(round(dance["length"] * dance["rate"])) for deep, _ in [*hair.deepest(dance, frame).values(), (0, "")])
-        self.assertLess(deepest[0], 0.014 if outfit == "Moonlit" else 0.01, deepest)
+        self.assertLess(deepest[0], 0.024 if outfit == "Moonlit" else 0.01, deepest)
 
     def test_no_lock_of_sunbringers_long_hair_goes_into_her(self):
         self.assert_no_lock_goes_into_her("Default")
