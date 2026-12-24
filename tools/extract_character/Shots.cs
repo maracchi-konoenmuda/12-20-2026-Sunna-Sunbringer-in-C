@@ -16,7 +16,7 @@ static partial class ExtractCharacter
     static Dictionary<string, AnimationClip> ShotsOf(string wanted, Figure figure, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
     {
         var shots = new Dictionary<string, AnimationClip>();
-        foreach (var (state, _, _) in attacks.GetValueOrDefault(wanted) ?? Array.Empty<(string, int, int)>())
+        foreach (var (state, _, _) in fights.GetValueOrDefault(wanted) ?? Array.Empty<(string, int, int)>())
         {
             var name = $"{figure.Name}_Cam_{state}";
             if (!index.TryGetValue(("AnimationClip", name), out var places)) continue;

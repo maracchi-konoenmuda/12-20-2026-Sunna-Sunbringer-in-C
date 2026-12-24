@@ -18,7 +18,7 @@ static partial class ExtractCharacter
     const int Walks = 0, Runs = 1, Sprints = 2;
 
     // What they are to do next (Wish in src/character.h).
-    const int ToStand = 1, ToWalk = 2, ToRun = 4, ToSprint = 8, ToTurnBack = 16, ToTurnLeft = 32, ToTurnRight = 64;
+    const int ToStand = 1, ToWalk = 2, ToRun = 4, ToSprint = 8, ToTurnBack = 16, ToTurnLeft = 32, ToTurnRight = 64, ToStandHolding = 128;
 
     // All that is searched. Angles are radians, lengths metres, times seconds.
     sealed record Found(
@@ -83,7 +83,7 @@ static partial class ExtractCharacter
         ["TurnAround_45_L"] = "TurnAround_90_L", ["TurnAround_180_L"] = "TurnAround_90_L",
         ["TurnAround_45_R"] = "TurnAround_90_R", ["TurnAround_180_R"] = "TurnAround_90_R",
     };
-    const int Moving = ToWalk | ToRun | ToSprint | ToTurnBack, All = Moving | ToStand | ToTurnLeft | ToTurnRight;
+    const int Moving = ToWalk | ToRun | ToSprint | ToTurnBack, All = Moving | ToStand | ToTurnLeft | ToTurnRight | ToStandHolding;
 
     // The bones that are looked at to tell where the feet are, the balls of the feet first. The game calls them so for everybody, but for another form, whose skeleton has another
     // number in its name.
@@ -185,7 +185,7 @@ static partial class ExtractCharacter
         public int When = All, First, Last = int.MaxValue, Played, Pressed;
     }
 
-    static void Ask(Asks asks, string what, int mode, float than, bool inFight, PressedKey key)  // null for no key
+    static void Ask(Asks asks, string what, int mode, float than, bool inFight, PressedKey key, (int Number, bool IsThird) form)  // null for no key
     {
         if (inFight && keys.Any(k => k.Says(what)))
         {
@@ -206,14 +206,17 @@ static partial class ExtractCharacter
         switch (what)
         {
             // To turn round where they stand is asked by the trigger for it alone.
-            case "Bool_IsMoving": asks.When &= mode == IfNot ? ToStand : Unless(Moving); break;
+            case "Bool_IsMoving": asks.When &= mode == IfNot ? ToStand | ToStandHolding : Unless(Moving); break;
             case "Bool_IsWalking": asks.When &= Unless(ToWalk); break;
             case "Bool_WalkToRun": asks.When &= Unless(Moving & ~ToWalk); break;
-            case "Bool_HoldEvade": asks.When &= Unless(ToSprint); break;
+            case "Bool_HoldEvade": asks.When &= Unless(ToSprint | ToStandHolding); break;
+            case "Int_P1P2": if (mode is not (Equal or NotEqual) || form.Number == than != (mode == Equal)) asks.When = 0; break;
+            case "Int_CurEvadeIndex": if (mode != Equal || than != 0) asks.When = 0; break;  // Lindverne's, and always the first here
+            case "Bool_P3Active": if (form.IsThird != (mode == If)) asks.When = 0; break;
             case "Trigger_TurnBack": asks.When &= Unless(ToTurnBack); break;
             case "Trigger_TurnAround": asks.When &= Unless(ToTurnLeft | ToTurnRight); break;
             // Keys go all the way, as a stick pushed far: below that it is only that they walk or stand.
-            case "Float_JoyStickForce": asks.When &= mode == Less ? ToStand | ToWalk : Moving; break;
+            case "Float_JoyStickForce": asks.When &= mode == Less ? ToStand | ToStandHolding | ToWalk : Moving; break;
             // Which side they turn round to; how far round, the viewer does as the game's code does.
             case "Float_TargetDirY": asks.When &= mode == Less && than <= 0 ? All & ~ToTurnRight : mode == Greater && than >= 0 ? All & ~ToTurnLeft : All; break;
             // The viewer's key for sprinting is held: so they sprint in the game unless it is set to keep on sprinting once pressed.
@@ -235,13 +238,16 @@ static partial class ExtractCharacter
         }
     }
 
+    // To is the driven clip; behind the last of them come the states of other forms into which one leads.
     sealed record Crossing(int From, int First, int Last, int Played, int When, int Pressed, int To, bool Exits, float Start, float By, float Blend);
+    sealed record OfOther(string Wanted, string State);
 
     // All the places where they leave one clip for another, as that controller has them, of town or of a fight: of each state those that lead to another
     // they are driven by, in the order the game tries them, where it tries what comes from any state first. That they leave from where they
     // stand in town only: there the viewer asks them to turn round, as the game's code does.
-    static List<Crossing> ReadCrossings(AnimatorController controller, Func<uint, string> named, List<DrivenClip> clips, bool inFight)
+    static List<Crossing> ReadCrossings(AnimatorController controller, Func<uint, string> named, List<DrivenClip> clips, bool inFight, string wanted, List<OfOther> others)
     {
+        var form = formsInFights.GetValueOrDefault(wanted);
         var machine = controller.m_Controller.m_StateMachineArray[0];
         var states = machine.m_StateConstantArray;
         string StateName(uint state) => state < states.Count ? named(states[(int)state].m_NameID) : null;
@@ -249,7 +255,7 @@ static partial class ExtractCharacter
         Asks AsksOf(IEnumerable<ConditionConstant> conditions, PressedKey key)
         {
             var asks = new Asks();
-            foreach (var c in conditions) Ask(asks, named(c.m_EventID), (int)c.m_ConditionMode, c.m_EventThreshold, inFight, key);
+            foreach (var c in conditions) Ask(asks, named(c.m_EventID), (int)c.m_ConditionMode, c.m_EventThreshold, inFight, key, form);
             return asks;
         }
         // Where a selector (the way into or out of a group of states) takes them for that wish and that key; -1 for nowhere they are driven.
@@ -271,10 +277,12 @@ static partial class ExtractCharacter
         {
             var leaves = clips[from];
             bool goesOn = t.m_DestinationState >= 30000;
-            if (!goesOn && DrivenOf(StateName(t.m_DestinationState)) < 0) return;
+            var ofOther = goesOn || !inFight || form.Number == 0 ? null : formsInFights.Keys.Where(f => f != wanted && fights[f].Any(s => s.State == StateName(t.m_DestinationState)))
+                .Select(f => new OfOther(f, StateName(t.m_DestinationState))).FirstOrDefault();
+            if (!goesOn && ofOther == null && DrivenOf(StateName(t.m_DestinationState)) < 0) return;
             var asks = AsksOf(t.m_ConditionConstantArray, key);
             if (key != null && asks.Pressed == 0) return;  // it does not take that key
-            if (inFight) asks.When &= ToStand | Moving;  // there they turn round where they stand by no clip
+            asks.When &= inFight ? ToStand | ToStandHolding | Moving : ~ToStandHolding;  // in a fight they turn round where they stand by no clip
             if (t.m_UseFrameCount && t.m_TotalFramesSrc != 0 && t.m_TotalFramesSrc != leaves.Frames)
                 throw Wrong($"the controller has {t.m_TotalFramesSrc} frames of {leaves.Name}, its clip {leaves.Frames}");
             int first = asks.First, last = Math.Min(asks.Last, leaves.Poses - 1);
@@ -291,6 +299,13 @@ static partial class ExtractCharacter
             if (exits && goesOn && leaves.Kind == TurnsRound)
                 (exits, last) = (false, leaves.Poses - 1);
             if (first > last || asks.When == 0) return;
+            if (ofOther != null)
+            {
+                if (!t.m_UseFrameCount || t.m_AutoTransitionOffset || t.m_TransitionDuration != 0 || !t.m_HasFixedDuration) return;  // the first has them go over at once; what the game tries after it is never taken
+                if (!others.Contains(ofOther)) others.Add(ofOther);
+                crossings.Add(new(from, first, last, asks.Played, asks.When, asks.Pressed, clips.Count + others.IndexOf(ofOther), exits, t.m_TransitionOffsetCount / FramesASecond, 0, 0));
+                return;
+            }
             var to = new Dictionary<int, int>();  // the driven clip for each wish
             for (int wish = 1; wish <= All; wish <<= 1)
                 if ((asks.When & wish) != 0)
@@ -330,7 +345,7 @@ static partial class ExtractCharacter
 
     static void WriteNotDriven(BinaryWriter w)
     {
-        for (int i = 0; i < 2 + legs.Length + 28; i++) w.Write(0);
+        for (int i = 0; i < 3 + legs.Length + 28; i++) w.Write(0);
     }
 
     static int[] ParentsOf(List<Transform> bones) => bones.Select(b => bones.IndexOf(Parent(b))).ToArray();
@@ -395,13 +410,14 @@ static partial class ExtractCharacter
             return;
         }
         int inTown = clips.Count;
-        var crossings = ReadCrossings(controller, id => Named(controller, id), clips, false);
-        var inFight = attacks.ContainsKey(wanted) ? ControllerOf(figure.InFight, bundles) : null;
-        if (inFight == null) Console.WriteLine($"  cannot fight: {(attacks.ContainsKey(wanted) ? "there is no controller of the figure in a fight" : "Fighting.cs has no attacks of theirs yet")}");
-        else if (ClipsOf(inFight, movesInFight.Concat(attacks[wanted]), all, bundles, clip => Measure(clip, bones, parents, look)) is { } fighting)
+        var others = new List<OfOther>();
+        var crossings = ReadCrossings(controller, id => Named(controller, id), clips, false, wanted, others);
+        var inFight = fights.ContainsKey(wanted) ? ControllerOf(figure.InFight, bundles) : null;
+        if (inFight == null) Console.WriteLine($"  cannot fight: {(fights.ContainsKey(wanted) ? "there is no controller of the figure in a fight" : "Fighting.cs has no attacks of theirs yet")}");
+        else if (ClipsOf(inFight, fights[wanted], all, bundles, clip => Measure(clip, bones, parents, look)) is { } fighting)
         {
             clips.AddRange(fighting);
-            var ofFight = ReadCrossings(inFight, id => Named(inFight, id), clips, true);
+            var ofFight = ReadCrossings(inFight, id => Named(inFight, id), clips, true, wanted, others);
             crossings = IntoFight(clips, ofFight).Concat(crossings).OrderBy(c => c.From).Concat(ofFight).ToList();  // a key first; that keeps their order
         }
 
@@ -413,6 +429,7 @@ static partial class ExtractCharacter
         if (!built.ContainsKey(wanted)) Console.WriteLine($"  how far their feet and hips may go was not set for {wanted} yet: it is as for somebody of Sunna's size");
         w.Write(clips.Count);
         w.Write(crossings.Count);
+        w.Write(others.Count);
         foreach (int bone in leg) w.Write(bone);
         WriteNumbers(w, numbers.TurnsQuickly);
         WriteNumbers(w, numbers.TurnsAtMost);
@@ -431,6 +448,12 @@ static partial class ExtractCharacter
             foreach (int x in new[] { c.From, c.First, c.Last, c.Played, c.When, c.Pressed, c.To, c.Exits ? 1 : 0 }) w.Write(x);
             WriteNumbers(w, c.Start, c.By, c.Blend);
         }
+        foreach (var other in others)
+        {
+            WriteName(w, other.Wanted == figure.Of.Wanted ? figure.Of.Called : Words(other.Wanted));
+            WriteName(w, other.State);
+        }
+        if (others.Count > 0) Console.WriteLine($"  led into other forms: {string.Join(", ", others.Select(o => $"{o.State} of {Words(o.Wanted)}"))}");
         Console.WriteLine($"  driven by {clips.Count} clips, with {crossings.Count} places to leave one for another: walks {SpeedOf("Walk_Loop"):F2}, runs {SpeedOf("Run_Loop"):F2}, sprints {SpeedOf("Sprint"):F2} m/s");
     }
 }

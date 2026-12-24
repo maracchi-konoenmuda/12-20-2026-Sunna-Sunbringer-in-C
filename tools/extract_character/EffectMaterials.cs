@@ -14,7 +14,7 @@ static partial class ExtractCharacter
     sealed class NotTaken : Exception { public NotTaken(string why) : base(why) { } }
 
     // The passes that are drawn, and what becomes of them (PassKind).
-    static readonly Dictionary<string, int> passes = new() { ["TransparentFullRes"] = 0, ["ForwardLit"] = 0, ["Distortion"] = 1 };
+    static readonly Dictionary<string, int> passes = new() { ["TransparentFullRes"] = 0, ["ForwardLit"] = 0, ["Forward"] = 0, ["Distortion"] = 1 };
 
     // The game can draw a material at the full size of the picture, or at half of it. The two do the same, but only the second fades what is
     // near the camera. So it is taken for each material that asks for that, and is drawn at the full size here.
@@ -88,9 +88,10 @@ static partial class ExtractCharacter
         // At half the size the edges of the largest writing are a little softer in a picture of 3840 x 2160, if one looks for it.
         const int LongestSide = 2048;
 
-        const string Square = "Square";  // the one that Unity has built in: it is not in the game's files
+        const string Square = "Square", Cube = "Cube";  // those that Unity has built in: they are not in the game's files
         public int MeshOf(Mesh mesh) => PlaceOf(meshes, mesh);
         public int MeshOfSquare => PlaceOf(meshes, Square);
+        public int MeshOfCube => PlaceOf(meshes, Cube);
 
         // ---- A material ----
 
@@ -293,6 +294,7 @@ static partial class ExtractCharacter
             }
             foreach (var mesh in meshes)
                 if (mesh is Mesh m) WriteMesh(w, m);
+                else if ((string)mesh == Cube) WriteCube(w);
                 else WriteSquare(w);
             foreach (var program in programs)
             {
@@ -324,6 +326,29 @@ static partial class ExtractCharacter
             WriteNumbers(w, 1, 1, 0);
             foreach (var (u, v) in new[] { (0f, 0f), (1f, 0f), (0f, 1f), (1f, 1f) }) WriteNumbers(w, u - .5f, v - .5f, 0, 0, 0, -1, 1, 0, 0, -1, 1, 1, 1, 1, u, v, u, v);
             foreach (int i in new[] { 0, 3, 1, 3, 0, 2 }) w.Write(i);
+        }
+
+        // 1 by 1 by 1, each of its sides with the whole picture.
+        static void WriteCube(BinaryWriter w)
+        {
+            WriteName(w, Cube);
+            w.Write(24);
+            w.Write(36);
+            WriteNumbers(w, 1, 1, 1);
+            var sides = new[] { (new[] { 0f, 0, 1 }, new[] { -1f, 0, 0 }), (new[] { 0f, 0, -1 }, new[] { 1f, 0, 0 }), (new[] { 1f, 0, 0 }, new[] { 0f, 0, 1 }),
+                (new[] { -1f, 0, 0 }, new[] { 0f, 0, -1 }), (new[] { 0f, 1, 0 }, new[] { 1f, 0, 0 }), (new[] { 0f, -1, 0 }, new[] { 1f, 0, 0 }) };
+            foreach (var (out_, right) in sides)
+            {
+                var up = new[] { right[1] * out_[2] - right[2] * out_[1], right[2] * out_[0] - right[0] * out_[2], right[0] * out_[1] - right[1] * out_[0] };
+                foreach (var (u, v) in new[] { (0f, 0f), (1f, 0f), (0f, 1f), (1f, 1f) })
+                {
+                    WriteNumbers(w, Enumerable.Range(0, 3).Select(i => out_[i] / 2 - right[i] * (u - .5f) - up[i] * (v - .5f)).ToArray());
+                    WriteNumbers(w, out_);
+                    WriteNumbers(w, right);
+                    WriteNumbers(w, -1, 1, 1, 1, 1, u, v, u, v);
+                }
+            }
+            for (int side = 0; side < 6; side++) foreach (int i in new[] { 0, 3, 1, 3, 0, 2 }) w.Write(side * 4 + i);
         }
 
         static void WriteMesh(BinaryWriter w, Mesh m)

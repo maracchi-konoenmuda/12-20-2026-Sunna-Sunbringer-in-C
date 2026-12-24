@@ -34,6 +34,9 @@ static partial class ExtractCharacter
         readonly Dictionary<string, int> known = new();
         readonly Dictionary<string, HashSet<string>> livesIn = new();  // the states in which each effect may live; not there if in all
         readonly HashSet<(string, string)> told = new();
+        const float LongestHere = 20;  // seconds: the viewer knows of none that lasts longer
+        readonly HashSet<string> untilOver = new();  // the effects of which the game says no end, but for that of what they go with
+        readonly HashSet<string> onNoBone = new();  // the effects that go along in a way which is known only for what hangs on none
 
         public EffectsWriter(Bundles bundles, EffectPlaces places)
         {
@@ -122,7 +125,8 @@ static partial class ExtractCharacter
             var once = Changing.Always(1);
             Changing If(string module, string number, Changing otherwise = null) => s.On(module) ? s.Changes(number) : otherwise ?? never;
 
-            Only(s.Number("speed") == 1 && !s.On("begun_before"), "does not begin at its beginning");
+            Only(s.Number("speed") == 1, "does not go at the same speed");
+            if (s.On("begun_before")) LeaveOut(effect, $"Its part \"{name.Trim()}\" is there in full at once in the game. Here it comes little by little.");
             Only(s.Whole("where") is 0 or 1 && s.Whole("scaled") is >= 0 and <= 2, "goes with something else");
             Only(s.Number("turned_both_ways") == 0, "turns both ways");
             foreach (var (module, what) in new[] { ("Wind", "is blown by a wind"), ("Size_by_speed", "is as large as it is fast"), ("Turns_by_speed", "turns as it is fast"),
@@ -160,7 +164,7 @@ static partial class ExtractCharacter
             int mode = d.Whole("drawn");
             if (d.Numbers("flipped").Any(x => x != 0))
             {
-                Only(mode == 0, "is flipped");
+                Only(mode is 0 or 4, "is flipped");
                 LeaveOut(effect, $"Some particles of its part \"{name.Trim()}\" are mirrored by lot in the game. Here none is.");
             }
             Only(mode is >= 0 and <= 6, $"is drawn in a way of number {mode}");
@@ -178,8 +182,8 @@ static partial class ExtractCharacter
             var meshes = new List<int>();
             if (mode == 4)
                 foreach (var (from, number) in Enumerable.Range(0, 4).Select(i => d.Reference($"mesh_{i}")).Where(r => r.Number != 0))
-                    meshes.Add(bundles.Follow(file, from, number) is Mesh mesh ? materials.MeshOf(mesh) : number == BuiltInSquare && from > 0 && file.m_Externals[from - 1].fileName.StartsWith("unity default")
-                        ? materials.MeshOfSquare : throw new NotTaken("has a mesh that is not in the game's files."));
+                    meshes.Add(bundles.Follow(file, from, number) is Mesh mesh ? materials.MeshOf(mesh) : number is BuiltInSquare or BuiltInCube && from > 0 && file.m_Externals[from - 1].fileName.StartsWith("unity default")
+                        ? number == BuiltInCube ? materials.MeshOfCube : materials.MeshOfSquare : throw new NotTaken($"has a mesh that is not in the game's files (number {number})."));
             var streams = d.On("own_streams") ? d.List("Streams").Select(x => x.Whole("it")).ToList() : new List<int> { 0, 1, 3, 4 };
             Only(streams.Count <= 16, "gives its program more than there is place for");
 
@@ -422,6 +426,16 @@ static partial class ExtractCharacter
                 catch (NotTaken e) { LeaveOut(name, $"Its part \"{NameOf(t).Trim()}\" {e.Message}"); }
             }
 
+            if (sources.Count == firstSource)
+            {
+                LeaveOut(name, "Nothing of it can be shown here, for the reasons that are told of its parts or of the kinds of things in it.");
+                return known[name] = -1;
+            }
+            if (seconds < 0)  // until what it hangs on is over: that is by the states it lives in, or its own
+            {
+                (seconds, bool ownAlone) = (LongestHere - (fade != null && fade.On("goes") ? fade.Number("go_seconds") : 0), !livesIn.ContainsKey(name));
+                if (ownAlone) untilOver.Add(name);
+            }
             var w = effects.W;
             WriteName(w, name);
             WriteNumbers(w, seconds, fade != null && fade.On("comes") ? fade.Number("come_seconds") : 0, fade != null && fade.On("goes") ? fade.Number("go_seconds") : 0);
@@ -430,7 +444,8 @@ static partial class ExtractCharacter
             // Place 2: all the time, 0: only as it begins. Of a turn and a size 2 is upright, as they face, and 0 as the bone has them on which it hangs: so the
             // two parts of the aura lie on the cat's eyes, whose bone is six times as large then, and its clip makes up for how that is stretched.
             int Goes(string what) => goesWith?.Whole(what) ?? 2;
-            if (Goes("place") is not (0 or 2) || Goes("turn") is not (0 or 2) || Goes("size") != Goes("turn")) throw Wrong($"{name} goes along in a way that is not known here");
+            if (Goes("place") is not (0 or 2) || Goes("turn") is not (0 or 2) || Goes("size") is not (0 or 2)) throw Wrong($"{name} goes along in a way that is not known here ({Goes("place")}, {Goes("turn")}, {Goes("size")})");
+            if (Goes("size") != Goes("turn")) onNoBone.Add(name);  // of whoever stands somewhere both are the same
             foreach (int x in new[] { Goes("place") / 2, 1, 1 - Goes("turn") / 2 }) w.Write(x);
             foreach (int x in new[] { firstNode, its.Count, firstMove, moves.Count - firstMove, firstSource, sources.Count - firstSource }) w.Write(x);
             Console.WriteLine($"  {name}: {seconds} s, {sources.Count - firstSource} of {its.Count} nodes bear particles, {moves.Count - firstMove} moves");
@@ -473,10 +488,12 @@ static partial class ExtractCharacter
         public void Begin(string figure, Start start, Func<string, IEnumerable<string>> played)
         {
             int effect = EffectOf(start.Effect);
+            if (effect < 0) return;
+            if (start.Bone != "" && onNoBone.Contains(start.Effect)) throw Wrong($"{start.Effect} hangs on a bone and goes along in a way that is not known here");
             int firstStay = stays.Count;
             // Some were made for another state, and still name that alone. It is let go as it leaves a state it may live in, and theirs is never left.
             bool leaves = livesIn.TryGetValue(start.Effect, out var states) && states.Contains(start.State);
-            foreach (var name in leaves ? states.SelectMany(played) : Array.Empty<string>())
+            foreach (var name in (start.Lives ?? (leaves ? states : untilOver.Contains(start.Effect) ? new() { start.State } : new())).SelectMany(played))
             {
                 stays.W.Write(ClipOf(name));
                 stays.Count++;
@@ -527,15 +544,39 @@ static partial class ExtractCharacter
         ("CatManager", "Wind about the figure", "In the second EX special attack, while the cat strikes. What it moves is not known."),
     };
 
-    // Beside the character's file. Without it the character is still whole.
-    static int ExtractEffects(string wanted, string called, string character, Figure figure, List<string> clips, Cat cat, Bundles bundles)
+    // And what is not of one effect or setting.
+    static readonly Dictionary<string, List<(string What, string Why)>> alsoLeftOut = new()
     {
-        if (!effectPlaces.TryGetValue(wanted, out var places) || !attacks.TryGetValue(wanted, out var its)) return 0;
+        ["Sunbringer"] = new()
+        {
+            ("Banner on the lance", "A glowing cloth hangs from it as she rests in the game. It is drawn as an effect is, which a figure cannot be here."),
+            ("Glow of the figure", "In some attacks and a dash she and her weapon get a glowing rim or outline in the game. Here they stay as they are."),
+            ("The whole picture", "The game changes its colours in her fourth attack and blurs it outwards in a dash. Here it stays as it is."),
+        },
+    };
+
+    // How the clip is called that a figure plays in each state of a fight, from "_Ani_" on: an outfit may have one of its own that ends so.
+    static Dictionary<string, string> PlaysIn(Figure figure, Bundles bundles)
+    {
+        var controller = ControllerOf(figure.InFight, bundles) ?? throw Wrong($"{figure.Name} has no controller in a fight");
+        var found = new Dictionary<string, string>();
+        foreach (var state in controller.m_Controller.m_StateMachineArray.SelectMany(m => m.m_StateConstantArray))
+        {
+            var node = state.m_BlendTreeConstantArray.SelectMany(x => x.m_NodeArray).FirstOrDefault(n => n.m_ClipID != uint.MaxValue);
+            if (node != null && bundles.Follow<AnimationClip>(controller, controller.m_AnimationClips[(int)node.m_ClipID])?.m_Name is { } name && name.Contains("_Ani_"))
+                found.TryAdd(Named(controller, state.m_NameID), name[name.IndexOf("_Ani_")..]);
+        }
+        return found;
+    }
+
+    // Beside the character's file. Without it the character is still whole.
+    static int ExtractEffects(string wanted, string called, string character, List<Taken> forms, Bundles bundles)
+    {
+        if (!effectPlaces.TryGetValue(wanted, out var places) || !fights.ContainsKey(wanted)) return 0;
         try
         {
             Console.WriteLine("Effects");
             var writer = new EffectsWriter(bundles, places);
-            var states = movesInFight.Concat(its).Select(s => s.State).ToHashSet();
             void BeginAll(string who, List<Start> starts, List<Images> images, Func<string, IEnumerable<string>> played)
             {
                 foreach (var one in images) writer.Leave(who, one, played);
@@ -544,16 +585,26 @@ static partial class ExtractCharacter
                     else writer.Begin(who, start, played);
             }
             var settings = bundles.Read(places.Settings).SelectMany(f => f.Objects).OfType<TextAsset>().Select(t => t.m_Name).ToHashSet();
-            var (images, imagesOfCat) = (new List<Images>(), new List<Images>());
-            var starts = StartsOf(new(wanted, figure.Name, states, PointsOf(figure, bundles)), places, bundles, writer.LeaveOut, images);
-            if (settings.Contains($"{wanted}_ThemeSpaceStartEffect")) starts.AddRange(AsSpaceOpens(wanted, states, places, bundles));
-            BeginAll(called, starts, images, state => clips.Where(name => name.EndsWith($"_Ani_{state}")));
-            if (cat != null)
+            var drives = fights.Where(f => forms.Any(form => form.Wanted == f.Key)).SelectMany(f => f.Value).Select(s => s.State).ToHashSet();
+            foreach (var form in forms.Where(form => fights.ContainsKey(form.Wanted)))
             {
+                var states = fights[form.Wanted].Select(s => s.State).ToHashSet();
+                var images = new List<Images>();
+                var points = PointsOf(form.Figure, bundles);
+                var starts = StartsOf(new(wanted, forms[0].Figure.Name, states, points) { Others = drives }, places, bundles, writer.LeaveOut, images);
+                if (settings.Contains($"{wanted}_ThemeSpaceStartEffect")) starts.AddRange(AsSpaceOpens(wanted, states, places, bundles));
+                starts.AddRange(BorneThrough(wanted, states, points, places, bundles, writer.LeaveOut));
+                var plays = PlaysIn(form.Figure, bundles);
+                BeginAll(form.Called, starts, images, state => plays.TryGetValue(state, out var clip) ? form.Clips.Select(c => c.Name).Where(name => name.EndsWith(clip)) : Array.Empty<string>());
+            }
+            if (forms[0].Cat is { } cat)
+            {
+                var imagesOfCat = new List<Images>();
                 var plays = CalledStates(wanted, cat, bundles);
                 var ofCat = StartsOf(new(CatName, cat.Figure.Name, plays.Keys.ToHashSet(), PointsOf(cat.Figure, bundles), true), places, bundles, writer.LeaveOut, imagesOfCat);
                 BeginAll(CatName, ofCat, imagesOfCat, state => plays.TryGetValue(state, out var clip) ? new[] { clip } : Array.Empty<string>());
             }
+            foreach (var (what, why) in alsoLeftOut.GetValueOrDefault(wanted, new())) writer.LeaveOut(what, why);
             foreach (var (setting, what, why) in settingsLeftOut)
                 if (settings.Contains($"{wanted}_{setting}")) writer.LeaveOut(what, why);
             var path = Path.ChangeExtension(character, ".effects");

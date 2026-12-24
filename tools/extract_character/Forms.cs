@@ -2,7 +2,7 @@
 // of her own, and shares nothing with the character but the outfits' names. So each is taken as a character is, into a file laid out as theirs: NAME.FORM.form, and her outfits beside
 // it: NAME.FORM.OUTFIT.outfit.
 //
-// What of her is there in the menus alone, such as a weapon, is seen in the clips there that show it.
+// What of her is there in the menus and in fights and not in town, such as a weapon, is seen in the clips that show it.
 //
 // Where the game has a clip in which one form leaves while the other comes, on the spot, they change by that. It moves both in the character's own figure, so each has her part of it in
 // her own file, under the same name.
@@ -69,9 +69,9 @@ static partial class ExtractCharacter
 
     // What a form has in the menus and not in town, such as her weapon, the game leaves on in the menus all the time, and has it under the floor in those clips in which it is not to be
     // seen. Here it is seen in the others alone: so its bones are built without size, are as large as in the game in those clips, and are left alone by all the rest, where they
-    // would only make each passage longer. In the clips of a fight it is not seen yet (#38). Sunbringer's own lance waits for that as a whole: it stays hidden, as it was.
+    // would only make each passage longer. In the clips of a fight it is seen wherever they have it above the floor. Sunbringer's own lance is seen in a fight alone, as Sunna's weapons are.
     // Gives the numbers of the clips that show it. An outfit's clip that does not, where the default outfit's does, has to say so: it has from that one what it is silent about.
-    static List<int> ShowInMenusAlone(Figure figure, List<Clip> clips, List<int> inDefault)
+    static List<int> ShowAtTimes(Figure figure, List<Clip> clips, List<int> inDefault, bool fights)
     {
         if (figure.InMenusAlone.Count == 0) return new();
         var needed = new HashSet<Transform>();
@@ -82,7 +82,7 @@ static partial class ExtractCharacter
         if (figure.InMenusAlone.Any(part => !part.Joints.All(joint => own.Contains(figure.Bones.IndexOf(joint))))) throw Wrong("something that is always seen hangs on what she has in the menus alone");
         var parents = ParentsOf(figure.Bones);
         var look = figure.InMenusAlone.SelectMany(x => x.Joints).Select(joint => figure.Bones.IndexOf(joint)).Distinct().ToArray();
-        var seen = Enumerable.Range(0, clips.Count).Where(c => clips[c].Group == "In menus" && clips[c].Frames > 0 && PlacesIn(clips[c], figure.Bones, parents, look).Any(pose => pose.Any(at => at.Y > 0))).ToList();
+        var seen = Enumerable.Range(0, clips.Count).Where(c => (clips[c].Group == "In menus" || fights && clips[c].Fights) && clips[c].Frames > 0 && PlacesIn(clips[c], figure.Bones, parents, look).Any(pose => pose.Any(at => at.Y > 0))).ToList();
         foreach (int c in seen)
             clips[c].Tracks.AddRange(first.Where(i => !clips[c].Tracks.Any(t => (t.Moves, t.Target) == (2, i))).Select(i => new Track(2, i, 3, new[] { 1f, 1, 1 })).ToList());
         foreach (int i in first) figure.Bones[i].m_LocalScale = Vector3.Zero;
@@ -93,7 +93,7 @@ static partial class ExtractCharacter
             if (inDefault.Contains(c)) clips[c].Tracks.AddRange(own.Order().SelectMany(i => new[] { (0, 3), (1, 4), (2, 3) }.Select(x => AtRest(new Track(x.Item1, i, x.Item2, null), figure))));
         }
         foreach (var part in figure.InMenusAlone) part.Shown = true;
-        Console.WriteLine($"  seen in some clips of the menus alone: {string.Join(", ", figure.InMenusAlone.Select(x => x.Name))}, in {string.Join(", ", seen.Select(c => clips[c].Rest))}");
+        Console.WriteLine($"  seen in some clips of the menus and of fights alone: {string.Join(", ", figure.InMenusAlone.Select(x => x.Name))}, in {string.Join(", ", seen.Select(c => clips[c].Rest))}");
         return seen;
     }
 }

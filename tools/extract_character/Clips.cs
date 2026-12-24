@@ -92,6 +92,13 @@ static partial class ExtractCharacter
         return what + (which == "" ? "" : $", {which}") + (side == "" ? "" : side == "_L" ? ", left" : ", right");
     }
 
+    // The game itself has a few clips under a name that was mistyped, and its controllers play them so: what each would be called.
+    static readonly Dictionary<string, string> mistyped = new()
+    {
+        ["le_Size02_Lindverne_Ani_Attack_Normal_03k_Normal_03"] = "Avatar_Female_Size02_Lindverne_Ani_Attack_Normal_03",
+        ["le_Size02_Lindverne_Ani_Attack_Normal_03k_Normal_03_End"] = "Avatar_Female_Size02_Lindverne_Ani_Attack_Normal_03_End",
+    };
+
     // ---- What is in them ----
 
     // All numbers of a clip, frame after frame. The game packs most by ACL; the small ones lie there as curves, and what does not change once.
@@ -265,13 +272,14 @@ static partial class ExtractCharacter
         var hers = changes.Where(c => character != null && (c.From == wanted || c.To == wanted)).Select(c => c.Clip).ToList();
         var changing = hers.Count == 0 ? "" : $"|{Regex.Escape(character)}(?=_Ani_(?:{string.Join('|', hers)})$)";
         var mine = new Regex($"^(?:{Regex.Escape(figure)}{changing})_(?:(?<of>[A-Za-z0-9_]+?)_)?(?<kind>Ani|Cam)_(?<rest>{only})$");
-        var names = index.Keys.Where(k => k.Kind == "AnimationClip").Select(k => mine.Match(k.Name)).Where(m => m.Success).OrderBy(m => m.Value, StringComparer.Ordinal).ToList();
+        var names = index.Keys.Where(k => k.Kind == "AnimationClip").Select(k => mine.Match(mistyped.GetValueOrDefault(k.Name, k.Name))).Where(m => m.Success).OrderBy(m => m.Value, StringComparer.Ordinal).ToList();
+        var inGame = mistyped.ToDictionary(m => m.Value, m => m.Key);
         var restsOf = names.Where(m => m.Groups["kind"].Value == "Ani").ToLookup(m => m.Groups["of"].Value, m => m.Groups["rest"].Value);
         var played = new Lazy<HashSet<string>>(() => ControllersOf(figure, bundles, index).SelectMany(c => c.m_AnimationClips.Select(clip => bundles.Follow<AnimationClip>(c, clip)?.m_Name)).ToHashSet());
         var all = new List<Clip>();
         foreach (var m in names)
         {
-            var (name, of, rest) = (m.Value, m.Groups["of"].Value, m.Groups["rest"].Value);
+            var (name, of, rest) = (inGame.GetValueOrDefault(m.Value, m.Value), m.Groups["of"].Value, m.Groups["rest"].Value);
             var read = new List<(string Bundle, Clip Clip)>();
             if (m.Groups["kind"].Value == "Cam")
                 read.Add(("", new Clip { Name = name, Rest = rest, Group = "Camera", Order = 1000, Why = "It moves the game's camera, and nobody on the stage." }));

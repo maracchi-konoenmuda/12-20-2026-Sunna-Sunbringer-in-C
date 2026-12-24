@@ -38,10 +38,12 @@ static partial class ExtractCharacter
             try
             {
                 var figure = ReadFigure(defaults.Name + name, defaults.Name, bundles, index);
+                figure.Of = defaults.Of;
+                if (armed != null) figure.InFight = defaults.InFight;
                 foreach (var part in figure.Parts) part.IsCat = defaults.Parts.Any(p => p.IsCat && p.Name == part.Name);
                 var own = WornIn(clips, figure, defaults, name, bundles, index);
                 SayWhatIsDrawn(figure, own, zones);
-                if (armed != null) ShowInMenusAlone(figure, own, armed);
+                if (armed != null) ShowAtTimes(figure, own, armed, fights.ContainsKey(wanted));
                 all.Add(OutfitOf(words, figure, defaults, clips, own, wanted, called, checksum, bundles));
             }
             catch (InvalidDataException e) when (!File.Exists(OutfitPath(path, words)))

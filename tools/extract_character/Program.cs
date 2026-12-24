@@ -25,7 +25,7 @@ using Newtonsoft.Json.Linq;
 
 static partial class ExtractCharacter
 {
-    const uint Version = 20;
+    const uint Version = 21;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 
@@ -545,7 +545,8 @@ static partial class ExtractCharacter
     {
         public string Name;       // without "_UI"
         public Transform Top;
-        public Animator InTown, InFight;  // the same in town and in a fight; null if there is none
+        public Animator InTown, InFight;  // the same in town and in a fight, where a form is in the character's own; null if there is none
+        public (string Wanted, string Called) Of;  // the character whose form it is, or itself
         public IEnumerable<Transform> AllInTown;  // all copies of it, and then of the default outfit's, read as they are asked for
         public List<Part> Parts = new();
         public List<string> Others = new();  // the models of whoever else is in it
@@ -633,14 +634,14 @@ static partial class ExtractCharacter
         foreach (var bone in bones) WriteBone(w, bone, bones.IndexOf(Parent(bone)));
         foreach (var texture in textures.Where((_, i) => !(defaults?.TextureOf[i] >= 0))) WriteTexture(w, texture);
         foreach (var stuff in stuffs) WriteStuff(w, stuff, textures);
-        bool fights = attacks.ContainsKey(wanted) || called == CatName;  // by keys, or beside who does. Who does not yet is in the clips of a fight as in any other: without a weapon (#38)
+        bool isInFights = fights.ContainsKey(wanted) || called == CatName;  // by keys, or beside who does. Who does not is in the clips of a fight as in any other: without a weapon
         foreach (var part in parts)
         {
-            WritePart(w, part, heads, bones, stuffs, fights);
-            Console.WriteLine($"  {(part.ShadesFace ? "shade " : part.Shown ? "shown " : part.IsCat ? "cat   " : fights && OnlyInFight(part) ? "fight " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
+            WritePart(w, part, heads, bones, stuffs, isInFights);
+            Console.WriteLine($"  {(part.ShadesFace ? "shade " : part.Shown ? "shown " : part.IsCat ? "cat   " : isInFights && OnlyInFight(part) ? "fight " : "hidden")} {part.Name}: {part.Mesh.m_VertexCount} vertices, {part.Mesh.m_Indices.Count / 3} triangles");
         }
         foreach (var shape in shapes) WriteShape(w, shape);
-        for (int i = 0; i < clips.Count; i++) WriteClip(w, clips[i], clips, defaults == null ? clips[i].Tracks : OwnTracks(clips[i], i, defaults), fights);
+        for (int i = 0; i < clips.Count; i++) WriteClip(w, clips[i], clips, defaults == null ? clips[i].Tracks : OwnTracks(clips[i], i, defaults), isInFights);
         w.Write(cloths.ToArray());
         WriteGaze(w, bundles, figure.Top, figure.AllInTown, bones);
         WriteDriving(w, wanted, clips, bones, bundles, figure);
@@ -651,31 +652,34 @@ static partial class ExtractCharacter
     static void SayWhatIsIn(string whose, Figure figure, List<Clip> clips, string path) =>
         Console.WriteLine($"{whose}: {figure.Bones.Count} bones, {figure.Parts.Count} parts, {figure.Textures.Count} textures, {figure.Shapes.Count} shapes, {clips.Count} clips, {new FileInfo(path).Length / 1e6:F0} MB in {path}");
 
-    static (Figure Figure, List<string> Clips, Cat Cat) Extract(string wanted, string called, string path, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
+    static List<Taken> Extract(string wanted, string called, string path, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index)
     {
         var own = Take(FigureOf(wanted, index), wanted, called, path, bundles, index);
-        foreach (var one in FormsOf(own, bundles, index).Prepend(own))
+        var all = FormsOf(own, bundles, index).Prepend(own).ToList();
+        foreach (var one in all)
         {
             Replace(one.Path, one.Body);
             SayWhatIsIn(one.Called, one.Figure, one.Clips, one.Path);
             WriteOutfits(one.Outfits, one.Path);
             one.Cat?.Write(one.Path);
         }
-        return (own.Figure, own.Clips.Select(c => c.Name).ToList(), own.Cat);
+        return all;
     }
 
     // All that is to be written of the character with that default figure, or of a form of somebody.
     static Taken Take(string name, string wanted, string called, string path, Bundles bundles, Dictionary<(string Kind, string Name), List<string>> index, Taken of = null)
     {
         var figure = ReadFigure(name, name, bundles, index);
+        figure.Of = of == null ? (wanted, called) : (of.Wanted, of.Called);
+        if (of != null) figure.InFight = of.Figure.InFight;
         var clips = FindClips(bundles, index, figure.Name, figure.Movable, of?.Figure.Name, wanted);
         SayWhoComes(clips, figure, wanted, of);
         AddBorrowed(clips, wanted, figure, bundles, index);
         foreach (var clip in clips.Where(c => c.From.Count == 0 && c.Made != null)) clip.Tracks = clip.Made(clip.Tracks, figure, clips);
-        var armed = of == null ? null : ShowInMenusAlone(figure, clips, new());
+        var armed = of == null ? null : ShowAtTimes(figure, clips, new(), fights.ContainsKey(wanted));
         foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
         var cat = CatOf(wanted, figure, clips, bundles, index);
-        var zones = ZonesOf(wanted, figure, bundles);
+        var zones = ZonesOf(figure, (of?.Figure ?? figure).Name, bundles);
         SayWhatIsDrawn(figure, clips, zones);
         AddShots(figure, clips, ShotsOf(wanted, figure, bundles, index));
         byte[] body;
@@ -714,8 +718,8 @@ static partial class ExtractCharacter
                 PrintController(given[0], given[2], bundles, index);
                 return 0;
             }
-            var (figure, clips, cat) = Extract(given[0], given[1], given[2], bundles, index);
-            return ExtractEffects(given[0], given[1], given[2], figure, clips, cat, bundles) | ExtractStage(given[0], given[1], given[2], bundles, index);
+            var forms = Extract(given[0], given[1], given[2], bundles, index);
+            return ExtractEffects(given[0], given[1], given[2], forms, bundles) | ExtractStage(given[0], given[1], given[2], bundles, index);
         }
         catch (Exception e)
         {
