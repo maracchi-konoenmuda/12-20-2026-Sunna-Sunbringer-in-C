@@ -11,28 +11,48 @@ from test_sunbringer_fighting import FORMS, SunbringerFilms, are_here
 S, L, C = "Sunbringer", "Lindverne", "Campus Lead"
 HELD, HELD_END, RUSH = "P2_Attack_Normal_Enhance", "P2_Attack_Normal_Enhance_End", "P2_Attack_Rush_01"
 KEPT_DOWN = 15  # frames: a key that is down for so long is held (kHolds in src/driving.c)
-# At which frames of each state the game's table has effects begin.
+# What the game's table has begin in each state, by the names of the effects without "Eff_Sunbringer_", and at which frame.
 BEGIN = {
-    HELD: {7, 8, 13, 16, 22, 25, 26, 39, 46, 47, 101}, "P2_Attack_Normal_04": {8, 17, 38, 39, 47}, "Attack_AssaultAid": {5, 7, 19, 27, 28, 35, 42, 45, 48, 50}, "Attack_AssaultAid_Explode": {0},
-    "P2_Attack_AssaultAid": {9, 15, 16, 25, 29, 36, 41, 47, 49, 52, 56, 60, 85}}
+    HELD: {"P2_Attack_Normal_Enhance_21_Dust": 7, "P2_Attack_Normal_Enhance_03_Glitch": 8, "P2_Attack_Normal_Enhance_05_Fire": 13, "P2_Attack_Normal_Enhance_15_Trail": 16,
+        "P2_Attack_Normal_Enhance_01_Trail": 22, "P2_Attack_Normal_Enhance_19_Decal": 22, "P2_Attack_Normal_Enhance_20_Dust": 25, "P2_Attack_Normal_Enhance_12_Lightning": 26,
+        "P2_Attack_Normal_Enhance_14_Dust": 39, "P2_Attack_Normal_Enhance_13_Trail": 39, "P2_Attack_Normal_Enhance_09_Fire": 39, "P2_Attack_Normal_Enhance_22_Light": 46,
+        "P2_Attack_Normal_Enhance_06_Brust": 47, "P2_Attack_Normal_04_27_X-Weapon": 101},
+    "P2_Attack_Normal_04": {"P2_Attack_Normal_04_11_X-Weapon": 3, "P2_Attack_Normal_04_29_Fire": 8, "P2_Attack_Normal_04_12_Trail": 17, "P2_Attack_Normal_04_27_Trail": 38,
+        "P2_Attack_Normal_04_01_Hit": 39, "P2_Attack_Normal_04_21_Fire": 39, "P2_Attack_Normal_04_25_Brust": 47, "P2_Attack_Normal_04_31_Light": 47,
+        "P2_Attack_Normal_04_27_X-Weapon": 105},
+    "Attack_AssaultAid": {"Attack_AssaultAid_06_Trail": 5, "Attack_AssaultAid_24_Trail": 7, "Attack_AssaultAid_07_Trail": 19, "Attack_AssaultAid_25_Trail": 19,
+        "Attack_AssaultAid_08_Trail": 27, "Attack_AssaultAid_26_Trail": 28, "Attack_AssaultAid_23_Aura": 35, "Attack_AssaultAid_22_Dust": 42, "Attack_AssaultAid_09_Trail": 45,
+        "Attack_AssaultAid_11_Weapon": 48, "Attack_AssaultAid_12_Dust": 50},
+    "Attack_AssaultAid_Explode": {"Attack_AssaultAid_10_Dust": 0},
+    "P2_Attack_AssaultAid": {"P2_Attack_AssaultAid_18_Trail": 9, "P2_Attack_AssaultAid_13_Trail": 9, "P2_Attack_AssaultAid_19_Trail": 15, "P2_Attack_AssaultAid_14_Trail": 16,
+        "P2_Attack_AssaultAid_07_Decal": 25, "P2_Attack_AssaultAid_15_Trail": 25, "P2_Attack_AssaultAid_08_Flash": 29, "P2_Attack_AssaultAid_20_Trail": 36,
+        "P2_Attack_AssaultAid_21_Trail": 41, "P2_Attack_AssaultAid_22_Trail": 47, "P2_Attack_AssaultAid_09_Flash": 49, "P2_Attack_AssaultAid_23_Trail": 52,
+        "P2_Attack_AssaultAid_24_Trail": 56, "P2_Attack_AssaultAid_25_Weapon": 60, "P2_Attack_AssaultAid_17_Trail": 85, "P2_Attack_AssaultAid_26_Dust": 85}}
+# Of these what is left out, and why: with that reason it has to stand in the report.
+NO_PART, EMPTY = "Nothing of it can be shown here", "Nothing in it that could be seen is switched on in the game's files either"
+NOT_HERE = {"P2_Attack_Normal_04_11_X-Weapon": NO_PART, "P2_Attack_Normal_04_27_X-Weapon": NO_PART, "P2_Attack_Normal_04_31_Light": EMPTY, "P2_Attack_Normal_Enhance_22_Light": EMPTY}
 PARRIED = {"press 8\n": [("P3_Parry_L", 26), ("P3_Parry_L_End", 14)], "hold X\nwait 0.02\npress 8\nwait 0.05\nlet go X\n": [("P3_Parry_H", 40)]}
 
 
 @are_here
 class SunbringerFurtherMoves(SunbringerFilms):
     def begun(self, run):
-        """At which frames of that state effects began in it, on whoever they are."""
+        """Which effects began in that state, on whoever they are, and at which of its frames."""
         since = float(re.search(r"since (\S+) s", run[0]["state"])[1])
-        return {round((one["began"] - since) * 60) for report in run for one in self.effects_of(report).values() if one["began"] >= since - 0.0005}
+        return {(one["called"].removeprefix("Eff_Sunbringer_"), round((one["began"] - since) * 60)) for report in run for one in self.effects_of(report).values() if one["began"] >= since - 0.0005}
 
     def assert_begun(self, film):
+        """Each effect of the game's table but those that are left out, by its name, and none besides. What begins just as the state ends is of the next one."""
         for run in self.runs(film):
             state, last = self.state(run[0]), self.frame(run[-1])
             if state in BEGIN:
-                named = [says for name, says in run[0].items() if name.startswith("left out")]
-                missing = {frame for frame in BEGIN[state] if frame < last - 1} - self.begun(run)
-                self.assertLessEqual(len(missing), sum(state in says and "Nothing" in says for says in named), (state, missing))
-                self.assertLessEqual(self.begun(run), BEGIN[state] | {round(last), round(last) + 1}, state)
+                self.assertEqual({one for one in self.begun(run) if one[1] < last - 1}, {(name, frame) for name, frame in BEGIN[state].items() if name not in NOT_HERE and frame < last - 1}, state)
+                left_out = [says for name, says in run[0].items() if name.startswith("left out")]
+                for name in BEGIN[state].keys() & NOT_HERE.keys():
+                    self.assertTrue(any(says.startswith(f"Eff_Sunbringer_{name}: {NOT_HERE[name]}") for says in left_out), (state, name))
+
+    def has_lance(self, report):
+        return "Sunbringer_Weapon" in report["shown parts"].split(", ")
 
     def who(self, film):
         return [who for who, _ in itertools.groupby(report["character"] for report in film)]

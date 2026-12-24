@@ -8,7 +8,7 @@ from test_sunbringer_fighting import FORMS, OUTFITS, SunbringerFilms, are_here
 
 # From which frame of a state on the flag is seen, and until which if not to its end. A state that is not here never shows it.
 SEEN = {
-    "P2_Idle": (0, None), "P2_Attack_Normal_01_End": (93, None), "P2_Attack_Normal_02_End": (77, None), "P2_Attack_Normal_03_End": (42, None), "P2_Attack_Normal_04_End": (119, None),
+    "P2_Idle": (0, None), "P2_Attack_Normal_01_End": (93, None), "P2_Attack_Normal_02_End": (77, None), "P2_Attack_Normal_03_End": (42, None), "P2_Attack_Normal_04_End": (119, None), "P2_Attack_Normal_Enhance_End": (119, None),
     "P2_Attack_Rush_01_End": (42, None), "P2_Attack_Counter_01_End": (59, None), "Attack_P1_SwitchTo_P2_01_End": (83, None), "Attack_P1_SwitchTo_P2_02_End": (50, None), "P1_SwitchTo_P2": (132, None),
     "SwitchIn_Attack": (58, 146), "SwitchIn_Attack_End": (57, None), "SwitchIn_Attack_Ex_End": (120, None), "P2_Walk_Start_End": (65, None), "P2_Walk_End": (84, None), "P2_Run_End": (184, None),
     "P2_Evade_Front_01": (112, None), "P2_Evade_Back_01": (175, None), "Dash_Loop_Start": (36, None), "Dash_Loop": (0, None), "Dash_Attack_01": (173, None)}
@@ -57,7 +57,7 @@ class SunbringerFlag(SunbringerFilms):
         """In both outfits. As she attacks it is gone, and it comes back while the attack settles."""
         for outfit, wear in OUTFITS.items():
             for keys, seconds, states in (
-                    ("", 0.2, {"P2_Idle"}), ("press F\n", 5.5, {"P2_Idle", "P2_Attack_Normal_01_End"}), ("press 8\n", 5.5, {"P2_Attack_Counter_01_End"}),
+                    ("", 0.2, {"P2_Idle"}), ("press F\n", 5.5, {"P2_Idle", "P2_Attack_Normal_01_End"}), ("press 8\n", 5.5, {"P2_Attack_Counter_01_End"}), ("hold F\n", 5.5, {"P2_Attack_Normal_Enhance_End"}),
                     ("press M\n", 5, {"SwitchIn_Attack", "SwitchIn_Attack_End"}), ("press Q\n", 11, {"SwitchIn_Attack_Ex_End"}),
                     ("hold W\nhold X\n", 3, {"Dash_Loop_Start", "Dash_Loop"}), ("press F\nwait 6\nhold W\nwait 1\nlet go W\n", 4, {"P2_Run_End"}), ("press X\n", 4, {"P2_Evade_Back_01"}),
                     (f"{FORMS['Lindverne']}press E\n", 4.2, {"P1_SwitchTo_P2"}), (f"{FORMS['Lindverne']}press Z\n", 5, {"Attack_P1_SwitchTo_P2_01_End"}),
