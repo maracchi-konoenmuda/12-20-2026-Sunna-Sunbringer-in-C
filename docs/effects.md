@@ -91,25 +91,38 @@ Of the effects of her attacks and evades and of the cat's, this is left out:
 | Specks of one or two centimetres where the cat lands, in the special and the second EX special attack, and in the last blow of her ultimate and her chain attack | Other particles bear them as they fly, or carry each along by a share of its own. Nothing here does |
 | Five of the game's scripts on some of the effects: `MonoEffectPluginHitWallScratch`, `MonoEffectPluginDither`, `MonoEffectPluginTransform`, `MonoEffectSelfAttachPoint`, `MonoEffectExtensionData` | What they do there is not known |
 
-Of Sunbringer's and her forms' effects this is left out too. The tool and a script's report name every one with its reason, 294 in all:
+Of Sunbringer's and her forms' effects this is left out too. The tool and a script's report name every one with its reason, 839 in all, of 340 effects with 3712 parts:
 
 | What | Why |
 |---|---|
-| Nine effects of which nothing can be shown: the bright copy of the lance that swings with it (four times), and four of dust or smoke and one of light | Each part of them is of a kind that stands below |
-| Cracks in the floor, in most of the blows | The game's program for them needs its whole lit scene |
-| Lamps | They would light her and the floor, which our light does not take in |
-| Splinters of stone and other solid things | They are drawn by a program for things of the scene, which is not known here |
-| 35 parts of particles that are born on a ring or in one of two other shapes | These shapes are not known here |
-| About 25 parts that are slowed or pushed in another way, and 13 that other particles bear as they fly | Not known here |
-| What six clips change of a material, and not of a node | Not known here |
+| 18 effects of which nothing can be shown, among them the bright copies of the lance that swing with it (`X-Weapon`) | Each part of them is of a kind that stands below, or a trail of which nothing says how long it stays |
+| 35 more, most of them of the two ultimates | They are empty in the game's files too: nothing in them is switched on |
+| Lamps, in 76 effects | They would light her and the floor, which our light does not take in |
+| 39 cracks in the floor, in most of the blows | The game's program for them needs its whole lit scene |
+| 31 parts such as splinters of stone, 60 blocks and walls of the space that opens in the ultimates (54 of them in Lindverne's), and 3 others | They are drawn by programs for things of the scene (`Lit_PropFXSimplify`, `Particles_SunbringerBoxPBR`, `Lit_PropFX`, `VFX_StencilMask`, `Particles_FxMaskForScreenLight`) |
+| 16 parts as Lindverne's ultimate begins | They mirror a picture of all that is around them, and there is none |
+| 80 parts of particles that are born on a ring or in one of four other shapes | These shapes (10, 17, 15, 6 and 16) are not known here |
+| 51 parts that are slowed or pushed in another way, 12 that a force pushes further than a few centimetres, and 14 that are blown about in another way | Not known here |
+| 20 that other particles bear as they fly, or that bear others | Not known here |
+| 32 parts that are flipped, drawn in another order, trails of another kind, a ribbon of another kind, or turn both ways | Not known here |
+| 9 parts that bend the picture by themselves | Not known here |
+| 6 parts in Lindverne's ultimate | Their mesh is not in the game's files |
+| What 35 clips change of a material, and not of a node | Not known here |
+| 7 beginnings, such as one of Campus Lead's trails as she helps | They are at a place, of a size or on a condition that is not known here |
+| A blur of the picture outwards, in 16 effects | Its values were not found |
+| Effects in clips that no key plays | They come with a key |
 | After-images in a colour of their own as she evades and lunges | They are drawn by a material that is not known here |
 | A glowing rim or outline on her and the weapon, and a glowing cloth on the lance as she rests | A figure has no such material here |
-| Other colours of the picture in her fourth attack, and a blur outwards in the dash | The shot alone changes the picture |
+| Other colours of the picture in her fourth attack and in both ultimates | The shot has only the camera, the dark behind her and the effects |
 | Smoke that a trail leaves as it is taken away early | Here it only ends |
+
+Three clips of the game, `Attack_ExSp_02_Sw_CY_01` to `_03`, cannot be read by the tool. No state of hers plays them: they are in three small controllers of effects, so nothing of her is missing for it.
 
 ## What differs from the game
 
 - Eight parts of Sunbringer's dust are there in full at once in the game. Here they come little by little.
+- Four parts of the two ultimates go with the camera, and their particles stay behind where that was. Here they go with it.
+- 34 parts of her effects are pushed aside a little by a force in the game, by less than 5 cm. Here they are not.
 
 - How much light spreads, and from which brightness on, is set by eye beside footage (`kSpreadsFrom`, `kSpreadsMuch`, `kWider`). The curve that holds it back is the game's.
 - The game draws some materials at half the size of the picture. Here all are as sharp as she is.
@@ -119,7 +132,7 @@ Of Sunbringer's and her forms' effects this is left out too. The tool and a scri
 - In the second EX special attack a wind blows about her in the game. What it moves is not known.
 - The rings of that attack begin at the same frame each time. In the game they also begin earlier if she is made to leave the attack from frame 25 on, and are smaller if the space of the attack before is still open.
 - Twelve large pictures that the game has unpacked are written at half their size, or the file would have 609 MB. At 3840 x 2160 the edges of the largest writing are a little softer for it, if one looks for it.
-- Some of the smoke behind her as the ultimate begins, and 64 parts of Sunbringer's effects, are mirrored by lot in the game. Here none is.
+- Some of the smoke behind her as the ultimate begins, and 196 parts of Sunbringer's effects, are mirrored by lot in the game. Here none is.
 - A few sparks of the first EX special attack are pushed aside by less than 5 cm in the game. Here they are not.
 - The grid through which after-images and the cat fade is seen as such in a picture that stands still. How far the game smooths it is not known.
 - Her after-images lie over her where they are nearer to the camera than she is. Whether the game keeps them behind her there is not known.

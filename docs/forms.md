@@ -31,6 +31,8 @@ alone, and F5 goes on as without it. A form that cannot be used is passed over.
 The outfit of the same name stays on, if she has it; the expression and the gaze stay too, if she has them. Which form was there is remembered, with the outfit.
 Looked back at, everything is as it was then: the form, whoever was leaving, the camera's view of them, the buttons and the list.
 
+In a fight an attack or a held evade can bring another form too, and then both can be seen at once: `docs/fighting.md`.
+
 ### By the game's own clip
 
 The menus have two clips in which one leaves while the other comes, on the spot: `UI_EtoS2` brings Lindverne, `UI_S2toD` brings Sunbringer. Both figures have both clips. Whoever is not there is under the
