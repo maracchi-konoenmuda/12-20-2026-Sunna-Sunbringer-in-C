@@ -159,6 +159,22 @@ _Avoid_: Dodge
 What Sunbringer alone goes on with out of an evade forwards whose key is held: faster than a sprint, for as long as she is driven.
 _Avoid_: Sprint, evade
 
+**Held attack**:
+The attack of Sunbringer's that comes out of an attack of any of her forms while the key to attack is kept down.
+_Avoid_: Charged attack, enhanced attack, Gathering Blades
+
+**Parry**:
+How Campus Lead meets a blow, a light or a heavy one. There are no enemies, so a key stands for the blow.
+_Avoid_: Block, guard, counter
+
+**Assist follow-up**:
+The attack with which Lindverne or Sunbringer comes in after a parry, in Campus Lead's place.
+_Avoid_: Assault aid, partner, tag
+
+**Flag**:
+The cloth of light on Sunbringer's lance, there as she rests, in the dash and as her attacks settle.
+_Avoid_: Banner, weapon effect, cape
+
 **Marks**:
 Dots, stars and hearts that lie still on the ground while a character is driven, so that they are seen to get somewhere.
 _Avoid_: Grid, markers
