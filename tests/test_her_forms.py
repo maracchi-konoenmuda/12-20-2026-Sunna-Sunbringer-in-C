@@ -95,6 +95,8 @@ class CampusLead(InHerRoom):
     ARMED = {"Default": {"Gacha_Start", "Gacha_Loop", "Gacha_Loop_02", "UI_CharSel_Loop_02", "UI_CharSel_Loop_03", "UI_MainPage_01"}}
     ARMED["Moonlit"] = ARMED["Default"] - {"UI_MainPage_01"}
 
+    OF_MOONLIT = {"Default": (), "Moonlit": ("S3CH04_CampusPlayPose", "S3CH04_CampusRunPose")}  # two poses that only this outfit has
+
     def test_they_go_round_by_their_size_and_with_shift_the_other_way(self):
         for outfit, wear in (("Default", ""), ("Moonlit", "press V\n")):
             for keys, order in (("press F5\n", self.ROUND), (self.BACK, [*self.ROUND[1::-1], self.ROUND[2]])):
@@ -145,7 +147,7 @@ class CampusLead(InHerRoom):
                     self.assertGreater(math.dist(low, high), 0.8, name)
                     self.assertLess(math.dist([(a + b) / 2 for a, b in zip(low, high)], of_the_body(report, "Pelvis")), 1.5, name)
             self.assertEqual(armed, self.ARMED[outfit], outfit)
-            self.assertEqual(away, {"SwitchIn_Attack_Ex_Start01", "QuestStart", "S3CH04_CampusArguePose"}, outfit)  # they say nothing of it, and no key plays them
+            self.assertEqual(away, {"SwitchIn_Attack_Ex_Start01", "QuestStart", "S3CH04_CampusArguePose", *self.OF_MOONLIT[outfit]}, outfit)  # they say nothing of it, and no key plays them
 
     @unittest.skipUnless((OWN / "Sunna.character").exists(), "there is no game data of Sunna here, whose dance it is")
     def test_she_dances_sunnas_dance_on_key_1_as_sunna_does(self):

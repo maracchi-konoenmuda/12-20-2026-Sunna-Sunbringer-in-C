@@ -138,7 +138,8 @@ class HerOutfits(HiddenRun):
     LOOPS = [f"Galgame_{mood}_Loop" for mood in ("Think", "Surprise", "Sad")] + [f"MainCity_Pose0{pose}_Loop" for pose in (1, 4, 5)]
     CUT_SHORT = 1.6, 0.1  # when to let go as she runs, and how soon to turn her back, for a mixing to be cut short
     MOOD = "press 7\n"  # one that takes as long in all outfits
-    FIGHTS = True  # by keys
+    FIGHTS = SPECIALS = True  # by keys, and with special attacks
+    FIGHT_LASTS = 0.25, 0.6, 0.6, 0.8, 2.5, 4, 0.5, 0.4  # seconds after each key: her four attacks, an end, standing, an evade and the attack out of it
     CLIPS, PARTS, BONES = 150, 6, 150  # she has more of each: of clips, parts that are seen, and bones that both outfits have and that do not swing in a clip
     KEYED_ANYWAY = {"else": ()}  # what only an outfit has, and the default one's clips have keys for all the same: in all but those named
     ALIKE = STRINGS_ALIKE = 0.0005  # metres that anything may be off that has hung on her all along or not, and a string at her chest
@@ -357,13 +358,13 @@ class HerOutfits(HiddenRun):
     def test_she_fights_by_the_clips_that_the_outfit_has_of_its_own(self):
         """In each of her four attacks, in the end of the last and as she stands in a fight; as she evades back, and in the attack out of it."""
         if not self.FIGHTS:
-            self.skipTest(f"{self.WHO} fights by no key yet (#38)")
-        self.goes_by_its_own_clips(["press F\nwait 0.25\n", "press F\nwait 0.6\n", "press F\nwait 0.6\n", "press F\nwait 0.8\n", "wait 2.5\n", "wait 4\n",
-                                    "press X\nwait 0.5\n", "press F\nwait 0.4\n"])
+            self.skipTest(f"{self.WHO} has one attack, and no four that follow one another")
+        keys = ["press F\n"] * 4 + ["", "", "press X\n", "press F\n"]
+        self.goes_by_its_own_clips([f"{key}wait {seconds}\n" for key, seconds in zip(keys, self.FIGHT_LASTS, strict=True)])
 
     def test_so_she_does_in_her_special_attacks_and_her_counter_and_as_they_end(self):
-        if not self.FIGHTS:
-            self.skipTest(f"{self.WHO} fights by no key yet (#38)")
+        if not self.SPECIALS:
+            self.skipTest(f"{self.WHO} has no key for them yet (#39)")
         self.goes_by_its_own_clips(["press E\nwait 0.7\n", "wait 1.2\n", "press Z\nwait 0.9\n", "wait 1.5\n", "press K\nwait 1\n", "wait 2\n", "press 8\nwait 0.6\n", "wait 2.5\n"])
 
     def goes_by_its_own_clips(self, ways):
@@ -406,9 +407,11 @@ class HerOutfits(HiddenRun):
         for shape, (share,) in self.places(changed, "shape ").items():
             self.assertAlmostEqual(share, *face[shape], delta=0.0005, msg=shape)
         here, there = places(changed), places(all_along)
+        # In a fight the camera goes up with a leap, by how fast that was from one picture to the next; so it is not at one height in both, and she looks at it.
+        looks = 0.1 * math.dist(*([float(x) for x in one["camera"].split()] for one in (changed, all_along))) if changed["looks at the camera"] == "yes" else 0
         self.assertGreater(len(here), self.COMPARED[0])
         for what, place in here.items():
-            self.assertLess(math.dist(place, there[what]), self.STRINGS_ALIKE if "CheString" in what else self.ALIKE, what)
+            self.assertLess(math.dist(place, there[what]), (self.STRINGS_ALIKE if "CheString" in what else self.ALIKE) + looks, what)
 
     def test_a_change_leaves_all_as_if_the_outfit_had_been_worn_all_along(self):
         """Into each outfit, and out of it into the default one; right after the change, and later. The strap at her chest shows best whether that is so: it can rest on either side of
@@ -509,7 +512,8 @@ class SunbringersOutfits(HerOutfits):
     """All of the above for her. Two clips that go round stand for the dances here, though she has one, which is Sunna's: in the first of them all of her hair swings."""
     WHO = "Sunbringer"
     WORKED_OUT = {dance: f"{those}|_[BLR]_Hair_D_" for dance, those in HerOutfits.BY_ITS_CLOTHES.items()}  # her long hair too: it lies on her clothes, and on a cape in one of them
-    FIGHTS = False
+    SPECIALS = False
+    FIGHT_LASTS = 0.25, 0.6, 0.6, 0.8, 2.5, 4, 0.3, 0.4
     NOT_COMPARED = {"Moonlit": (2, 24, 53, 1221)}  # in the dance 24 of them those of her chest and elbows, and 29 her long hair
     NOT_THERE = {"Moonlit": 104}
     OF_ITS_OWN_PARTS = {"Moonlit": 4}
@@ -532,7 +536,8 @@ class LindvernesOutfits(HerOutfits):
     that has swings in every clip but two still poses, which are made for it."""
     WHO = "Lindverne"
     WORKED_OUT = HerOutfits.BY_ITS_CLOTHES
-    FIGHTS = False
+    SPECIALS = False
+    FIGHT_LASTS = 0.35, 0.5, 0.6, 1.1, 2.7, 5, 0.3, 0.4
     NOT_COMPARED = {"Moonlit": (0, 115, 113, 2317)}  # in the dance two of them what holds her hair, and 24 those of her chest and elbows
     MOOD = "press 3\n"
     CLIPS, PARTS, BONES = 130, 5, 130  # there are 138 clips and six parts; and in her still faces and poses all of her hair swings: 113 bones
@@ -557,7 +562,7 @@ class CampusLeadsOutfits(HerOutfits):
     """All of the above for Sunbringer's other form. She has one dance, which is Sunna's: two clips that go round stand for two here as well. Moonlit has a clip of its own for the main page of the menus, a shorter one, which is played instead of the
     default outfit's, and in which her weapon is not seen."""
     WHO = "Campus-Lead"
-    FIGHTS = False
+    FIGHTS = SPECIALS = False
     NOT_COMPARED = {"Moonlit": (1, 103, 60, 1481)}  # two of them her hairpins in the dance
     MOOD = "press 3\n"
     CLIPS, PARTS, BONES = 115, 5, 110  # there are 122 clips and seven parts; and in her still faces and poses all of her hair and skirt swing: 60 bones
