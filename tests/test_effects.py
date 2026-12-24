@@ -456,9 +456,10 @@ class WornLight(Seen):
         self.assertEqual(self.red("press F\nwait 0.9\n", self.effects(outfit="Other")), (None, None))
 
     def test_looked_back_at_it_is_as_it_was(self):
-        self.after("press F\nwait 0.65\npress Space\n", self.effects(), character=self.wearer())
+        """Once the camera, which goes after her by itself, has caught up with her."""
+        self.after("press F\nwait 0.65\npress Space\nwait 3\n", self.effects(), character=self.wearer())
         live = (self.folder / "seen.png").read_bytes()
-        report, _ = self.after("press F\nwait 0.65\n" + "wait 0.1\n" * 3 + "press Space\n" + "press Comma\n" * 3, self.effects(), character=self.wearer())
+        report, _ = self.after("press F\nwait 0.65\n" + "wait 0.1\n" * 3 + "press Space\n" + "press Comma\n" * 3 + "wait 3\n", self.effects(), character=self.wearer())
         self.assertEqual(report["worn by Somebody"], "flag, shows 0.500")
         self.assertEqual((self.folder / "seen.png").read_bytes(), live)
 

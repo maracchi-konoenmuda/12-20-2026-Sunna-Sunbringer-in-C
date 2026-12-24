@@ -170,6 +170,7 @@ at which she is, which key it answers, and which one waits. Two attacks of the s
 - The assist follow-up is chosen by the key. In the game it is whoever was there before Campus Lead, and she comes in from 4 m behind; here she is there at once where Campus Lead was.
 - The two figures in effects of the second EX special attack are drawn as the forms themselves are, and stand on the ground. In the game they flash in another colour for a moment as they come.
   Out of Sunbringer they are placed by where Lindverne is as the effect begins. Whether they go along with her after that is not known.
+- Picked from the list of all clips, the four clips by which the two others come into that attack show her only for the part that is seen of it there. In the game that belongs to the effect, not to the clip.
 - Sunbringer and Lindverne each have an ultimate. In the game Lindverne's comes first, and Sunbringer's once that has struck an enemy who staggers. Here each form plays her own.
 - The stronger of the first EX special attacks is there out of the states that the game's setting names, and at once. In the game it needs a share of her energy as well.
 - Whoever has dissolved as another form takes over stays away until the attack is over. The game's table lets go of her again some frames later, when her clip moves her no more: there she would hang in the air (`Fades.cs`).

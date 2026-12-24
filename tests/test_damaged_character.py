@@ -260,7 +260,7 @@ class Damaged(HiddenRun):
     def test_a_fight_that_makes_no_sense_is_refused(self):
         """What her first attack is, and what key the last crossing in the file asks for."""
         good = fighter()
-        attack, last_pressed = good.index(made_up.name("Attack_01")), len(good) - 44 + 20
+        attack, last_pressed = good.index(made_up.name("Attack_01")), len(good) - 48 + 20
         for wrong, at, number in (("doing what nobody does", attack + 68, 7), ("standing by what does not go round", attack + 68, 0), ("a state without a name", attack, 0),
                                   ("a key there is not", last_pressed, 256), ("two keys at once", last_pressed, 3)):
             with self.subTest(wrong):
