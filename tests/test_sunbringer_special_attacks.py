@@ -45,7 +45,7 @@ SEEN = {
     "SwitchIn_Attack_Ex_P2_End": {60: {L}}, "P2_Attack_Counter_01": {60: {S}}, "P2_Attack_Counter_01_End": {60: {S}}, "Attack_Counter_01": {60: {L}}, "Attack_Counter_01_End": {60: {L}}}
 # Until which frame of these the game's camera is looked through, from the first on. In all others it is the owner's.
 CAMERA = {"Attack_P1_SwitchTo_P2_02": 105, "SwitchIn_Attack_Ex_Start": 204, "SwitchIn_Attack_Ex": 200, "SwitchIn_Attack_Ex_P2_Start": 180, "SwitchIn_Attack_Ex_P2": 160}
-# At which frames of each state the game's table has effects begin, those among them that are left out here as well. The last ones of Sunbringer's are what a setting has her lance bear from there on.
+# At which frames of each state the game's table has effects begin, on whoever is seen in it: those that are left out here as well (NOT_HERE). The last ones of Sunbringer's are what a setting has her lance bear from there on.
 BEGIN = {
     "P2_SwitchTo_P1": {7, 12, 15, 33, 35}, "P1_SwitchTo_P2": {7, 11, 28, 142}, "Attack_P2_SwitchTo_P1_01": {1, 6, 15, 38, 43, 48, 50, 69, 85},
     "Attack_P2_SwitchTo_P1_02": {0, 10, 12, 58, 59, 75, 77, 79, 95, 96, 107, 109, 112, 119, 128, 134, 136, 149, 150, 152, 157, 203},
@@ -57,6 +57,19 @@ BEGIN = {
     "SwitchIn_Attack_Ex_Start": {0, 3, 35, 41, 51, 64, 68, 75, 77, 79, 131, 150, 157, 164, 170, 187}, "SwitchIn_Attack_Ex": {0, 14, 20, 48, 55, 74, 149, 151, 172, 180},
     "SwitchIn_Attack_Ex_P2_Start": {0, 1, 44, 52, 68, 81, 110, 113, 121},
     "SwitchIn_Attack_Ex_P2": {0, 12, 13, 19, 20, 23, 25, 27, 29, 31, 33, 34, 35, 36, 38, 40, 44, 46, 47, 48, 54, 56, 61, 63, 66, 69, 71, 73, 77, 78, 79, 90, 91, 92, 94, 109, 114, 123, 133, 139}}
+# Of these frames, those at which nothing begins here in the default outfit: all that the game has begin then is left out, and that is why. (At 34 and 35 of the last, Moonlit has some.)
+NO_PART, EMPTY, NOT_KNOWN = "Nothing of it can be shown here", "Nothing in it that could be seen is switched on in the game's files either", "It begins at a place, size or condition that is not known yet"
+NOT_HERE = {
+    "Attack_P2_SwitchTo_P1_01": {1: {"Attack_P2_SwitchTo_P1_01_07_X-Weapon": NO_PART}},
+    "Attack_P2_SwitchTo_P1_02": {128: {f"Attack_P2_SwitchTo_P1_02_{number}_Mod": NOT_KNOWN for number in (44, 45, 46, 47)}},
+    "Attack_P1_SwitchTo_P2_01": {38: {"Attack_P1_SwitchTo_P2_01_09_X-Weapon": NO_PART}, 39: {"Attack_P1_SwitchTo_P2_01_20_Trail": NOT_KNOWN}, 54: {"Attack_P1_SwitchTo_P2_01_21_X-Weapon": EMPTY}},
+    "Attack_P1_SwitchTo_P2_02": {27: {"Attack_P1_SwitchTo_P2_02_15_Smoke": EMPTY}, 123: {"Attack_P1_SwitchTo_P2_02_48_Flash": NOT_KNOWN}},
+    "SwitchIn_Attack": {22: {"Attack_QTE_29_Smoke": NO_PART}, 65: {"Attack_QTE_34_X-Weapon": NO_PART}},
+    "SwitchIn_Attack_P1": {22: {"Attack_QTE_29_Smoke": NO_PART}, 65: {"Attack_QTE_34_X-Weapon": NO_PART}},
+    "SwitchIn_Attack_Ex_Start": {75: {"Attack_ExQTE_Start_34_Flag": EMPTY}, 150: {"Attack_ExQTE_Start_44_ImpactFrames": EMPTY}},
+    "SwitchIn_Attack_Ex_P2_Start": {110: {"Attack_ExQTE_P2_Start_07_Chunk": EMPTY, "Attack_ExQTE_P2_Start_20_X-Weapon": NO_PART}, 113: {"Attack_ExQTE_P2_Start_08_AuraBG": NO_PART}},
+    "SwitchIn_Attack_Ex_P2": {12: {"SwitchIn_Attack_Ex_P2_129_Burst": EMPTY}, 19: {"SwitchIn_Attack_Ex_P2_129_Burst": EMPTY},
+                              34: {"SwitchIn_Attack_Ex_P2_89_Aura": EMPTY, "SwitchIn_Attack_Ex_P2_95_Aura": EMPTY}, 35: {"SwitchIn_Attack_Ex_P2_96_Aura": EMPTY}}}
 # What goes with the camera in their ultimates, by the ends of their names.
 WITH_CAMERA = {"ImpactFrames", "BoxBG", "Chunk", "Logo1", "FxChunk", "Logo2", "ChunkBurst", "BurstWind", "FXOpen", "Ring"}
 # What follows if she is asked to attack all the while: from which frame on, and which attack.
@@ -138,7 +151,7 @@ class SunbringerSpecialAttacks(SunbringerFilms):
                 self.assertEqual("Sunbringer_Weapon" in report["shown parts"].split(", "), not 133 < frame < 180, frame)
 
     def test_effects_begin_at_the_frames_of_the_games_table_and_obey_their_button(self):
-        """All who are there have theirs, each with her clip."""
+        """All who are there have theirs, each with her clip. At a frame at which none begins here, each that the game has then is named among what is left out, with its reason."""
         for form, by_key in BY_KEY.items():
             for key, (_, states) in by_key.items():
                 if form == C:
@@ -148,10 +161,12 @@ class SunbringerSpecialAttacks(SunbringerFilms):
                     for run in self.runs(self.film(f"{FORMS[form]}press {key}\n", seconds)):
                         state = self.state(run[0])
                         since = float(re.search(r"since (\S+) s", run[0]["state"])[1])
-                        began = {one["began"] for report in run for one in self.effects_of(report).values() if one["began"] >= since - 0.0005}
-                        frames = {round((at - since) * 60) for at in began}
-                        self.assertLessEqual(frames, BEGIN.get(state, set()), state)
-                        self.assertGreaterEqual(len(frames), len(BEGIN.get(state, set())) // 2, state)
+                        began = {one["began"] for report in run for whose in ("effect", "beside 1 effect", "beside 2 effect") for one in self.effects_of(report, whose).values()
+                                 if one["began"] >= since - 0.0005}
+                        self.assertEqual({round((at - since) * 60) for at in began}, BEGIN.get(state, set()) - set(NOT_HERE.get(state, ())), state)
+                        left_out = [says for name, says in run[0].items() if name.startswith("left out")]
+                        for name, why in (one for of_frame in NOT_HERE.get(state, {}).values() for one in of_frame.items()):
+                            self.assertTrue(any(says.startswith(f"Eff_Sunbringer_{name}: {why}") for says in left_out), (state, name))
                     off = self.film(f"{FORMS[form]}press N\npress {key}\n", seconds, 0.2)
                     self.assertFalse([line for report in off for line in report if re.fullmatch(r"(beside \d )?effect \d+", line)])
 
