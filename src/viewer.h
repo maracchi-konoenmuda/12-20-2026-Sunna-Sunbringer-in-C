@@ -70,7 +70,8 @@ typedef struct Viewer {
     bool scrubbing;        // it has hold of the knob of the bar
     DriveKeys drive_keys;     // the keys that drive whoever is there
     bool shift;            // is down, whoever is there
-    bool takes_mouse;      // the owner looks round with it: whoever runs the viewer hides it, and says how far it goes
+    bool in_combat;        // the combat keys count, and not the town keys. They are never on at once
+    bool takes_mouse;      // the owner looks round with it, always in combat but after they have gone to another window: whoever runs the viewer hides it, and says how far it goes
 
     Picture notice;  // what the owner is to read, if anything
     unsigned notice_version;
@@ -92,12 +93,15 @@ void viewer_wait(Viewer *viewer, int64_t microseconds);
 void viewer_resize(Viewer *viewer, int width, int height, float scale);
 
 // A key goes down, and up again. While the owner types, what writes a letter does nothing else: that letter is then given to
-// viewer_type, by its number in Unicode.
+// viewer_type, by its number in Unicode. The buttons of the mouse are keys as well, but only while the owner looks round with it: otherwise they do nothing here.
 void viewer_press(Viewer *viewer, Key key);
 void viewer_release(Viewer *viewer, Key key);
 
-// A button of the mouse goes down while the owner looks round with it: it asks for what act_keys.h has it ask for, and otherwise nothing.
-void viewer_press_mouse(Viewer *viewer, Button button);
+// The key by which the owner does that now, by the town keys or the combat keys; KEY_NONE if there is none.
+Key viewer_key_to(const Viewer *viewer, Deed deed);
+
+// Asks that of them in combat without a key, whatever it takes: so a script has one of the special attacks that share a key.
+void viewer_ask(Viewer *viewer, Press press);
 void viewer_type(Viewer *viewer, uint32_t letter);
 bool viewer_is_typing(const Viewer *viewer);
 
@@ -107,12 +111,12 @@ bool viewer_has_stage(const Viewer *viewer, Stage stage);
 void viewer_choose_stage(Viewer *viewer, Stage stage);
 
 // The mouse is at that pixel, or with -1 nowhere; its left button goes down there, and up again. False if there is nothing
-// to be pressed there: then a drag may begin.
+// to be pressed there: then a drag may begin. In combat that catches the mouse again.
 void viewer_point(Viewer *viewer, int x, int y);
 bool viewer_touch(Viewer *viewer, int x, int y);
 void viewer_lift(Viewer *viewer);    // the button goes up: what it held is let go, not what a key holds
 void viewer_let_go(Viewer *viewer);  // of whatever is held, by key or mouse
-void viewer_look_away(Viewer *viewer);  // the owner has gone to another window: all is let go, and the mouse given back
+void viewer_look_away(Viewer *viewer);  // the owner has gone to another window: all is let go, and the mouse given back. Combat goes on
 
 // The mouse: moved by so many pixels, right and down, while a button is held; and its wheel, forwards and back.
 void viewer_drag(Viewer *viewer, Button button, float right, float down);

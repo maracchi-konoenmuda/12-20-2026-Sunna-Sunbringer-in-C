@@ -7,6 +7,10 @@
 //     play 2.5               the same, but by the clock, with as many pictures as there can be; the report says how many came late. Only in the
 //                            real window, and never the same twice
 //     press F11              a key, by its name in viewer.c: a letter, a digit, F11, Escape, Enter ...
+//     press Attack           the key for that, as long as there is one: Evade, Special, ExSpecial, SecondExSpecial, Counter, HeavyBlow, Ultimate and ChainAttack, for which
+//                            the three special attacks come whatever they cost, and press E is what the owner does. For all of these
+//                            combat begins first, if it has not; and Pause, Cat and Form, by the town keys or the combat keys, whichever count
+//     press Combat           goes into combat if they are in town, and "press Town" back
 //     hold 3                 the same, but it stays down
 //     let go                 of that key, or of the mouse's button
 //     let go W               of that one key, when several are down

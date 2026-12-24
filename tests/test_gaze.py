@@ -107,7 +107,7 @@ class SeenFromTheFront(Gaze):
         """By one key, from the side, while she looks at the camera; also where she is looked back at."""
         with_face = dict(parts=[part("head", *box((-0.1, 0.9, -0.1), (0.1, 1.1, 0.1)), joints=[joint(HEAD, (1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 1, 0))], head=HEAD)],
                          shapes=[shape("smile", [(0, (0, 0.01, 0))])])
-        for aside, then, key in ((60, "", "F3"), (80, "press Space\n", "F3"), (-80, "", "F3"), (80, "", "F1"), (80, "", "F2"), (80, "press Space\n", "F2")):
+        for aside, then, key in ((60, "", "F3"), (80, "press Pause\n", "F3"), (-80, "", "F3"), (80, "", "F1"), (80, "", "F2"), (80, "press Pause\n", "F2")):
             with self.subTest(aside=aside, then=then, key=key):
                 report = self.after(round_her(aside) + f"press G\nwait 3\n{then}press {key}\nwait 3\n", somebody(**with_face))
                 x, _, z = (a - b for a, b in zip(self.at(report, "camera"), map(float, report["camera looks at"].split())))

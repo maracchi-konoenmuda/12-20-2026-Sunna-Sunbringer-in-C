@@ -363,8 +363,9 @@ static partial class ExtractCharacter
                 foreach (var t in machine.m_AnyStateTransitionConstantArray) Add(from, t);
             int state = Enumerable.Range(0, states.Count).First(s => named(states[s].m_NameID) == clips[from].Name);
             foreach (var t in states[state].m_TransitionConstantArray) Add(from, t);
-            foreach (var follows in inFight && form.IsThird ? followUps.Where(f => f.State == clips[from].Name) : Array.Empty<(string State, int First, int Press, string Into)>())
-                crossings.Add(new(from, follows.First, clips[from].Poses - 1, 0, ToStand | ToStandHolding | Moving, follows.Press, DrivenOrOther(follows.Into), false, 0, 0, 0));
+            foreach (var follows in inFight && form.IsThird ? followUps.Where(f => f.State == clips[from].Name) : Array.Empty<(string State, int First)>())
+                foreach (var (press, into) in followUpKeys.SelectMany(press => followUpStates.Select(into => (press, into))))
+                    crossings.Add(new(from, follows.First, clips[from].Poses - 1, 0, ToStand | ToStandHolding | Moving, press, DrivenOrOther(into), false, 0, 0, 0, WhoWasBefore));
         }
         return crossings;
     }
@@ -492,6 +493,7 @@ static partial class ExtractCharacter
             WriteWords(w, by.Clip, NoteSize);
             WriteNumbers(w, by.From, by.Until, by.Begins, by.Aside, by.Ahead);
         }
+        WriteEnergy(w, wanted, figure, clips, bundles);
         if (partners.Count > 0) Console.WriteLine($"  seen beside her: {string.Join(", ", partners.Select(x => $"{Words(x.By.Form)} in {clips[x.Number].Name}"))}");
         if (others.Count > 0) Console.WriteLine($"  led into other forms: {string.Join(", ", others.Select(o => $"{o.State} of {Words(o.Wanted)}"))}");
         Console.WriteLine($"  driven by {clips.Count} clips, with {crossings.Count} places to leave one for another: walks {SpeedOf("Walk_Loop"):F2}, runs {SpeedOf("Run_Loop"):F2}, sprints {SpeedOf("Sprint"):F2} m/s");

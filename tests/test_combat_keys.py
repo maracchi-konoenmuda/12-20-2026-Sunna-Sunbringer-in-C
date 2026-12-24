@@ -1,0 +1,119 @@
+"""The two sets of keys, with the made-up fighter: town has only those that drive her, and combat the game's own. Here the keys themselves are pressed; other tests name what they
+are for."""
+
+import unittest
+
+import made_up
+from made_up_effects import Effects
+from test_driving import ALL, walker
+from test_fighting import HEAVY_BLOW, IDLE, ONE, READY, SMASH, Fighting, fighter
+from test_forms import Forms, small
+
+
+class Town(Fighting):
+    def test_no_key_attacks_or_evades(self):
+        for key in "FXEZKQM89C":
+            with self.subTest(key=key):
+                report = self.after(f"press {key}\nwait 0.1\n")
+                self.assertIn(report["clip"], ("stand", "stand, driven"))
+                self.assertEqual(report["keys"], "town")
+        for key in ("LeftMouse", "RightMouse"):
+            self.assertEqual(self.clip_after(f"hold {key}\nwait 0.3\n"), "stand")
+
+    def test_shift_only_has_her_sprint(self):
+        self.assertEqual(self.clip_after("hold W\nwait 0.5\npress Shift\nwait 0.1\n"), "run")
+
+    def test_its_buttons_are_for_driving_her_and_for_going_into_combat(self):
+        report = self.after("press H\n", "1280 900")
+        self.assertRegex(report["button Drive  \u00b7  Shift sprint, Ctrl walk - Combat"], "key Tab, off$")
+        self.assertEqual([name for name in report if name.startswith("button Fight") and "Effects" not in name], [])
+        self.assertIn("button Dance - Stand", report)
+
+
+class Combat(Fighting):
+    def test_tab_begins_it_and_tab_or_escape_ends_it(self):
+        report = self.after("press Tab\nwait 1\n")
+        self.assertEqual((report["keys"], report["looking round with the mouse"], report["clip"]), ("combat", "asked for", "ready"))
+        for key in ("Tab", "Escape"):
+            for before in ("", "press LeftMouse\nwait 0.3\n", "hold LeftMouse\nwait 0.3\n"):
+                with self.subTest(key=key, before=before):
+                    report = self.after(f"press Tab\nwait 1\n{before}press {key}\nwait 1\n")
+                    self.assertEqual((report["keys"], report["looking round with the mouse"], report["clip"]), ("town", "not asked for", "stand"))
+
+    def test_the_games_keys_do_what_they_do_there(self):
+        for key, clip in (("LeftMouse", "strike one"), ("Shift", "evade back"), ("RightMouse", "evade back"), ("Q", "begin"), ("8", "strike back"), ("M", "chain")):
+            with self.subTest(key=key):
+                self.assertEqual(self.clip_after(f"press Tab\nwait 1\npress {key}\nwait 0.1\n"), clip)
+        for key in ("Shift", "RightMouse"):
+            self.assertEqual(self.clip_after(f"press Tab\nhold W\nwait 0.5\npress {key}\nwait 0.1\n"), "evade ahead")
+
+    def test_the_left_button_counts_as_held_and_as_pressed_again(self):
+        ways = [dict(of_driven=ONE, at=6, last=9, when=ALL, to=SMASH, only=1, blend=0.1)]
+        self.assertEqual(self.after("press Tab\nhold LeftMouse\nwait 0.8\n", character=fighter(ways=ways))["clip"], "smash")
+        self.assertEqual(self.after("press Tab\nhold LeftMouse\nwait 0.3\nlet go LeftMouse\nwait 0.5\n", character=fighter(ways=ways))["clip"], "strike one")
+        self.assertEqual(self.clip_after("press Tab\npress LeftMouse\nwait 0.3\npress LeftMouse\nwait 0.4\n"), "strike two")
+
+    def test_a_key_that_evades_is_held_and_has_her_sprint(self):
+        for key in ("Shift", "RightMouse"):
+            held = self.after(f"press Tab\nhold W\nhold {key}\nwait 0.2\n")
+            self.assertEqual(held["clip"], "evade ahead")
+            self.assertRegex(self.after(f"press Tab\npress H\nhold {key}\nwait 0.2\n", "1280 900")["button Fight - Evade"], "on$")
+
+    def test_a_heavy_blow_is_the_nine(self):
+        ways = [dict(of_driven=here, at=0, last=9, when=ALL, to=SMASH, pressed=HEAVY_BLOW) for here in (IDLE, READY)]
+        self.assertEqual(self.after("press Tab\nwait 1\npress 9\nwait 0.1\n", character=fighter(ways=ways))["clip"], "smash")
+
+    def test_she_who_runs_goes_on_running(self):
+        """In the stride of a fight, and without a stop."""
+        film = self.film("hold W\nwait 1\npress Tab\n", 0.4)
+        self.assertEqual(self.in_turn(film), ["jog"])
+        self.assertEqual(self.clip_after("press Tab\nhold W\nwait 1\npress Tab\nwait 1\n"), "run")
+        self.assertEqual(self.in_turn(self.film("press Tab\nhold W\nwait 1\nlet go W\n", 1))[-1], "ready")
+
+    def test_pause_is_the_p_and_the_space_bar_is_not(self):
+        self.assertEqual(self.after("press Tab\nwait 1\npress P\n")["seen"], "paused, live")
+        self.assertEqual(self.after("press Tab\nwait 1\npress P\npress P\n")["seen"], "live")
+        self.assertEqual(self.after("press Tab\nwait 1\npress Space\n")["seen"], "live")
+        self.assertEqual(self.after("press Space\n")["seen"], "paused, live")
+
+    def test_moods_faces_and_dances_have_no_key(self):
+        for key in "0123RTY":
+            self.assertEqual(self.clip_after(f"press Tab\nwait 1\npress {key}\nwait 0.3\n"), "ready")
+        report = self.after("press H\npress Tab\n", "1280 900")
+        self.assertEqual([name for name in report if name.startswith(("button Dance", "button Mood", "button Face"))], [])
+        self.assertIn("button Drive  \u00b7  Ctrl walk - Leave combat", report)
+
+    def test_to_another_window_and_back_it_goes_on(self):
+        """The mouse is given back meanwhile, and a click on the stage catches it again; that one does not attack."""
+        away = "press Tab\nhold LeftMouse\nwait 0.1\nlook away\nwait 3\n"
+        report = self.after(away)
+        self.assertEqual((report["keys"], report["looking round with the mouse"], report["clip"]), ("combat", "not asked for", "ready"))
+        report = self.after(away + "touch 240 100\nwait 0.1\n")
+        self.assertEqual((report["looking round with the mouse"], report["clip"]), ("asked for", "ready"))
+        self.assertEqual(self.clip_after(away + "press LeftMouse\nwait 0.1\n"), "ready")
+
+    def test_who_cannot_fight_has_only_the_mouse_to_look_round(self):
+        report = self.after("press Tab\npress LeftMouse\nwait 0.1\n", character=walker())
+        self.assertEqual((report["keys"], report["looking round with the mouse"], report["clip"]), ("town", "asked for", "stand"))
+
+
+class ByForm(Forms):
+    def test_space_brings_the_next_form_and_c_the_one_before_in_combat_alone(self):
+        def after(key):
+            forms = {"Night": self.night, "Dawn": small("Dawn", 0.9)}
+            return self.after(f"press {key}\n", character=fighter(), forms=forms, effects=Effects().file())["character"]
+
+        first = after("G")
+        self.assertEqual((after("Tab\npress Space"), after("Tab\npress C")), ("Night", "Dawn"))
+        self.assertEqual((after("Space"), after("C"), after("Tab\npress F5")), (first,) * 3)
+
+
+
+class TheBar(Fighting):
+    def test_the_bar_along_the_lower_edge_names_the_key_for_pause_that_counts(self):
+        for keys, says in (("", "Space: pause"), ("press Tab\n", "P: pause"), ("press Tab\npress Tab\n", "Space: pause")):
+            self.assertTrue(self.after(f"press H\n{keys}", "1280 900")["along the lower edge"].startswith(says), keys)
+
+
+if __name__ == "__main__":
+    unittest.main()

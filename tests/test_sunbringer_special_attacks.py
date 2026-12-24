@@ -15,21 +15,21 @@ from those_here import FOLDER
 S, L, C = "Sunbringer", "Lindverne", "Campus Lead"
 # By which key each does what: who she is then, and through which states she goes until she stands, each with its length in frames.
 BY_KEY = {
-    S: {"E": (L, [("P2_SwitchTo_P1", 326), ("Idle", None)]),
-        "Z": (L, [("Attack_P2_SwitchTo_P1_01", 150), ("Attack_P2_SwitchTo_P1_01_End", 172), ("Idle", None)]),
-        "K": (L, [("Attack_P2_SwitchTo_P1_02", 225), ("Attack_P2_SwitchTo_P1_02_End", 195), ("Idle", None)]),
-        "8": (S, [("P2_Attack_Counter_01", 135), ("P2_Attack_Counter_01_End", 225), ("P2_Idle", None)]),
-        "Q": (S, [("SwitchIn_Attack_Ex_Start", 204), ("SwitchIn_Attack_Ex", 245), ("SwitchIn_Attack_Ex_End", 243), ("P2_Idle", None)]),
-        "M": (S, [("SwitchIn_Attack", 168), ("SwitchIn_Attack_End", 158), ("P2_Idle", None)])},
-    L: {"E": (S, [("P1_SwitchTo_P2", 278), ("P2_Idle", None)]),
-        "Z": (S, [("Attack_P1_SwitchTo_P2_01", 140), ("Attack_P1_SwitchTo_P2_01_End", 202), ("P2_Idle", None)]),
-        "K": (S, [("Attack_P1_SwitchTo_P2_02", 235), ("Attack_P1_SwitchTo_P2_02_End", 172), ("P2_Idle", None)]),
-        "8": (L, [("Attack_Counter_01", 145), ("Attack_Counter_01_End", 151), ("Idle", None)]),
-        "Q": (L, [("SwitchIn_Attack_Ex_P2_Start", 180), ("SwitchIn_Attack_Ex_P2", 180), ("SwitchIn_Attack_Ex_P2_End", 218), ("Idle", None)]),
-        "M": (L, [("SwitchIn_Attack_P1", 166), ("SwitchIn_Attack_P1_End", 284), ("Idle", None)])}}
+    S: {"Special": (L, [("P2_SwitchTo_P1", 326), ("Idle", None)]),
+        "ExSpecial": (L, [("Attack_P2_SwitchTo_P1_01", 150), ("Attack_P2_SwitchTo_P1_01_End", 172), ("Idle", None)]),
+        "SecondExSpecial": (L, [("Attack_P2_SwitchTo_P1_02", 225), ("Attack_P2_SwitchTo_P1_02_End", 195), ("Idle", None)]),
+        "Counter": (S, [("P2_Attack_Counter_01", 135), ("P2_Attack_Counter_01_End", 225), ("P2_Idle", None)]),
+        "Ultimate": (S, [("SwitchIn_Attack_Ex_Start", 204), ("SwitchIn_Attack_Ex", 245), ("SwitchIn_Attack_Ex_End", 243), ("P2_Idle", None)]),
+        "ChainAttack": (S, [("SwitchIn_Attack", 168), ("SwitchIn_Attack_End", 158), ("P2_Idle", None)])},
+    L: {"Special": (S, [("P1_SwitchTo_P2", 278), ("P2_Idle", None)]),
+        "ExSpecial": (S, [("Attack_P1_SwitchTo_P2_01", 140), ("Attack_P1_SwitchTo_P2_01_End", 202), ("P2_Idle", None)]),
+        "SecondExSpecial": (S, [("Attack_P1_SwitchTo_P2_02", 235), ("Attack_P1_SwitchTo_P2_02_End", 172), ("P2_Idle", None)]),
+        "Counter": (L, [("Attack_Counter_01", 145), ("Attack_Counter_01_End", 151), ("Idle", None)]),
+        "Ultimate": (L, [("SwitchIn_Attack_Ex_P2_Start", 180), ("SwitchIn_Attack_Ex_P2", 180), ("SwitchIn_Attack_Ex_P2_End", 218), ("Idle", None)]),
+        "ChainAttack": (L, [("SwitchIn_Attack_P1", 166), ("SwitchIn_Attack_P1_End", 284), ("Idle", None)])}}
 # The third form has no chain attack, and by the key of the counter she meets a blow (test_sunbringer_further_moves.py); by the other keys Sunbringer takes over from her as from Lindverne, and the ultimate is Lindverne's.
-BY_KEY[C] = {key: BY_KEY[L][key] for key in "EZKQ"}
-STRONGER = {S: (L, "Attack_P2_SwitchTo_P1_01_Enhance", 158), L: (S, "Attack_P1_SwitchTo_P2_01_Enhance", 140)}  # Z out of the counter
+BY_KEY[C] = {key: BY_KEY[L][key] for key in ("Special", "ExSpecial", "SecondExSpecial", "Ultimate")}
+STRONGER = {S: (L, "Attack_P2_SwitchTo_P1_01_Enhance", 158), L: (S, "Attack_P1_SwitchTo_P2_01_Enhance", 140)}  # the EX special attack out of the counter
 # Who is seen in some frames of each state: by the table of what is hidden, and by the curves with which the game has each of them dissolve or come.
 SEEN = {
     "P2_SwitchTo_P1": {4: {S}, 10: {S, L}, 20: {L}, 200: {L}}, "P1_SwitchTo_P2": {4: {L}, 10: {S, L}, 20: {S}, 200: {S}},
@@ -73,8 +73,8 @@ NOT_HERE = {
 # What goes with the camera in their ultimates, by the ends of their names.
 WITH_CAMERA = {"ImpactFrames", "BoxBG", "Chunk", "Logo1", "FxChunk", "Logo2", "ChunkBurst", "BurstWind", "FXOpen", "Ring"}
 # What follows if she is asked to attack all the while: from which frame on, and which attack.
-ASKED = {(S, "E"): (51, "Attack_Normal_02"), (S, "Z"): (100, "Attack_Normal_03"), (S, "K"): (165, "Attack_Normal_04"), (S, "8"): (75, "P2_Attack_Normal_04"), (S, "M"): (125, "P2_Attack_Normal_04"),
-         (L, "E"): (50, "P2_Attack_Normal_02"), (L, "Z"): (90, "P2_Attack_Normal_03"), (L, "K"): (175, "P2_Attack_Normal_04"), (L, "8"): (85, "Attack_Normal_03"), (L, "M"): (125, "Attack_Normal_03")}
+ASKED = {(S, "Special"): (51, "Attack_Normal_02"), (S, "ExSpecial"): (100, "Attack_Normal_03"), (S, "SecondExSpecial"): (165, "Attack_Normal_04"), (S, "Counter"): (75, "P2_Attack_Normal_04"), (S, "ChainAttack"): (125, "P2_Attack_Normal_04"),
+         (L, "Special"): (50, "P2_Attack_Normal_02"), (L, "ExSpecial"): (90, "P2_Attack_Normal_03"), (L, "SecondExSpecial"): (175, "P2_Attack_Normal_04"), (L, "Counter"): (85, "Attack_Normal_03"), (L, "ChainAttack"): (125, "Attack_Normal_03")}
 
 
 def beside(report, what=""):
@@ -113,7 +113,7 @@ class SunbringerSpecialAttacks(SunbringerFilms):
                 self.assertEqual(found[state, frame], who, (state, frame))
 
     def test_the_third_form_has_no_chain_attack(self):
-        film = self.film(f"{FORMS[C]}press M\n", 0.5, 0.1)
+        film = self.film(f"{FORMS[C]}press ChainAttack\n", 0.5, 0.1)
         self.assertEqual({report["character"] for report in film}, {C})
         self.assertEqual(self.through(film), [])
 
@@ -122,7 +122,7 @@ class SunbringerSpecialAttacks(SunbringerFilms):
         for outfit, wear in OUTFITS.items():
             for form, key_frame, first, gone in ((L, 170, 131, 200), (S, 165, 147.5, 174.5)):
                 with self.subTest(outfit=outfit, form=form):
-                    film = self.film(f"{wear}{FORMS[form]}press K\n", 210 * FRAME)
+                    film = self.film(f"{wear}{FORMS[form]}press SecondExSpecial\n", 210 * FRAME)
                     three = [self.frame(report) for report in film if len(seen(report)) == 3]
                     self.assertAlmostEqual(three[0], first, delta=2)
                     self.assertAlmostEqual(three[-1], gone, delta=2)
@@ -137,7 +137,7 @@ class SunbringerSpecialAttacks(SunbringerFilms):
     def test_out_of_her_counter_the_second_is_the_stronger_one_and_campus_lead_helps(self):
         for form, (becomes, state, length) in STRONGER.items():
             with self.subTest(form=form):
-                film = self.film(f"{FORMS[form]}press 8\nwait 1.5\npress Z\n", (length + 5) * FRAME)
+                film = self.film(f"{FORMS[form]}press Counter\nwait 1.5\npress ExSpecial\n", (length + 5) * FRAME)
                 self.assert_through(film, [(state, length), (f"{state}_End", None)])
                 self.assertEqual({report["character"] for report in film}, {becomes})
                 self.assert_seen(film)
@@ -145,23 +145,23 @@ class SunbringerSpecialAttacks(SunbringerFilms):
     def test_held_an_evade_back_of_sunbringer_s_brings_lindverne_with_both_in_view(self):
         for outfit, wear in OUTFITS.items():
             with self.subTest(outfit=outfit):
-                film = self.film(f"{wear}hold X\n", 1.5)
+                film = self.film(f"{wear}hold Evade\n", 1.5)
                 self.assert_through(film, [("P2_Evade_Back_01", 24), ("P2_SwitchTo_P1", None)])
                 self.assertEqual((film[-1]["character"], film[-1]["outfit"]), (L, outfit))
                 self.assertTrue([report for report in film if seen(report) == {S, L}])
-                self.assertEqual({report["character"] for report in self.film(f"{wear}press X\n", 1)}, {S})
+                self.assertEqual({report["character"] for report in self.film(f"{wear}press Evade\n", 1)}, {S})
 
     def test_asked_to_attack_she_goes_on_from_the_frame_on_that_the_controller_says(self):
         for (form, key), (frame, attack) in ASKED.items():
             with self.subTest(form=form, key=key):
                 (state, _), *_ = BY_KEY[form][key][1]
-                film = self.film(f"{FORMS[form]}press {key}\nwait 0.5\n", (frame + 12) * FRAME - 0.5, again="F")
+                film = self.film(f"{FORMS[form]}press {key}\nwait 0.5\n", (frame + 12) * FRAME - 0.5, again="Attack")
                 found = self.through(film)
                 self.assertEqual([name for name, _ in found], [state, attack])
                 self.assertTrue(frame - 1 <= found[0][1] <= frame + 7, found)  # the key is pressed every sixth frame
 
     def test_her_lance_is_put_away_at_the_end_of_her_counter(self):
-        film = self.film("press 8\n", 230 * FRAME)
+        film = self.film("press Counter\n", 230 * FRAME)
         for report in film:
             frame = self.frame(report) + (135 if self.state(report).endswith("_End") else 0)
             if min(abs(frame - 133), abs(frame - 180)) > 1:
@@ -190,7 +190,7 @@ class SunbringerSpecialAttacks(SunbringerFilms):
     def test_what_goes_with_the_games_camera_is_there_while_that_looks_and_never_before_the_owners(self):
         """The one that opens the space begins 17 frames before the first part is over and lasts 84; the ring would last to the end of the second part and beyond, but the camera leaves off
         at frame 200."""
-        film = self.film("press Q\n", (204 + 245 + 30) * FRAME)
+        film = self.film("press Ultimate\n", (204 + 245 + 30) * FRAME)
         frames = {}
         for i, report in enumerate(film):
             for one in self.effects_of(report).values():
@@ -203,11 +203,11 @@ class SunbringerSpecialAttacks(SunbringerFilms):
 
     def test_looked_back_at_slowed_down_and_step_by_step_it_is_the_same(self):
         """With whoever is beside her, at a frame at which two are seen, and through the game's camera."""
-        for form, key, frames in ((S, "Z", 47), (L, "K", 20), (S, "Q", 62)):
+        for form, key, frames in ((S, "ExSpecial", 47), (L, "SecondExSpecial", 20), (S, "Ultimate", 62)):
             now = f"{FORMS[form]}press {key}\n" + f"wait {FRAME}\n" * frames
             scripts = {"live": now, "slowed down": f"{FORMS[form]}press Minus\npress Minus\npress {key}\nwait {frames * 4 * FRAME}\n",
-                       "step by step": f"{FORMS[form]}press {key}\npress Space\n" + "press Period\n" * frames,
-                       "looked back at": now + f"wait {FRAME}\n" * 150 + "press Space\n" + "press Comma\n" * 150}
+                       "step by step": f"{FORMS[form]}press {key}\npress Pause\n" + "press Period\n" * frames,
+                       "looked back at": now + f"wait {FRAME}\n" * 150 + "press Pause\n" + "press Comma\n" * 150}
             found = {}
             for name, script in scripts.items():
                 self.of_her(f"{script}report {name}.txt\n")
@@ -237,7 +237,7 @@ class SunbringerSpecialAttacks(SunbringerFilms):
         self.assertEqual(own(C, ".*_Ani_(Attack_ExSp_.*|SwitchIn_.*)")[1], {False})
 
     def test_what_is_left_out_is_named(self):
-        self.of_her("press Q\nwait 0.3\nreport now.txt\n")
+        self.of_her("press Ultimate\nwait 0.3\nreport now.txt\n")
         left_out = [says for name, says in self.report("now.txt").items() if name.startswith("left out")]
         for what in ("mirrored", "lamp", "in the game's files either"):
             self.assertTrue(any(what in says for says in left_out), what)

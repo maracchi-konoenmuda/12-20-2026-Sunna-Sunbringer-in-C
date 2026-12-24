@@ -26,7 +26,7 @@ class InHerRoom(HiddenRun):
 class HerForms(InHerRoom):
     # By which clip each comes, and when whoever leaves is gone, in seconds.
     CHANGES = {"Lindverne": ("UI_EtoS2", "Sunbringer", 0.917), "Sunbringer": ("UI_S2toD", "Lindverne", 0.65)}
-    TO = {"Lindverne": "press F5\n", "Sunbringer": "hold Shift\npress F5\nlet go Shift\n"}  # from the other of the two
+    TO = {"Lindverne": "press Form\n", "Sunbringer": "hold Shift\npress Form\nlet go Shift\n"}  # from the other of the two
 
     def test_whoever_leaves_is_gone_once_the_clip_has_her_under_the_ground(self):
         """That is after the last frame that has her hips above it: they stay under it from then on, and were above it all the time before."""
@@ -45,7 +45,7 @@ class HerForms(InHerRoom):
         for outfit, wear in (("Default", ""), ("Moonlit", "press V\n")):
             for comes, (clip, leaves, gone) in self.CHANGES.items():
                 with self.subTest(outfit=outfit, comes=comes):
-                    script = wear + ("press F5\nwait 5\n" if leaves == "Lindverne" else "wait 1\n")
+                    script = wear + ("press Form\nwait 5\n" if leaves == "Lindverne" else "wait 1\n")
                     before = self.after(script)
                     self.after(script + self.TO[comes] + "".join(f"report {i}.txt\nwait 0.0166667\n" for i in range(240)) + "wait 1\n")
                     film, end = [self.report(f"{i}.txt") for i in range(240)], self.report("now.txt")
@@ -71,7 +71,7 @@ class HerForms(InHerRoom):
 
     def test_from_a_mood_nobody_jumps_as_the_change_begins(self):
         """Whoever leaves passes into the clip from where the mood has her."""
-        for begin, key, comes in (("", "3", "Lindverne"), ("press F5\nwait 5\n", "3", "Sunbringer")):
+        for begin, key, comes in (("", "3", "Lindverne"), ("press Form\nwait 5\n", "3", "Sunbringer")):
             script = f"{begin}press {key}\nwait 1.4\n"
             before, first = self.after(script), self.after(script + self.TO[comes])
             for bone in (name for name in before if name.startswith("bone ")):
@@ -80,7 +80,7 @@ class HerForms(InHerRoom):
 
     def test_driven_she_goes_on_at_the_other_s_own_pace(self):
         for pace, speeds in (("hold Ctrl\n", (1.03, 1.10)), ("", (5.18, 4.50)), ("hold Shift\n", (7.00, 6.63))):
-            before = self.after(f"{pace}hold S\nwait 3\nreport a.txt\nwait 1\nreport b.txt\npress F5\nreport c.txt\nwait 1\nreport d.txt\nwait 1\n")
+            before = self.after(f"{pace}hold S\nwait 3\nreport a.txt\nwait 1\nreport b.txt\npress Form\nreport c.txt\nwait 1\nreport d.txt\nwait 1\n")
             self.assertEqual((before["character"], before["driven"], self.report("c.txt")["clip"] == self.report("d.txt")["clip"]), ("Lindverne", "yes", True))
             self.assertNotIn("leaving", self.report("c.txt"))
             for names, wanted in ((("a.txt", "b.txt"), speeds[0]), (("d.txt", "now.txt"), speeds[1])):
@@ -90,7 +90,7 @@ class HerForms(InHerRoom):
 @unittest.skipUnless((OWN / "Sunbringer.Campus-Lead.form").exists(), "there is no game data of Campus Lead here")
 class CampusLead(InHerRoom):
     ROUND = ["Lindverne", "Campus Lead", "Sunbringer"]  # the game numbers the sizes of their figures 03, 02 and 01: that is Sunbringer, then these two
-    BACK = "hold Shift\npress F5\nlet go Shift\n"
+    BACK = "hold Shift\npress Form\nlet go Shift\n"
     # The clips of the menus in which the game has her weapon in the room. In all others it is under the floor; and her figure in town, which her moods are played on too, has none.
     ARMED = {"Default": {"Gacha_Start", "Gacha_Loop", "Gacha_Loop_02", "UI_CharSel_Loop_02", "UI_CharSel_Loop_03", "UI_MainPage_01"}}
     ARMED["Moonlit"] = ARMED["Default"] - {"UI_MainPage_01"}
@@ -99,7 +99,7 @@ class CampusLead(InHerRoom):
 
     def test_they_go_round_by_their_size_and_with_shift_the_other_way(self):
         for outfit, wear in (("Default", ""), ("Moonlit", "press V\n")):
-            for keys, order in (("press F5\n", self.ROUND), (self.BACK, [*self.ROUND[1::-1], self.ROUND[2]])):
+            for keys, order in (("press Form\n", self.ROUND), (self.BACK, [*self.ROUND[1::-1], self.ROUND[2]])):
                 self.after(wear + "".join(f"{keys}report {i}.txt\nwait 4\n" for i in range(3)))
                 self.assertEqual([(self.report(f"{i}.txt")["character"], self.report(f"{i}.txt")["outfit"]) for i in range(3)], [(form, outfit) for form in order])
 
@@ -110,7 +110,7 @@ class CampusLead(InHerRoom):
                 self.assertNotIn("Campus Lead", {clip["becomes"] for clip in measured.Data(file).clips}, file.stem)
             if file.stem == "Campus-Lead":
                 self.assertEqual({clip["becomes"] for clip in measured.Data(file).clips}, {""})
-        for begin, keys, comes in (("press F5\nwait 5\n", "press F5\n", "Campus Lead"), ("", self.BACK, "Campus Lead"), (self.BACK, "press F5\n", "Sunbringer"), (self.BACK, self.BACK, "Lindverne")):
+        for begin, keys, comes in (("press Form\nwait 5\n", "press Form\n", "Campus Lead"), ("", self.BACK, "Campus Lead"), (self.BACK, "press Form\n", "Sunbringer"), (self.BACK, self.BACK, "Lindverne")):
             with self.subTest(begin=begin, comes=comes):
                 before = self.after(f"{begin}hold D\nwait 1\nlet go D\nwait 4\n")
                 now = self.after(f"{begin}hold D\nwait 1\nlet go D\nwait 4\n{keys}")
@@ -284,7 +284,7 @@ class CampusLead(InHerRoom):
 @unittest.skipUnless(all((OWN / name).exists() for name in ("Sunna.character", "Sunbringer.character", "Sunbringer.Lindverne.form")), "there is no game data of the three here")
 class SunnasDanceInAnotherSize(InHerRoom):
     """The owner chose that Sunbringer and Lindverne perform it too (docs/adr/0006). They are larger than Sunna, so their steps are larger by as much as their legs are longer."""
-    WHO = {"Sunbringer": ("Sunbringer.character", ""), "Lindverne": ("Sunbringer.Lindverne.form", "press F5\nwait 5\n")}
+    WHO = {"Sunbringer": ("Sunbringer.character", ""), "Lindverne": ("Sunbringer.Lindverne.form", "press Form\nwait 5\n")}
     # Of all that hangs on them, what is left to swing by the game's settings: the straps at Sunbringer's chest, which are not seen in it, and what holds Lindverne's hair. One bone of the cape is moved by no clip of hers.
     NOT_KEYED = {"Sunbringer": {f"Skn_{side}_Cape_B_0{i}" for side in "LR" for i in (3, 4, 5, 6)} | {"Skn_B_Cape_03"}, "Lindverne": {"Ctr_Wis_L_HairAcc_01", "Ctr_Wis_R_HairAcc_01"}}
 
@@ -836,7 +836,7 @@ class LindvernesEyes(InHerRoom):
 
     def lids(self, script, frames):
         """How much of each shape of her eyes is seen in the viewer, at each 60th of a second after a script, once she is Lindverne; and all of the last report."""
-        report = self.after("press F5\nwait 5\n" + script + "".join(f"report {i}.txt\nwait 0.0166667\n" for i in range(frames)))
+        report = self.after("press Form\nwait 5\n" + script + "".join(f"report {i}.txt\nwait 0.0166667\n" for i in range(frames)))
         film = [self.report(f"{i}.txt") for i in range(frames)]
         return [{name.split()[-1]: float(value) for name, value in one.items() if name.startswith("shape ") and "_Face Fac_" in name} for one in film], report
 

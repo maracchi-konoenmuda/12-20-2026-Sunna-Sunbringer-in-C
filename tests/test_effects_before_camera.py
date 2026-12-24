@@ -37,7 +37,7 @@ class BeforeCamera(Seen):
 
     def test_it_is_at_the_same_place_in_the_picture_wherever_the_camera_is(self):
         """And that place is to the right, above and ahead, as far as it says."""
-        found = [self.box_after(f"{way}press F\nwait 0.2\n") for way in WAYS]
+        found = [self.box_after(f"{way}press Attack\nwait 0.2\n") for way in WAYS]
         high = 180 / math.tan(math.radians(35 / 2)) / 2  # pixels to the metre, 2 m ahead
         (left, top, right, bottom) = found[0][1]
         self.assertAlmostEqual((left + right) / 2, 240 + 0.2 * high, delta=3)
@@ -53,7 +53,7 @@ class BeforeCamera(Seen):
         """That of a shot leans over more and more. What stands on the stage does not lean with it."""
         for faces, wide in ((WITH_NODE, 2), (TO_STAGE, None)):
             with self.subTest(faces=faces):
-                report, (left, top, right, bottom) = self.box_after("press Q\nwait 0.7\n", before_camera("begin", faces=faces), character=in_a_shot())
+                report, (left, top, right, bottom) = self.box_after("press Ultimate\nwait 0.7\n", before_camera("begin", faces=faces), character=in_a_shot())
                 self.assertEqual(report["seen through"], "the game's camera")
                 self.assertGreater(numbers(report["camera leans over"])[0], 15)
                 if wide:
@@ -62,8 +62,8 @@ class BeforeCamera(Seen):
                     self.assertNotAlmostEqual((right - left) / (bottom - top), 2, delta=0.3)
 
     def test_looked_back_at_it_is_before_the_camera_that_looks_then(self):
-        live = self.box_after("press F\nwait 0.3\n")[1]
-        back = "press F\n" + "wait 0.05\n" * 6 + "wait 0.05\n" * 12 + "press Space\n" + "press Comma\n" * 12
+        live = self.box_after("press Attack\nwait 0.3\n")[1]
+        back = "press Attack\n" + "wait 0.05\n" * 6 + "wait 0.05\n" * 12 + "press Pause\n" + "press Comma\n" * 12
         self.assertEqual(self.box_after(back)[1], live)
         self.assertEqual(self.box_after(f"{back}drag 200 30\n")[1], live)
 
@@ -71,11 +71,11 @@ class BeforeCamera(Seen):
         """Away from the camera, at any rate of pictures: also if there was none before."""
         flying = before_camera(shape=8, angle=0, radius=0, length=0, speed=1)
         for waits in ([1.1], [0.0173] * 63 + [1.1 - 0.0173 * 63]):
-            _, (left, _, right, _) = self.box_after("press F\n" + "".join(f"wait {wait}\n" for wait in waits), flying)
+            _, (left, _, right, _) = self.box_after("press Attack\n" + "".join(f"wait {wait}\n" for wait in waits), flying)
             self.assertAlmostEqual(right - left, 0.4 * 180 / math.tan(math.radians(35 / 2)) / 3, delta=4)
 
     def test_one_of_a_clip_without_a_camera_is_there_also_out_of_the_list(self):
-        for script in ("press F\n", "press L\ntype strike one\npress Enter\npress L\npress H\n"):
+        for script in ("press Attack\n", "press L\ntype strike one\npress Enter\npress L\npress H\n"):
             self.assertIsNotNone(self.box_after(f"{script}wait 0.2\n")[1], script)
 
     def test_one_that_cannot_go_with_the_camera_is_told(self):
@@ -107,15 +107,15 @@ class OfAShot(Seen):
 
     def test_left_before_its_end_nothing_of_it_is_there_any_more(self):
         """By whatever way, and at once; nor does it come back with the next."""
-        for way in ("press 9\n", "press 0\n", "press 1\n", "press L\ntype strike one\npress Enter\npress L\npress H\n"):
+        for way in ("press Town\n", "press Town\npress 0\n", "press Town\npress 1\n", "press L\ntype strike one\npress Enter\npress L\npress H\n"):
             with self.subTest(way=way):
-                before, *after = self.film(f"press Q\nwait 0.4\nlook\n{way}look\nwait 0.05\nlook\nwait 0.5\nlook\npress F\nwait 0.1\nlook\n")
+                before, *after = self.film(f"press Ultimate\nwait 0.4\nlook\n{way}look\nwait 0.05\nlook\nwait 0.5\nlook\npress Attack\nwait 0.1\nlook\n")
                 self.assertEqual((before[0]["seen through"], *before[1:]), ("the game's camera", ALL, True))
                 self.assertEqual([seen for _, *seen in after], [[set(), False]] * 4)
 
     def test_at_its_end_what_hangs_on_her_goes_on_with_the_fight(self):
         """As in the game, where one always follows the other. With that it ends."""
-        shot, *next_one, over = self.film("press Q\nwait 0.85\nlook\nwait 0.06\nlook\nwait 0.5\nlook\npress 9\nwait 0.02\nlook\n")
+        shot, *next_one, over = self.film("press Ultimate\nwait 0.85\nlook\nwait 0.06\nlook\nwait 0.5\nlook\npress Town\nwait 0.02\nlook\n")
         self.assertEqual((shot[0]["clip"], *shot[1:]), ("begin", ALL, True))
         self.assertEqual([(report["clip"], *seen) for report, *seen in next_one], [("smash", {"on her"}, False)] * 2)
         self.assertEqual(over[1:], (set(), False))
@@ -126,7 +126,7 @@ class OfAShot(Seen):
         both = fighter(own={BEGIN: [track(CAMERA, 0, *SEEN_FROM)], SMASH: [track(CAMERA, 0, *looks)]}, bones=[HAND])
         for stays in ((), ("begin", "smash")):
             with self.subTest(stays=stays):
-                film = self.film("press Q\nwait 0.85\nlook\nwait 0.1\nlook\nwait 0.3\nlook\nwait 0.25\nlook\nwait 0.2\nlook\nwait 0.5\npress Q\nwait 0.2\nlook\n", stays, both)
+                film = self.film("press Ultimate\nwait 0.85\nlook\nwait 0.1\nlook\nwait 0.3\nlook\nwait 0.25\nlook\nwait 0.2\nlook\nwait 0.5\npress Ultimate\nwait 0.2\nlook\n", stays, both)
                 self.assertEqual([(report["clip"], report["seen through"], red) for report, _, red in film],
                                  [("begin", "the game's camera", True), ("smash", "the game's camera", True), ("smash", "the game's camera", True), ("smash", "the owner's camera", False),
                                   ("smash", "the owner's camera", False), ("begin", "the game's camera", True)])
@@ -137,7 +137,7 @@ class OfAShot(Seen):
         for by_clip in (True, False):
             with self.subTest(by_clip=by_clip):
                 one = in_a_shot(SEEN_FROM, bones=[HAND], clips=changing("Night", True) if by_clip else ())
-                film = self.film("press Q\n" + "wait 0.05\n" * 8 + "look\npress F5\nlook\n" + "wait 0.05\nlook\n" * 3 + "press Space\n" + "press Comma\n" * 4 + "look\n",
+                film = self.film("press Ultimate\n" + "wait 0.05\n" * 8 + "look\npress Form\nlook\n" + "wait 0.05\nlook\n" * 3 + "press Pause\n" + "press Comma\n" * 4 + "look\n",
                                  character=one, forms={"Night": night(by_clip)[0]})
                 self.assertEqual([(report["character"], report["seen through"], red) for report, _, red in film],
                                  [("Somebody", "the game's camera", True), *[("Night", "the owner's camera", False)] * 4, ("Somebody", "the game's camera", True)])
@@ -149,7 +149,7 @@ class OfAShot(Seen):
         looks = [camera((0, 1, 5), yaw=180, view=40 if frame < 5 else 0) for frame in range(10)]
         for wait, there in ((0.3, False), (0.7, True)):
             with self.subTest(wait=wait):
-                self.do(f"resize 320 240\npress Q\nwait {wait}\npicture before.png\npress F5\nwait 0.02\npicture after.png\n", character=in_a_shot(looks), forms={"Night": night()[0]}, effects=effects.file())
+                self.do(f"resize 320 240\npress Ultimate\nwait {wait}\npicture before.png\npress Form\nwait 0.02\npicture after.png\n", character=in_a_shot(looks), forms={"Night": night()[0]}, effects=effects.file())
                 self.assertEqual([self.picture(f"{name}.png").box_of(is_red) is not None for name in ("before", "after")], [True, there])
 
     def test_out_of_the_list_there_is_only_what_hangs_on_her(self):
@@ -167,7 +167,7 @@ class OfAShot(Seen):
                 effects = before_camera("begin", begins={"seconds": 0, "from_there": (0, 0.2, 1)})
                 far = effects.source(effects.material(nearer=0), meshes=(effects.box((-half, -0.1, 0), (half, 0.1, 0.01)),), drawn=AS_MESH, faces=WITH_NODE, size=1, tints={"colour": (0, 1, 0, 1)}, lasts=9)
                 effects.begin(effects.effect("far", far, seconds=9, with_place=1, with_turn=1), "begin", 0, stays=("begin",), on_camera=1, from_there=(0, 0, 4))
-                _, picture = self.after("press Q\nwait 0.8\n", effects, size, character=in_a_shot((view,)))
+                _, picture = self.after("press Ultimate\nwait 0.8\n", effects, size, character=in_a_shot((view,)))
                 left, top, right, bottom = picture.box_of(is_green)
                 self.assertEqual((left, right), (0, picture.width))
                 metre = 90 / math.tan(math.radians(15))  # so many pixels are one, a metre before the camera
@@ -177,8 +177,8 @@ class OfAShot(Seen):
 
     def test_looked_back_at_it_begins_and_ends_with_the_shot(self):
         """From before the key was pressed until after she left it, picture by picture and also between them, as slowly as it goes."""
-        shot = "wait 0.5\npress Q\n" + "wait 0.016667\n" * 12 + "press 9\n" + "wait 0.016667\n" * 6 + "press Space\n"
-        for how in (shot + "press Comma\nlook\n" * 22, shot + "press Comma\n" * 18 + "press Minus\n" * 3 + "press Space\n" + "wait 0.03\nlook\n" * 90):
+        shot = "wait 0.5\npress Ultimate\n" + "wait 0.016667\n" * 12 + "press Town\n" + "wait 0.016667\n" * 6 + "press Pause\n"
+        for how in (shot + "press Comma\nlook\n" * 22, shot + "press Comma\n" * 18 + "press Minus\n" * 3 + "press Pause\n" + "wait 0.03\nlook\n" * 90):
             film = self.film(how)
             through = [report["seen through"] == "the game's camera" for report, *_ in film]
             self.assertGreater(sum(through), 8)

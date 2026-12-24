@@ -27,7 +27,7 @@ class BelowTheGround(WithACat):
         shape = box((middle[0] - 0.2, low, middle[1] - 0.2), (middle[0] + 0.2, high, middle[1] + 0.2))
         hers = {} if whose == CALLED else {"parts": [part("box", *shape, sections=[(0, 36, 1)], joints=[joint(0)], shown=3 if whose == IN_HER_MODEL else 1)]}
         there = the_cat(textures=TEXTURES, materials=[drawn(0)], parts=[part("cat", *shape)], clips=[clip("idle", STAND, [], 11)]) if whose == CALLED else the_cat()
-        begin = "press E\nwait 2\n" if whose == CALLED else pick("ride") + "wait 0.5\n"
+        begin = "press Special\nwait 2\n" if whose == CALLED else pick("ride") + "wait 0.5\n"
         self.after(FROM_ABOVE + begin + script, size="480 360", cat=cat(there, [call("shoot", 0, at=3, right=right, ahead=ahead)]),
                    character=fighter(textures=[plain(90, 60, 200, 255), *TEXTURES], materials=[material(0), drawn(1)], clips=[clip("ride", STAND, [], 11, fights=1, shows_cat=1)], **hers, **more))
         return self.seen
@@ -41,7 +41,7 @@ class BelowTheGround(WithACat):
         for whose in (CALLED, IN_HER_MODEL):
             with self.subTest(whose):
                 self.assertGreater(self.green_of(self.picture_of(whose, 0.1, 0.5)), 1000)
-                its_side = [[row[:3 * 195] for row in self.picture_of(whose, -0.7, -0.06, script).rows] for script in ("", "press C\n")]
+                its_side = [[row[:3 * 195] for row in self.picture_of(whose, -0.7, -0.06, script).rows] for script in ("", "press Cat\n")]
                 self.assertEqual([y for y, (a, b) in enumerate(zip(*its_side)) if a != b], [])
 
     def test_but_so_far_as_it_may_sink_in(self):
@@ -59,7 +59,7 @@ class BelowTheGround(WithACat):
 
     def test_in_a_shot_there_is_no_ground_that_hides_anything(self):
         seen = track(CAMERA, 0, camera((4, 1, 2), yaw=-117, pitch=-20, roll=0, view=40))
-        self.assertGreater(self.green_of(self.picture_of(CALLED, -0.7, -0.1, "press Q\nwait 0.5\n", own={BEGIN: [seen]})), 1000)
+        self.assertGreater(self.green_of(self.picture_of(CALLED, -0.7, -0.1, "press Ultimate\nwait 0.5\n", own={BEGIN: [seen]})), 1000)
 
 
 if __name__ == "__main__":

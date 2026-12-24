@@ -42,7 +42,30 @@ static void form_label(const Viewer *viewer, char label[NAME_SIZE])
     snprintf(label, NAME_SIZE, "Form: %.*s", NAME_SIZE - 7, viewer->them.shown->form->name.text);
 }
 
-static void add_controls(Viewer *viewer)
+static bool answers_key(const Character *character, const ActKey *key)
+{
+    return driving_answers(character, key->press == PRESS_WHICHEVER_SPECIAL ? PRESS_SPECIAL : key->press);
+}
+
+static const char kFight[] = "Fight";
+
+static bool can_fight(const Character *character)
+{
+    for (int i = 0; i < kActKeyCount; i++)
+        if (answers_key(character, &kActKeys[i]))
+            return true;
+    return false;
+}
+
+static void add_drive_controls(Controls *controls, const char *group)
+{
+    controls_add(controls, group, "\u2191", 'W', DO_GO, nullptr);
+    controls_add(controls, group, "\u2190", 'A', DO_GO, nullptr);
+    controls_add(controls, group, "\u2193", 'S', DO_GO, nullptr);
+    controls_add(controls, group, "\u2192", 'D', DO_GO, nullptr);
+}
+
+static void add_town_controls(Viewer *viewer)
 {
     Controls *controls = &viewer->controls;
     const Character *character = &viewer->them.worn->character;
@@ -51,26 +74,39 @@ static void add_controls(Viewer *viewer)
     add_clips(viewer, dances, CLIP_DANCE, "12");
     add_clips(viewer, "Mood  \u00b7  hold to go on", CLIP_MOOD, !dances ? "3456712" : clip_find(character, CLIP_DANCE, 1) ? "34567" : "345672");
     add_clips(viewer, "Face, with any clip", CLIP_EXPRESSION, "RTYUIOPJ");
-    if (driving_can(&viewer->them.worn->character)) {
+    if (driving_can(character)) {
         const char *group = "Drive  \u00b7  Shift sprint, Ctrl walk";
-        controls_add(controls, group, "\u2191", 'W', DO_GO, nullptr);
-        controls_add(controls, group, "\u2190", 'A', DO_GO, nullptr);
-        controls_add(controls, group, "\u2193", 'S', DO_GO, nullptr);
-        controls_add(controls, group, "\u2192", 'D', DO_GO, nullptr);
-        controls_add(controls, group, "Mouse", KEY_TAB, DO_LOOK_ROUND, nullptr);
+        add_drive_controls(controls, group);
+        if (can_fight(character))
+            controls_add(controls, group, "Combat", KEY_TAB, DO_COMBAT, nullptr);
+        else
+            controls_add(controls, group, "Mouse", KEY_TAB, DO_LOOK_ROUND, nullptr);
     }
-    bool fights = false;
+}
+
+// The game's own keys in a fight. They need the letters: moods, faces and dances have none meanwhile.
+static void add_combat_controls(Viewer *viewer)
+{
+    Controls *controls = &viewer->controls;
+    const char *drive = "Drive  \u00b7  Ctrl walk";
+    add_drive_controls(controls, drive);
+    controls_add(controls, drive, "Leave combat", KEY_TAB, DO_COMBAT, nullptr);
     for (int i = 0; i < kActKeyCount; i++)
-        if (driving_answers(&viewer->them.worn->character, kActKeys[i].press)) {
-            controls_add(controls, "Fight", kActKeys[i].label, kActKeys[i].key, DO_ACT, nullptr);
-            fights = true;
-        }
-    if (fights)
-        controls_add(controls, "Fight", "End fight", '9', DO_END_FIGHT, nullptr);
+        if (answers_key(&viewer->them.worn->character, &kActKeys[i]))
+            controls_add(controls, kFight, kActKeys[i].label, kActKeys[i].key, DO_ACT, nullptr);
+}
+
+static void add_controls(Viewer *viewer)
+{
+    Controls *controls = &viewer->controls;
+    if (viewer->in_combat)
+        add_combat_controls(viewer);
+    else
+        add_town_controls(viewer);
     if (cat_can_come(&viewer->them.cat))
-        controls_add(controls, "Fight", "Cat", 'C', DO_CAT, nullptr);
+        controls_add(controls, kFight, "Cat", viewer->in_combat ? 'T' : 'C', DO_CAT, nullptr);
     if (effects_can_be_seen(somebody_effects(&viewer->them)))
-        controls_add(controls, "Fight", "Effects", 'N', DO_EFFECTS, nullptr);
+        controls_add(controls, kFight, "Effects", 'N', DO_EFFECTS, nullptr);
     controls_add(controls, "Camera", "Whole body", KEY_F1, DO_SEE_WHOLE, nullptr);
     controls_add(controls, "Camera", "Upper body", KEY_F2, DO_SEE_UPPER, nullptr);
     controls_add(controls, "Camera", "Face", KEY_F3, DO_SEE_FACE, nullptr);
@@ -78,6 +114,8 @@ static void add_controls(Viewer *viewer)
     controls_add(controls, "Camera", "Save picture", KEY_F12, DO_PICTURE, nullptr);
     if (gaze_is_possible(&viewer->them.worn->character))
         controls_add(controls, nullptr, "Look at camera", 'G', DO_LOOK, nullptr);
+    if (viewer->in_combat)
+        controls_add(controls, nullptr, "Pause", 'P', DO_PAUSE, nullptr);
     controls_add(controls, nullptr, "Hide", 'H', DO_HIDE, nullptr);  // where it shares a row: the smallest window has none to spare
     if (somebody_next_outfit(&viewer->them) != viewer->them.worn) {
         char label[NAME_SIZE];
@@ -87,7 +125,9 @@ static void add_controls(Viewer *viewer)
     if (somebody_next_form(&viewer->them, false) != viewer->them.worn) {
         char label[NAME_SIZE];
         form_label(viewer, label);
-        controls_add(controls, nullptr, label, KEY_F5, DO_FORM, nullptr);
+        controls_add(controls, nullptr, label, viewer->in_combat ? ' ' : KEY_F5, DO_FORM, nullptr);
+        if (viewer->in_combat)
+            controls_add(controls, nullptr, "Form before", 'C', DO_FORM_BEFORE, nullptr);
     }
     controls_add(controls, nullptr, viewer_has_stage(viewer, STAGE_ULTIMATE) ? "Ultimate stage" : "One stage only", 'B', DO_STAGE, nullptr);
     controls_add(controls, nullptr, "All clips", 'L', DO_LIST, nullptr);
@@ -138,14 +178,21 @@ static bool is_on(const Viewer *viewer, const Control *control)
     case DO_LIST:
         return viewer->list.open;
     case DO_HIDE:
-    case DO_END_FIGHT:
+    case DO_FORM_BEFORE:
         return false;
+    case DO_PAUSE:
+        return viewer->them.replay.looking && !viewer->them.replay.plays;
+    case DO_COMBAT:
+        return viewer->in_combat;
     case DO_GO:
         return drive_keys_hold(&viewer->drive_keys, control->key);
     case DO_ACT: {
         Doing doing = playing_doing(viewer->them.seen);
         uint32_t press = act_key_asks(control->key);
-        press |= press == PRESS_COUNTER ? PRESS_HEAVY_BLOW : 0;
+        if (press == PRESS_COUNTER && !driving_answers(&viewer->them.worn->character, PRESS_HEAVY_BLOW))
+            press |= PRESS_HEAVY_BLOW;  // to her it is the same, and she has no button for it
+        if (press == PRESS_WHICHEVER_SPECIAL)
+            press |= PRESS_SPECIAL | PRESS_EX_SPECIAL | PRESS_SECOND_EX_SPECIAL;
         return (doing.answers | doing.waits) & press;
     }
     case DO_CAT:
@@ -216,9 +263,32 @@ static void fit_card(Viewer *viewer)
         write_card(viewer);
 }
 
-static void name_control(Viewer *viewer, Key key, const char *label)
+// Which special attack the key for it brings, and what they have for that.
+static void special_label(const Viewer *viewer, char label[NAME_SIZE])
 {
-    Control *control = controls_by_key(&viewer->controls, key);
+    Press asks = energy_asks(&viewer->them.shown->character, &viewer->them.seen->energy);
+    snprintf(label, NAME_SIZE, "%s", asks == PRESS_EX_SPECIAL ? "EX special" : asks == PRESS_SECOND_EX_SPECIAL ? "Second EX special" : "Special");
+}
+
+static void show_energy(Viewer *viewer)
+{
+    const Character *character = &viewer->them.shown->character;
+    Control *control = controls_by_key(&viewer->controls, act_key_for(PRESS_WHICHEVER_SPECIAL));
+    if (!viewer->in_combat || !control || !energy_is_known(character))
+        return;
+    char label[NAME_SIZE], note[NAME_SIZE];
+    snprintf(note, NAME_SIZE, "%.*s %d of %d", NAME_SIZE - 32, character->energy->called.text, (int)energy_of(&viewer->them.seen->energy), (int)character->energy->most);
+    controls_note(&viewer->controls, kFight, note);
+    special_label(viewer, label);
+    if (strcmp(control->label.text, label)) {
+        strcpy(control->label.text, label);
+        lay_out(viewer);
+    }
+}
+
+static void name_control(Viewer *viewer, Deed deed, const char *label)
+{
+    Control *control = controls_by_deed(&viewer->controls, deed);
     if (control && strcmp(control->label.text, label)) {
         strcpy(control->label.text, label);
         lay_out(viewer);
@@ -230,9 +300,9 @@ static void name_what_is_seen(Viewer *viewer)
 {
     char label[NAME_SIZE];
     outfit_label(viewer, label);
-    name_control(viewer, 'V', label);
+    name_control(viewer, DO_OUTFIT, label);
     form_label(viewer, label);
-    name_control(viewer, KEY_F5, label);
+    name_control(viewer, DO_FORM, label);
 }
 
 // Sees to it that the buttons, the list and the card show what is so.
@@ -242,13 +312,14 @@ static void repaint(Viewer *viewer)
         return;
     Controls *controls = &viewer->controls;
     name_what_is_seen(viewer);
+    show_energy(viewer);
     for (int i = 0; i < controls->count; i++)
         controls->all[i].on = is_on(viewer, &controls->all[i]);
     bool over_list = area_holds(viewer->list.area, viewer->mouse_x, viewer->mouse_y);
     controls_point(controls, over_list ? -1 : viewer->mouse_x, viewer->mouse_y);
     clip_list_playing(&viewer->list, as_worn(viewer, viewer->them.seen->clip));
     viewer->bar.under = replay_bar_at(&viewer->bar, viewer->mouse_x, viewer->mouse_y);
-    replay_bar_paint(&viewer->bar, &viewer->them.replay);
+    replay_bar_paint(&viewer->bar, &viewer->them.replay, viewer_key_to(viewer, DO_PAUSE));
     controls_paint(controls);
     clip_list_paint(&viewer->list);
     fit_card(viewer);
@@ -571,11 +642,13 @@ static void press_bar(Viewer *viewer, BarPart part)
     }
 }
 
-// Whether that key has to do with their time. It lets go of nothing that is held.
+// Whether that key has to do with their time. It lets go of nothing that is held. In combat the space bar is for the next form, as it is for the next of a team in the game.
 static bool press_for_time(Viewer *viewer, Key key)
 {
     static const BarPart kParts[] = {[KEY_BACKSPACE] = BAR_BACKWARDS, [' '] = BAR_PAUSE, [','] = BAR_ONE_BACK, ['.'] = BAR_ONE_ON, [KEY_END] = BAR_LIVE};
     if (!somebody_is_there(&viewer->them))
+        return false;
+    if (key == ' ' && viewer->in_combat)
         return false;
     if (key == '-' || key == '=')
         replay_change_speed(&viewer->them.replay, key == '-' ? 1 : -1);
@@ -658,10 +731,9 @@ static void go_to_next_outfit(Viewer *viewer)
     choose(viewer, "outfit", viewer->them.worn->name.text);
 }
 
-// The other form comes in the outfit that is called as theirs, if she has one. With Shift it is the one before, unless that has them sprint.
-static void go_to_next_form(Viewer *viewer)
+// The other form comes in the outfit that is called as theirs, if she has one.
+static void go_to_next_form(Viewer *viewer, bool back)
 {
-    bool back = viewer->shift && !drive_keys_ask(&viewer->drive_keys).goes;
     go_live(viewer);
     wear(viewer, somebody_next_form(&viewer->them, back), somebody_change);
     choose(viewer, "form", viewer->them.worn->form->name.text);
@@ -690,11 +762,29 @@ static void act(Viewer *viewer, Press press)
     playing_press(&viewer->them.worn->playing, press);
 }
 
-// What that key asks of whoever is there now: the counter's, with Shift, is a heavy blow for who can meet one.
-static Press asked_by(const Viewer *viewer, Key key)
+void viewer_ask(Viewer *viewer, Press press)
 {
-    Press press = act_key_asks(key);
-    return press == PRESS_COUNTER && viewer->shift && driving_answers(&viewer->them.worn->character, PRESS_HEAVY_BLOW) ? PRESS_HEAVY_BLOW : press;
+    if (!somebody_is_there(&viewer->them) || !viewer->in_combat)
+        return;
+    act(viewer, press);
+    drive(viewer);
+    follow_clip(viewer);
+}
+
+// The other keys count from now on, and what was held is let go; a key that says a way goes on driving them. Whoever comes back to town is as every day again.
+static void go_into_combat(Viewer *viewer, bool combat)
+{
+    viewer->in_combat = viewer->takes_mouse = combat;
+    drive_keys_end_fight(&viewer->drive_keys);
+    viewer_let_go(viewer);
+    viewer->list.typing = false;
+    go_live(viewer);
+    if (combat)
+        playing_begin_fight(&viewer->them.worn->playing);
+    else
+        playing_end_fight(&viewer->them.worn->playing);
+    drive(viewer);
+    take_up_worn(viewer);
 }
 
 static void do_deed(Viewer *viewer, const Control *control, Key by)
@@ -717,7 +807,13 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         go_to_next_outfit(viewer);
         break;
     case DO_FORM:
-        go_to_next_form(viewer);
+        go_to_next_form(viewer, viewer->shift && !viewer->in_combat && !drive_keys_ask(&viewer->drive_keys).goes);  // unless that has them sprint
+        break;
+    case DO_FORM_BEFORE:
+        go_to_next_form(viewer, true);
+        break;
+    case DO_PAUSE:
+        press_bar(viewer, BAR_PAUSE);
         break;
     case DO_STAGE:
         go_to_next_stage(viewer);
@@ -751,15 +847,11 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
             drive_keys_evade(&viewer->drive_keys, by);
         if (act_key_asks(control->key) == PRESS_ATTACK)
             drive_keys_attack(&viewer->drive_keys, by);
-        act(viewer, asked_by(viewer, control->key));
+        act(viewer, act_key_asks(control->key));
         drive(viewer);
         break;
-    case DO_END_FIGHT:  // a key that is held drives them on from there, as every day
-        if (!playing_fights(&viewer->them.worn->playing))
-            break;
-        viewer->held = KEY_NONE;
-        go_live(viewer);
-        playing_end_fight(&viewer->them.worn->playing);
+    case DO_COMBAT:
+        go_into_combat(viewer, !viewer->in_combat);
         break;
     case DO_CAT:
         viewer->them.cat.hidden = !viewer->them.cat.hidden;
@@ -777,7 +869,9 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
 
 static void press_escape(Viewer *viewer)
 {
-    if (viewer->takes_mouse)
+    if (viewer->in_combat)
+        go_into_combat(viewer, false);
+    else if (viewer->takes_mouse)
         viewer->takes_mouse = false;
     else if (viewer_is_typing(viewer) && *viewer->list.search)
         clip_list_search(&viewer->list, "");
@@ -816,6 +910,8 @@ static bool press_to_drive(Viewer *viewer, Key key)
 
 void viewer_press(Viewer *viewer, Key key)
 {
+    if (key_is_of_mouse(key) && !viewer->takes_mouse)
+        return;
     viewer->shift = viewer->shift || key == KEY_SHIFT;
     if (key == KEY_F11) {
         viewer->full_screen = !viewer->full_screen;
@@ -827,6 +923,9 @@ void viewer_press(Viewer *viewer, Key key)
             go_live(viewer);
             drive(viewer);
         }
+        const Control *control = controls_by_key(&viewer->controls, key);
+        if (key == KEY_SHIFT && control && !viewer_is_typing(viewer))  // in combat it evades, and held on has them sprint
+            do_deed(viewer, control, key);
     } else if (!(viewer_is_typing(viewer) && key_writes(key)) && !press_for_time(viewer, key)) {
         const Control *control = controls_by_key(&viewer->controls, key);
         if (!press_in_list(viewer, key) && control)
@@ -848,14 +947,10 @@ void viewer_release(Viewer *viewer, Key key)
         viewer_let_go(viewer);
 }
 
-void viewer_press_mouse(Viewer *viewer, Button button)
+Key viewer_key_to(const Viewer *viewer, Deed deed)
 {
-    Press press = act_mouse_asks(button);
-    if (!viewer->takes_mouse || !press || !somebody_is_there(&viewer->them) || !driving_answers(&viewer->them.worn->character, press))
-        return;  // as a key that has no button does nothing
-    act(viewer, press);
-    remember(viewer);
-    follow_clip(viewer);
+    const Control *control = controls_by_deed((Controls *)&viewer->controls, deed);
+    return control ? control->key : deed == DO_PAUSE ? ' ' : KEY_NONE;
 }
 
 // With a drag nothing of them was held, and what a key holds goes on.
@@ -882,7 +977,7 @@ void viewer_look_away(Viewer *viewer)
 {
     viewer->takes_mouse = viewer->shift = false;
     viewer->drive_keys.down = 0;
-    viewer->drive_keys.evades = viewer->drive_keys.attacks = KEY_NONE;
+    drive_keys_end_fight(&viewer->drive_keys);
     drive_if_live(viewer);
     viewer_let_go(viewer);
 }
@@ -932,7 +1027,10 @@ bool viewer_touch(Viewer *viewer, int x, int y)
         remember(viewer);
     }
     follow_clip(viewer);
-    return in_list || control || (controls_are_seen(&viewer->controls) && area_holds(viewer->controls.area, x, y));
+    bool over_buttons = controls_are_seen(&viewer->controls) && area_holds(viewer->controls.area, x, y);
+    if (viewer->in_combat && !viewer->takes_mouse && !in_list && !control && !over_buttons)
+        return viewer->takes_mouse = true;
+    return in_list || control || over_buttons;
 }
 
 void viewer_create(Viewer *viewer, const char *assets, const char *character, const char *choices)

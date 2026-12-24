@@ -33,6 +33,8 @@ void drive_keys_evade(DriveKeys *keys, Key key) { keys->evades = key; }
 
 void drive_keys_attack(DriveKeys *keys, Key key) { keys->attacks = key; }
 
+void drive_keys_end_fight(DriveKeys *keys) { keys->evades = keys->attacks = KEY_NONE; }
+
 bool drive_keys_release(DriveKeys *keys, Key key)
 {
     uint32_t bit = bit_of(key);

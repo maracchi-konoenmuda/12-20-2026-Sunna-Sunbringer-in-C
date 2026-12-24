@@ -40,7 +40,7 @@ class OnHerBones(Seen):
         """Whenever there is a picture: also 0.25 s in, which is between two steps, with none before 0.6 s."""
         for when, ahead in ((0.2, 0.15), (0.25, None)):
             for wait in (when + 0.01, 0.6):
-                one, _ = self.one_after(f"press F\nwait {wait}\n", self.with_one(when))
+                one, _ = self.one_after(f"press Attack\nwait {wait}\n", self.with_one(when))
                 self.assertEqual(one["began"], when)
                 self.assertPlace(one["place"][:2], (0.5, 1 + when), 0.01)
                 if ahead:
@@ -48,13 +48,13 @@ class OnHerBones(Seen):
 
     def test_it_goes_with_her_bone_if_it_is_to(self):
         for wait in (0.21, 0.4, 0.8):
-            one, (x, z) = self.one_after(f"press F\nwait {wait}\n", self.with_one(with_place=1))
+            one, (x, z) = self.one_after(f"press Attack\nwait {wait}\n", self.with_one(with_place=1))
             self.assertPlace(one["place"], (x + 0.5, 1 + wait, z), 0.01)
         self.assertGreater(z, 0.3)
 
     def test_it_is_turned_as_she_is_or_as_her_bone(self):
         for as_bone, off in ((0, (0.5, 0)), (1, (0, -0.5))):
-            one, (x, z) = self.one_after("press F\nwait 0.4\n", self.with_one(with_place=1, with_turn=1, as_bone=as_bone, begins={"from_there": (0.5, 0, 0)}))
+            one, (x, z) = self.one_after("press Attack\nwait 0.4\n", self.with_one(with_place=1, with_turn=1, as_bone=as_bone, begins={"from_there": (0.5, 0, 0)}))
             self.assertPlace(one["place"], (x + 0.5 + off[0], 1.4, z + off[1]), 0.01)
 
     def test_it_can_be_turned_as_her_bone_without_being_as_large(self):
@@ -62,7 +62,7 @@ class OnHerBones(Seen):
         large = fighter(bones=[bone("hand", 0, (0.5, 1, 0))], own={ONE: [track(POSITION, 12, *RISES), track(ROTATION, 12, (0, HALF, 0, HALF)), track(SCALE, 12, (3, 3, 3))]})
         for as_bone, off in ((0, (0.5, 0)), (1, (0, -1.5)), (2, (0, -0.5))):
             with self.subTest(as_bone=as_bone):
-                one, (x, z) = self.one_after("press F\nwait 0.4\n", self.with_one(with_place=1, with_turn=1, as_bone=as_bone, begins={"from_there": (0.5, 0, 0)}), character=large)
+                one, (x, z) = self.one_after("press Attack\nwait 0.4\n", self.with_one(with_place=1, with_turn=1, as_bone=as_bone, begins={"from_there": (0.5, 0, 0)}), character=large)
                 self.assertPlace(one["place"], (x + 0.5 + off[0], 1.4, z + off[1]), 0.01)
 
     @staticmethod
@@ -79,20 +79,20 @@ class OnHerBones(Seen):
         default, blue = self.in_blue()
         for of, change, there in (("Blue", "", 0), ("Blue", "press V\n", 1), ("Default", "", 1), ("Default", "press V\n", 0), ("", "press V\n", 1)):
             with self.subTest(of=of, change=change):
-                report, _ = self.after(f"{change}press F\nwait 0.4\n", self.with_one(begins={"outfit": of}), character=default, outfits={"Blue": blue})
+                report, _ = self.after(f"{change}press Attack\nwait 0.4\n", self.with_one(begins={"outfit": of}), character=default, outfits={"Blue": blue})
                 self.assertEqual(len(self.effects_of(report)), there)
 
     def test_in_another_outfit_it_is_the_same_bone_by_another_number(self):
         """Changed into it before the attack or in it, and looked back at as she wore the other."""
         default, blue = self.in_blue()
-        for script in ("press V\npress F\nwait 0.6\n", "press F\nwait 0.3\npress V\nwait 0.3\n", "press F\nwait 0.6\npicture now.png\npress V\nwait 0.1\npress Space\npress Comma\n"):
+        for script in ("press V\npress Attack\nwait 0.6\n", "press Attack\nwait 0.3\npress V\nwait 0.3\n", "press Attack\nwait 0.6\npicture now.png\npress V\nwait 0.1\npress Pause\npress Comma\n"):
             for place, height in ((1, 1.6), (0, 1.2)):
                 with self.subTest(script=script, place=place):
                     one, _ = self.one_after(script, self.with_one(with_place=place), character=default, outfits={"Blue": blue})
                     self.assertPlace(one["place"][:2], (0.5, height), 0.01)
 
     def test_one_that_hangs_on_no_bone_of_hers_is_told(self):
-        report, _ = self.after("press F\nwait 0.4\n", self.with_one(on_bone="nowhere"), size="900 600", character=with_hand())
+        report, _ = self.after("press Attack\nwait 0.4\n", self.with_one(on_bone="nowhere"), size="900 600", character=with_hand())
         self.assertIn("nowhere", report["card"])
 
     def test_it_is_the_same_at_any_rate_of_pictures_and_looked_back_at(self):
@@ -116,7 +116,7 @@ class OnHerBones(Seen):
         self.assertGreater(whole[2], 100)
         for waits in ([0.019] * 30, [0.0057] * 100, [0.0333, 0.0167, 0.1, 0.0071, 0.0329, 0.09, 0.29]):
             self.assertEqual(after("".join(f"wait {wait}\npicture on the way.png\n" for wait in waits)), whole, len(waits))
-        self.assertEqual(after("wait 0.57\npicture then.png\n" + "wait 0.05\n" * 20 + "press Space\n" + "press Comma\n" * 20), whole)
+        self.assertEqual(after("wait 0.57\npicture then.png\n" + "wait 0.05\n" * 20 + "press Pause\n" + "press Comma\n" * 20), whole)
 
 
 if __name__ == "__main__":

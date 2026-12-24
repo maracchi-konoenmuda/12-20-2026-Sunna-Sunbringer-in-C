@@ -15,6 +15,8 @@ static const float kHolds = 0.25f;
 // And so long after it was pressed they still count as pressing it again and again: the game's own (ClickingModifier).
 static const float kMashes = 0.25f;
 
+static const float kIntoFight = 0.2f;  // seconds in which they go over into the stride of a fight as combat begins: ours, driving_goes_into_fight
+
 static const float kMoment = 1 / 60.0f;    // by which it is found out how fast something goes
 static const float kCarries = 0.05f;    // seconds in which they get most of the way from turning about one foot to turning about the other
 static const float kLandsSoon = 0.07f;   // seconds before a foot comes down in which it is seen to where
@@ -402,6 +404,14 @@ static uint32_t stands_by(const Driving *driving, const Clip *clip)
 
 const Clip *driving_stands_by(const Driving *driving, const Clip *clip) { return driving->gaits[stands_by(driving, clip)].clip; }
 
+const Clip *driving_stands_in_fight(const Driving *driving)
+{
+    for (uint32_t i = 0; i < driving->character.driving->clips; i++)
+        if (driving->gaits[i].driven->head->kind == DRIVEN_STANDS && driving->gaits[i].clip->head->fights)
+            return driving->gaits[i].clip;
+    return nullptr;
+}
+
 void driving_begin(Driving *driving, const Clip *clip, Spot spot, const Pose *now, const Pose *near, float ago, DrivingState *state)
 {
     const Character *character = &driving->character;
@@ -418,26 +428,51 @@ void driving_begin(Driving *driving, const Clip *clip, Spot spot, const Pose *no
     state->feet = feet_begin(character, &driving->now);
 }
 
-// The clip in which they go round and round at that pace; null if there is none.
-static const Gait *stride_at(const Driving *driving, Pace pace)
+// The clip in which they go round and round at that pace, in a fight or as every day; null if there is none.
+static const Gait *stride_at(const Driving *driving, Pace pace, bool fights)
 {
     for (uint32_t i = 0; i < driving->character.driving->clips; i++) {
         const Gait *gait = &driving->gaits[i];
-        if (gait->driven->head->kind == DRIVEN_GOES && gait->driven->head->pace == pace && gait->clip->head->goes_round)
+        if (gait->driven->head->kind == DRIVEN_GOES && gait->driven->head->pace == pace && gait->clip->head->goes_round && gait->clip->head->fights == fights)
             return gait;
     }
     return nullptr;
 }
 
+// The same in a fight, or another there: not every character has them all.
+static const Gait *stride_in_fight(const Driving *driving, Pace pace)
+{
+    const Gait *gait = stride_at(driving, pace, true);
+    gait = gait ? gait : stride_at(driving, PACE_RUN, true);
+    return gait ? gait : stride_at(driving, PACE_SPRINT, true);
+}
+
+// As far into that stride as they are into the clip they are in, if that is one.
+static float same_share(const Gait *left, float seconds, const Gait *gait)
+{
+    bool strides = left->driven->head->kind == DRIVEN_GOES && left->clip->head->goes_round;
+    return strides ? seconds / end_of(left) * end_of(gait) : 0;
+}
+
+bool driving_goes_into_fight(const Driving *driving, const DrivingState *state, Crossing *crossing)
+{
+    const Gait *gait = state->asked.goes ? stride_in_fight(driving, state->asked.pace) : nullptr;
+    if (!gait)
+        return false;
+    *crossing = (Crossing){.from = state->now, .to = (uint32_t)(gait - driving->gaits), .start = same_share(&driving->gaits[state->now], state->seconds, gait), .blend = kIntoFight};
+    return true;
+}
+
 bool driving_go_on(Driving *driving, const Driving *others, const DrivingState *was, DrivingState *state)
 {
     const Character *character = &driving->character;
-    const Gait *gait = was->asked.goes ? stride_at(driving, was->asked.pace) : nullptr, *left = &others->gaits[was->now];
+    const Gait *left = &others->gaits[was->now], *gait = was->asked.goes && left->clip->head->fights ? stride_in_fight(driving, was->asked.pace) : nullptr;
+    if (!gait && was->asked.goes)
+        gait = stride_at(driving, was->asked.pace, false);
     if (!gait)
         return false;
-    bool strides = left->driven->head->kind == DRIVEN_GOES && left->clip->head->goes_round;
     memset(state, 0, driving_state_size(character));
-    *state = (DrivingState){.asked = was->asked, .now = (uint32_t)(gait - driving->gaits), .seconds = strides ? was->seconds / end_of(left) * end_of(gait) : 0,
+    *state = (DrivingState){.asked = was->asked, .now = (uint32_t)(gait - driving->gaits), .seconds = same_share(left, was->seconds, gait),
         .round = 1, .entered = 1, .spot = was->spot, .from = -1, .passing = kFadeInPassing};
     take_pose(driving, gait, state->seconds, &driving->now);
     set_down(character, state->spot, &driving->now);
@@ -464,10 +499,10 @@ bool driving_has_state(const Character *character, const char *state)
     return false;
 }
 
-// What waits once they have gone over for that key, or for none. One that is held can lead on while another waits: that one is not answered by it.
-static uint32_t still_waits(uint32_t pressed, uint32_t answered) { return pressed == answered ? 0 : pressed; }
+// What the key asks for that waits. Once they have gone over for just that it no longer does. One that is held can lead on while another waits: that one is not answered by it.
+static uint32_t asked_for(const DrivingState *state) { return state->pressed != PRESS_WHICHEVER_SPECIAL ? state->pressed : state->special ? state->special : PRESS_SPECIAL; }
 
-// The same as it is for who comes in: a heavy blow, if they can meet none, is what its key asks for without Shift.
+// The same as it is for who comes in: a heavy blow, if they can meet none, is the same as the light one to who meets none.
 static uint32_t waits_for(const Character *character, uint32_t waits)
 {
     return waits == PRESS_HEAVY_BLOW && !driving_answers(character, PRESS_HEAVY_BLOW) ? PRESS_COUNTER : waits;
@@ -481,7 +516,7 @@ bool driving_come_in(Driving *driving, const DrivingState *was, const char *call
         return false;
     memset(state, 0, driving_state_size(character));
     *state = (DrivingState){.asked = was->asked, .let_go = was->let_go, .now = (uint32_t)(gait - driving->gaits), .seconds = start - later, .round = 1, .entered = 1, .from_start = start,
-        .spot = was->spot, .acts = was->asked.way, .pressed = waits_for(character, still_waits(was->pressed, answers)), .answers = answers, .attack_held = was->attack_held, .mashes = was->mashes, .since = -later, .from = -1, .passing = kFadeInPassing};
+        .spot = was->spot, .acts = was->asked.way, .pressed = waits_for(character, asked_for(was) == answers ? 0 : was->pressed), .special = was->special, .answers = answers, .attack_held = was->attack_held, .mashes = was->mashes, .since = -later, .from = -1, .passing = kFadeInPassing};
     Vector way = turned(turn_about_up(state->spot.turned), goes(gait, start - later, start));
     state->spot.x -= way.x;
     state->spot.z -= way.z;
@@ -512,6 +547,15 @@ void driving_press(DrivingState *state, Press press)
     if (press == PRESS_ATTACK)
         state->mashes = kMashes;
     state->wish = 0;  // so that a crossing is chosen anew
+}
+
+void driving_say_special(DrivingState *state, Press press)
+{
+    if (state->special == press)
+        return;
+    state->special = press;
+    if (state->pressed == PRESS_WHICHEVER_SPECIAL)
+        state->wish = 0;  // what they were to do for it may be something else now
 }
 
 bool driving_answers(const Character *character, Press press)
@@ -587,10 +631,12 @@ static void choose(const Driving *driving, uint32_t wish, DrivingState *state)
     state->wish = 0;
     for (uint32_t i = 0; i < gait->count; i++) {
         const Crossing *crossing = &crossings[i];
-        if (!(crossing->when & wish) || (crossing->pressed && crossing->pressed != state->pressed))
+        if (!(crossing->when & wish) || (crossing->pressed && crossing->pressed != asked_for(state)))
             continue;
         uint32_t clips = driving->character.driving->clips;
         if (crossing->to >= clips && !(driving->open >> (crossing->to - clips) & 1))
+            continue;
+        if (crossing->only & ONLY_WHO_WAS_BEFORE && !(driving->came_after >> (crossing->to - clips) & 1))
             continue;
         if (crossing->only & ONLY_HOLDING_ATTACK && !state->asked.holds_attack)
             continue;
@@ -697,7 +743,7 @@ void driving_cross(Driving *driving, const Crossing *crossing, const Swing *swin
     state->entered++;
     state->answers = driving_answered_by(crossing);
     state->acts = state->asked.way;
-    state->pressed = still_waits(state->pressed, state->answers);
+    state->pressed = asked_for(state) == state->answers ? 0 : state->pressed;
     state->round = 1;
     state->wish = 0;
     if (to->driven->head->kind == DRIVEN_TURNS_BACK)

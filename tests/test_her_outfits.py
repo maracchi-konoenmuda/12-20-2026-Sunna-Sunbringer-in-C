@@ -139,7 +139,7 @@ class HerOutfits(HiddenRun):
     CUT_SHORT = 1.6, 0.1  # when to let go as she runs, and how soon to turn her back, for a mixing to be cut short
     MOOD = "press 7\n"  # one that takes as long in all outfits
     FIGHTS = True  # by keys
-    SPECIALS = "press E\nwait 0.7\n", "wait 1.2\n", "press Z\nwait 0.9\n", "wait 1.5\n", "press K\nwait 1\n", "wait 2\n", "press 8\nwait 0.6\n", "wait 2.5\n"  # her special attacks and her counter, and as each ends
+    SPECIALS = "press Special\nwait 0.7\n", "wait 1.2\n", "press ExSpecial\nwait 0.9\n", "wait 1.5\n", "press SecondExSpecial\nwait 1\n", "wait 2\n", "press Counter\nwait 0.6\n", "wait 2.5\n"  # her special attacks and her counter, and as each ends
     FIGHT_LASTS = 0.25, 0.6, 0.6, 0.8, 2.5, 4, 0.5, 0.4  # seconds after each key: her four attacks, an end, standing, an evade and the attack out of it
     CLIPS, PARTS, BONES = 150, 6, 150  # she has more of each: of clips, parts that are seen, and bones that both outfits have and that do not swing in a clip
     KEYED_ANYWAY = {"else": ()}  # what only an outfit has, and the default one's clips have keys for all the same: in all but those named
@@ -202,7 +202,7 @@ class HerOutfits(HiddenRun):
         three is of a moment at which her eyes are pressed shut: those are a part that lies in her head at other times (docs/look.md). What lies wholly behind the middle
         of the face may be hidden in all three, and then is seen in one of two more: from behind, and of her head from the side. Of Sunna nothing is. What she holds in some clips alone
         is looked for in one of those."""
-        script = "resize 480 360\n{change}press L\ntype Gacha_Start\npress Enter\npress Escape\npress Escape\npress H\nwait 2.1\npress Space\npress F3\nwait 1.5\n" \
+        script = "resize 480 360\n{change}press L\ntype Gacha_Start\npress Enter\npress Escape\npress Escape\npress H\nwait 2.1\npress Pause\npress F3\nwait 1.5\n" \
                  "picture shut.png\npress 0\nwait 3\npress F3\nwait 1.5\npicture face.png\npress F1\nresize 960 720\nwait 1.5\npicture whole.png\n" \
                  "press F4\nwait 1.5\npicture back.png\nreport back.txt\npress F3\nwait 1.5\ndrag 360 0\nwait 1.5\npicture side.png\n"
         script += f"{picked(self.HOLDS)}press F1\nwait 1.5\npicture holds.png\n" if self.HOLDS else ""
@@ -361,7 +361,7 @@ class HerOutfits(HiddenRun):
         """In each of her four attacks, in the end of the last and as she stands in a fight; as she evades back, and in the attack out of it."""
         if not self.FIGHTS:
             self.skipTest(f"{self.WHO} has one attack, and no four that follow one another")
-        keys = ["press F\n"] * 4 + ["", "", "press X\n", "press F\n"]
+        keys = ["press Combat\nwait 1\npress Attack\n"] + ["press Attack\n"] * 3 + ["", "", "press Evade\n", "press Attack\n"]
         self.goes_by_its_own_clips([f"{key}wait {seconds}\n" for key, seconds in zip(keys, self.FIGHT_LASTS, strict=True)])
 
     def test_so_she_does_in_her_special_attacks_and_her_counter_and_as_they_end(self):
@@ -435,7 +435,7 @@ class HerOutfits(HiddenRun):
             before, change, after = keys[called]
             script = before + "wait 1\n"
             for i, way in enumerate(ways):
-                script += way + change + "".join(f"report {i} {when}.txt\nwait {wait}\n" for when, wait in looks.items()) + after + LET_GO + "press 0\nwait 3\n"
+                script += way + change + "".join(f"report {i} {when}.txt\nwait {wait}\n" for when, wait in looks.items()) + after + LET_GO + "press Town\npress 0\nwait 3\n"
             return {(outfit, way, when): self.report(f"{called}/{i} {when}.txt") for outfit in self.each(script, called) for i, way in enumerate(ways) for when in looks}
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             films = dict(zip(keys, pool.map(film, keys)))
@@ -497,7 +497,7 @@ class HerOutfits(HiddenRun):
         lived = "press 1\nwait 1\n{0}hold S\n{1}{{change}}{2}press V\n{3}"
         film = [f"wait 0.016667\nreport live {i}.txt\n" for i in range(24)]
         script = lived.format(*("".join(film[at:at + 6]) for at in (0, 6, 12, 18)))
-        script += "press Space\n" + "".join(f"report again {i}.txt\npress Comma\n" for i in reversed(range(24)))
+        script += "press Pause\n" + "".join(f"report again {i}.txt\npress Comma\n" for i in reversed(range(24)))
         for outfit in self.each(script):
             worn = []
             for i in range(24):
@@ -510,7 +510,7 @@ class HerOutfits(HiddenRun):
 
 
 # By their special attacks Sunbringer and Lindverne become each other. What each does alone: her counter, her chain attack and the parts of her ultimate.
-COUNTER_CHAIN_ULTIMATE = "press 8\nwait 0.6\n", "wait 2.5\n", "press M\nwait 1.2\n", "wait 2.1\n", "press Q\nwait 1\n", "wait 3\n", "wait 4\n"
+COUNTER_CHAIN_ULTIMATE = "press Counter\nwait 0.6\n", "wait 2.5\n", "press ChainAttack\nwait 1.2\n", "wait 2.1\n", "press Ultimate\nwait 1\n", "wait 3\n", "wait 4\n"
 
 
 @unittest.skipUnless(any(FOLDER.glob("Sunbringer.*.outfit")), "there is no game data of Sunbringer's outfits here")

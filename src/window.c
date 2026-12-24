@@ -284,14 +284,14 @@ static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l
         return DefWindowProcW(handle, message, w, l);
     case WM_LBUTTONDOWN:
         if (window->has_mouse || window->viewer->takes_mouse) {
-            viewer_press_mouse(window->viewer, BUTTON_LEFT);
+            viewer_press(window->viewer, KEY_LEFT_MOUSE);
             return 0;
         }
         on_left_button(window, (POINT){GET_X_LPARAM(l), GET_Y_LPARAM(l)});
         return 0;
     case WM_RBUTTONDOWN:
         if (window->has_mouse || window->viewer->takes_mouse) {
-            viewer_press_mouse(window->viewer, BUTTON_RIGHT);
+            viewer_press(window->viewer, KEY_RIGHT_MOUSE);
             return 0;
         }
         window->dragging = true;
@@ -315,9 +315,10 @@ static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l
         viewer_point(window->viewer, -1, -1);
         return 0;
     case WM_LBUTTONUP:
-        viewer_lift(window->viewer);
-        [[fallthrough]];
     case WM_RBUTTONUP:
+        viewer_release(window->viewer, message == WM_LBUTTONUP ? KEY_LEFT_MOUSE : KEY_RIGHT_MOUSE);
+        if (message == WM_LBUTTONUP)
+            viewer_lift(window->viewer);
         if (!(w & (MK_LBUTTON | MK_RBUTTON)))  // the other may still be held
             ReleaseCapture();
         return 0;
@@ -507,15 +508,29 @@ static unsigned code_of(Key key)
     return (unsigned)key;
 }
 
-bool window_hold(Window *window, Key key) { return window_send(window, code_of(key)); }
-
 static bool post(Window *window, UINT message, WPARAM w, LPARAM l)
 {
     PostMessageW(window->handle, message, w, l);
     return do_messages(window);
 }
 
-bool window_release(Window *window, Key key) { return post(window, WM_KEYUP, code_of(key), (LPARAM)0xC0000001); }
+static LPARAM middle_of(const Window *window) { return MAKELPARAM(window->viewer->width / 2, window->viewer->height / 2); }
+
+bool window_hold(Window *window, Key key)
+{
+    if (key == KEY_LEFT_MOUSE)
+        return post(window, WM_LBUTTONDOWN, MK_LBUTTON, middle_of(window));
+    if (key == KEY_RIGHT_MOUSE)
+        return post(window, WM_RBUTTONDOWN, MK_RBUTTON, middle_of(window));
+    return window_send(window, code_of(key));
+}
+
+bool window_release(Window *window, Key key)
+{
+    if (key_is_of_mouse(key))
+        return post(window, key == KEY_LEFT_MOUSE ? WM_LBUTTONUP : WM_RBUTTONUP, 0, middle_of(window));
+    return post(window, WM_KEYUP, code_of(key), (LPARAM)0xC0000001);
+}
 bool window_point(Window *window, int x, int y)
 {
     return post(window, WM_MOUSEMOVE, GetCapture() == window->handle ? MK_LBUTTON : 0, MAKELPARAM(x, y));

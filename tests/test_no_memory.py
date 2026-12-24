@@ -34,7 +34,7 @@ class NoMemory(Seen):
         flash = effects.effect("flash", sheet(effects), seconds=9)
         effects.begin(flash, "strike one", 0.1, on_bone="hand")
         effects.begin(flash, "idle", 0.1, figure="Cat")
-        report, _ = self.after("press E\nwait 1.3\npicture before.png\nreport before.txt\npress F\n" + "wait 0.05\n" * 40, effects, character=fighter(bones=[bone("hand", 0, (0.5, 1, 0))]), cat=cat(the_cat(), CALLS, LEAVES))
+        report, _ = self.after("press Special\nwait 1.3\npicture before.png\nreport before.txt\npress Attack\n" + "wait 0.05\n" * 40, effects, character=fighter(bones=[bone("hand", 0, (0.5, 1, 0))]), cat=cat(the_cat(), CALLS, LEAVES))
         self.assertEqual(self.report("before.txt")["effects"], "on")
         self.assertTrue(self.effects_of(self.report("before.txt"), "cat's effect"))
         self.assertEqual(report["effects"], "cannot be used: there is no memory for it.")

@@ -27,7 +27,7 @@ HIGH = {TWO: [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]}  # she leaps, so many metres
 BLADE = {ONE: [0, 0, 1, 1, 1, 0, 0, 0, 0, 0], TWO: [2, 2, 2, 0, 0, 0, 0, 0, 0, 0]}
 
 
-def fighter(bones=(), parts=(), clips=(), moves=(), own={}, sizes={}, late=0, leap=None, shows=(), ways=(), seen={}, **more):
+def fighter(bones=(), parts=(), clips=(), moves=(), own={}, sizes={}, late=0, leap=None, shows=(), ways=(), seen={}, energy=made_up.NO_ENERGY, **more):
     """With more bones, parts and clips, if any; those that are not her own do not move but by these tracks, in every clip of hers,
     or by its own, for some of her attacks, each by its number; and so with how large her hilt is. And if that is said, she comes out of the evade back into her second attack so many seconds late; or that takes her so far up and ahead. Some of her
     attacks, by their numbers, show the cat in her own model. And there may be more ways from one clip into another, which are tried first;
@@ -80,7 +80,7 @@ def fighter(bones=(), parts=(), clips=(), moves=(), own={}, sizes={}, late=0, le
     body, blade = made_up.box((-0.15, -0.8, -0.1), (0.15, 0.8, 0.1)), made_up.box((0, -0.05, -0.05), (0.5, 0.05, 0.05))
     return character(**{"bones": [*legs, bone("hilt", 1, (0.3, 0, 0)), bone("blade", 10), *bones], "textures": [made_up.plain(90, 60, 200, 255)], "clips": clips,
                         "parts": [part("body", *body, joints=[joint(1)]), part("blade", *blade, joints=[joint(11)], shown=2), *parts],
-                        "driving": made_up.driving([[2, 3, 4, 5], [6, 7, 8, 9]], driven, crossings), **more})
+                        "driving": made_up.driving([[2, 3, 4, 5], [6, 7, 8, 9]], driven, crossings, energy=energy), **more})
 
 
 class Fighting(Driving):
@@ -110,47 +110,47 @@ class HeldOrPressedAgainAndAgain(Fighting):
     mashed = [dict(of_driven=SHOOT, at=3, last=9, when=ALL, to=SPIN, only=NOT_MASHING, blend=0.1)]
 
     def test_kept_down_the_key_leads_on_from_the_frame_of_the_controller(self):
-        film = self.film("hold F\nwait 0.01\n", 1, character=fighter(ways=self.held))
+        film = self.film("hold Attack\nwait 0.01\n", 1, character=fighter(ways=self.held))
         self.assertEqual(self.in_turn(film), ["strike one", "smash"])
         self.assertAlmostEqual(sum(report["clip"] == "strike one" for report in film) * 0.02, 0.6, delta=0.041)
 
     def test_pressed_once_or_let_go_before_it_does_not(self):
-        for script in ("press F\n", "hold F\nwait 0.5\nlet go F\n", "hold F\nwait 0.3\nlook away\n"):
+        for script in ("press Attack\n", "hold Attack\nwait 0.5\nlet go Attack\n", "hold Attack\nwait 0.3\nlook away\n"):
             with self.subTest(script=script):
                 self.assertNotIn("smash", self.in_turn(self.film(script, 1.2, character=fighter(ways=self.held))))
 
     def test_a_short_press_is_not_yet_holding(self):
         """Late in the attack it asks for the next, as ever, though the key is down for a tenth of a second."""
-        film = self.film("press F\nwait 0.65\nhold F\nwait 0.1\nlet go F\n", 0.3, character=fighter(ways=self.held))
+        film = self.film("press Attack\nwait 0.65\nhold Attack\nwait 0.1\nlet go Attack\n", 0.3, character=fighter(ways=self.held))
         self.assertEqual(film[0]["clip"], "strike two")
 
     def test_what_is_held_is_answered_as_the_attack_key_and_nothing_waits_after_it(self):
-        film = self.film("hold F\nwait 0.8\nlet go F\n", 2.5, character=fighter(ways=self.held))
+        film = self.film("hold Attack\nwait 0.8\nlet go Attack\n", 2.5, character=fighter(ways=self.held))
         self.assertEqual(self.in_turn(film), ["smash", "ready"])
 
     def test_another_key_that_waits_is_not_answered_by_what_is_held(self):
         """Her special attack, asked for before the key that is held leads on, comes as soon as she can leave what that led to: at its third pose. Each is a trigger of its own in the game."""
         shoots = dict(of_driven=SMASH, at=2, last=9, when=ALL, to=SHOOT, pressed=SPECIAL, blend=0.1)
-        film = self.film("hold F\nwait 0.3\npress E\n", 1.2, character=fighter(ways=[*self.held, shoots]))
+        film = self.film("hold Attack\nwait 0.3\npress Special\n", 1.2, character=fighter(ways=[*self.held, shoots]))
         self.assertEqual(self.in_turn(film), ["strike one", "smash", "shoot"])
         self.assertAlmostEqual(sum(report["clip"] == "smash" for report in film) * 0.02, 0.2, delta=0.041)
 
     def test_the_key_held_is_looked_back_at_and_slowed_down_as_it_was(self):
-        self.do("resize 64 64\nhold F\n" + f"wait {1 / 60}\n" * 42 + "report live.txt\n" + f"wait {1 / 60}\n" * 20 + "press Space\n" + "press Comma\n" * 20 + "report back.txt\n", character=fighter(ways=self.held))
+        self.do("resize 64 64\nhold Attack\n" + f"wait {1 / 60}\n" * 42 + "report live.txt\n" + f"wait {1 / 60}\n" * 20 + "press Pause\n" + "press Comma\n" * 20 + "report back.txt\n", character=fighter(ways=self.held))
         live, back = self.report("live.txt"), self.report("back.txt")
         self.assertEqual((live["clip"], live["moment"]), (back["clip"], back["moment"]))
         self.assertEqual(live["clip"], "smash")
 
     def test_pressed_again_and_again_she_stays_in_the_attack_for_longer(self):
         def stays(script):
-            film = self.film(f"press E\n{script}", 1.2, character=fighter(ways=self.mashed), step=0.01)
+            film = self.film(f"press Special\n{script}", 1.2, character=fighter(ways=self.mashed), step=0.01)
             return round(sum(report["clip"] == "shoot" for report in film) * 0.01, 2)
 
         self.assertAlmostEqual(stays(""), 0.3, delta=0.021)
-        self.assertAlmostEqual(stays("wait 0.04\npress F\n"), 0.26, delta=0.021)
-        self.assertAlmostEqual(stays("wait 0.2\npress F\n"), 0.25, delta=0.021)  # of which a fifth of a second had passed
-        self.assertAlmostEqual(stays("wait 0.2\npress F\nwait 0.2\npress F\n"), 0.25, delta=0.021)
-        self.assertAlmostEqual(stays("wait 0.2\npress Q\n"), 0.1, delta=0.021, msg="another key does not count")
+        self.assertAlmostEqual(stays("wait 0.04\npress Attack\n"), 0.26, delta=0.021)
+        self.assertAlmostEqual(stays("wait 0.2\npress Attack\n"), 0.25, delta=0.021)  # of which a fifth of a second had passed
+        self.assertAlmostEqual(stays("wait 0.2\npress Attack\nwait 0.2\npress Attack\n"), 0.25, delta=0.021)
+        self.assertAlmostEqual(stays("wait 0.2\npress Ultimate\n"), 0.1, delta=0.021, msg="another key does not count")
 
 
 class OneClipInTwoStates(Fighting):
@@ -162,7 +162,7 @@ class OneClipInTwoStates(Fighting):
         made.begin(first, "strike one", 0, state="Attack_01", without_state=1)
         made.begin(second, "strike one", 0, state="Elsewhere")
         picked = self.after("press L\ntype strike one\npress Enter\nwait 0.3\n", effects=made.file())
-        driven = self.after("press F\nwait 0.3\n", effects=made.file())
+        driven = self.after("press Attack\nwait 0.3\n", effects=made.file())
         for report in (picked, driven):
             self.assertEqual(report["clip"], "strike one")
             self.assertEqual([value.split(":")[0].split(",")[0].strip('"') for key, value in report.items() if key.startswith("effect ")], ["of the first"])
@@ -171,35 +171,35 @@ class OneClipInTwoStates(Fighting):
 class Attacks(Fighting):
     def test_pressed_again_and_again_she_attacks_in_the_order_of_the_controller(self):
         """The second follows the first from its fifth pose on, and the first the second."""
-        self.assertEqual(self.clip_after("press F\nwait 0.3\n"), "strike one")
-        again = "press F\nwait 0.3\npress F\nwait 0.3\n"
+        self.assertEqual(self.clip_after("press Attack\nwait 0.3\n"), "strike one")
+        again = "press Attack\nwait 0.3\npress Attack\nwait 0.3\n"
         self.assertEqual(self.clip_after(again), "strike two")
-        self.assertEqual(self.clip_after(again + "press F\nwait 0.3\n"), "strike one")
+        self.assertEqual(self.clip_after(again + "press Attack\nwait 0.3\n"), "strike one")
 
     def test_pressed_once_she_ends_it_by_its_own_clip_and_stands_as_in_a_fight(self):
-        film = self.film("press F\nwait 0.02\n", 2.5)
+        film = self.film("press Attack\nwait 0.02\n", 2.5)
         self.assertEqual(self.in_turn(film), ["strike one", "strike, end", "ready"])
         self.assertEqual(self.in_turn(film, "driven"), ["yes", "no"])
-        self.assertEqual(self.clip_after("press F\nwait 30\n"), "ready")
+        self.assertEqual(self.clip_after("press Attack\nwait 30\n"), "ready")
 
     def test_a_key_pressed_too_early_waits_and_only_the_last_one_does(self):
         """As a trigger of the controller it stays until the attack can be left for it: at its fifth pose, after 0.4 s."""
-        self.assertEqual(self.clip_after("press F\nwait 0.05\npress F\nwait 0.3\n"), "strike one")
-        self.assertEqual(self.clip_after("press F\nwait 0.05\npress F\nwait 0.4\n"), "strike two")
+        self.assertEqual(self.clip_after("press Attack\nwait 0.05\npress Attack\nwait 0.3\n"), "strike one")
+        self.assertEqual(self.clip_after("press Attack\nwait 0.05\npress Attack\nwait 0.4\n"), "strike two")
         # She can evade out of the second from its eighth pose on alone, and attack again from its fifth.
-        second = "press F\nwait 0.3\npress F\nwait 0.2\n"
-        self.assertEqual(self.clip_after(second + "press F\nwait 0.05\npress X\nwait 0.4\n"), "strike two")
-        self.assertEqual(self.clip_after(second + "press F\nwait 0.05\npress X\nwait 0.7\n"), "evade back")
+        second = "press Attack\nwait 0.3\npress Attack\nwait 0.2\n"
+        self.assertEqual(self.clip_after(second + "press Attack\nwait 0.05\npress Evade\nwait 0.4\n"), "strike two")
+        self.assertEqual(self.clip_after(second + "press Attack\nwait 0.05\npress Evade\nwait 0.7\n"), "evade back")
 
     def test_she_evades_backwards_as_she_stands_and_forwards_as_she_is_driven_also_out_of_an_attack(self):
-        for script, clip in (("press X\n", "evade back"), ("hold W\npress X\n", "evade ahead"), ("hold W\nwait 1\npress X\n", "evade ahead"),
-                             ("press F\nwait 0.1\npress X\n", "evade back"), ("press F\nwait 0.1\nhold W\npress X\n", "evade ahead")):
+        for script, clip in (("press Evade\n", "evade back"), ("hold W\npress Evade\n", "evade ahead"), ("hold W\nwait 1\npress Evade\n", "evade ahead"),
+                             ("press Attack\nwait 0.1\npress Evade\n", "evade back"), ("press Attack\nwait 0.1\nhold W\npress Evade\n", "evade ahead")):
             with self.subTest(script=script):
                 self.assertEqual(self.clip_after(script + "wait 0.1\n"), clip)
 
     def test_each_of_the_other_attacks_has_a_key_of_its_own(self):
-        for key, clip in (("E", "shoot"), ("Z", "throw"), ("K", "spin"), ("8", "strike back"), ("Q", "begin"), ("M", "chain")):
-            for script in ("", "hold W\nwait 1\n", "press F\nwait 2\n"):
+        for key, clip in (("Special", "shoot"), ("ExSpecial", "throw"), ("SecondExSpecial", "spin"), ("Counter", "strike back"), ("Ultimate", "begin"), ("ChainAttack", "chain")):
+            for script in ("", "hold W\nwait 1\n", "press Attack\nwait 2\n"):
                 with self.subTest(key=key, script=script):
                     self.assertEqual(self.clip_after(f"{script}press {key}\nwait 0.1\n"), clip)
                     self.assertEqual(self.clip_after(f"{script}press {key}\nwait 3\nlet go W\nwait 2\n"), "ready")
@@ -208,39 +208,39 @@ class Attacks(Fighting):
         """At its fourth pose, or from its eighth on: after 0.3 s, or 0.7. Pressed in between it waits for the later."""
         for pressed_after, left_at in ((0.1, 0.3), (0.4, 0.7), (0.8, 0.8)):
             with self.subTest(pressed_after=pressed_after):
-                film = self.film(f"press Z\nwait {pressed_after}\npress K\nwait 0.01\n", 1)
+                film = self.film(f"press ExSpecial\nwait {pressed_after}\npress SecondExSpecial\nwait 0.01\n", 1)
                 spins = next(i for i, report in enumerate(film) if report["clip"] == "spin")
                 self.assertAlmostEqual(pressed_after + 0.01 + spins * 0.02, left_at, delta=0.021)
 
     def test_out_of_it_she_goes_on_as_in_a_fight_and_once_it_is_over_too(self):
-        self.assertEqual(self.in_turn(self.film("hold W\nwait 1\npress F\nwait 0.02\n", 1.5)), ["strike one", "jog"])
-        self.assertEqual(self.in_turn(self.film("press X\nwait 5\nhold W\nwait 0.2\nlet go W\n", 1.5)), ["jog", "ready"])
+        self.assertEqual(self.in_turn(self.film("hold W\nwait 1\npress Attack\nwait 0.02\n", 1.5)), ["strike one", "jog"])
+        self.assertEqual(self.in_turn(self.film("press Evade\nwait 5\nhold W\nwait 0.2\nlet go W\n", 1.5)), ["jog", "ready"])
 
     def test_she_goes_where_her_clip_takes_her_without_a_jump(self):
         """Never further than her fastest clip goes. An attack takes her as far as its clip does, but for the tenth of a second in which it is mixed
         into how she stood: of the first 0.1 m that is half."""
-        for script, seconds in (("hold W\nwait 1\npress F\n", 1), ("hold W\nwait 1\npress X\nwait 0.5\npress F\n", 2), ("press F\n", 3)):
+        for script, seconds in (("hold W\nwait 1\npress Attack\n", 1), ("hold W\nwait 1\npress Evade\nwait 0.5\npress Attack\n", 2), ("press Attack\n", 3)):
             with self.subTest(script=script):
                 places = [self.place(report) for report in self.film(script, seconds)]
                 self.assertLess(max(math.dist(a, b) for a, b in zip(places, places[1:])) / 0.02, 5.2)
-        x, z = self.place(self.after("press F\nwait 5\n"))
+        x, z = self.place(self.after("press Attack\nwait 5\n"))
         self.assertAlmostEqual(x, 0, delta=0.005)
         self.assertAlmostEqual(z, 0.55, delta=0.005)
 
     def test_she_attacks_the_way_she_is_asked_to_go_and_otherwise_ahead(self):
-        self.assertAlmostEqual(float(self.after("press F\nwait 0.5\n")["facing"].split()[0]), 0, delta=0.1)
-        self.assertAlmostEqual(float(self.after("hold D\npress F\nwait 0.5\n")["facing"].split()[0]), -90, delta=2)
+        self.assertAlmostEqual(float(self.after("press Attack\nwait 0.5\n")["facing"].split()[0]), 0, delta=0.1)
+        self.assertAlmostEqual(float(self.after("hold D\npress Attack\nwait 0.5\n")["facing"].split()[0]), -90, delta=2)
         # Asked another way when the attack is under way, she goes on with it, and turns no more once it is over.
-        report = self.after("press F\nwait 0.35\nhold D\nwait 0.1\nlet go D\nwait 3\n")
+        report = self.after("press Attack\nwait 0.35\nhold D\nwait 0.1\nlet go D\nwait 3\n")
         self.assertEqual(report["clip"], "ready")
         self.assertAlmostEqual(float(report["facing"].split()[0]), 0, delta=0.1)
 
     def test_whatever_is_picked_takes_her_back_to_her_everyday_self(self):
         for key, clip in (("0", "stand"), ("1", "dance")):
-            for script in ("press F\nwait 0.2\n", "press F\nwait 5\n"):
+            for script in ("press Attack\nwait 0.2\n", "press Attack\nwait 5\n"):
                 with self.subTest(key=key, script=script):
-                    self.assertEqual(self.clip_after(f"{script}press {key}\nwait 1\n"), clip)
-                    self.assertEqual(self.clip_after(f"{script}press {key}\nwait 1\nhold W\nwait 0.3\n"), "run")
+                    self.assertEqual(self.clip_after(f"{script}press Town\npress {key}\nwait 1\n"), clip)
+                    self.assertEqual(self.clip_after(f"{script}press Town\npress {key}\nwait 1\nhold W\nwait 0.3\n"), "run")
 
 
 class Camera(Fighting):
@@ -249,10 +249,10 @@ class Camera(Fighting):
         for view in ("", "press F1\nwait 2\n", "press F4\nwait 2\n"):
             with self.subTest(view=view):
                 high = [float(self.after(view + script)["camera looks at"].split()[1]) for script in
-                        ("", "hold S\nwait 0.93\n", "press F\nwait 0.3\npress F\nwait 0.5\n", "press F\nwait 0.3\npress F\nwait 4\n")]
+                        ("", "hold S\nwait 0.93\n", "press Attack\nwait 0.3\npress Attack\nwait 0.5\n", "press Attack\nwait 0.3\npress Attack\nwait 4\n")]
                 self.assertEqual((high[1], high[3]), (high[0], high[0]))
                 self.assertGreater(high[2], high[0] + 1)
-        self.after("press F\nwait 0.3\npress F\nwait 0.5\npicture now.png\n")
+        self.after("press Attack\nwait 0.3\npress Attack\nwait 0.5\npicture now.png\n")
         _, top, _, bottom = self.picture("now.png").box_of(lambda r, g, b: b > 120 and r < 150 and g < 110)
         self.assertTrue(0 < top < bottom < 359, (top, bottom))  # none of her is cut off
 
@@ -270,7 +270,7 @@ class Camera(Fighting):
         fast = fighter(leap=([0, 0, 0, 0.4, 2, 2.6, 2, 1, 0, 0], [0, 0, 0, 0.2, 1, 2, 2, 2, 2, 2]))
         for view in ("", "press F1\nwait 2\n", "press F2\nwait 2\n", "press F4\nwait 2\n"):
             with self.subTest(view=view):
-                film = self.film(f"resize 480 360\n{view}press F\nwait 0.3\npress F\nwait 0.2\n", 0.6, 1 / 60, character=fast)
+                film = self.film(f"resize 480 360\n{view}press Attack\nwait 0.3\npress Attack\nwait 0.2\n", 0.6, 1 / 60, character=fast)
                 self.assertEqual({report["clip"] for report in film}, {"strike two"})
                 self.assertLess(max(map(head_above, film)), 1)
                 if "F2" not in view:  # that shows her upper body, and goes with it
@@ -288,14 +288,14 @@ class Weapons(Fighting):
 
     def test_they_are_seen_at_the_moments_the_clip_has_them_and_at_no_others(self):
         """In the clips of everyday they have a size, and are not seen all the same."""
-        for report in self.film("wait 0.5\npress F\nwait 0.02\n", 1.4):
+        for report in self.film("wait 0.5\npress Attack\nwait 0.02\n", 1.4):
             now = float(report["moment"].split()[0])
             if report["clip"] == "strike one" and (0.14 < now < 0.48 or now < 0.09 or now > 0.52):
                 self.assertEqual(self.sees_blade(report), 0.14 < now < 0.48, now)
             elif report["clip"] != "strike one":
                 self.assertFalse(self.sees_blade(report), report["clip"])
-        self.assertEqual({self.sees_blade(report) for report in self.film("press X\n", 0.5)}, {False})
-        for script in ("", "press 1\nwait 0.4\n", "hold W\nwait 1\n", "press F\nwait 0.3\npress 1\nwait 0.05\n", "press F\nwait 0.3\npress 0\nwait 1\n"):
+        self.assertEqual({self.sees_blade(report) for report in self.film("press Evade\n", 0.5)}, {False})
+        for script in ("", "press 1\nwait 0.4\n", "hold W\nwait 1\n", "press Attack\nwait 0.3\npress Town\npress 1\nwait 0.05\n", "press Attack\nwait 0.3\npress Town\npress 0\nwait 1\n"):
             with self.subTest(script=script):
                 self.assertFalse(self.sees_blade(self.after(script)))
 
@@ -304,9 +304,9 @@ class Weapons(Fighting):
             self.after(script + "picture now.png\n")
             left, _, right, _ = self.picture("now.png").box_of(lambda r, g, b: b > 120 and r < 150 and g < 110)
             return right - left
-        still = width("press F\nwait 0.05\n")
-        self.assertGreater(width("press F\nwait 0.3\n"), still + 20)
-        self.assertLess(abs(width("press F\nwait 0.7\n") - still), 6)
+        still = width("press Attack\nwait 0.05\n")
+        self.assertGreater(width("press Attack\nwait 0.3\n"), still + 20)
+        self.assertLess(abs(width("press Attack\nwait 0.7\n") - still), 6)
 
     def test_an_attack_picked_from_the_list_shows_them_too(self):
         self.assertTrue(self.sees_blade(self.after("press L\ntype strike one\npress Enter\nwait 0.3\n")))
@@ -317,7 +317,7 @@ class InHerHand(Fighting):
     where the next has it; and where the next does not, it stays where it was. It grows and shrinks there in the tenth of a second in which the two are mixed."""
     HIGH = {SHOOT: 1, SPIN: 1.5, ONE: 2, TWO: 3}
     LASTS = 0.9  # each of them, but for its last tenth of a second
-    PICKED = "resize 480 360\npress L\ntype shoot\npress Enter\npress Escape\npress Escape\nresize 64 64\n"  # the list has no room in a smaller window
+    PICKED = "resize 480 360\npress L\ntype shoot\npress Enter\npress L\nresize 64 64\n"  # the list has no room in a smaller window
 
     def hers(self):
         """In the evade ahead it has a size too, but is said not to be seen."""
@@ -344,13 +344,13 @@ class InHerHand(Fighting):
             self.assertAlmostEqual(self.above(report), self.HIGH[number] + float(report["moment"].split()[0]), delta=0.002, msg=report["moment"])
 
     def test_it_is_there_from_the_first_whatever_she_did_before(self):
-        for before in ("wait 1\n", "hold W\nwait 1\n", "press 1\nwait 0.5\n", "press 1\nwait 0.05\n", "press F\nwait 4\n", "press F\nwait 2\nhold W\nwait 1\n"):
-            for key, number, clip in (("E", SHOOT, "shoot"), ("F", ONE, "strike one")):
+        for before in ("wait 1\n", "hold W\nwait 1\n", "press 1\nwait 0.5\n", "press 1\nwait 0.05\n", "press Attack\nwait 4\n", "press Attack\nwait 2\nhold W\nwait 1\n"):
+            for key, number, clip in (("Special", SHOOT, "shoot"), ("Attack", ONE, "strike one")):
                 with self.subTest(before=before, key=key):
                     self.assert_as_its_clip_has_it(self.film(f"{before}press {key}\n", 0.3), number, clip)
-        for evade in ("press X\n", "hold W\npress X\n"):
+        for evade in ("press Evade\n", "hold W\npress Evade\n"):
             with self.subTest(evade=evade):
-                self.assert_as_its_clip_has_it(self.film(f"{evade}wait 0.35\npress F\n", 0.3), TWO, "strike two")
+                self.assert_as_its_clip_has_it(self.film(f"{evade}wait 0.35\npress Attack\n", 0.3), TWO, "strike two")
 
     def test_picked_from_the_list_it_is_there_too(self):
         film = self.film("wait 1\n" + self.PICKED, 0.8)
@@ -358,8 +358,8 @@ class InHerHand(Fighting):
         self.assertGreater(float(film[-1]["moment"].split()[0]), 0.1)
 
     def test_it_stays_where_it_was_as_she_goes_on_without_it(self):
-        for script, clip, high in ((f"press E\nwait {self.LASTS - 0.02}\n", "ready", None), ("press F\nwait 0.3\npress X\n", "evade back", None),
-                                   ("press F\nwait 0.04\npress X\n", "evade back", self.HIGH[ONE] + 0.04)):  # hardly begun: it is held as it was
+        for script, clip, high in ((f"press Special\nwait {self.LASTS - 0.02}\n", "ready", None), ("press Attack\nwait 0.3\npress Evade\n", "evade back", None),
+                                   ("press Attack\nwait 0.04\npress Evade\n", "evade back", self.HIGH[ONE] + 0.04)):  # hardly begun: it is held as it was
             with self.subTest(script=script):
                 film = [report for report in self.film(script, 0.2) if report["clip"] == clip]
                 seen = [report for report in film if self.sees_it(report)]
@@ -372,8 +372,8 @@ class InHerHand(Fighting):
 
     def test_what_both_have_goes_from_the_one_place_to_the_other(self):
         """Also out of an attack from the list, which is no state of hers, whatever she left before it: a metre in a tenth of a second is ten centimetres in each of these steps."""
-        out_of_it = self.PICKED + "wait 0.6\npress F\n"
-        for script, last, then in (("press F\nwait 0.38\npress F\n", ONE, TWO), (out_of_it, SHOOT, ONE), ("hold W\npress X\nwait 0.35\npress F\nlet go W\nwait 0.3\n" + out_of_it, SHOOT, ONE)):
+        out_of_it = self.PICKED + "wait 0.6\npress Attack\n"
+        for script, last, then in (("press Attack\nwait 0.38\npress Attack\n", ONE, TWO), (out_of_it, SHOOT, ONE), ("hold W\npress Evade\nwait 0.35\npress Attack\nlet go W\nwait 0.3\n" + out_of_it, SHOOT, ONE)):
             with self.subTest(script=script):
                 film = self.film("wait 0.5\n" + script + "report first.txt\n", 0.2)
                 places = [self.above(report) for report in [self.report("first.txt"), *film]]
@@ -393,7 +393,7 @@ class SeenInSomeFrames(Fighting):
 
     def test_it_is_seen_in_those_and_in_no_others(self):
         """And in every clip that says nothing of it. The blade has a size from the third frame to the fifth: it is seen where both are so."""
-        film = self.film("press F\nwait 0.01\n", 1.4, character=self.hers())
+        film = self.film("press Attack\nwait 0.01\n", 1.4, character=self.hers())
         for report in film:
             now, parts = float(report["moment"].split()[0]), report["shown parts"].split(", ")
             if report["clip"] == "strike one":
@@ -409,13 +409,13 @@ class SeenInSomeFrames(Fighting):
         always, late = [track(SEEN, self.CHARM, (1,))], [track(SEEN, self.CHARM, *[(frame > 7,) for frame in range(10)])]
         for seen, hidden in ((always, ()), (late, range(8)), ([], range(2, 6))):
             hers = self.hers(seen={ONE: seen})
-            for report in self.film("press F\nwait 0.01\n", 0.88, character=hers):
+            for report in self.film("press Attack\nwait 0.01\n", 0.88, character=hers):
                 now, parts = float(report["moment"].split()[0]), report["shown parts"].split(", ")
                 self.assertEqual("charm" in parts, int(now * 10 + 1e-4) not in hidden, now)
                 if not 0.1 < now < 0.2:
                     self.assertEqual("blade" in parts, 0.2 <= now < 0.3, now)
             self.assertNotIn("charm", self.after("press L\ntype strike one\npress Enter\nwait 0.35\n", character=hers)["shown parts"])
-        self.do("resize 64 64\npress F\n" + "wait 0.02\n" * 20 + "report live.txt\n" + "wait 0.02\n" * 60 + "press Space\n" + "press Comma\n" * 60 + "report back.txt\n", character=self.hers(seen={ONE: always}))
+        self.do("resize 64 64\npress Attack\n" + "wait 0.02\n" * 20 + "report live.txt\n" + "wait 0.02\n" * 60 + "press Pause\n" + "press Comma\n" * 60 + "report back.txt\n", character=self.hers(seen={ONE: always}))
         self.assertEqual([self.report(f"{when}.txt")["shown parts"] for when in ("live", "back")], ["body, charm"] * 2)
 
     def test_the_picture_goes_by_it_and_what_is_looked_back_at_too(self):
@@ -423,8 +423,8 @@ class SeenInSomeFrames(Fighting):
         def width(name):
             left, _, right, _ = self.picture(name).box_of(lambda r, g, b: b > 120 and r < 150 and g < 110)
             return right - left
-        self.do("resize 480 360\npress F\n" + "wait 0.02\n" * 5 + "picture with.png\n" + "wait 0.02\n" * 11 + "picture without.png\nreport live.txt\n" +
-                "wait 0.02\n" * 90 + "report later.txt\npress Space\n" + "press Comma\n" * 90 + "picture back.png\nreport back.txt\n" +
+        self.do("resize 480 360\npress Attack\n" + "wait 0.02\n" * 5 + "picture with.png\n" + "wait 0.02\n" * 11 + "picture without.png\nreport live.txt\n" +
+                "wait 0.02\n" * 90 + "report later.txt\npress Pause\n" + "press Comma\n" * 90 + "picture back.png\nreport back.txt\n" +
                 "press Comma\n" * 11 + "picture before.png\nreport before.txt\n", character=self.hers(), effects=Effects().file())
         live, later, back, before = (self.report(f"{name}.txt")["shown parts"] for name in ("live", "later", "back", "before"))
         self.assertEqual((live, later, back, before), ("body", "body, charm", "body", "body, charm"))
@@ -436,20 +436,20 @@ class WhatSheIsDoing(Fighting):
     """One place says which state of the controller she is in, since when, and how far into it: effects and the cat go by it."""
 
     def test_the_report_names_the_state_since_when_and_the_frames(self):
-        report = self.after("wait 1\npress F\nwait 0.35\n")
+        report = self.after("wait 1\npress Attack\nwait 0.35\n")
         self.assertEqual((report["state"], report["in a fight"]), ("Attack_01, since 1.000 s, from frame 0.0, now frame 3.5", "yes"))
         self.assertEqual(self.after("wait 1\n")["in a fight"], "no")
         self.assertNotIn("state", self.after("wait 1\npress 1\nwait 0.5\n"))
 
     def test_the_same_attack_again_is_another(self):
-        film = self.film("press F\nwait 0.02\n" + "wait 0.4\npress F\n" * 3 + "wait 0.05\n", 0.1)
+        film = self.film("press Attack\nwait 0.02\n" + "wait 0.4\npress Attack\n" * 3 + "wait 0.05\n", 0.1)
         self.assertEqual({report["state"].split(",")[0] for report in film}, {"Attack_02"})
-        since = [report["state"].split("since ")[1].split(" s")[0] for report in self.film("press F\nwait 0.3\npress F\nwait 0.3\npress F\nwait 0.3\n", 0.2)]
+        since = [report["state"].split("since ")[1].split(" s")[0] for report in self.film("press Attack\nwait 0.3\npress Attack\nwait 0.3\npress Attack\nwait 0.3\n", 0.2)]
         self.assertEqual(since, ["0.800"] * 10)
 
     def test_looked_back_at_it_is_as_it_was(self):
         """Her weapon as well."""
-        self.do("press F\n" + "wait 0.02\n" * 15 + "report live.txt\n" + "wait 0.02\n" * 100 + "report later.txt\npress Space\n" +
+        self.do("press Attack\n" + "wait 0.02\n" * 15 + "report live.txt\n" + "wait 0.02\n" * 100 + "report later.txt\npress Pause\n" +
                 "press Comma\n" * 100 + "report back.txt\npicture back.png\n", character=fighter())
         live, later, back = (self.report(name) for name in ("live.txt", "later.txt", "back.txt"))
         self.assertIn("looking back", back["seen"])
@@ -461,8 +461,8 @@ class WhatSheIsDoing(Fighting):
 
     def test_it_slows_down_and_goes_on_picture_by_picture(self):
         """A quarter as fast for four times as long, or paused and 18 pictures on, a sixtieth of a second each: it is the same attack, with her weapon."""
-        whole = self.after("press F\nwait 0.3\n")
-        for script in ("press Minus\npress Minus\npress F\nwait 1.2\n", "press F\npress Space\n" + "press Period\n" * 18):
+        whole = self.after("press Attack\nwait 0.3\n")
+        for script in ("press Minus\npress Minus\npress Attack\nwait 1.2\n", "press Attack\npress Pause\n" + "press Period\n" * 18):
             with self.subTest(script=script):
                 other = self.after(script)
                 for what in ("clip", "state", "shown parts"):
@@ -471,36 +471,38 @@ class WhatSheIsDoing(Fighting):
 
 class Keys(Fighting):
     def test_each_has_its_button_that_is_lit_as_long_as_it_is_done(self):
-        report = self.after("press H\npress F\nwait 0.2\n", "1280 720")
-        self.assertRegex(report["button Fight - Attack"], "key F, on$")
-        self.assertRegex(report["button Fight - Evade"], "key X, off$")
-        self.assertRegex(self.after("press F\nwait 1.1\n", "1280 720")["button Fight - Attack"], "off$")
-        for key, name in (("E", "Special"), ("Z", "EX special 1"), ("K", "EX special 2"), ("8", "Counter"), ("Q", "Ultimate"), ("M", "Chain attack")):
+        report = self.after("press H\npress Attack\nwait 0.2\n", "1280 720")
+        self.assertRegex(report["button Fight - Attack"], "key LeftMouse, on$")
+        self.assertRegex(report["button Fight - Evade"], "key RightMouse, off$")
+        self.assertRegex(self.after("press Attack\nwait 1.1\n", "1280 720")["button Fight - Attack"], "off$")
+        for asked, key, name in (("Special", "E", "Special"), ("ExSpecial", "E", "Special"), ("SecondExSpecial", "E", "Special"), ("Counter", "8", "Counter"), ("Ultimate", "Q", "Ultimate"),
+                                 ("ChainAttack", "M", "Chain attack")):
             with self.subTest(button=name):
-                report = self.after(f"press H\npress {key}\nwait 0.2\n", "1280 720")
+                report = self.after(f"press H\npress {asked}\nwait 0.2\n", "1280 720")
                 lit = [button for button, about in report.items() if button.startswith("button Fight") and about.endswith("on") and button != "button Fight - Effects"]
                 self.assertEqual((lit, report[f"button Fight - {name}"].split(", ")[1]), ([f"button Fight - {name}"], f"key {key}"))
         left, top, right, bottom = map(int, report["button Fight - Evade"].split(",")[0].split())
-        self.assertEqual(self.after(f"press H\nclick {(left + right) // 2} {(top + bottom) // 2}\nwait 0.1\n", "1280 720")["clip"], "evade back")
+        self.assertEqual(self.after(f"press H\npress Combat\nclick {(left + right) // 2} {(top + bottom) // 2}\nwait 0.1\n", "1280 720")["clip"], "evade back")
 
-    def test_with_shift_the_eight_is_a_heavy_blow_for_who_meets_one_and_for_nobody_else(self):
-        """Standing, driven and out of an evade whose key is kept down. That key alone does not make it one: held, it leads elsewhere."""
+    def test_a_heavy_blow_has_a_key_and_a_button_for_who_meets_one_and_for_nobody_else(self):
+        """Standing, driven and out of an evade whose key is kept down."""
         heavy = [dict(of_driven=here, at=0, last=4, when=ALL | 128, to=to, pressed=pressed) for here in (IDLE, RUN, JOG, READY, BACK) for to, pressed in ((SMASH, HEAVY_BLOW), (STRIKE_BACK, COUNTER))]
-        for before in ("", "hold W\nwait 1\n", "press F\nwait 2.5\n", "hold X\nwait 0.1\n"):
-            for shift, clip in (("hold Shift\nwait 0.02\n", "smash"), ("", "strike back")):
-                with self.subTest(before=before, shift=shift):
-                    report = self.after(f"{before}{shift}press H\npress 8\nwait 0.1\n", "1280 720", character=fighter(ways=heavy))
+        for before in ("", "hold W\nwait 1\n", "press Attack\nwait 2.5\n", "hold Evade\nwait 0.1\n"):
+            for blow, button, clip in (("HeavyBlow", "Heavy blow", "smash"), ("Counter", "Counter", "strike back")):
+                with self.subTest(before=before, blow=blow):
+                    report = self.after(f"{before}press H\npress {blow}\nwait 0.1\n", "1280 720", character=fighter(ways=heavy))
                     self.assertEqual(report["clip"], clip)
-                    self.assertRegex(report["button Fight - Counter"], "key 8, on$")
-        self.assertEqual(self.clip_after("hold Shift\nwait 0.02\npress 8\nwait 0.1\n"), "strike back")
+                    self.assertRegex(report[f"button Fight - {button}"], "key [89], on$")
+        report = self.after("press H\npress HeavyBlow\nwait 0.1\n", "1280 720")
+        self.assertEqual((report["clip"], "button Fight - Heavy blow" in report), ("ready", False))
 
     def test_there_are_none_for_who_cannot_fight(self):
-        report = self.after("press F\npress X\nwait 0.1\n", character=walker())
+        report = self.after("press Attack\npress Evade\nwait 0.1\n", character=walker())
         self.assertEqual((report["clip"], [name for name in report if "Fight" in name]), ("stand", []))
 
-    def test_the_mouse_does_both_while_the_owner_looks_round_with_it(self):
+    def test_the_mouse_does_both_in_combat_through_the_real_window(self):
         for script, clip in (("press Tab\ntouch 240 100\n", "strike one"), ("touch 240 100\n", "stand"), ("press Tab\ndrag right 1 0\n", "evade back"),
-                             ("drag right 1 0\n", "stand"), ("press Tab\npress Tab\ntouch 240 100\n", "stand")):
+                             ("drag right 1 0\n", "stand"), ("press Tab\npress Tab\ntouch 240 100\n", "stand"), ("press Tab\nhold LeftMouse\n", "strike one"), ("press Tab\npress RightMouse\n", "evade back")):
             with self.subTest(script=script):
                 done = self.run_viewer(f"resize 480 360\n{script}wait 0.1\nreport now.txt\n", "--window", character=fighter())
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
@@ -510,7 +512,7 @@ class Keys(Fighting):
         """Not even that what is paused goes on."""
         for click in ("touch 240 100\n", "drag right 1 0\n"):
             with self.subTest(click=click):
-                done = self.run_viewer(f"resize 480 360\npress Tab\nwait 0.5\npress Space\n{click}wait 0.5\nreport now.txt\n", "--window", character=walker())
+                done = self.run_viewer(f"resize 480 360\npress Tab\nwait 0.5\npress Pause\n{click}wait 0.5\nreport now.txt\n", "--window", character=walker())
                 self.assertEqual((done.returncode, done.stderr), (0, ""))
                 self.assertEqual(self.report("now.txt")["seen"], "paused, live")
 

@@ -14,7 +14,9 @@ typedef enum Deed {
     DO_LOOK,  // has them look at the camera, or no longer
     DO_STAGE,  // the next stage there is
     DO_OUTFIT,  // the next outfit they have
-    DO_FORM,  // the next form they have, or with Shift the one before
+    DO_FORM,  // the next form they have; by the town keys, with Shift the one before
+    DO_FORM_BEFORE,
+    DO_PAUSE,
     DO_SEE_WHOLE,  // from here on the views, in the order of View
     DO_SEE_UPPER,
     DO_SEE_FACE,
@@ -24,10 +26,10 @@ typedef enum Deed {
     DO_HIDE,  // the buttons, or shows them again
     DO_GO,    // the way of the control's key, for as long as it is held
     DO_ACT,   // what the control's key asks for once it is pressed: an attack, or to evade
-    DO_END_FIGHT,  // they are as every day again
+    DO_COMBAT,  // the combat keys count instead of the town keys, or no longer
     DO_CAT,   // hides the cat, or shows it again
     DO_EFFECTS,  // of their clips are seen, or no longer
-    DO_LOOK_ROUND,  // with the mouse, which is taken for it, or given back
+    DO_LOOK_ROUND,  // with the mouse, which is taken for it, or given back: for who cannot fight
 } Deed;
 
 typedef struct Control {
@@ -43,6 +45,8 @@ typedef struct Control {
 typedef struct Controls {
     Control all[MOST_CONTROLS];
     int count;
+    const char *noted;  // the group
+    Name note;          // over which this stands as well
     int under;  // the one under the mouse; -1 for none
     float scale;
     int heading;  // how high one is,
@@ -54,6 +58,7 @@ typedef struct Controls {
     Picture picture;
     unsigned version;  // another whenever the picture is another
     uint64_t painted_on;
+    Name painted_note;
     int painted_under;
 } Controls;
 
@@ -69,4 +74,6 @@ void controls_point(Controls *controls, int x, int y);   // the mouse is there
 bool controls_are_seen(const Controls *controls);
 Control *controls_at(Controls *controls, int x, int y);  // null if there is none
 Control *controls_by_key(Controls *controls, Key key);
+Control *controls_by_deed(Controls *controls, Deed deed);  // the first of them
+void controls_note(Controls *controls, const char *group, const char *note);  // beside the name of that group, until another is; none for an empty one
 void controls_paint(Controls *controls);  // anew, if any of them looks different from before

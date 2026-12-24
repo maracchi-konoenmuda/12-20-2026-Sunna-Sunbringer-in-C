@@ -66,7 +66,7 @@ let go Shift
 wait 1
 press F3
 wait 0.7
-press Space
+press Pause
 press Period
 press End
 let go S

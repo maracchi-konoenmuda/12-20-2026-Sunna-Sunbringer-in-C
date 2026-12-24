@@ -10,7 +10,7 @@ static const struct {
     {"PageDown", KEY_PAGE_DOWN}, {"F1", KEY_F1}, {"F2", KEY_F2}, {"F3", KEY_F3}, {"F4", KEY_F4}, {"F5", KEY_F5},
     {"F11", KEY_F11}, {"F12", KEY_F12},
     {"Space", ' '}, {"Backspace", KEY_BACKSPACE}, {"Comma", ','}, {"Period", '.'}, {"Minus", '-'}, {"Equals", '='}, {"End", KEY_END},
-    {"Shift", KEY_SHIFT}, {"Ctrl", KEY_CONTROL}, {"Tab", KEY_TAB}};
+    {"Shift", KEY_SHIFT}, {"Ctrl", KEY_CONTROL}, {"Tab", KEY_TAB}, {"LeftMouse", KEY_LEFT_MOUSE}, {"RightMouse", KEY_RIGHT_MOUSE}};
 
 Key key_named(const char *name)
 {

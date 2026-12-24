@@ -17,7 +17,18 @@ void controls_add(Controls *controls, const char *group, const char *label, Key 
     snprintf(control->label.text, NAME_SIZE, "%s", label);
 }
 
-void controls_clear(Controls *controls) { controls->count = 0; }
+void controls_clear(Controls *controls)
+{
+    controls->count = 0;
+    controls->noted = nullptr;
+    *controls->note.text = 0;
+}
+
+void controls_note(Controls *controls, const char *group, const char *note)
+{
+    controls->noted = group;
+    snprintf(controls->note.text, NAME_SIZE, "%s", note);
+}
 
 void controls_free(Controls *controls) { picture_free(&controls->picture); }
 
@@ -153,6 +164,14 @@ Control *controls_at(Controls *controls, int x, int y)
     return nullptr;
 }
 
+Control *controls_by_deed(Controls *controls, Deed deed)
+{
+    for (int i = 0; i < controls->count; i++)
+        if (controls->all[i].deed == deed)
+            return &controls->all[i];
+    return nullptr;
+}
+
 Control *controls_by_key(Controls *controls, Key key)
 {
     for (int i = 0; i < controls->count; i++)
@@ -174,7 +193,10 @@ static void paint_control(const Controls *controls, int number, Paper *paper)
     Area area = from_corner(controls, control->area);
     if (control->group && begins_group(controls, number)) {
         Area heading = {area.left + scaled_to(2, scale), area.top - controls->heading, area.left + controls->inside, area.top};
-        paper_write(paper, heading, control->group, kHeadingSize * scale, SEMIBOLD, kQuiet, ONE_LINE);
+        char text[2 * NAME_SIZE];
+        bool noted = controls->noted == control->group && *controls->note.text;
+        snprintf(text, sizeof text, noted ? "%s  \u00b7  %s" : "%s", control->group, controls->note.text);
+        paper_write(paper, heading, text, kHeadingSize * scale, SEMIBOLD, kQuiet, ONE_LINE);
     }
     paper_card(paper, area, 8 * scale, control->on ? kOn : number == controls->under ? kUnderMouse : kButton);
     area.left += scaled_to(SIDE, scale);
@@ -193,7 +215,7 @@ void controls_paint(Controls *controls)
     uint64_t on = 0;
     for (int i = 0; i < controls->count; i++)
         on |= (uint64_t)controls->all[i].on << i;
-    if (!controls->area.right || (controls->picture.pixels && on == controls->painted_on && controls->under == controls->painted_under))
+    if (!controls->area.right || (controls->picture.pixels && on == controls->painted_on && controls->under == controls->painted_under && !strcmp(controls->note.text, controls->painted_note.text)))
         return;
     picture_free(&controls->picture);
     int width = controls->area.right - controls->area.left, height = controls->area.bottom - controls->area.top;
@@ -207,5 +229,6 @@ void controls_paint(Controls *controls)
     controls->picture = paper_finish(paper);
     controls->version++;
     controls->painted_on = on;
+    controls->painted_note = controls->note;
     controls->painted_under = controls->under;
 }

@@ -162,15 +162,28 @@ static void have_others_follow(const Playing *worn, bool to_be_seen)
         driving_follow(state_of(worn, to_be_seen), state_of(one, to_be_seen));
 }
 
+// So many seconds of the clip they are in pass; and if not only to be seen, what they earn and what it costs counts.
+static void pass(Playing *playing, float seconds, bool to_be_seen)
+{
+    DrivingState *state = state_of(playing, to_be_seen);
+    uint32_t driven = state->now;
+    float from = state->seconds;
+    int64_t round = state->round;
+    driving_pass(&playing->driving, seconds, state);
+    if (!to_be_seen && round <= 1)
+        energy_pass(playing->character, driven, from, state->round > round ? INFINITY : state->seconds, &playing->energy);
+}
+
 // They are driven for so many seconds, be it only to be seen.
 static void drive(Playing *playing, float seconds, bool to_be_seen)
 {
     Driving *driving = &playing->driving;
     DrivingState *state = state_of(playing, to_be_seen);
     float due;
+    driving_say_special(state, energy_asks(playing->character, &playing->energy));
     for (int i = 0; i < MOST_CROSSINGS && (due = driving_due_in(driving, state)) < seconds; i++) {
         if (due > 0)
-            driving_pass(driving, due, state);
+            pass(playing, due, to_be_seen);
         seconds -= due;
         have_others_follow(playing, to_be_seen);
         const Crossing *crossing = driving_crossing(driving, state);
@@ -181,7 +194,7 @@ static void drive(Playing *playing, float seconds, bool to_be_seen)
         for (Playing *one = playing; one; one = outfit_after(one, playing))
             go_over(one, crossing, to_be_seen);
     }
-    driving_pass(driving, seconds, state);
+    pass(playing, seconds, to_be_seen);
     have_others_follow(playing, to_be_seen);
 }
 
@@ -353,12 +366,15 @@ static void swing_on(Playing *playing)  // by one step, through the clip they ar
 static void swing_until(Playing *playing, int64_t time)
 {
     int64_t last = time / SWING_STEP;
-    if (last - playing->swung->step > STEPS_TO_SETTLE && !playing->is_driven)
+    if (last - playing->swung->step > STEPS_TO_SETTLE && !playing->is_driven) {
+        energy_wait(playing->character, playing->in_combat, (last - STEPS_TO_SETTLE - playing->swung->step) * SWING_STEP, &playing->energy);
         for (Playing *one = playing; one; one = outfit_after(one, playing))
             skip_to(one, last - STEPS_TO_SETTLE);
+    }
     while (playing->swung->step < last) {
         if (playing->is_driven)
             drive(playing, SWING_STEP / 1e6f, false);
+        energy_wait(playing->character, playing->in_combat, SWING_STEP, &playing->energy);
         for (Playing *one = playing; one; one = outfit_after(one, playing))
             swing_on(one);
         if (playing->is_driven)
@@ -429,11 +445,18 @@ static float facing_now(Playing *playing)
     return playing->spot.turned + playing->now.turn;
 }
 
+// How they stand: in combat as in a fight, if they have a clip for that.
+static const Clip *stand_of(const Playing *playing)
+{
+    const Clip *stand = playing->in_combat ? driving_stands_in_fight(&playing->driving) : nullptr;
+    return stand ? stand : clip_find(playing->character, CLIP_STAND, 0);
+}
+
 // What comes after their clip; null if there is nothing, and they stay as they are at its end.
 static const Clip *next_of(const Playing *playing)
 {
     const Clip *next = clip_after(playing->character, playing->clip);
-    return next ? next : clip_find(playing->character, CLIP_STAND, 0);
+    return next ? next : stand_of(playing);
 }
 
 // When the clip is over, if it is not left before; INT64_MAX if it goes on and on.
@@ -504,6 +527,7 @@ static void begin_driving(Playing *playing, Asked asked, Press press)
     for (Playing *one = playing; one; one = outfit_after(one, playing))
         set_off(one, facing);
     driving_ask(playing->drives, asked);
+    driving_say_special(playing->drives, energy_asks(playing->character, &playing->energy));
     driving_press(playing->drives, press);
     playing->entered.count = 0;
     show_driven(playing);
@@ -525,7 +549,7 @@ void playing_drive(Playing *playing, Asked asked)
 
 void playing_press(Playing *playing, Press press)
 {
-    if (!driving_answers(playing->character, press))
+    if (!driving_answers(playing->character, press == PRESS_WHICHEVER_SPECIAL ? PRESS_SPECIAL : press))
         return;
     if (!playing->is_driven) {
         begin_driving(playing, (Asked){}, press);
@@ -570,16 +594,38 @@ static const Clip *end_of(const Playing *playing)
 
 void playing_stand(Playing *playing)
 {
-    const Clip *stand = clip_find(playing->character, CLIP_STAND, 0), *end = end_of(playing);
+    const Clip *stand = stand_of(playing), *end = end_of(playing);
     if (!stand || (playing->clip == stand && !playing->spot.turned && !playing->is_driven))  // who stands already goes on as they are
         return;
     playing->held = playing->leaves = false;
     begin(playing, end ? end : stand, end ? facing_now(playing) : 0);
 }
 
+void playing_begin_fight(Playing *playing)
+{
+    for (Playing *one = playing; one; one = outfit_after(one, playing))
+        one->in_combat = true;
+    energy_begin(playing->character, &playing->energy);
+    const Clip *stand = stand_of(playing);
+    if (!stand || !stand->head->fights || playing_fights(playing))
+        return;
+    Crossing crossing;
+    if (!playing->is_driven || !driving_goes_into_fight(&playing->driving, playing->drives, &crossing)) {
+        playing->held = playing->leaves = false;
+        begin(playing, stand, facing_now(playing));
+        return;
+    }
+    for (Playing *one = playing; one; one = outfit_after(one, playing))
+        go_over(one, &crossing, false);
+    have_others_follow(playing, false);
+    show_driven(playing);
+}
+
 void playing_end_fight(Playing *playing)
 {
-    const Clip *stand = clip_find(playing->character, CLIP_STAND, 0);
+    for (Playing *one = playing; one; one = outfit_after(one, playing))
+        one->in_combat = false;
+    const Clip *stand = stand_of(playing);
     if (!stand || !playing_fights(playing))
         return;
     playing->held = playing->leaves = false;
@@ -657,7 +703,7 @@ static void come(Playing *worn, Playing *playing, const Clip *by, Spot spot, int
         one->turns_into = nullptr;
         one->clip = one->is_driven ? driving_clip(&one->driving, one->drives) :
                     by             ? alike_clip(playing->character, one->character, by) :
-                                     clip_find(one->character, CLIP_STAND, 0);
+                                     stand_of(one);
         const Clip *expression = alike_clip(worn->character, one->character, worn->expression.clip);
         expression_begin(one->character, expression, worn->expression.since, &one->expression);
         arrive(one);
@@ -680,6 +726,12 @@ void playing_open(Playing *playing, uint32_t which)
 {
     for (Playing *one = playing; one; one = outfit_after(one, playing))
         one->driving.open |= 1u << which;
+}
+
+void playing_came_after(Playing *playing, uint32_t which)
+{
+    for (Playing *one = playing; one; one = outfit_after(one, playing))
+        one->driving.came_after = which;
 }
 
 bool playing_has_ways_out(const Playing *playing) { return playing->driving.open; }

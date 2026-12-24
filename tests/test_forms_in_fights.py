@@ -73,7 +73,7 @@ class IntoAnotherForm(Fighting):
 
     def test_an_evade_that_is_held_leads_into_her_at_its_pose_and_one_that_is_let_go_does_not(self):
         """0.3 s into it, and 0.2 s into her state: there at once, where the other had got to, and she goes on from there."""
-        film = self.seen("hold W\nwait 0.5\nhold X\nwait 0.001\n")
+        film = self.seen("hold W\nwait 0.5\nhold Evade\nwait 0.001\n")
         self.assertEqual(self.in_turn(film, "character"), ["Somebody", "Night"])
         self.assertEqual(self.in_turn(film), ["Somebody evades", "Night dashes"])
         came = next(i for i, report in enumerate(film) if report["character"] == "Night")
@@ -83,66 +83,69 @@ class IntoAnotherForm(Fighting):
         ahead = [float(report["place"].split()[1]) for report in film]
         steps = [b - a for a, b in zip(ahead, ahead[1:])]
         self.assertLess(max(map(abs, steps)), 6 * 0.02 + 0.01)
-        self.assertEqual(self.in_turn(self.seen("hold W\nwait 0.5\npress X\n"), "character"), ["Somebody"])
+        self.assertEqual(self.in_turn(self.seen("hold W\nwait 0.5\npress Evade\n"), "character"), ["Somebody"])
 
     def test_standing_it_is_held_too_and_a_way_that_is_not_there_is_none(self):
-        self.assertEqual(self.in_turn(self.seen("wait 0.2\nhold X\n", 0.6), "character"), ["Somebody", "Night"])
-        self.assertEqual(self.in_turn(self.seen("wait 0.2\nhold X\n", 0.6, forms={}), "character"), ["Somebody"])
+        self.assertEqual(self.in_turn(self.seen("wait 0.2\nhold Evade\n", 0.6), "character"), ["Somebody", "Night"])
+        self.assertEqual(self.in_turn(self.seen("wait 0.2\nhold Evade\n", 0.6, forms={}), "character"), ["Somebody"])
         nowhere = one("Somebody", (255, 0, 0), [made_up.way_out("Night", "Nothing"), made_up.way_out("Nobody", "Dash")])
-        self.assertEqual(self.in_turn(self.seen("wait 0.2\nhold X\n", 0.6, character=nowhere), "character"), ["Somebody"])
+        self.assertEqual(self.in_turn(self.seen("wait 0.2\nhold Evade\n", 0.6, character=nowhere), "character"), ["Somebody"])
 
     def test_a_key_that_leads_into_her_is_answered_once(self):
         """Though she would go back by the same key, out of the clip she is in by then."""
         day, night = (one(who, colour, [made_up.way_out(other, "Strike")], strikes_as_the_other=True) for who, colour, other in (("Somebody", (255, 0, 0), "Night"), ("Night", (0, 255, 0), "Somebody")))
-        script = "hold W\nwait 0.5\npress F\n"
+        script = "hold W\nwait 0.5\npress Attack\n"
         self.assertEqual(self.in_turn(self.seen(script, character=day, forms={"Night": night}), "character"), ["Somebody", "Night"])
-        self.assertEqual(self.in_turn(self.seen(script + "wait 0.3\npress F\n", character=day, forms={"Night": night}), "character"), ["Night", "Somebody"])
+        self.assertEqual(self.in_turn(self.seen(script + "wait 0.3\npress Attack\n", character=day, forms={"Night": night}), "character"), ["Night", "Somebody"])
 
     def test_another_key_that_waits_as_a_held_one_leads_into_her_is_answered_by_her(self):
         """Her strike leads into the other's from its seventh pose on while the key is kept down; the evade that was asked for before that comes there, from the third pose on. The key that is held does not wait there itself."""
         day = one("Somebody", (255, 0, 0), [STRIKE], ways=[dict(of_driven=STRIKES, at=6, last=9, when=ALL | TO_STAND_HOLDING, to=6, only=1), dict(of_driven=STRIKES, at=9, when=ALL, to=EVADES, pressed=SPECIAL)])
         night = one("Night", (0, 255, 0), by_bone="claw", ways=[dict(of_driven=STRIKES, at=2, last=9, when=ALL, to=EVADES, pressed=SPECIAL)])
-        for waits, expected in (("press E\n", ["Somebody strikes", "Night strikes", "Night evades"]), ("", ["Somebody strikes", "Night strikes"])):
+        for waits, expected in (("press Special\n", ["Somebody strikes", "Night strikes", "Night evades"]), ("", ["Somebody strikes", "Night strikes"])):
             with self.subTest(waits=waits):
-                self.assertEqual(self.in_turn(self.seen(f"hold F\nwait 0.3\n{waits}", 0.9, character=day, forms={"Night": night})), expected)
+                self.assertEqual(self.in_turn(self.seen(f"hold Attack\nwait 0.3\n{waits}", 0.9, character=day, forms={"Night": night})), expected)
 
     def test_a_heavy_blow_that_waits_as_she_comes_in_counts_as_the_counter_unless_she_meets_heavy_ones_too(self):
         """Both keys have the one strike, which leads into the other's at its seventh pose; and there the key that was pressed again meanwhile leads on, from the sixth pose on."""
         def there(*pressed):
             return one("Night", (0, 255, 0), by_bone="claw", ways=[dict(of_driven=STRIKES, at=5, last=9, when=ALL | TO_STAND_HOLDING, to=to, pressed=key) for key, to in pressed])
 
-        day = one("Somebody", (255, 0, 0), [STRIKE], ways=[*(dict(of_driven=IDLE, at=0, last=19, when=ALL | TO_STAND_HOLDING, to=STRIKES, pressed=key) for key in (COUNTER, HEAVY_BLOW)),
+        day = one("Somebody", (255, 0, 0), [STRIKE], ways=[*(dict(of_driven=here, at=0, last=19, when=ALL | TO_STAND_HOLDING, to=STRIKES, pressed=key) for here in (IDLE, READY) for key in (COUNTER, HEAVY_BLOW)),
                                                           dict(of_driven=STRIKES, at=6, when=ALL | TO_STAND_HOLDING, to=6, exits=1)])
         both_strikes, only, both = ["Somebody strikes", "Night strikes"], there((COUNTER, EVADES)), there((COUNTER, EVADES), (HEAVY_BLOW, DASHES))
-        for shift, night, then in (("", only, "Night evades"), ("hold Shift\nwait 0.02\n", only, "Night evades"), ("hold Shift\nwait 0.02\n", both, "Night dashes")):
-            with self.subTest(shift=shift, then=then):
+        for blow, night, then in (("Counter", only, "Night evades"), ("HeavyBlow", only, "Night evades"), ("HeavyBlow", both, "Night dashes")):
+            with self.subTest(blow=blow, then=then):
                 pair = {"character": day, "forms": {"Night": night}, "effects": Effects().file()}
-                script = f"resize 800 700\n{shift}press 8\nwait 0.3\npress 8\nlet go Shift\n"
-                counter = "button Fight - Counter"
+                script = f"resize 800 700\npress {blow}\nwait 0.3\npress {blow}\n"
+
+                def is_lit(report):  # the button of either
+                    return any(report.get(f"button Fight - {name}", "").endswith(", on") for name in ("Counter", "Heavy blow"))
+
                 later = self.after(script + "hold W\nwait 3\n", "800 700", **pair)  # going on, she is still driven, and nothing that waits is forgotten
-                self.assertRegex(later[counter], "key 8, on$" if later["clip"] == "Night dashes" and night is both else "key 8, off$")  # that dash is what the key asked for
-                self.do(script + "".join(f"wait 0.02\nreport {i}.txt\n" for i in range(60)) + "press Space\n" + "".join(f"report back {i}.txt\npress Comma\n" for i in reversed(range(60))), **pair)
+                self.assertEqual(is_lit(later), later["clip"] == "Night dashes" and night is both)  # that dash is what the key asked for
+                self.do(script + "".join(f"wait 0.02\nreport {i}.txt\n" for i in range(60)) + "press Pause\n" + "".join(f"report back {i}.txt\npress Comma\n" for i in reversed(range(60))), **pair)
                 live, back = ([self.report(f"{name}{i}.txt") for i in range(60)] for name in ("", "back "))
                 self.assertEqual(self.in_turn(live)[:3], [*both_strikes, then])
-                self.assertEqual([(report["clip"], report[counter]) for report in back], [(report["clip"], report[counter]) for report in live])
-                while_waiting = [report[counter] for report in live if report["clip"] in both_strikes]
-                self.assertTrue(all(says.endswith("key 8, on") for says in while_waiting), while_waiting)
+                self.assertEqual([(report["clip"], is_lit(report)) for report in back], [(report["clip"], is_lit(report)) for report in live])
+                while_waiting = [is_lit(report) for report in live if report["clip"] in both_strikes]
+                self.assertTrue(all(while_waiting), while_waiting)
 
     def test_shift_holds_it_as_well(self):
-        self.assertEqual(self.in_turn(self.seen("hold Shift\nhold W\nwait 0.5\npress X\n"), "character"), ["Somebody", "Night"])
+        self.assertEqual(self.in_turn(self.seen("press Tab\nhold W\nwait 0.5\nhold Shift\n"), "character"), ["Somebody", "Night"])
 
     def test_the_buttons_are_hers_and_she_does_what_is_asked_next(self):
-        report = self.after("hold X\nwait 0.6\nlet go X\npress F\nwait 0.1\n", "800 700", buttons=True, **self.both)
+        report = self.after("hold Evade\nwait 0.6\nlet go Evade\npress Attack\nwait 0.1\n", "800 700", buttons=True, **self.both)
         self.assertEqual((report["clip"], report["character"]), ("Night strikes", "Night"))
         self.assertTrue(report["button Form"].startswith("Night: "))
 
     def test_it_is_the_same_at_any_rate_and_looked_back_at(self):
-        script = "hold W\nwait 0.5\nhold X\n"
+        script = "hold W\nwait 0.5\nhold Evade\n"
         at_once = self.after(script + "wait 0.7\n", **self.both)
         often = self.after(script + "wait 0.007\n" * 100, **self.both)
         for what in ("character", "clip", "place", "state"):
             self.assertEqual(at_once[what], often[what])
-        back = self.after(script + "wait 0.02\n" * 20 + "press Space\n" + "press Comma\n" * 10, **self.both)
+        back = self.after(script + "wait 0.02\n" * 20 + "press Pause\n" + "press Comma\n" * 10, **self.both)
         self.assertEqual((back["character"], back["clip"]), ("Somebody", "Somebody evades"))
 
     def test_the_effects_of_each_begin_with_her_and_none_when_they_are_off(self):
@@ -155,7 +158,7 @@ class IntoAnotherForm(Fighting):
         def sparks(film):
             return {(report["character"], value.split(",")[0]) for report in film for key, value in report.items() if key.startswith("effect ")}
 
-        script = "hold W\nwait 0.5\nhold X\n"
+        script = "hold W\nwait 0.5\nhold Evade\n"
         self.assertEqual(sparks(self.seen(script, effects=made.file())), {("Somebody", "day spark"), ("Night", "night spark")})
         self.assertEqual(sparks(self.seen("press N\n" + script, effects=made.file())), set())
 
@@ -169,7 +172,7 @@ STRIKE = made_up.way_out("Night", "Strike")
 
 class BesideAnother(Fighting):
     """She strikes as the other form, and is seen beside herself in it, until 0.7 of the 1 s that takes."""
-    script = "hold W\nwait 0.5\nhold X\n"
+    script = "hold W\nwait 0.5\nhold Evade\n"
 
     def pair(self, partners=(("Somebody", "Somebody follows", 0.7),), **more):
         return {"character": one("Somebody", (255, 0, 0), [STRIKE], **more),
@@ -191,7 +194,7 @@ class BesideAnother(Fighting):
         """Whichever way that was: a metre to the right, and as far ahead as the clip has got."""
         for way in "WDS":
             with self.subTest(way=way):
-                for report in self.seen(script=f"hold {way}\nwait 1.5\nhold X\n"):
+                for report in self.seen(script=f"hold {way}\nwait 1.5\nhold Evade\n"):
                     if "beside 1" not in report:
                         continue
                     (x, z), faces, ahead = numbers(report["place"]), math.radians(float(report["facing"].split()[0])), numbers(report["beside 1 is at"].split()[0])[0]
@@ -228,7 +231,7 @@ class BesideAnother(Fighting):
 
     def test_who_goes_over_into_it_does_so_over_the_blend_of_the_way_out(self):
         """The other is where the clip has her at once: a metre aside. She gets there within a fifth of a second."""
-        film = [report for report in self.seen(script="wait 0.3\nhold X\n", **self.pair(blend=0.2, start=0)) if "beside 1" in report]
+        film = [report for report in self.seen(script="wait 0.3\nhold Evade\n", **self.pair(blend=0.2, start=0)) if "beside 1" in report]
         aside = [abs(numbers(report["beside 1 bone root"])[0]) for report in film]
         self.assertLess(aside[0], 0.3)
         self.assertLess(max(b - a for a, b in zip(aside, aside[1:])), 0.3)
@@ -236,12 +239,12 @@ class BesideAnother(Fighting):
 
     def test_she_is_gone_as_the_other_does_something_else_or_changes(self):
         attacks = self.script + "wait 0.4\nreport beside.txt\npress {}\nwait 0.05\nreport after.txt\n"
-        for key in ("Z", "9", "F5"):
+        for key in ("ExSpecial", "Town", "Form"):
             with self.subTest(key=key):
                 self.do(attacks.format(key), **self.pair())
                 self.assertIn("beside 1", self.report("beside.txt"))
                 after = self.report("after.txt")
-                self.assertEqual("beside 1" in after, key == "Z", "a key that she does not answer changes nothing")
+                self.assertEqual("beside 1" in after, key == "ExSpecial", "a key that she does not answer changes nothing")
 
     def test_two_can_be_beside_her_and_one_who_is_not_there_is_not(self):
         third = one("Third", (0, 0, 255), by_bone="tail")
@@ -281,7 +284,7 @@ class BesideAnother(Fighting):
         at_once = self.after(self.script + "wait 0.6\n", **self.pair(blend=0.2))
         often = self.after(self.script + "wait 0.006\n" * 100, **self.pair(blend=0.2))
         self.assertEqual({name: at_once[name] for name in what}, {name: often[name] for name in what})
-        self.do(self.script + "wait 0.02\n" * 30 + "report live.txt\npicture live.png\n" + "wait 0.02\n" * 60 + "report later.txt\npress Space\n" + "press Comma\n" * 60 + "report back.txt\npicture back.png\n",
+        self.do(self.script + "wait 0.02\n" * 30 + "report live.txt\npicture live.png\n" + "wait 0.02\n" * 60 + "report later.txt\npress Pause\n" + "press Comma\n" * 60 + "report back.txt\npicture back.png\n",
                 **self.pair(blend=0.2))
         live, later, back = (self.report(f"{name}.txt") for name in ("live", "later", "back"))
         self.assertNotIn("beside 1", later)
@@ -302,8 +305,8 @@ class BesideAnother(Fighting):
             (x, _, z), (to_x, _, to_z) = (numbers(report[f"{whose}bone {bone}"]) for bone in ("head", "nose"))
             return math.degrees(math.atan2(to_x - x, to_z - z))
 
-        begins, pick = "press H\nwait 0.3\nhold X\nwait 0.35\n", "press L\ntype {}\npress Enter\npress L\npress H\n".format
-        for script, hers, others in ((f"{begins}press R\n", 0.3, 0.2), (f"{begins}press R\nwait 0.2\npress R\n", 0, 0), (f"press R\n{begins}{pick('cross')}", 0, 0.4)):
+        begins, pick = "press H\nwait 0.3\nhold Evade\nwait 0.35\n", "press L\ntype {}\npress Enter\npress L\npress H\n".format
+        for script, hers, others in ((f"{begins}{pick('glad')}", 0.3, 0.2), (f"{begins}{pick('glad')}wait 0.2\n{pick('glad')}", 0, 0), (f"press R\n{begins}{pick('cross')}", 0, 0.4)):
             with self.subTest(script=script):
                 report = self.after(f"{script}wait 0.4\n", **pair)
                 self.assertEqual((report["character"], report["beside 1"]), ("Night", "Somebody in Default"))
@@ -350,7 +353,7 @@ class Damaged(Fighting):
         for ways, good in (([OUT], True), ([made_up.way_out("Nobody", "Dash")], False), ([made_up.way_out("Night", "Nothing")], False), ([], False), ([OUT, OUT], False)):
             with self.subTest(ways=[way.replace(b"\0", b" ").split() for way in ways]):
                 blue = one("Somebody", (0, 0, 255), ways, outfit="Blue", over=(default, [range(11), [-1], [], range(7)]))
-                self.do("resize 640 480\npress V\nreport worn.txt\nhold W\nwait 0.5\nhold X\nwait 0.5\nreport now.txt\n", character=default, outfits={"Blue": blue}, forms={"Night": night},
+                self.do("resize 640 480\npress V\nreport worn.txt\nhold W\nwait 0.5\nhold Evade\nwait 0.5\nreport now.txt\n", character=default, outfits={"Blue": blue}, forms={"Night": night},
                         effects=Effects().file())
                 worn, now = self.report("worn.txt"), self.report("now.txt")
                 self.assertEqual((worn["outfit"], now["character"]), ("Blue" if good else "Default", "Night"))

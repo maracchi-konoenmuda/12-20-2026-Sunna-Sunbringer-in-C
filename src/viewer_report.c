@@ -77,6 +77,12 @@ static void report_playing(const Playing *playing, const Moment *now, FILE *out)
     Doing doing = playing_doing(playing);
     if (doing.state)
         fprintf(out, "state: %s, since %.3f s, from frame %.1f, now frame %.1f\n", doing.state, (double)doing.since / 1e6, doing.from, doing.frame);
+    const Character *character = playing->character;
+    if (energy_is_known(character)) {
+        Press special = energy_asks(character, &playing->energy);
+        fprintf(out, "energy: %.3f of %.0f, %s\n", energy_of(&playing->energy), character->energy->most, character->energy->called.text);
+        fprintf(out, "special attack by its key: %s\n", special == PRESS_SECOND_EX_SPECIAL ? "the second EX" : special == PRESS_EX_SPECIAL ? "EX" : "plain");
+    }
     fprintf(out, "in a fight: %s\n", playing_fights(playing) ? "yes" : "no");
     fprintf(out, "marks on the ground: %.2f\n", playing->under_way);
     fprintf(out, "looks at the camera: %s\n", playing->gaze.on ? "yes" : "no");
@@ -113,6 +119,8 @@ static void report_controls(const Viewer *viewer, FILE *out)
         char letter[2];
         fprintf(out, ", key %s, %s\n", control->key ? key_name(control->key, letter) : "-", control->on ? "on" : "off");
     }
+    if (*viewer->controls.note.text)
+        fprintf(out, "beside the name of %s: %s\n", viewer->controls.noted, viewer->controls.note.text);
     const ClipList *list = &viewer->list;
     fprintf(out, "list: %s%s\n", list->area.right ? "open" : "shut", viewer_is_typing(viewer) ? ", typing" : "");
     if (!list->area.right)
@@ -236,6 +244,7 @@ void viewer_report(const Viewer *viewer, FILE *out)
     float level = hypotf(ways.ahead.x, ways.ahead.z), over = atan2f(0 - ways.right.y, ways.up.y);  // to its own right
     fprintf(out, "camera leans over: %.1f\nheight of view: %.1f degrees\n", level > 1e-3f ? over * 180 / 3.14159265f : 0, viewer->sight.height_of_view * 180 / 3.14159265f);
     fprintf(out, "seen through: the %s camera\n", viewer->in_shot ? "game's" : "owner's");
+    fprintf(out, "keys: %s\n", viewer->in_combat ? "combat" : "town");
     fprintf(out, "looking round with the mouse: %s\n", viewer->takes_mouse ? "asked for" : "not asked for");
     fprintf(out, "view: %s\n", viewer->camera.moved ? "the owner's own" : kViews[viewer->camera.view]);
     if (*viewer->about_picture.text)
