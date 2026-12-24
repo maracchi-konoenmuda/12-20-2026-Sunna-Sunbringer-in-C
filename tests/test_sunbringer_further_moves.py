@@ -118,6 +118,20 @@ class SunbringerFurtherMoves(SunbringerFilms):
                     self.assert_through([report for report in film if not self.state(report).startswith("P3_Evade")] if "state" in film[0] else film, [*parry, (RUSH, None)])
                     self.assertEqual(self.who(film), [C, S])
 
+    def test_the_blow_asked_for_twice_has_sunbringer_counter_whether_it_was_a_light_or_a_heavy_one(self):
+        """The second waits until she can leave her rush attack for it, from frame 28 on. Looked back at it is the same."""
+        for shift, parry in (("", PARRIED["press 8\n"]), ("hold Shift\nwait 0.02\n", [("P3_Parry_H", 40)])):
+            with self.subTest(shift=shift):
+                keys = f"{FORMS[C]}{shift}press 8\nwait 0.2\npress 8\nlet go Shift\n"
+                film = self.film(keys, 1.4)
+                self.assert_through(film, [*parry, (RUSH, 28), ("P2_Attack_Counter_01", None)])
+                self.assertEqual(self.who(film), [C, S])
+                steps = f"wait {FRAME}\n"
+                self.of_her(f"{keys}{steps * 45}report live.txt\n{steps * 40}press Space\n" + "press Comma\n" * 40 + "report back.txt\n")
+                live, back = self.report("live.txt"), self.report("back.txt")
+                self.assertEqual((self.state(live), self.state(back)), (RUSH, RUSH))
+                self.assertAlmostEqual(self.frame(back), self.frame(live), delta=0.6)
+
     def test_the_others_answer_that_key_as_before(self):
         self.assertEqual(self.through(self.film("press 8\n", 0.3))[0][0], "P2_Attack_Counter_01")
         self.assertEqual(self.through(self.film(f"{FORMS[L]}press 8\n", 0.3))[0][0], "Attack_Counter_01")

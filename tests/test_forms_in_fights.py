@@ -9,7 +9,7 @@ import made_up
 from made_up import EXPRESSION, OTHER, POSITION, SEEN, WAY, box, character, clip, joint, part, plain, track
 from made_up_effects import Effects
 from test_driving import ALL, DOWN, GOES, STANDS, TO_STAND
-from test_fighting import ACTS, ATTACK, EVADE, SPECIAL, Fighting
+from test_fighting import ACTS, ATTACK, COUNTER, EVADE, HEAVY_BLOW, SPECIAL, Fighting
 from test_fighting import MOVING as TO_GO
 
 TO_STAND_HOLDING, TO_SPRINT = 128, 8
@@ -105,6 +105,28 @@ class IntoAnotherForm(Fighting):
         for waits, expected in (("press E\n", ["Somebody strikes", "Night strikes", "Night evades"]), ("", ["Somebody strikes", "Night strikes"])):
             with self.subTest(waits=waits):
                 self.assertEqual(self.in_turn(self.seen(f"hold F\nwait 0.3\n{waits}", 0.9, character=day, forms={"Night": night})), expected)
+
+    def test_a_heavy_blow_that_waits_as_she_comes_in_counts_as_the_counter_unless_she_meets_heavy_ones_too(self):
+        """Both keys have the one strike, which leads into the other's at its seventh pose; and there the key that was pressed again meanwhile leads on, from the sixth pose on."""
+        def there(*pressed):
+            return one("Night", (0, 255, 0), by_bone="claw", ways=[dict(of_driven=STRIKES, at=5, last=9, when=ALL | TO_STAND_HOLDING, to=to, pressed=key) for key, to in pressed])
+
+        day = one("Somebody", (255, 0, 0), [STRIKE], ways=[*(dict(of_driven=IDLE, at=0, last=19, when=ALL | TO_STAND_HOLDING, to=STRIKES, pressed=key) for key in (COUNTER, HEAVY_BLOW)),
+                                                          dict(of_driven=STRIKES, at=6, when=ALL | TO_STAND_HOLDING, to=6, exits=1)])
+        both_strikes, only, both = ["Somebody strikes", "Night strikes"], there((COUNTER, EVADES)), there((COUNTER, EVADES), (HEAVY_BLOW, DASHES))
+        for shift, night, then in (("", only, "Night evades"), ("hold Shift\nwait 0.02\n", only, "Night evades"), ("hold Shift\nwait 0.02\n", both, "Night dashes")):
+            with self.subTest(shift=shift, then=then):
+                pair = {"character": day, "forms": {"Night": night}, "effects": Effects().file()}
+                script = f"resize 800 700\n{shift}press 8\nwait 0.3\npress 8\nlet go Shift\n"
+                counter = "button Fight - Counter"
+                later = self.after(script + "hold W\nwait 3\n", "800 700", **pair)  # going on, she is still driven, and nothing that waits is forgotten
+                self.assertRegex(later[counter], "key 8, on$" if later["clip"] == "Night dashes" and night is both else "key 8, off$")  # that dash is what the key asked for
+                self.do(script + "".join(f"wait 0.02\nreport {i}.txt\n" for i in range(60)) + "press Space\n" + "".join(f"report back {i}.txt\npress Comma\n" for i in reversed(range(60))), **pair)
+                live, back = ([self.report(f"{name}{i}.txt") for i in range(60)] for name in ("", "back "))
+                self.assertEqual(self.in_turn(live)[:3], [*both_strikes, then])
+                self.assertEqual([(report["clip"], report[counter]) for report in back], [(report["clip"], report[counter]) for report in live])
+                while_waiting = [report[counter] for report in live if report["clip"] in both_strikes]
+                self.assertTrue(all(says.endswith("key 8, on") for says in while_waiting), while_waiting)
 
     def test_shift_holds_it_as_well(self):
         self.assertEqual(self.in_turn(self.seen("hold Shift\nhold W\nwait 0.5\npress X\n"), "character"), ["Somebody", "Night"])

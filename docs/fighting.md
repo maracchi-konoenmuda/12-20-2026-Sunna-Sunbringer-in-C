@@ -61,6 +61,7 @@ In the game a blow that hits her has her parry it, and Sunbringer strikes back. 
 
 - **8**: a light blow: `P3_Parry_L`, its end, and Sunbringer's rush attack from frame 40 in all.
 - **8** with **Shift** held: a heavy one: `P3_Parry_H`, and the rush attack as frame 40 is passed. **X** held makes no difference to it: that key leads her evade over into Sunbringer.
+- **8** again before Sunbringer has taken over, with **Shift** or without: it waits, and Sunbringer's counter comes out of her rush attack from frame 28 on.
 
 **After it the assist follow-up**, from frame 10 of the light parry on and from frame 30 of the heavy one: **F** has Lindverne come in for it (`Attack_AssaultAid`, `Attack_AssaultAid_Explode`), and **E** Sunbringer
 (`P2_Attack_AssaultAid`). In the controller of a fight nothing leads there out of these parries. It is in Campus Lead's own, by which she is a comrade: there the same clips (`Attack_ParryAid_L`, `Attack_ParryAid_H`) lead into it by the key of
