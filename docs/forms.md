@@ -56,7 +56,8 @@ The fights have clips for it as well, `P1SwitchToP2` and `P2SwitchToP1`. In them
 
 ## What is Lindverne's own
 
-- **Moods**: angry, happy, sad, two that are called special, and thinking, on **3** to **7** and **1**: she has no dance. No mood gets a key that does something else.
+- **A dance** on **1**, Sunna's first, as Sunbringer herself has it. The game has none for them: the owner chose it. How their steps and what hangs on them are worked out is in `docs/adr/0006-sunbringer-and-lindverne-dance-it-too.md`.
+- **Moods**: angry, happy, sad, two that are called special, and thinking, on **3** to **7** and **2**. No mood gets a key that does something else.
 - **Moonlit** has nothing that is laid over her clips. What only that outfit has swings by its settings. It has four clips more: waiting and its beginning, which can be played in both outfits, and two poses.
 - **Driven**, she has numbers of her own (`docs/driving.md`), and is slower than Sunbringer at a run and a sprint, as her clips are.
 

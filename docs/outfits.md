@@ -74,7 +74,7 @@ at the same time:
 once, as the game's two clips have it. In all else both went through the same, so what they have is in the same place in both. In 448 random changes it was 6.5 mm apart at most, which was the strap at her chest in an
 attack, and in 9 of 10 less than 0.01 mm. That strap can rest on either side of her arm (`docs/what-swings.md`): it was on the same side in both outfits that have it, all 900 times that this was looked at.
 Sunbringer's long hair is the other exception. Where it is keyed it stays where it is; but in the seven clips in which it swings it hangs nearer to her in Moonlit, by the game's settings for that outfit, and its ends are up to
-17 cm elsewhere at once.
+17 cm elsewhere at once. In the dance that she has from Sunna it has keys of its own in each outfit, as her chest and elbows have, and its ends are up to 60 cm elsewhere (`docs/adr/0006-sunbringer-and-lindverne-dance-it-too.md`).
 
 **She may be a little earlier or later in a clip** than had she worn the outfit all along. A passage takes the longer, the further apart its two poses are in the outfit she wears as it begins, and that stays so
 after a change. So she may be that much behind or ahead until another clip is picked. It was seen as a mood ends, and where a dance is picked anew in the midst of itself: by up to 0.09 s between Tea Break and the

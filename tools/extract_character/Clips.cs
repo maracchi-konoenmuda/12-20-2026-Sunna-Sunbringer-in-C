@@ -27,7 +27,7 @@ static partial class ExtractCharacter
         public float Rate, Length;
         public List<Track> Tracks = new();
         public List<AnimationClip> From = new();  // the game's clips that it was read from: what a later one moves as well, the first says
-        public Func<List<Track>, Figure, List<Track>> Made;  // what is ours of it, if anything: made of its own tracks, on that figure
+        public Func<List<Track>, Figure, List<Clip>, List<Track>> Made;  // what is ours of it, if anything: made of its own tracks, on that figure, and of all her clips as they are there
         public Clip Then;
         public bool Fights => Order >= Array.FindIndex(groups, g => g.Group == "Attacks") && Order < groups.Length;  // the game plays it in a fight
         public bool ShowsCat;  // the one in their own model
@@ -347,7 +347,7 @@ static partial class ExtractCharacter
         {
             Name = happy.Name + "_EyesShut", Rest = happy.Rest + "_EyesShut", Plain = "Happy face, eyes shut (chosen, not the game's)", Group = happy.Group,
             Order = happy.Order, Use = Expression, Button = "Happy, eyes shut", Frames = happy.Frames, Rate = happy.Rate, Length = happy.Length, GoesRound = true,
-            From = happy.From, Made = (tracks, on) => WithEyesShut(tracks, on.Shapes), Tracks = WithEyesShut(happy.Tracks, shapes),
+            From = happy.From, Made = (tracks, on, _) => WithEyesShut(tracks, on.Shapes), Tracks = WithEyesShut(happy.Tracks, shapes),
         };
         all.Insert(all.FindLastIndex(c => c.Use == Expression) + 1, shut);
     }
