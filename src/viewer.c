@@ -507,7 +507,7 @@ static void go_on(Viewer *viewer, int64_t microseconds)
     Playing *playing = &viewer->them.worn->playing;
     Shot shot;
     bool in_shot = shot_take(playing, &shot);
-    playing_look(playing, playing->gaze.on, viewer->sight.position);
+    somebody_look(&viewer->them, playing->gaze.on, viewer->sight.position);
     const Outfit *was = viewer->them.worn;
     somebody_wait(&viewer->them, microseconds);
     viewer->shot_is_over = in_shot && !shot_take(&viewer->them.worn->playing, &shot);
@@ -603,7 +603,7 @@ static void pick(Viewer *viewer, const Clip *clip, Key by)
     if (clip_can_be_played(clip))
         go_live(viewer);
     viewer->drive_keys.counts = viewer->drive_keys.counts && clip->head->use == CLIP_EXPRESSION;  // what is asked for last is done
-    playing_pick(&viewer->them.worn->playing, clip);
+    somebody_pick(&viewer->them, clip);
     choose(viewer, "last clip", clip->head->name.text);
 }
 
@@ -703,7 +703,7 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         break;
     case DO_LOOK:  // never remembered: off is how they begin
         go_live(viewer);
-        playing_look(&viewer->them.worn->playing, !viewer->them.worn->playing.gaze.on, viewer->sight.position);
+        somebody_look(&viewer->them, !viewer->them.worn->playing.gaze.on, viewer->sight.position);
         break;
     case DO_OUTFIT:
         go_to_next_outfit(viewer);

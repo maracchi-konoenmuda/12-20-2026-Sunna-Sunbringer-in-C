@@ -5,7 +5,7 @@ import struct
 import unittest
 
 import made_up
-from made_up import OTHER, POSITION, SEEN, WAY, box, character, clip, joint, part, plain, track
+from made_up import EXPRESSION, OTHER, POSITION, SEEN, WAY, box, character, clip, joint, part, plain, track
 from made_up_effects import Effects
 from test_driving import ALL, DOWN, GOES, STANDS, TO_STAND
 from test_fighting import ACTS, ATTACK, EVADE, Fighting
@@ -17,15 +17,21 @@ STILL = TO_STAND | TO_STAND_HOLDING
 IDLE, RUN, READY, EVADES, STRIKES, DASHES = range(6)
 
 
-def one(called, colour, ways_out=(), by_bone="hand", companions=(), blend=0, start=0.2, strikes_as_the_other=False, there=(1,), strikes_there=(1,), **more):
+def one(called, colour, ways_out=(), by_bone="hand", companions=(), blend=0, start=0.2, strikes_as_the_other=False, there=(1,), strikes_there=(1,), faces=(), **more):
     """Of two forms: she evades, strikes and dashes, 1, 0 and 6 m a second. At the third pose of her evade she goes into another form, if a way out says so: while evading is still asked for. In the clip that is only for being
-    seen beside another she is a metre to her right, and there tells how much of her is seen in each of its frames; and strikes_there, in each frame of her strike."""
+    seen beside another she is a metre to her right, and there tells how much of her is seen in each of its frames; and strikes_there, in each frame of her strike. With any faces
+    she has a head too that can look at something, and each of them lifts her brow so many metres."""
     legs = [made_up.bone("root"), made_up.bone("hips", 0, (0, 0.8, 0))]
     for side in (-0.1, 0.1):
         at = len(legs)
         legs += [made_up.bone(f"thigh {side}", 1, (side, 0, 0)), made_up.bone(f"calf {side}", at, (0, -0.4, 0)), made_up.bone(f"foot {side}", at + 1, (0, -0.39, 0)),
                  made_up.bone(f"ball {side}", at + 2, (0, -0.1, 0.1))]
     legs.append(made_up.bone(by_bone, 1, (0.3, 0, 0)))
+    neck = len(legs)
+    if faces:
+        legs += [made_up.bone("neck", 1, (0, 0.8, 0)), made_up.bone("head", neck, (0, 0.1, 0)), *(made_up.bone(f"eye {side}", neck + 1, (side, 0.05, 0.1)) for side in (-0.03, 0.03)),
+                 made_up.bone("nose", neck + 1, (0, 0, 1)), made_up.bone("brow", neck + 1, (0, 0.1, 0))]
+        more = {"looks": made_up.gaze(neck, neck + 1, (neck + 2, neck + 3)), **more}
 
     def going(name, speed, frames, fights=1, **more):
         ways = [(0, 0, speed * i / 10) for i in range(frames)]
@@ -33,7 +39,8 @@ def one(called, colour, ways_out=(), by_bone="hand", companions=(), blend=0, sta
 
     clips = [going("stands", 0, 21, 0, use=made_up.STAND), going("runs", 4, 6, 0), going("is ready", 0, 21), going("evades", 1, 11, goes_round=0), going("strikes", 0, 11, goes_round=0, more_tracks=[track(SEEN, 0, *[(share,) for share in strikes_there])]), going("dashes", 6, 11),
              clip(f"{called} follows", OTHER, [track(POSITION, 0, *[(1, 0, i / 10) for i in range(11)]), track(WAY, 0, *[(0, 0, i / 10) for i in range(11)]),
-                  track(SEEN, 0, *[(share,) for share in there])], 11, fights=1, goes_round=0)]
+                  track(SEEN, 0, *[(share,) for share in there])], 11, fights=1, goes_round=0),
+             *(clip(f"{called} {face}", EXPRESSION, [track(POSITION, neck + 5, (0, 0.1 + lifts, 0))], 2, plain=face, button=face) for face, lifts in faces)]
     kinds = [(STANDS, 0, 20), (GOES, 1, 5), (STANDS, 0, 20), (ACTS, 0, 11), (ACTS, 0, 11), (GOES, 2, 10)]
     names = ["Idle", "Run", "Ready", "Evade", "Strike", "Dash"]
     driven = [made_up.driven(i, kind, pace, [0 if kind == GOES else DOWN] * poses, names[i]) for i, (kind, pace, poses) in enumerate(kinds)]
@@ -223,6 +230,37 @@ class BesideAnother(Fighting):
         live, later, back = (self.report(f"{name}.txt") for name in ("live", "later", "back"))
         self.assertNotIn("beside 1", later)
         self.assertEqual({name: live[name] for name in what}, {name: back[name] for name in what})
+
+    def test_the_face_and_the_gaze_that_the_owner_picks_are_hers_too(self):
+        """Hers of the same name; one that only the other has takes off what she wore. And both look where the camera goes, whether that was asked for before she came or since."""
+        def faces(called):
+            return [("glad", 0.2), ("cross", 0.4)] if called == "Night" else [("glad", 0.3)]
+
+        pair = self.pair((("Somebody", "Somebody follows", 1),), start=0, faces=faces("Somebody"))
+        pair["forms"]["Night"] = one("Night", (0, 255, 0), by_bone="claw", faces=faces("Night"), companions=[made_up.companion(STRIKES, "Somebody", "Somebody follows", 1)])
+
+        def lifts(report, whose=""):
+            return numbers(report[f"{whose}bone brow"])[1] - numbers(report[f"{whose}bone head"])[1] - 0.1
+
+        def looks(report, whose=""):
+            (x, _, z), (to_x, _, to_z) = (numbers(report[f"{whose}bone {bone}"]) for bone in ("head", "nose"))
+            return math.degrees(math.atan2(to_x - x, to_z - z))
+
+        begins, pick = "press H\nwait 0.3\nhold X\nwait 0.35\n", "press L\ntype {}\npress Enter\npress L\npress H\n".format
+        for script, hers, others in ((f"{begins}press R\n", 0.3, 0.2), (f"{begins}press R\nwait 0.2\npress R\n", 0, 0), (f"press R\n{begins}{pick('cross')}", 0, 0.4)):
+            with self.subTest(script=script):
+                report = self.after(f"{script}wait 0.4\n", **pair)
+                self.assertEqual((report["character"], report["beside 1"]), ("Night", "Somebody in Default"))
+                self.assertAlmostEqual(lifts(report, "beside 1 "), hers, delta=0.01)
+                self.assertAlmostEqual(lifts(report), others, delta=0.01)
+        for before, amid in (("press G\n", ""), ("", "press G\n")):
+            with self.subTest(before=before):
+                self.do(f"resize 360 360\n{before}{begins}{amid}drag -120 0\nwait 0.35\nreport one.txt\ndrag 240 0\nwait 0.25\nreport other.txt\n", effects=Effects().file(), **pair)
+                one_side, other_side = self.report("one.txt"), self.report("other.txt")
+                self.assertTrue(numbers(one_side["camera"])[0] < -3 and numbers(other_side["camera"])[0] > 3)
+                for whose in ("", "beside 1 "):  # a head comes round softly: it is on its way to the other side by then
+                    self.assertLess(looks(one_side, whose), -10)
+                    self.assertGreater(looks(other_side, whose) - looks(one_side, whose), 10)
 
     def test_what_her_clip_begins_hangs_on_her(self):
         made = Effects()

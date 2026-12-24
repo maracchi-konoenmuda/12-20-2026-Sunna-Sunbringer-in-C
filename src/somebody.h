@@ -108,6 +108,11 @@ void somebody_wear(Somebody *them, Outfit *outfit);
 // way, as that clip is made for the spot, or if somebody is still leaving.
 void somebody_change(Somebody *them, Outfit *outfit);
 
+// Has them play it (playing_pick), and has them look there (playing_look). A face and a gaze are also those of whoever else is there: she has the face of that name, or if there is none
+// for her that of her clip.
+void somebody_pick(Somebody *them, const Clip *clip);
+void somebody_look(Somebody *them, bool on, Vector at);
+
 // What is seen of them besides what always is (SeenToo), as they do that. The cat in their own model comes and goes with the other: without its
 // file, and while the owner does not want to see it, there is neither.
 uint32_t somebody_seen_too(const Somebody *them, const Playing *playing);

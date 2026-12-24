@@ -1,5 +1,7 @@
 #include "somebody.h"
 
+#include "alike.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -258,6 +260,21 @@ void somebody_change(Somebody *them, Outfit *outfit)
     them->leaves = true;
     them->worn = outfit;
     somebody_show(them);
+}
+
+void somebody_pick(Somebody *them, const Clip *clip)
+{
+    Playing *playing = &them->worn->playing;
+    playing_pick(playing, clip);
+    for (int i = 0; clip && clip->head->use == CLIP_EXPRESSION && clip_can_be_played(clip) && i < them->with_count; i++)
+        playing_wear(&them->with[i]->playing, alike_clip(playing->character, &them->with[i]->character, playing->expression.clip));
+}
+
+void somebody_look(Somebody *them, bool on, Vector at)
+{
+    playing_look(&them->worn->playing, on, at);
+    for (int i = 0; i < them->with_count; i++)
+        playing_look(&them->with[i]->playing, on, at);
 }
 
 static void take_now(Somebody *them)

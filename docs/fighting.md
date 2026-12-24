@@ -63,7 +63,7 @@ Held, an evade backwards of Sunbringer's becomes `P2_SwitchTo_P1` as frame 24 is
 
 **Who is seen beside her.** In the game all forms stand in one figure, and a clip moves the bones of two of them. Here each has her part of it in her own file, and the attack names who is there as well, by which clip and
 until when: a *companion* (`Companion` in `src/character.h`). She begins where the other stands as the attack begins, and is played by the same time (`somebody.c`); so she is the same paused, slowed down and looked back at,
-and what her clip begins hangs on her. Campus Lead is called in by a setting of the game into a controller of her own (`calledIn` in `Forms.cs`).
+and what her clip begins hangs on her. A face that the owner picks meanwhile is hers too, if she has one of that name, and with **G** both look at the camera. Campus Lead is called in by a setting of the game into a controller of her own (`calledIn` in `Forms.cs`).
 
 **When each of them is seen.** The game's table hides one of them in some frames (`Zones.cs`). In others it has her dissolve through a grid of points, or come so: the table of effects says when that begins and ends, and a table of
 changes of materials has the curve (`Fades.cs`). Both are in one track of each part, `TRACK_SEEN`: how much of it is there.
