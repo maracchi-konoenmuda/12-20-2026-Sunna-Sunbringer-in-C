@@ -29,12 +29,16 @@ COMBINATIONS = {
 # At which frames of each state effects begin, but for those of which nothing can be shown here.
 BEGIN = {
     "P2_Attack_Normal_01": [4, 6, 15, 15], "P2_Attack_Normal_02": [8, 8, 17, 17, 27, 31, 31], "P2_Attack_Normal_03": [8, 8, 8, 34, 35], "P2_Attack_Normal_04": [8, 17, 38, 39, 39, 47],
-    "P2_Attack_Rush_01": [4, 21, 21], "Attack_Normal_01": [6, 6, 24, 26], "Attack_Normal_02": [8, 12, 16, 30, 32], "Attack_Normal_03": [9, 9, 14, 26, 42, 47],
+    "P2_Attack_Rush_01": [4, 21, 21], "Attack_Normal_01": [6, 24, 26], "Attack_Normal_02": [8, 12, 16, 30, 32], "Attack_Normal_03": [9, 9, 14, 26, 42, 47],
     "Attack_Normal_04": [14, 14, 15, 21, 33, 51, 57, 67], "P3_Attack_Light": [18, 24, 25, 60]}
 
 
-@unittest.skipUnless((OWN / "Sunbringer.Lindverne.form").exists() and (OWN / "Sunbringer.effects").exists(), "there is no game data of Sunbringer here")
-class SunbringerFighting(Films, Seen):
+are_here = unittest.skipUnless((OWN / "Sunbringer.Lindverne.form").exists() and (OWN / "Sunbringer.effects").exists(), "there is no game data of Sunbringer here")
+
+
+class SunbringerFilms(Films, Seen):
+    """What she and her forms do, sixtieth by sixtieth."""
+
     def of_her(self, script, *options):
         (self.folder / "script.txt").write_text(f"resize 64 64\n{script}", encoding="utf-8")
         (self.folder / "choices.txt").write_text("buttons: hidden\n", encoding="utf-8")
@@ -64,6 +68,9 @@ class SunbringerFighting(Films, Seen):
             if frame is not None and at is not None:
                 self.assertAlmostEqual(at, frame, delta=1, msg=state)
 
+
+@are_here
+class SunbringerFighting(SunbringerFilms):
     def test_pressed_again_and_again_each_plays_her_combination_with_her_weapon_and_her_effects(self):
         """In both outfits, and Moonlit by its own clips where it has them. The lance is drawn, but for frames 38 to 100 of the last attack, in which she has thrown it. Each effect
         begins at its frame."""

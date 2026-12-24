@@ -138,7 +138,8 @@ class HerOutfits(HiddenRun):
     LOOPS = [f"Galgame_{mood}_Loop" for mood in ("Think", "Surprise", "Sad")] + [f"MainCity_Pose0{pose}_Loop" for pose in (1, 4, 5)]
     CUT_SHORT = 1.6, 0.1  # when to let go as she runs, and how soon to turn her back, for a mixing to be cut short
     MOOD = "press 7\n"  # one that takes as long in all outfits
-    FIGHTS = SPECIALS = True  # by keys, and with special attacks
+    FIGHTS = True  # by keys
+    SPECIALS = "press E\nwait 0.7\n", "wait 1.2\n", "press Z\nwait 0.9\n", "wait 1.5\n", "press K\nwait 1\n", "wait 2\n", "press 8\nwait 0.6\n", "wait 2.5\n"  # her special attacks and her counter, and as each ends
     FIGHT_LASTS = 0.25, 0.6, 0.6, 0.8, 2.5, 4, 0.5, 0.4  # seconds after each key: her four attacks, an end, standing, an evade and the attack out of it
     CLIPS, PARTS, BONES = 150, 6, 150  # she has more of each: of clips, parts that are seen, and bones that both outfits have and that do not swing in a clip
     KEYED_ANYWAY = {"else": ()}  # what only an outfit has, and the default one's clips have keys for all the same: in all but those named
@@ -364,8 +365,8 @@ class HerOutfits(HiddenRun):
 
     def test_so_she_does_in_her_special_attacks_and_her_counter_and_as_they_end(self):
         if not self.SPECIALS:
-            self.skipTest(f"{self.WHO} has no key for them yet (#39)")
-        self.goes_by_its_own_clips(["press E\nwait 0.7\n", "wait 1.2\n", "press Z\nwait 0.9\n", "wait 1.5\n", "press K\nwait 1\n", "wait 2\n", "press 8\nwait 0.6\n", "wait 2.5\n"])
+            self.skipTest(f"{self.WHO} becomes another form by all of them")
+        self.goes_by_its_own_clips(self.SPECIALS)
 
     def goes_by_its_own_clips(self, ways):
         """At the end of each of these what only that outfit has is where the same clip has it at that moment when it is picked from the list. Seen from her hips and her head, as she is
@@ -507,12 +508,16 @@ class HerOutfits(HiddenRun):
             self.assertNotEqual(worn[18], outfit)
 
 
+# By their special attacks Sunbringer and Lindverne become each other. What each does alone: her counter, her chain attack and the parts of her ultimate.
+COUNTER_CHAIN_ULTIMATE = "press 8\nwait 0.6\n", "wait 2.5\n", "press M\nwait 1.2\n", "wait 2.1\n", "press Q\nwait 1\n", "wait 3\n", "wait 4\n"
+
+
 @unittest.skipUnless(any(FOLDER.glob("Sunbringer.*.outfit")), "there is no game data of Sunbringer's outfits here")
 class SunbringersOutfits(HerOutfits):
     """All of the above for her. Two clips that go round stand for the dances here, though she has one, which is Sunna's: in the first of them all of her hair swings."""
     WHO = "Sunbringer"
     WORKED_OUT = {dance: f"{those}|_[BLR]_Hair_D_" for dance, those in HerOutfits.BY_ITS_CLOTHES.items()}  # her long hair too: it lies on her clothes, and on a cape in one of them
-    SPECIALS = False
+    SPECIALS = COUNTER_CHAIN_ULTIMATE
     FIGHT_LASTS = 0.25, 0.6, 0.6, 0.8, 2.5, 4, 0.3, 0.4
     NOT_COMPARED = {"Moonlit": (2, 24, 53, 1221)}  # in the dance 24 of them those of her chest and elbows, and 29 her long hair
     NOT_THERE = {"Moonlit": 104}
@@ -536,7 +541,7 @@ class LindvernesOutfits(HerOutfits):
     that has swings in every clip but two still poses, which are made for it."""
     WHO = "Lindverne"
     WORKED_OUT = HerOutfits.BY_ITS_CLOTHES
-    SPECIALS = False
+    SPECIALS = COUNTER_CHAIN_ULTIMATE
     FIGHT_LASTS = 0.35, 0.5, 0.6, 1.1, 2.7, 5, 0.3, 0.4
     NOT_COMPARED = {"Moonlit": (0, 115, 113, 2317)}  # in the dance two of them what holds her hair, and 24 those of her chest and elbows
     MOOD = "press 3\n"
@@ -562,7 +567,7 @@ class CampusLeadsOutfits(HerOutfits):
     """All of the above for Sunbringer's other form. She has one dance, which is Sunna's: two clips that go round stand for two here as well. Moonlit has a clip of its own for the main page of the menus, a shorter one, which is played instead of the
     default outfit's, and in which her weapon is not seen."""
     WHO = "Campus-Lead"
-    FIGHTS = SPECIALS = False
+    FIGHTS, SPECIALS = False, ()
     NOT_COMPARED = {"Moonlit": (1, 103, 60, 1481)}  # two of them her hairpins in the dance
     MOOD = "press 3\n"
     CLIPS, PARTS, BONES = 115, 5, 110  # there are 122 clips and seven parts; and in her still faces and poses all of her hair and skirt swing: 60 bones

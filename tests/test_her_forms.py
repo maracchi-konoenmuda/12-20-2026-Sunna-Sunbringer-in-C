@@ -120,7 +120,7 @@ class CampusLead(InHerRoom):
                 self.assertGreater(of_the_body(now, "Pelvis")[1], 0.6)
 
     def test_her_weapon_is_seen_in_the_clips_that_have_it_in_the_room_and_in_no_other(self):
-        """Each clip in turn, in both outfits, once she has passed into it. Where it is seen it is with her, but for the clips of a fight: in those it is seen in all but three."""
+        """Each clip in turn, in both outfits, once she has passed into it. Where it is seen it is with her, but for the clips of a fight: in those it is seen in all but four."""
         for outfit, wear in (("Default", ""), ("Moonlit", "press V\n")):
             open_list = f"{self.BACK}{wear}press L\ntype _\n"
             rows = [about.split(" | ") for row, about in self.after(open_list).items() if row.startswith("row ")]
@@ -147,7 +147,8 @@ class CampusLead(InHerRoom):
                     self.assertGreater(math.dist(low, high), 0.8, name)
                     self.assertLess(math.dist([(a + b) / 2 for a, b in zip(low, high)], of_the_body(report, "Pelvis")), 1.5, name)
             self.assertEqual(armed, self.ARMED[outfit], outfit)
-            self.assertEqual(away, {"SwitchIn_Attack_Ex_Start01", "QuestStart", "S3CH04_CampusArguePose", *self.OF_MOONLIT[outfit]}, outfit)  # they say nothing of it, and no key plays them
+            # Three say nothing of it; and in that as Lindverne's ultimate begins none of her is seen half a second into it.
+            self.assertEqual(away, {"SwitchIn_Attack_Ex_Start", "SwitchIn_Attack_Ex_Start01", "QuestStart", "S3CH04_CampusArguePose", *self.OF_MOONLIT[outfit]}, outfit)
 
     @unittest.skipUnless((OWN / "Sunna.character").exists(), "there is no game data of Sunna here, whose dance it is")
     def test_she_dances_sunnas_dance_on_key_1_as_sunna_does(self):
