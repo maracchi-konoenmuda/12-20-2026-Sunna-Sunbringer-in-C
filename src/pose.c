@@ -99,17 +99,23 @@ void pose_take_shapes(const Moment *moment, Pose *pose)
             take_track(&clip->tracks[i], moment->seconds * clip->head->rate, pose);
 }
 
+static void see_by(const Track *tracks, uint32_t count, double frame, Pose *pose)
+{
+    for (uint32_t i = 0; i < count; i++)
+        if (tracks[i].head->moves == TRACK_SEEN)
+            pose->seen[tracks[i].head->target] = tracks[i].keys[(uint32_t)fmin(frame, tracks[i].head->keys - 1)];
+}
+
 void pose_see(const Character *character, const Moment *moment, Pose *pose)
 {
     for (uint32_t i = 0; i < character->part_count; i++)
         pose->seen[i] = 1;
     const Clip *clip = moment->clip;
-    for (uint32_t i = 0; clip && i < clip->track_count; i++) {
-        const TrackHead *head = clip->tracks[i].head;
-        double frame = fmin(moment->seconds * clip->head->rate, head->keys - 1);
-        if (head->moves == TRACK_SEEN)
-            pose->seen[head->target] = clip->tracks[i].keys[(uint32_t)frame];
-    }
+    if (!clip)
+        return;
+    see_by(clip->tracks, clip->track_count, moment->seconds * clip->head->rate, pose);
+    if (moment->driven)
+        see_by(moment->driven->tracks, moment->driven->head->tracks, moment->seconds * clip->head->rate, pose);
 }
 
 void pose_copy(const Character *character, const Pose *from, Pose *to)

@@ -9,6 +9,7 @@ typedef struct Moment {
     const Clip *clip;  // null for none
     double seconds;    // from its beginning: less than its length, or if it does not go round, no more than that
     int64_t round;     // how many times it has begun: 1 the first time
+    const Driven *driven;  // the state of the controller that plays it, as they are driven; null for none
 } Moment;
 
 // So many microseconds after the clip was begun; before that, as it begins.

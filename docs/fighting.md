@@ -139,6 +139,10 @@ first to the last, and only its size is mixed (`pose_weapon` in `src/pose.h`). O
 
 Of Sunbringer's and her forms' weapons the table only says when one is gone, and they are drawn at all other times of a fight: Sunbringer's lance is not there in frames 38 to 100 of her fourth attack, in which an
 effect has its place, and from frame 133 of her counter to frame 45 of its end.
+
+The table goes by the state and not by the clip, and two states can play the same one. The held attack plays the clip of her fourth attack, but the table takes nothing off her there. So the lance is seen as
+the clip moves it: she throws it at frame 39, it flies off some 16 m ahead of her, lies under the ground from about frame 55 on, and is back in her hand at about 112. A state can say of a part what its clip does not (`DrivenHead` in
+`src/character.h`). Of all that they are driven by it is the only such case. Picked from the list of all clips, that clip is seen as in the fourth attack.
 The flag on it is there as she rests, in the dash and as her attacks settle (docs/effects.md).
 
 Her phone is drawn in the first part of her ultimate alone. The clips of her EX specials have it at full size, but under the ground.

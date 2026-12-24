@@ -471,8 +471,10 @@ static partial class ExtractCharacter
         foreach (var clip in clips)
         {
             WriteName(w, clip.Name);
-            foreach (int x in new[] { all.IndexOf(clip.Clip), clip.Kind, clip.Pace, clip.Poses }) w.Write(x);
+            var seen = clip.Clip.Fights ? clip.Clip.SeenInState.GetValueOrDefault(clip.Name, new()) : new();
+            foreach (int x in new[] { all.IndexOf(clip.Clip), clip.Kind, clip.Pace, clip.Poses, seen.Count }) w.Write(x);
             foreach (var down in clip.Down) w.Write((down[0] ? 1 : 0) | (down[1] ? 2 : 0));
+            WriteTracks(w, seen);
         }
         foreach (var c in crossings)
         {

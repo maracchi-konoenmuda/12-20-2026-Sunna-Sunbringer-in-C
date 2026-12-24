@@ -40,7 +40,8 @@ class SunbringerFurtherMoves(SunbringerFilms):
     # ---- The key to attack is kept down ----
 
     def test_kept_down_from_standing_it_brings_sunbringer_s_held_attack_whoever_she_is(self):
-        """Out of the first attack, from the frame that the controller has for it, and played whole."""
+        """Out of the first attack, from the frame that the controller has for it, and played whole. The lance is never put away, though the clip is that of her fourth attack: the game's
+        table does so in that state alone. In both she throws it, and here it is seen to fly."""
         for form, first in ((S, ("P2_Attack_Normal_01", 22)), (L, ("Attack_Normal_01", 36)), (C, ("P3_Attack_Light", KEPT_DOWN))):
             for outfit, wear in (("Default", ""), ("Moonlit", "press V\n")):
                 with self.subTest(form=form, outfit=outfit):
@@ -48,14 +49,20 @@ class SunbringerFurtherMoves(SunbringerFilms):
                     self.assert_through(film, [first, (HELD, 120), (HELD_END, 242), ("P2_Idle", None)])
                     self.assertEqual(self.who(film), list(dict.fromkeys((form, S))))
                     self.assertEqual({report["outfit"] for report in film}, {outfit})
+                    self.assertEqual([self.frame(report) for report in film if "state" in report and self.state(report) == HELD and not self.has_lance(report)], [])
                     if outfit == "Default":
                         self.assert_begun(film)
 
     def test_pressed_again_and_again_no_held_attack_comes_and_her_fourth_has_its_own_effects(self):
-        """That and the held one play the same clip."""
+        """That and the held one play the same clip. She throws her lance in it, and has it again at frame 100: also as she is looked back at."""
         film = self.film("", (22 + 40 + 48 + 110) * FRAME, again="F")
         self.assertNotIn(HELD, [state for state, _ in self.through(film)])
         self.assert_begun(film)
+        for keys, seconds, has in (("press F\nwait 0.6\n" * 3 + "press F\n", 1, False), ("hold F\n", 22 * FRAME + 1, True)):
+            self.of_her(f"{keys}wait {seconds}\nreport live.txt\n" + f"wait {FRAME}\n" * 30 + "press Space\n" + "press Comma\n" * 30 + "report back.txt\n")
+            for when in ("live", "back"):
+                report = self.report(f"{when}.txt")
+                self.assertEqual((self.state(report), self.has_lance(report)), (HELD if has else "P2_Attack_Normal_04", has), (when, self.frame(report)))
 
     def test_kept_down_lindverne_s_third_attack_goes_over_into_her_fourth(self):
         """And that ends in its blast, out of which it is the held attack."""

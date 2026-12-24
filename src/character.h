@@ -15,7 +15,7 @@
 //     Felt
 //     cloths: ClothHead, ClothPoint..., ClothBody..., ClothSpring..., ClothSway...
 //     GazeSettings
-//     DrivingHead, driven clips: DrivenHead and its marks, Crossing..., WayOut..., Partner...
+//     DrivingHead, driven clips: DrivenHead, its marks, and tracks as a clip has them, Crossing..., WayOut..., Partner...
 // The character's own file, whose name ends in .character, has the default outfit. Each other one has a file beside it that ends in .outfit
 // (NAME.OUTFIT.outfit) and is of use only together with that: a clip which is in both holds only the tracks that are not in the
 // default outfit's. Whoever loads it has the whole of it again, as if all lay in one file. Such a clip may be of another length than the default outfit's, if that
@@ -29,7 +29,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 24, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { CHARACTER_VERSION = 25, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
 enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256, MOST_WAYS_OUT = 32, MOST_PARTNERS = 256 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
@@ -401,11 +401,13 @@ typedef struct DrivenHead {
     uint32_t clip;
     uint32_t kind, pace;  // what they do in it, and which pace it belongs to
     uint32_t poses;       // of one that goes round, without its last, which is its first again
+    uint32_t tracks;      // how many of its own it has, all TRACK_SEEN: of those parts they count, and not the clip's, as another state may play that too
 } DrivenHead;
 
 typedef struct Driven {
     const DrivenHead *head;
     const uint32_t *marks;
+    Track *tracks;
 } Driven;
 
 // What they are to do next.

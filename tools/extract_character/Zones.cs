@@ -30,7 +30,7 @@ static partial class ExtractCharacter
         return zonesIn[table] = all;
     }
 
-    // What the table says of each clip that the controller plays, by the clip's name, also if that is nothing; empty if there is no table.
+    // What the table says of each clip that the controller plays, by the clip's name, also if that is nothing; empty if there is no table. And by InState, what it says of it in each state.
     static Dictionary<string, List<Zone>> ZonesOf(Figure figure, Bundles bundles)
     {
         var ofState = new Dictionary<string, List<Zone>>();
@@ -61,7 +61,9 @@ static partial class ExtractCharacter
         return ofClip;
     }
 
-    // From what is so in each state of a controller to what is so in each clip that it plays. What it has is taken out of the states.
+    static string InState(string clip, string state) => $"{clip} in {state}";
+
+    // From what is so in each state of a controller to what is so in each clip that it plays, and in each clip in that state. What it has is taken out of the states.
     static void KnowByClip<T>(AnimatorController controller, Dictionary<string, List<T>> ofState, Dictionary<string, List<T>> ofClip, Bundles bundles, Func<string, bool> counts)
     {
         foreach (var state in controller.m_Controller.m_StateMachineArray[0].m_StateConstantArray)
@@ -72,6 +74,7 @@ static partial class ExtractCharacter
             {
                 var clip = bundles.Follow<AnimationClip>(controller, controller.m_AnimationClips[(int)node.m_ClipID])?.m_Name;
                 // Two states may play the same one: that counts which is called as the clip is, and else the first of which the table says something.
+                if (clip != null && counts(clip)) ofClip.TryAdd(InState(clip, name), its ?? new());
                 if (clip != null && counts(clip) && (!ofClip.TryGetValue(clip, out var others) || its != null && (others.Count == 0 || clip.EndsWith($"_Ani_{name}")))) ofClip[clip] = its ?? new();
             }
         }
@@ -87,18 +90,31 @@ static partial class ExtractCharacter
         // What the table only ever hides is drawn at all other times, whatever the figure has: so with the weapons of Sunbringer and her forms.
         var there = zones.Values.SelectMany(z => z).GroupBy(z => z.Part).Where(g => g.All(z => !z.Drawn)).Select(g => g.Key).ToHashSet();
         foreach (var part in figure.Parts.Where(p => told.Contains(InTable(p)) && !p.Shown && !OnlyInFight(p))) part.AtTimes = true;  // such as a phone, which clips have at its size without its being there
+        // How much of a part is seen in each frame of a clip, or in all of them, by what is said under that name; null if nothing is said of it.
+        float[] Drawn(Clip clip, Part part, string by)
+        {
+            bool isTold = told.Contains(InTable(part)) && (zones.ContainsKey(by) || part.AtTimes);
+            if (!isTold && !(fades.ContainsKey(by) && (part.Shown || OnlyInFight(part)))) return null;
+            var its = (zones.GetValueOrDefault(by) ?? new()).Where(z => z.Part == InTable(part)).ToList();
+            var drawn = Enumerable.Range(0, clip.Frames).Select(frame => frame / clip.Rate * FramesASecond + .001f)
+                .Select(at => !isTold || (its.FirstOrDefault(z => z.First <= at && at < z.Until)?.Drawn ?? (part.Shown || there.Contains(InTable(part))))
+                    ? part.Light != null ? ShareOfLight(light.GetValueOrDefault(by), part, at) : ShareAt(fades.GetValueOrDefault(by), InTable(part), at) : 0).ToArray();
+            return drawn.All(x => x == drawn[0]) ? new[] { drawn[0] } : drawn;
+        }
         foreach (var clip in clips.Where(c => c.Fights && c.Frames > 0))
             for (int number = 0; number < figure.Parts.Count; number++)
             {
-                var part = figure.Parts[number];
-                bool isTold = told.Contains(InTable(part)) && (zones.ContainsKey(clip.Name) || part.AtTimes);
-                if (!isTold && !(fades.ContainsKey(clip.Name) && (part.Shown || OnlyInFight(part)))) continue;
-                var its = (zones.GetValueOrDefault(clip.Name) ?? new()).Where(z => z.Part == InTable(part)).ToList();
-                var drawn = Enumerable.Range(0, clip.Frames).Select(frame => frame / clip.Rate * FramesASecond + .001f)
-                    .Select(at => !isTold || (its.FirstOrDefault(z => z.First <= at && at < z.Until)?.Drawn ?? (part.Shown || there.Contains(InTable(part))))
-                        ? part.Light != null ? ShareOfLight(light.GetValueOrDefault(clip.Name), part, at) : ShareAt(fades.GetValueOrDefault(clip.Name), InTable(part), at) : 0).ToArray();
-                if (drawn.All(x => x == drawn[0])) drawn = new[] { drawn[0] };
-                if (drawn.Length > 1 || drawn[0] < 1) clip.Tracks.Add(new Track(SeenAtTimes, number, 1, drawn));
+                var all = Drawn(clip, figure.Parts[number], clip.Name) ?? new[] { 1f };
+                if (all.Length > 1 || all[0] < 1) clip.Tracks.Add(new Track(SeenAtTimes, number, 1, all));
+                // Another state may play the same clip, and have it otherwise.
+                foreach (var state in zones.Keys.Where(by => by.StartsWith(InState(clip.Name, ""))).Select(by => by[InState(clip.Name, "").Length..]))
+                {
+                    var inState = Drawn(clip, figure.Parts[number], InState(clip.Name, state)) ?? new[] { 1f };
+                    if (inState.SequenceEqual(all)) continue;
+                    if (!clip.SeenInState.TryGetValue(state, out var its)) clip.SeenInState[state] = its = new();
+                    its.Add(new Track(SeenAtTimes, number, 1, inState));
+                    Console.WriteLine($"  in {state} {figure.Parts[number].Name} is seen otherwise than its clip {clip.Rest} has it in another state");
+                }
             }
     }
 }

@@ -10,7 +10,7 @@ NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
 SHADES_FACE = 0xFFFFFFFE  # instead of a material: what the shadow of the hair on the face has the form of
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 24
+VERSION = 25
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK, SEEN, CAMERA = range(9)  # what a track moves, or says of a part or of the camera
@@ -184,10 +184,10 @@ def cloth(called, points, bodies=(), weight=0, carried=(0, 0), carried_turn=0, s
         b"".join([*points, *bodies, *springs, *sways])
 
 
-def driven(which, kind, pace, marks, state="state"):
+def driven(which, kind, pace, marks, state="state", seen=()):
     """A clip that somebody is driven by: its number, what they do in it and how fast; and for each of its poses which feet are down: 1 the
-    left, 2 the right, 3 both. The state is what the game's controller calls it."""
-    return name(state) + struct.pack(f"<4I{len(marks)}I", which, kind, pace, len(marks), *marks)
+    left, 2 the right, 3 both. The state is what the game's controller calls it. In it some parts can be seen otherwise than the clip says: by these tracks."""
+    return name(state) + struct.pack(f"<5I{len(marks)}I", which, kind, pace, len(marks), len(seen), *marks) + b"".join(seen)
 
 
 def crossing(of_driven, at, when, to, start=0, last=None, played=0, exits=0, by=0, blend=0, pressed=0, only=0):

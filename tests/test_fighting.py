@@ -27,10 +27,11 @@ HIGH = {TWO: [0, 1, 2, 3, 3, 2, 1, 0, 0, 0]}  # she leaps, so many metres
 BLADE = {ONE: [0, 0, 1, 1, 1, 0, 0, 0, 0, 0], TWO: [2, 2, 2, 0, 0, 0, 0, 0, 0, 0]}
 
 
-def fighter(bones=(), parts=(), clips=(), moves=(), own={}, sizes={}, late=0, leap=None, shows=(), ways=(), **more):
+def fighter(bones=(), parts=(), clips=(), moves=(), own={}, sizes={}, late=0, leap=None, shows=(), ways=(), seen={}, **more):
     """With more bones, parts and clips, if any; those that are not her own do not move but by these tracks, in every clip of hers,
     or by its own, for some of her attacks, each by its number; and so with how large her hilt is. And if that is said, she comes out of the evade back into her second attack so many seconds late; or that takes her so far up and ahead. Some of her
-    attacks, by their numbers, show the cat in her own model. And there may be more ways from one clip into another, which are tried first."""
+    attacks, by their numbers, show the cat in her own model. And there may be more ways from one clip into another, which are tried first;
+    and tracks of what is seen in one of her states, by its number, otherwise than its clip has it."""
     def doing(name, number, use=OTHER, goes_round=0, fights=1):
         high, ways = leap if leap and number == TWO else (HIGH.get(number, [0] * 10), AHEAD[number])
         large = sizes.get(number, BLADE.get(number, [0]))
@@ -48,7 +49,7 @@ def fighter(bones=(), parts=(), clips=(), moves=(), own={}, sizes={}, late=0, le
     kinds = {IDLE: (STANDS, 0, 20), RUN: (GOES, 1, 5), READY: (STANDS, 0, 20), ONE: (ACTS, 0, 10), TWO: (ACTS, 0, 10), END: (STOPS, 0, 5),
              FORWARDS: (ACTS, 0, 10), BACK: (ACTS, 0, 10), JOG: (GOES, 1, 5), **{number: (ACTS, 0, 10) for number in (*OTHERS.values(), SMASH)}}
     names = ["Idle", "Run", "Ready", "Attack_01", "Attack_02", "Attack_End", "Evade_Front", "Evade_Back", "Jog", "Special", "ExSpecial", "ExSpecial_02", "Counter", "Ultimate_Start", "ChainAttack", "Ultimate"]
-    driven = [made_up.driven(number, kind, pace, [0 if kind == GOES else DOWN] * poses, names[number]) for number, (kind, pace, poses) in kinds.items()]
+    driven = [made_up.driven(number, kind, pace, [0 if kind == GOES else DOWN] * poses, names[number], seen.get(number, ())) for number, (kind, pace, poses) in kinds.items()]
 
     def leaves(here, to, when=ALL, first=0, last=None, exits=0, pressed=0, start=0, blend=0.1):
         last = first if exits else kinds[here][2] - 1 if last is None else last
@@ -385,10 +386,10 @@ class SeenInSomeFrames(Fighting):
     """A clip can say of a part in which of its frames it is seen at all: a charm of hers that is not there while she holds her blade."""
     BLADE, CHARM = 1, 2  # by their numbers among her parts
 
-    def hers(self):
+    def hers(self, **more):
         charm = part("charm", *made_up.box((-0.5, 0.2, -0.05), (-0.3, 0.4, 0.05)), joints=[joint(1)])
         return fighter(parts=[charm], own={ONE: [track(SEEN, self.CHARM, *[(frame not in (2, 3, 4, 5),) for frame in range(10)]),
-                                                 track(SEEN, self.BLADE, *[(frame in (0, 1, 2, 5, 6),) for frame in range(10)])]})
+                                                 track(SEEN, self.BLADE, *[(frame in (0, 1, 2, 5, 6),) for frame in range(10)])]}, **more)
 
     def test_it_is_seen_in_those_and_in_no_others(self):
         """And in every clip that says nothing of it. The blade has a size from the third frame to the fifth: it is seen where both are so."""
@@ -402,6 +403,20 @@ class SeenInSomeFrames(Fighting):
             else:
                 self.assertIn("charm", parts)
         self.assertEqual(self.in_turn(film), ["strike one", "strike, end", "ready"])
+
+    def test_a_state_can_have_it_seen_otherwise_than_its_clip(self):
+        """The controller can play one clip in two states, and the game's table is by states. Of the blade the state says nothing: that goes by the clip, and so does all of a clip that is picked from the list."""
+        always, late = [track(SEEN, self.CHARM, (1,))], [track(SEEN, self.CHARM, *[(frame > 7,) for frame in range(10)])]
+        for seen, hidden in ((always, ()), (late, range(8)), ([], range(2, 6))):
+            hers = self.hers(seen={ONE: seen})
+            for report in self.film("press F\nwait 0.01\n", 0.88, character=hers):
+                now, parts = float(report["moment"].split()[0]), report["shown parts"].split(", ")
+                self.assertEqual("charm" in parts, int(now * 10 + 1e-4) not in hidden, now)
+                if not 0.1 < now < 0.2:
+                    self.assertEqual("blade" in parts, 0.2 <= now < 0.3, now)
+            self.assertNotIn("charm", self.after("press L\ntype strike one\npress Enter\nwait 0.35\n", character=hers)["shown parts"])
+        self.do("resize 64 64\npress F\n" + "wait 0.02\n" * 20 + "report live.txt\n" + "wait 0.02\n" * 60 + "press Space\n" + "press Comma\n" * 60 + "report back.txt\n", character=self.hers(seen={ONE: always}))
+        self.assertEqual([self.report(f"{when}.txt")["shown parts"] for when in ("live", "back")], ["body, charm"] * 2)
 
     def test_the_picture_goes_by_it_and_what_is_looked_back_at_too(self):
         """The charm stands out to one side of her: live, and 90 pictures later, back at the same one."""

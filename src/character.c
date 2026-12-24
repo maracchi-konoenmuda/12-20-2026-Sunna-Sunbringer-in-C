@@ -14,7 +14,7 @@ static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 
 static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 556 && sizeof(TrackHead) == 12);
 static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 96 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36 && sizeof(ClothSpring) == 16 &&
               sizeof(ClothSway) == 32);
-static_assert(sizeof(DrivingHead) == 160 && sizeof(Partner) == 216 && sizeof(WayOut) == 128 && sizeof(DrivenHead) == 80 && sizeof(Crossing) == 48);
+static_assert(sizeof(DrivingHead) == 160 && sizeof(Partner) == 216 && sizeof(WayOut) == 128 && sizeof(DrivenHead) == 84 && sizeof(Crossing) == 48);
 
 enum { LARGEST_TEXTURE = 16384 };
 static const float kFarthest = 1000;  // metres; also the most that anything is scaled by
@@ -574,6 +574,16 @@ static bool read_driven(Character *character, uint32_t number, Reader *reader)
     bool as_long = fabsf(clip->length * clip->rate - (float)(head->poses - !round)) <= 0.5f;
     if (head->poses > clip->frames || !as_long || (number == 0 && clip->use != CLIP_STAND))
         return refuse(reader->why, "driven clip %s cannot be as it says.", clip->name.text);
+    if (head->tracks > character->part_count)
+        return refuse(reader->why, "driven clip %u makes no sense.", number);
+    if (!(driven->tracks = calloc((size_t)head->tracks + 1, sizeof *driven->tracks)))
+        return refuse(reader->why, "there is no memory for it.");
+    for (uint32_t i = 0; i < head->tracks; i++) {
+        if (!read_track(character, clip, &driven->tracks[i], reader))
+            return false;
+        if (driven->tracks[i].head->moves != TRACK_SEEN)
+            return refuse(reader->why, "driven clip %u makes no sense.", number);
+    }
     return true;
 }
 
@@ -996,6 +1006,8 @@ void character_free(Character *character)
     free(character->clips);
     free(character->borrowed);
     free(character->cloths);
+    for (uint32_t i = 0; character->driven && i < character->driving->clips; i++)
+        free(character->driven[i].tracks);
     free(character->driven);
     free(character->put_away);
     free(character->of_cat);

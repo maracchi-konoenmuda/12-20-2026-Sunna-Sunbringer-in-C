@@ -11,7 +11,7 @@ import unittest
 import made_up
 from hidden_run import VIEWER, HiddenRun
 from test_driving import walker
-from test_fighting import fighter
+from test_fighting import ONE, fighter
 from those_here import ASSETS, FILES
 from made_up import (BLINK, CAMERA, DANCE, EXPRESSION, MOOD, NO_BONE, OTHER, POSITION, ROTATION, SCALE, SEEN, SHAPE, STAND, TURN, WAY, body, bone, box, camera, character, clip,
                      clip_not_to_be_played, cloth, gaze, joint, material, part, plain, point, sealed, shape, spring, stuff,
@@ -265,6 +265,10 @@ class Damaged(HiddenRun):
                                   ("a key there is not", last_pressed, 256), ("two keys at once", last_pressed, 3)):
             with self.subTest(wrong):
                 self.told(sealed(good[HEAD:at] + struct.pack("<I", number) + good[at + 4:]))
+        for wrong, its in (("a part that is not there", track(SEEN, 9, (1,))), ("less than nothing seen", track(SEEN, 0, (-1,))), ("not a key for each frame", track(SEEN, 0, (1,), (0,))),
+                           ("a state that moves a bone", track(POSITION, 0, (0, 0, 0)))):
+            with self.subTest(wrong):
+                self.told(fighter(seen={ONE: [its]}))
 
     def test_numbers_of_things_that_cannot_be(self):
         good = whole()

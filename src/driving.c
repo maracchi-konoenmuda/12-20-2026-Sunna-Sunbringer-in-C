@@ -117,7 +117,7 @@ static Moment moment_of(const Gait *gait, float seconds)
     float length = end_of(gait);
     if (gait->clip->head->goes_round)
         seconds = seconds < 0 ? seconds + length : seconds >= length ? seconds - length : seconds;
-    return (Moment){gait->clip, between(0, seconds, length), 1};
+    return (Moment){gait->clip, between(0, seconds, length), 1, gait->driven};
 }
 
 // How they are at that moment, over the middle of the stage and facing the front.
@@ -164,7 +164,7 @@ static bool turns_foot(Driving *driving, const Gait *gait, int side)
     for (uint32_t pose = 0; pose < gait->driven->head->poses; pose++) {
         bool down = gait->driven->marks[pose] >> side & 1;
         if (down) {
-            pose_take(character, &(Moment){gait->clip, between(0, (float)pose / gait->clip->head->rate, end_of(gait)), 1}, &driving->now);
+            pose_take(character, &(Moment){.clip = gait->clip, .seconds = between(0, (float)pose / gait->clip->head->rate, end_of(gait))}, &driving->now);
             float now = feet_lies(character, &driving->now, side);
             came_down = was_down ? came_down : now;
             furthest = fmaxf(furthest, fabsf(way_round(now - came_down)));
@@ -885,7 +885,7 @@ bool driving_is_cut_short(const DrivingState *state) { return state->from < 0 &&
 Moment driving_moment(const Driving *driving, const DrivingState *state)
 {
     const Gait *gait = &driving->gaits[state->now];
-    return (Moment){gait->clip, between(0, state->seconds, end_of(gait)), state->round};
+    return (Moment){gait->clip, between(0, state->seconds, end_of(gait)), state->round, gait->driven};
 }
 
 // ---- In another outfit ----
