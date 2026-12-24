@@ -115,9 +115,9 @@ and she is seen without any.
 The last file is `assets\characters\Sunna.effects` (214 MB; `Sunbringer.effects`, 420 MB, for all her forms), the effects of her attacks and evades and of her cat ([what is in it](docs/effects.md)). If it is missing or damaged, a card says so,
 and she is seen without them. The tool names each effect that is left out, with the reason; a script's report does too.
 All clips that bear the character's name are in it, and Lindverne's third normal attack and its end, whose names are broken in the game (`mistyped` in `Clips.cs`); of those that cannot be played, such as those laid over another in one outfit, only the name and the
-reason. One that is made for one outfit alone can be picked in that. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Four things alone in the tool go
-by who it is: the numbers by which each is driven (`Driving.cs`), which two clips have Sunbringer and Lindverne change into one another (`Forms.cs`), who dances another's dance (`Borrowed.cs`), and who fights by
-keys, with which attacks, effects and cat (`Fighting.cs`, `Zones.cs`, `Effects.cs`, `Cat.cs`).
+reason. One that is made for one outfit alone can be picked in that. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Of the tool only this goes
+by who it is: the numbers by which each is driven (`Driving.cs`), which two clips have Sunbringer and Lindverne change into one another, and who of them attack together (`Forms.cs`), who dances another's dance (`Borrowed.cs`),
+those two names that are broken (`Clips.cs`), and who fights by keys, with which attacks, effects and cat, and where the game says who is seen in them (`Fighting.cs`, `Zones.cs`, `Fades.cs`, `Effects.cs`, `EventTables.cs`, `Cat.cs`).
 
 `tools\extract_character.cmd Summer --controller` prints how the game goes from clip to clip: of each state of a controller its clip, and each way
 into another, from which frame, for what, into which frame and over how long. It takes the figure in town; name another after it, such as one of

@@ -129,8 +129,8 @@ at which she is, which key it answers, and which one waits. Two attacks of the s
 - Where she attacks: in the game that is up to its code, and to the enemies. Here it is straight ahead, or the way the keys ask for in the first 0.3 s of each attack.
 - In the game each trigger waits by itself, so that an attack and an evade can wait at once. Here only the last key pressed does.
 - After her first EX special attack the game gives only the second for a while. Here **E** and **Z** work then too.
-- The game's usual camera shakes, comes closer, goes back and sees more or less in most attacks, above all in the ultimate, the chain attack and the second EX special attack. Here only the shot of the
-  ultimate is as the game has it. In that the game also changes colours and glow, darkens the edges, blurs what is far off, and has lamps that light her: none of that is built.
+- The game's usual camera shakes, comes closer, goes back and sees more or less in most attacks, above all in the ultimate, the chain attack and the second EX special attack. Here only the shots
+  are as the game has them: those of the ultimates, and the one with which Lindverne's second EX special attack begins. In Sunna's the game also changes colours and glow, darkens the edges, blurs what is far off, and has lamps that light her: none of that is built, nor what it does so in the others (docs/effects.md).
 - Time slows down in the game after an evade at the last moment, and for the first half second of the chain attack. Neither is built.
 - How far above her the owner's camera is after the shot, 10 degrees, is ours. That it is 15 degrees to one side and 1.3 times as far off is concluded from numbers of the game whose names cannot be read.
 - What she earns for more power in the game changes some crossings. Here she has none of it.
@@ -142,6 +142,9 @@ at which she is, which key it answers, and which one waits. Two attacks of the s
 - Campus Lead stays until **F5**. In the game she is there for a while only. Her parries need an enemy's blow, and are not there.
 - Sunbringer and Lindverne each have an ultimate. In the game Lindverne's comes first, and Sunbringer's once that has struck an enemy who staggers. Here each form plays her own.
 - The stronger of the first EX special attacks is there out of the states that the game's setting names, and at once. In the game it needs a share of her energy as well.
+- Whoever has dissolved as another form takes over stays away until the attack is over. The game's table lets go of her again some frames later, when her clip moves her no more: there she would hang in the air (`Fades.cs`).
+- The game's controller asks which of Lindverne's evades she attacks out of (`Int_CurEvadeIndex`). Here it is always the first (`Driving.cs`). By that controller the same attack follows either way.
+- Lindverne's counter is mixed of two clips in the game, a short one and a longer one, by a number that its code sets (`Float_CounterBlend`). When it sets which is not known. Here the number stays 0, and she plays the short one alone.
 - Bodies dissolve as the game has it in the attacks that show two forms. In an evade backwards or forwards of Sunbringer's and as she throws her lance it does so for a moment too: that is not built.
 - The space that opens in both ultimates is dark here, with those effects of it that can be drawn. In the second part of Lindverne's the camera looks into it for over two seconds, away from all three of them: in the game it is full of blocks and walls there, and here nearly empty (docs/effects.md). None of them has a picture behind her as Sunna has.
 
