@@ -116,7 +116,7 @@ static partial class ExtractCharacter
             int Answers(SerializedPass p) { Best(p.progFragment, shader, asked, out _, out int fits); return fits; }
             if (drawn.Count == 0)
                 throw new NotTaken(its.Any(p => p.m_State.m_Name.Contains("Decal")) ? "is a crack in the floor. The game's program for it needs all of the game's lit scene."
-                    : $"is drawn by a program for which there is no place here ({shader.Name}).");
+                    : $"is drawn by a program for which there is no place here ({shader.Name.Split('/')[^1]}).");
             if (asked.Contains("_VFX_VOLUMETRIC_SHADOW")) leaveOut("Shadows on smoke", "Some smoke is darker or thinner in the shadow. How much, the game's scenes set, which is not known. Here it is as in the light.");
 
             var values = ValuesOf(m, shader);
@@ -126,7 +126,7 @@ static partial class ExtractCharacter
             foreach (var p in drawn) WritePass(w, m, shader, p, asked, values);
             pass.Write(bytes.ToArray());  // only if all went well
             passCount += drawn.Count;
-            WriteName(material, m.m_Name[..Math.Min(m.m_Name.Length, NameSize - 1)]);
+            WriteName(material, m.m_Name, cut: true);
             material.Write(held.Whole("queue") > 0 ? held.Whole("queue") : 3000);
             material.Write(first);
             material.Write(drawn.Count);
@@ -266,6 +266,7 @@ static partial class ExtractCharacter
             if (name == "_MainLightShadowmapTexture") return -2;
             if (name.Contains("SceneColor") || name.Contains("OpaqueTexture") || name == "_GrabTexture") throw new NotTaken("shows what is behind it by itself, which is not known here.");
             var slot = m.m_SavedProperties.m_TexEnvs.FirstOrDefault(x => x.Key == name).Value;
+            if (slot != null && slot.m_Texture.m_PathID != 0 && name.Contains("Cube")) throw new NotTaken("mirrors a picture of all that is around it, for which there is no place here.");
             if (slot != null && slot.m_Texture.m_PathID != 0)
                 return PlaceOf(textures, bundles.Follow<AnimeStudio.Texture>(m, slot.m_Texture.Cast<AnimeStudio.Texture>()) as Texture2D ?? throw Wrong($"{m.m_Name}: its texture {name} is missing"));
             var plain = shader.m_ParsedForm.m_PropInfo.m_Props.FirstOrDefault(p => p.m_Name == name)?.m_DefTexture.m_DefaultName ?? "";
@@ -359,7 +360,7 @@ static partial class ExtractCharacter
                 int stride = from == null ? 0 : from.Length / count;
                 for (int k = 0; k < many; k++) w.Write(k < stride ? from[i * stride + k] : missing);
             }
-            WriteName(w, m.m_Name);
+            WriteName(w, m.m_Name, cut: true);
             w.Write(count);
             w.Write(m.m_Indices.Count);
             for (int axis = 0; axis < 3; axis++)

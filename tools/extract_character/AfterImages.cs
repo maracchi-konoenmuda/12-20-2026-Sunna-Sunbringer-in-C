@@ -33,8 +33,7 @@ static partial class ExtractCharacter
         if (one == null || one["GhostMaterial"] != null || one.List("MaterialColorProperties").Any() || one.List("MaterialVectorProperties").Any()) return null;
         var numbers = one.List("MaterialFloatProperties").ToList();
         if (numbers.Count != 1 || numbers[0].Text("$k") != "_DitherAlpha") return null;
-        return numbers[0].Under("$v").Items.OfType<Table>().Select(k => new Key(k.Number("m_Time"), k.Number("m_Value"), k.Number("m_InTangent"), k.Number("m_OutTangent"),
-            (int)k.Number("m_WeightedMode"), k.Number("m_InWeight"), k.Number("m_OutWeight"))).ToArray();
+        return KeysOf(numbers[0].Under("$v"));
     }
 
     sealed partial class EffectsWriter

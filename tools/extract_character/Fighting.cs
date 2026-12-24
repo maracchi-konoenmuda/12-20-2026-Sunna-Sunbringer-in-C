@@ -14,17 +14,20 @@ static partial class ExtractCharacter
     // What a key of the viewer (Press in src/character.h) says to the controller: the trigger it pulls, and what else is then so, or 1. In the game one
     // button does several of these, and its code decides which by how things stand: the special attack is the first EX special once they have the energy,
     // and the second for a while after the first. The viewer has neither energy nor enemies, so each has a key, and what it takes is so.
-    // Leads: wherever its trigger leads to an attack, it leads to that one instead, from its beginning.
-    sealed record PressedKey(int Press, string Pulls, string Also = null, string Leads = null)
+    // Leads: wherever its trigger leads to an attack, it leads to that one instead, from its beginning. By the number of the form (formsInFights), 0 for who has none.
+    sealed record PressedKey(int Press, string Pulls, string[] Also = null, Dictionary<int, string> Leads = null)
     {
-        public bool Says(string what) => what == Pulls || what == Also;
+        public bool Says(string what) => what == Pulls || Also?.Contains(what) == true;
+        public string LeadsTo((int Number, bool IsThird) form) => form.IsThird ? "" : Leads.GetValueOrDefault(form.Number, "");  // the third has neither counter nor chain attack
     }
     static readonly PressedKey[] keys =
     {
         new(1, "Trigger_PressAttackA"), new(2, "Trigger_PressEvade"),
-        new(4, "Trigger_PressAttackB"), new(8, "Trigger_PressAttackB", "Int_BranchIndex"), new(16, "Trigger_PressAttackB", "Bool_UnLockExSp02"),
-        new(32, "Trigger_PressAttackA", "Trigger_PerfectEvade", "Attack_Counter"),  // in the game out of an evade at the last moment alone
-        new(64, "Trigger_PressExQTE"), new(128, "Trigger_PressExQTE", Leads: "SwitchIn_Attack"),  // in the game only as she comes in for a comrade
+        new(4, "Trigger_PressAttackB"), new(8, "Trigger_PressAttackB", new[] { "Int_BranchIndex" }),
+        new(16, "Trigger_PressAttackB", new[] { "Bool_UnLockExSp02", "Bool_HasChainsawPoint", "Bool_HasLancePoint" }),
+        new(32, "Trigger_PressAttackA", new[] { "Trigger_PerfectEvade" }, new() { [0] = "Attack_Counter", [1] = "Attack_Counter_01", [2] = "P2_Attack_Counter_01" }),  // in the game out of an evade at the last moment alone
+        new(64, "Trigger_PressExQTE", new[] { "Bool_CanUseExQTE" }),
+        new(128, "Trigger_PressExQTE", new[] { "Bool_CanUseExQTE" }, new() { [0] = "SwitchIn_Attack", [1] = "SwitchIn_Attack_P1", [2] = "SwitchIn_Attack" }),  // in the game only as she comes in for a comrade
     };
 
     // What the controller asks in a fight and neither a key nor anything else in the viewer brings about: hits, comrades, a target that is near, a key for an attack
@@ -32,6 +35,15 @@ static partial class ExtractCharacter
     static readonly Regex neverSo = new("^(Trigger_(Hit|PressAid|PressQTESolo|Switch_In|Switch_Out|EtherEyes|Interactive|AFK|P3LightGPSuccess)" +
         "|Bool_(HoldAttackA|HoldAttackB|CanHoldAttackA|EnableBranchAttack|IsClicking|Has[A-Za-z]+Point|CanEnhanceSwitch|CanUseExQTE|IsEnhance|IsFrozen|Talent_[0-9]+|CloseToTarget|QTESolo|ForcedDodge|IsOverheat|UnLockExSp[0-9]+" +
         "|[A-Za-z]+Card[0-9]+_Upgrade[0-9]+)|Int_(SwitchType_In|SwitchType_Out|AFKType|HitEffect|GroundHitIndex|HitForwardType|P3ParryLevel))$");
+
+    // Of the two ultimates of Sunbringer the game has Lindverne's first, and hers once that has struck an enemy who staggers. There is none here: each form has her own.
+    const string HersNext = "Bool_HasVoidPoint";
+
+    // In some states the special attack is the stronger one: a setting of the game says in which.
+    static readonly Dictionary<string, (string Setting, string Says)> strongerOutOf = new() { ["Sunbringer"] = ("EnhanceSwitchControl", "Bool_CanEnhanceSwitch") };
+    static HashSet<string> StrongerOutOf(string character, Bundles bundles) => strongerOutOf.TryGetValue(character, out var of)
+        ? ReadSetting(Named<TextAsset>(bundles, effectPlaces[character].Settings, $"{character}_{of.Setting}").m_Script).List("AbilityMixins").SelectMany(m => m.List("ConfigList")).Select(c => c.Text("AnimatorStateName")).ToHashSet()
+        : new();
 
     // Which of a character's forms fights, as their controller tells them apart. The third stands beside either of the others in the game, and does nothing here that asks beside whom.
     static readonly Dictionary<string, (int Number, bool IsThird)> formsInFights = new() { ["Lindverne"] = (1, false), ["Sunbringer"] = (2, false), ["CampusLead"] = (1, true) };
@@ -69,6 +81,11 @@ static partial class ExtractCharacter
             ("P2_Attack_Normal_03", Acts, Walks), ("P2_Attack_Normal_03_End", Stops, Walks), ("P2_Attack_Normal_04", Acts, Walks), ("P2_Attack_Normal_04_End", Stops, Walks),
             ("P2_Normal_01_To_Walk", SetsOff, Walks), ("P2_Attack_Rush_01", Acts, Runs), ("P2_Attack_Rush_01_End", Stops, Walks),
             ("Dash_Loop_Start", Goes, Sprints), ("Dash_Loop", Goes, Sprints), ("Dash_Evade", Acts, Sprints), ("Dash_Attack_01", Acts, Sprints),
+            ("P2_Attack_Counter_01", Acts, Walks), ("P2_Attack_Counter_01_End", Stops, Walks),
+            // By these she comes in for Lindverne.
+            ("P1_SwitchTo_P2", Acts, Walks), ("Attack_P1_SwitchTo_P2_01", Acts, Walks), ("Attack_P1_SwitchTo_P2_01_End", Stops, Walks),
+            ("Attack_P1_SwitchTo_P2_01_Enhance", Acts, Walks), ("Attack_P1_SwitchTo_P2_01_Enhance_End", Stops, Walks), ("Attack_P1_SwitchTo_P2_02", Acts, Walks), ("Attack_P1_SwitchTo_P2_02_End", Stops, Walks),
+            ("SwitchIn_Attack_Ex_Start", Acts, Walks), ("SwitchIn_Attack_Ex", Acts, Walks), ("SwitchIn_Attack_Ex_End", Stops, Walks), ("SwitchIn_Attack", Acts, Walks), ("SwitchIn_Attack_End", Stops, Walks),
         },
         ["Lindverne"] = new[]
         {
@@ -79,6 +96,11 @@ static partial class ExtractCharacter
             ("Attack_Normal_01", Acts, Walks), ("Attack_Normal_01_End", Stops, Walks), ("Attack_Normal_02", Acts, Walks), ("Attack_Normal_02_End", Stops, Walks),
             ("Attack_Normal_03", Acts, Walks), ("Attack_Normal_03_End", Stops, Walks), ("Attack_Normal_04", Acts, Walks), ("Attack_Normal_04_Explode", Acts, Walks), ("Attack_Normal_04_End", Stops, Walks),
             ("Normal_01_To_Walk", SetsOff, Walks), ("Normal_04_To_Walk", SetsOff, Walks), ("Attack_Rush_01", Acts, Runs), ("Attack_Rush_01_End", Stops, Walks),
+            ("Attack_Counter_01", Acts, Walks), ("Attack_Counter_01_End", Stops, Walks),
+            // By these she comes in for Sunbringer.
+            ("P2_SwitchTo_P1", Acts, Walks), ("Attack_P2_SwitchTo_P1_01", Acts, Walks), ("Attack_P2_SwitchTo_P1_01_End", Stops, Walks),
+            ("Attack_P2_SwitchTo_P1_01_Enhance", Acts, Walks), ("Attack_P2_SwitchTo_P1_01_Enhance_End", Stops, Walks), ("Attack_P2_SwitchTo_P1_02", Acts, Walks), ("Attack_P2_SwitchTo_P1_02_End", Stops, Walks),
+            ("SwitchIn_Attack_Ex_P2_Start", Acts, Walks), ("SwitchIn_Attack_Ex_P2", Acts, Walks), ("SwitchIn_Attack_Ex_P2_End", Stops, Walks), ("SwitchIn_Attack_P1", Acts, Walks), ("SwitchIn_Attack_P1_End", Stops, Walks),
         },
         // She has no walk in a fight, and one attack.
         ["CampusLead"] = new[]

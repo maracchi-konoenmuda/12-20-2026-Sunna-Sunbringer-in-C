@@ -22,7 +22,12 @@ static partial class ExtractCharacter
     {
         ["Summer"] = new("1845155442.blk", "134424642.blk", "1019970734.blk", new[] { "2452715897.blk", "3971726631.blk" }, new[] { "275915939.blk", "3368814285.blk" }),
         ["Sunbringer"] = new("2247166866.blk", "2247166866.blk", "1019970734.blk", new[] { "2452715897.blk", "3971726631.blk" },
-            new[] { "1388128577.blk", "2806631021.blk", "207060918.blk", "1846341017.blk", "239870828.blk", "1631505582.blk", "161386493.blk", "3368814285.blk" }),
+            new[]
+            {
+                "2806631021.blk", "207060918.blk", "1631505582.blk", "2189645167.blk", "2346970563.blk", "262220451.blk", "3781080480.blk",  // those of an update, which count before the others
+                "1388128577.blk", "1846341017.blk", "239870828.blk", "161386493.blk", "891675306.blk", "380576939.blk", "3053768431.blk", "2001872879.blk",
+                "2033408015.blk", "2166614606.blk", "1761006834.blk", "833160033.blk", "1145729361.blk", "4196345916.blk", "3368814285.blk",
+            }),
     };
 
     // ---- Odin ----
@@ -200,16 +205,21 @@ static partial class ExtractCharacter
 
     // What flies does so by itself, from a place before whoever sends it out: so fast ahead, slower by so much each second, and for so long.
     sealed record Flight(float[] FromThere, float Ahead, float Slows, float Seconds);
-    sealed record Start(string State, float Seconds, string Effect, Flight Flight, string Bone = "", bool OnCamera = false, HashSet<string> Lives = null);  // on that bone of theirs, or where they stand; or on the camera. It goes on in those states alone, if they are named
+    sealed record Start(string State, float Seconds, string Effect, Flight Flight, string Bone = "", bool OnCamera = false, HashSet<string> Lives = null, string Outfit = "", string Form = "");  // on that bone of theirs, or where they stand; or on the camera. It goes on in those states alone, if they are named; begins in that outfit alone, if one is; and hangs on that other form, who is beside them, if one is
 
     // Whose events: their states, which the tables name with that before each, and which of their bones the points are that the tables name.
     sealed record Whose(string Before, string Figure, HashSet<string> States, Dictionary<string, string> Points, bool IsCat = false)
     {
         public HashSet<string> Others = new();  // the states of all of their forms, if one table has them all
+        public Dictionary<string, Dictionary<string, string>> Beside = new();  // the points of each other form
+        public Func<string, string, bool> IsBeside = (_, _) => false;          // and whether that form is beside them in that state
     }
 
     static T Named<T>(Bundles bundles, string bundle, string name) where T : AnimeStudio.Object =>
         bundles.Read(bundle).SelectMany(f => f.Objects).OfType<T>().FirstOrDefault(o => o.Name == name) ?? throw Wrong($"{name} is not in the game's bundle {bundle}, where it was");
+
+    // By which tag of a figure in a fight the tables have something begin in one outfit alone.
+    static readonly Dictionary<string, string> outfitByTag = new() { ["DefaultSkin"] = "Default", ["SunbringerMoonlit"] = "Moonlit" };
 
     // Whether something begins just where the camera is, turned as that is. The game says so by numbers here, and in its settings by words.
     static bool IsOnCamera(Table place)
@@ -235,11 +245,15 @@ static partial class ExtractCharacter
                 var effect = entry.Text("EffectPatternName");
                 if (!states.Contains(its)) { others += whose.Others.Contains(its) ? 0 : 1; continue; }
                 var (point, place) = (entry.Text("AttachPointName"), entry.Under("EffectConfigPosRot"));
-                if (entry.On("maxFrame") || point != "" && !points.ContainsKey(point) || place != null && (point != "" || !IsOnCamera(place)) || new[] { "X", "Y", "Z" }.Any(a => entry.Number("OverrideScale" + a) != 1) ||
-                    entry.Texts("AnimatorZoneTagsV2").Any(t => t != "Default") || entry.Texts("AnimateStateTagsV2").Any(t => t != "Default"))
+                // One that hangs on whoever is beside them goes along with her.
+                var form = point == "" || points.ContainsKey(point) ? "" : whose.Beside.FirstOrDefault(b => b.Value.ContainsKey(point) && whose.IsBeside(b.Key, its)).Key ?? "";
+                var tags = entry.Texts("AnimatorZoneTagsV2").Where(t => t != "Default").ToList();
+                var outfit = tags.Count == 1 ? outfitByTag.GetValueOrDefault(tags[0], "") : "";
+                if (entry.On("maxFrame") || point != "" && form == "" && !points.ContainsKey(point) || place != null && (point != "" || !IsOnCamera(place)) || new[] { "X", "Y", "Z" }.Any(a => entry.Number("OverrideScale" + a) != 1) ||
+                    tags.Count > 0 && outfit == "" || entry.Texts("AnimateStateTagsV2").Any(t => t != "Default"))
                     leaveOut(effect, "It begins at a place, size or condition that is not known yet.");
                 else
-                    starts.Add(new(its, entry.Number("frame") / FramesASecond, effect, null, points.GetValueOrDefault(point, ""), place != null));
+                    starts.Add(new(its, entry.Number("frame") / FramesASecond, effect, null, form == "" ? points.GetValueOrDefault(point, "") : whose.Beside[form][point], place != null, null, outfit, form));
             }
         }
         if (others > 0 && !whose.IsCat) leaveOut("Effects of what she is not driven by yet", $"There are {others} beginnings in clips for which there is no key. They come with it.");

@@ -25,7 +25,7 @@ using Newtonsoft.Json.Linq;
 
 static partial class ExtractCharacter
 {
-    const uint Version = 21;
+    const uint Version = 22;
     const uint NoMaterial = uint.MaxValue;
     const int NameSize = 64;
 
@@ -306,8 +306,9 @@ static partial class ExtractCharacter
 
     // ---- Writing it down ----
 
-    static void WriteName(BinaryWriter w, string name)
+    static void WriteName(BinaryWriter w, string name, bool cut = false)  // one that nothing goes by may be cut if it is too long
     {
+        if (cut) name = name[..Math.Min(name.Length, NameSize - 1)];
         var bytes = Encoding.UTF8.GetBytes(name);
         if (bytes.Length is 0 or >= NameSize) throw Wrong($"the name \"{name}\" is empty or too long");
         w.Write(bytes);
@@ -319,10 +320,10 @@ static partial class ExtractCharacter
         foreach (float x in numbers) w.Write(x);
     }
 
-    static void WriteBone(BinaryWriter w, Transform t, int parent)
+    static void WriteBone(BinaryWriter w, Transform t, int parent, bool cut = false)
     {
         var (p, q, s) = (t.m_LocalPosition, t.m_LocalRotation, t.m_LocalScale);
-        WriteName(w, NameOf(t));
+        WriteName(w, NameOf(t), cut);
         w.Write(parent);
         WriteNumbers(w, p.X, p.Y, p.Z, q.X, q.Y, q.Z, q.W, s.X, s.Y, s.Z);
     }
@@ -546,6 +547,9 @@ static partial class ExtractCharacter
         public string Name;       // without "_UI"
         public Transform Top;
         public Animator InTown, InFight;  // the same in town and in a fight, where a form is in the character's own; null if there is none
+        public string Outfit;        // as the game calls it; null for the default one
+        public string Fighter;       // the name of the one in a fight, by which the game's tables go: in all outfits the default one's
+        public Animator OwnInFight;  // of a form that of her own, which the game has for her too
         public (string Wanted, string Called) Of;  // the character whose form it is, or itself
         public IEnumerable<Transform> AllInTown;  // all copies of it, and then of the default outfit's, read as they are asked for
         public List<Part> Parts = new();
@@ -671,6 +675,8 @@ static partial class ExtractCharacter
     {
         var figure = ReadFigure(name, name, bundles, index);
         figure.Of = of == null ? (wanted, called) : (of.Wanted, of.Called);
+        figure.Fighter = (of?.Figure ?? figure).Name;
+        figure.OwnInFight = figure.InFight;
         if (of != null) figure.InFight = of.Figure.InFight;
         var clips = FindClips(bundles, index, figure.Name, figure.Movable, of?.Figure.Name, wanted);
         SayWhoComes(clips, figure, wanted, of);
@@ -679,15 +685,16 @@ static partial class ExtractCharacter
         var armed = of == null ? null : ShowAtTimes(figure, clips, new(), fights.ContainsKey(wanted));
         foreach (var group in clips.GroupBy(c => c.Group)) Console.WriteLine($"  {group.Key}: {group.Count()} clips, {group.Count(c => c.Why != "")} of them not to be played");
         var cat = CatOf(wanted, figure, clips, bundles, index);
-        var zones = ZonesOf(figure, (of?.Figure ?? figure).Name, bundles);
-        SayWhatIsDrawn(figure, clips, zones);
-        AddShots(figure, clips, ShotsOf(wanted, figure, bundles, index));
+        var zones = ZonesOf(figure, bundles);
+        var fades = FadesOf(figure, bundles);
+        SayWhatIsDrawn(figure, clips, zones, fades);
+        AddShots(clips, ShotsOf(wanted, figure, bundles, index));
         byte[] body;
         List<Outfit> outfits;  // all is read before any file is changed
         do
         {
             body = BodyOf(figure, clips, wanted, called, "Default", bundles);
-            outfits = OutfitsOf(figure, clips, zones, wanted, called, Checksum(body), path, bundles, index, armed);
+            outfits = OutfitsOf(figure, clips, zones, fades, wanted, called, Checksum(body), path, bundles, index, armed);
         }
         while (SayWhatIsNotThere(clips, outfits));  // then all are made once more, as each lists the clips of the others
         return new(wanted, called, path, figure, clips, body, outfits, cat);

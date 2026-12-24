@@ -271,15 +271,18 @@ static partial class ExtractCharacter
         const string wears = "Default";
         var hers = changes.Where(c => character != null && (c.From == wanted || c.To == wanted)).Select(c => c.Clip).ToList();
         var changing = hers.Count == 0 ? "" : $"|{Regex.Escape(character)}(?=_Ani_(?:{string.Join('|', hers)})$)";
-        var mine = new Regex($"^(?:{Regex.Escape(figure)}{changing})_(?:(?<of>[A-Za-z0-9_]+?)_)?(?<kind>Ani|Cam)_(?<rest>{only})$");
-        var names = index.Keys.Where(k => k.Kind == "AnimationClip").Select(k => mine.Match(mistyped.GetValueOrDefault(k.Name, k.Name))).Where(m => m.Success).OrderBy(m => m.Value, StringComparer.Ordinal).ToList();
+        var with = AttackWith(wanted, index);
+        var mine = new Regex($"^(?:{Regex.Escape(figure)}{changing}{string.Concat(with.Select(other => $"|(?<other>{Regex.Escape(other)})(?=_Ani_)"))})_(?:(?<of>[A-Za-z0-9_]+?)_)?(?<kind>Ani|Cam)_(?<rest>{only})$");
+        var names = index.Keys.Where(k => k.Kind == "AnimationClip").Select(k => mine.Match(mistyped.GetValueOrDefault(k.Name, k.Name))).Where(m => m.Success && (!m.Groups["other"].Success || attacksOfBoth.IsMatch(m.Groups["rest"].Value)))
+            .OrderBy(m => m.Value, StringComparer.Ordinal).ToList();
         var inGame = mistyped.ToDictionary(m => m.Value, m => m.Key);
-        var restsOf = names.Where(m => m.Groups["kind"].Value == "Ani").ToLookup(m => m.Groups["of"].Value, m => m.Groups["rest"].Value);
+        var restsOf = names.Where(m => m.Groups["kind"].Value == "Ani" && !m.Groups["other"].Success).ToLookup(m => m.Groups["of"].Value, m => m.Groups["rest"].Value);
         var played = new Lazy<HashSet<string>>(() => ControllersOf(figure, bundles, index).SelectMany(c => c.m_AnimationClips.Select(clip => bundles.Follow<AnimationClip>(c, clip)?.m_Name)).ToHashSet());
         var all = new List<Clip>();
         foreach (var m in names)
         {
             var (name, of, rest) = (inGame.GetValueOrDefault(m.Value, m.Value), m.Groups["of"].Value, m.Groups["rest"].Value);
+            var other = m.Groups["other"].Value;  // the figure that it is named after, if she only has a part in it
             var read = new List<(string Bundle, Clip Clip)>();
             if (m.Groups["kind"].Value == "Cam")
                 read.Add(("", new Clip { Name = name, Rest = rest, Group = "Camera", Order = 1000, Why = "It moves the game's camera, and nobody on the stage." }));
@@ -304,7 +307,7 @@ static partial class ExtractCharacter
                         read.Add((bundle, ReadClip(name, rest, clip, movable)));
 
             // What an outfit has of its own in a clip lies beside the rest of it, in the same bundle.
-            if (of == "" && m.Groups["kind"].Value == "Ani" && index.TryGetValue(("AnimationClip", $"{figure}_{wears}_Ani_{rest}"), out var others))
+            if (of == "" && other == "" && m.Groups["kind"].Value == "Ani" && index.TryGetValue(("AnimationClip", $"{figure}_{wears}_Ani_{rest}"), out var others))
                 foreach (var (bundle, clip) in read.Where(x => x.Clip.Frames > 0 && others.Contains(x.Bundle)))
                 {
                     var own = new Clip();
@@ -333,6 +336,11 @@ static partial class ExtractCharacter
                 }
                 else if (different.Any(x => x.FaceOnly) && !clip.FaceOnly) clip.Plain += ", with her body";
                 else if (clip != different[0] && !clip.FaceOnly) clip.Plain += ", second version";
+                if (other != "")  // so that it is not taken for the one of hers that is called just so
+                {
+                    clip.Plain += $", with {Words(formsInFights.Keys.First(f => FigureOf(f, index) == other))}";
+                    clip.Rest = $"{other}: {rest}";
+                }
                 if (clip.Frames > 0 && clip.Tracks.Count == 0) (clip.Why, clip.Frames) = ("It moves nothing that is hers.", 0);
             }
             all.AddRange(different);

@@ -19,6 +19,44 @@ static partial class ExtractCharacter
     // leaves in them runs some 9 m away.
     static readonly (string Clip, string From, string To)[] changes = { ("UI_EtoS2", "Sunbringer", "Lindverne"), ("UI_S2toD", "Lindverne", "Sunbringer") };
 
+    // And those in which a form attacks while another is there as well: each has her part of them in her own file too, whosever figure they are named after.
+    static readonly Regex attacksOfBoth = new("^(Attack_ExSp_0[12]_Sw_0[12](_E)?(_End)?|P1SwitchToP2|P2SwitchToP1|SwitchIn_Attack(_End|_Ex|_Ex_End|_Ex_Start)?)$");
+    static string RestOf(string clip) => clip[(clip.IndexOf("_Ani_") + 5)..];
+
+    // Whose attacks somebody has a part in, by the names of the figures; none for who fights alone.
+    static List<string> AttackWith(string wanted, Dictionary<(string Kind, string Name), List<string>> index) => formsInFights.TryGetValue(wanted, out var form) && !form.IsThird
+        ? formsInFights.Where(f => f.Key != wanted && !f.Value.IsThird).Select(f => FigureOf(f.Key, index)).ToList() : new();
+
+    // Who is seen beside a form in a state of hers, by which clip, and for how long: seconds.
+    sealed record Together(string Form, string Clip, float Until);
+
+    // The third form is called in by a setting of the game (SummonCampusLead), into states of a controller of her own that begin together with these. She is let go as
+    // so many frames of them are over, or stays as long as her clip lasts.
+    static readonly (string State, string Form, string Clip, int Frames)[] calledIn =
+    {
+        ("Attack_P2_SwitchTo_P1_01_Enhance", "CampusLead", "Attack_ExSp_01_Sw_01_E", 55), ("Attack_P1_SwitchTo_P2_01_Enhance", "CampusLead", "Attack_ExSp_02_Sw_01_E", 26),
+        ("SwitchIn_Attack_Ex_P2_Start", "CampusLead", "SwitchIn_Attack_Ex_Start", 180), ("SwitchIn_Attack_Ex_P2", "CampusLead", "SwitchIn_Attack_Ex", 160),
+        ("SwitchIn_Attack_Ex_Start", "CampusLead", "SwitchIn_Attack_Ex_Start01", 75),
+    };
+
+    const string effectsCalledIn = "1845155442.blk";  // where the table of her effects is then (EventTables.cs)
+
+    static IEnumerable<Together> SeenBeside(string wanted, DrivenClip driven, Figure figure, Bundles bundles)
+    {
+        if (!formsInFights.TryGetValue(wanted, out var form) || form.IsThird) yield break;
+        var clip = driven.Clip;
+        if (attacksOfBoth.IsMatch(RestOf(clip.Name)))
+            foreach (var other in formsInFights.Where(f => f.Key != wanted && !f.Value.IsThird).Select(f => f.Key))
+                if (!ZonesIn($"AnimatorZone_{figure.Fighter}", zonePlaces[figure.Of.Wanted], bundles).Any(z =>
+                    z.State == driven.Name && z.Zone.Part == $"{other}_Body_1" && !z.Zone.Drawn && z.Zone.First <= 0 && z.Zone.Until >= clip.Length * FramesASecond)) yield return new(other, clip.Name, clip.Length);
+        foreach (var called in calledIn.Where(c => c.State == driven.Name))
+            yield return new(called.Form, $"{FigureIn(figure.InFight, called.Form)}_Ani_{called.Clip}", MathF.Min(called.Frames / FramesASecond, clip.Length));
+    }
+
+    // How the figure of that form is called, who stands in the one they fight in.
+    static string FigureIn(Animator inFight, string form) => Tree(Object(inFight).m_Transform).Select(t => Regex.Match(MeshFile(t)?.Groups["model"].Value ?? "", $"^(?<name>Avatar_[A-Za-z]+_Size[0-9]+_{form})_"))
+        .FirstOrDefault(m => m.Success)?.Groups["name"].Value ?? throw Wrong($"{form} is not in the figure they fight in");
+
     // A character, or a form of theirs, with all her outfits; nothing of it is written yet.
     sealed record Taken(string Wanted, string Called, string Path, Figure Figure, List<Clip> Clips, byte[] Body, List<Outfit> Outfits, Cat Cat);
 
