@@ -11,7 +11,7 @@ those of town, with every crossing between them, and `src/driving.c` goes from o
 - `movesInFight` and `fights`: which states there are, and what she does in each, for Sunna and for each of Sunbringer's forms. One more attack is its states, one line each.
 - `keys`: which trigger of the controller a key of the viewer is, and what else is so while it is asked for (`Press` in `src/character.h`; the keys are in `src/act_keys.c`).
 
-What the controller asks and nothing in the viewer brings about, such as a hit or a comrade, is in `neverSo`: a crossing that needs it is left out.
+What the controller asks and nothing in the viewer brings about, such as a comrade, or a hit, is in `neverSo`: a crossing that needs it is left out. Only for Campus Lead a key stands for the hit (**8**, below).
 
 ## Which special attack, and when the counter
 
@@ -59,10 +59,10 @@ next one. The left mouse button attacks too, but does not count as held.
 
 In the game a blow that hits her has her parry it, and Sunbringer strikes back. There is no enemy here, so **8** stands for the blow, wherever she is:
 
-- **8**: that of an ordinary enemy: `P3_Parry_L`, its end, and Sunbringer's rush attack from frame 40 in all.
-- **8** with **X** or **Shift** held: that of a mighty one: `P3_Parry_H`, and the rush attack as frame 40 is passed.
+- **8**: a light blow: `P3_Parry_L`, its end, and Sunbringer's rush attack from frame 40 in all.
+- **8** with **Shift** held: a heavy one: `P3_Parry_H`, and the rush attack as frame 40 is passed. **X** held makes no difference to it: that key leads her evade over into Sunbringer.
 
-**After it the assist follow-up**, from frame 10 of the light one on and from frame 30 of the heavy one: **F** has Lindverne come in for it (`Attack_AssaultAid`, `Attack_AssaultAid_Explode`), and **E** Sunbringer
+**After it the assist follow-up**, from frame 10 of the light parry on and from frame 30 of the heavy one: **F** has Lindverne come in for it (`Attack_AssaultAid`, `Attack_AssaultAid_Explode`), and **E** Sunbringer
 (`P2_Attack_AssaultAid`). In the controller of a fight nothing leads there out of these parries. It is in Campus Lead's own, by which she is a comrade: there the same clips (`Attack_ParryAid_L`, `Attack_ParryAid_H`) lead into it by the key of
 the special attack, or by that to attack if the player has set it so, and whoever was there before comes in (`followUps` in `Fighting.cs`).
 
@@ -170,8 +170,12 @@ at which she is, which key it answers, and which one waits. Two attacks of the s
 
 - The held attack is there at any time. In the game it takes points that she earns as her blows land, and only without them does Lindverne's third attack go over into her fourth: here it always does.
 - Campus Lead stays until something else takes over from her: **E**, **Z**, **K**, **Q**, the key to attack held, an evade that is held, a parry, or **F5**. No time after which she goes was found in the game's data either.
-- A key stands for the blow that she meets, and which blow it is goes by **X** or **Shift**. In the game it is the enemy's.
-- The assist follow-up is chosen by the key. In the game it is whoever was there before Campus Lead, and she comes in from 4 m behind; here she is there at once where Campus Lead was.
+- A key stands for the blow that she meets, and **Shift** makes it a heavy one. In the game it is the enemy's.
+- Who comes in for the assist follow-up is chosen by the key, **F** for Lindverne and **E** for Sunbringer: that is a choice of ours. The game has one key for it, and brings whoever was there before Campus Lead. She comes in
+  from 4 m behind in the game; here she is there at once where Campus Lead was.
+- The key of the special attack held is not built. Sunna's controller asks for it (`Bool_HoldAttackB`) in each of her four normal attacks, the rush attack, the counter, the chain attack and the second part of her ultimate, from the same
+  frame on as for the key pressed, and in the first EX special attack, where it leads into the second. So in the game holding it brings the next special attack as soon as there can be one; here it has to be pressed each time. The key to attack
+  held or pressed again and again she has nowhere in her controller, so there **F** misses nothing. Sunbringer's controller asks for the special attack held as well.
 - The two figures in effects of the second EX special attack are drawn as the forms themselves are, and stand on the ground. In the game they flash in another colour for a moment as they come.
   Out of Sunbringer they are placed by where Lindverne is as the effect begins. Whether they go along with her after that is not known.
 - Picked from the list of all clips, the four clips by which the two others come into that attack show her only for the part that is seen of it there. In the game that belongs to the effect, not to the clip.
