@@ -26,40 +26,57 @@ Then this builds the viewer:
 
 Double-click `Open Sunna.cmd` or `Open Sunbringer.cmd` in the project's folder for the room of one of them. `build\sunna_viewer.exe` by itself opens Sunna's.
 
-| In the window | |
+She has two sets of keys, as in the game: one of **town**, and one of **combat**. **Tab** goes from the one to the other, and the buttons at the left edge show the set that is on.
+
+| In town | |
 |---|---|
 | **1**, **2** | her first and her second dance, from the beginning; she goes on until you pick something else. The game has none for Sunbringer and her forms: here all three have Sunna's first dance on **1** |
 | **3** to **7** | a mood: happy, sad, shy, surprised, thinking. It is played whole; hold the key and it goes on until you let go of it, whatever else you press meanwhile. Sunbringer has four: happy, shy, special, thinking. Lindverne and Campus Lead have six, the last of them on **2** |
 | **R T Y U I O P J** | an expression, laid over whatever she does: angry, happy, idle, sad, shy, surprised, thinking, and happy with her eyes shut. Again, and it is off |
-| **G** | she looks at the camera, whatever she does; again, and she no longer does. Off whenever the viewer starts |
 | **W A S D** | drive her over the stage, as you see her: she runs. **Shift** to sprint, **Ctrl** to walk. Let go, and she comes to stand |
-| **F** | she attacks; again and again, and she goes through her four attacks. Pressed a little too early it waits. Out of an evade or a run it is another attack. Sunbringer and Lindverne have a set of their own each, Campus Lead has one attack; with all three, hold it and Sunbringer's held attack comes. Pressed again and again, it has Lindverne's fourth attack last longer ([how](docs/fighting.md)) |
-| **X** | she evades: backwards, or forwards while she is driven. Sunbringer's forms: hold it, or **Shift**, in an evade forwards and go on with **W A S D**, and Sunbringer dashes for as long as you go, whichever form began it; **F** then attacks out of the dash |
-| **E**, **Z**, **K** | the special attack, the first and the second EX special attack. **K** soon after Sunna's **Z**, and the one leads into the other. Sunbringer and Lindverne change into each other by all three, with both in view; **Z** out of the fourth attack or the counter has Campus Lead help ([how](docs/fighting.md)) |
-| **8** | the counter. For Campus Lead it stands for an enemy's blow, which she parries, and with **Shift** held for a heavy one; Sunbringer then strikes back, or after it **F** brings Lindverne's assist follow-up and **E** Sunbringer's |
+| **0** | she stands again where she is, facing the front; a mood ends by its own clip first |
+| **F5** | her next form: from Sunbringer to Lindverne, to Campus Lead, and to Sunbringer again. With **Shift**, also with a click on its button, it goes the other way round; but not while **Shift** has her sprint. Between Sunbringer and Lindverne the game has clips for it, in which one leaves while the other comes. Into Campus Lead and out of her it has none: she is there at once, as anybody is who is driven, or if you press again meanwhile. Its button says who is there; Sunna has one form only ([how](docs/forms.md)) |
+| **C** | Sunna's cat: hidden, and shown again |
+| **Space** | pause, and go on |
+| **Tab** | combat begins: she stands as in a fight, and the mouse is caught |
+| **Drag** with the left button | go round her, and look from above or below |
+| **Drag** with the right button | raise or lower the camera |
+
+| In combat | |
+|---|---|
+| **The mouse** | looks round |
+| **Left button** | she attacks; again and again, and she goes through her four attacks. Pressed a little too early it waits. Out of an evade or a run it is another attack. Sunbringer and Lindverne have a set of their own each, Campus Lead has one attack; with all three, hold it and Sunbringer's held attack comes. Pressed again and again, it has Lindverne's fourth attack last longer ([how](docs/fighting.md)) |
+| **Shift** or the **right button** | she evades: backwards, or forwards while she is driven. Sunbringer's forms: hold it in an evade forwards and go on with **W A S D**, and Sunbringer dashes for as long as you go, whichever form began it; the left button then attacks out of the dash |
+| **E** | the special attack, or the EX special attack once she has the energy for it, or the second EX special attack while that is open to her: after Sunna's first, and after Sunbringer's held attack. The button says which it is now, and over it stands her energy, which time and her attacks bring ([how much](docs/fighting.md)). Sunbringer and Lindverne change into each other by all three, with both in view |
+| **8** | the counter. For Campus Lead it stands for an enemy's blow, which she parries; Sunbringer then strikes back, or the left button or **E** brings the assist follow-up of whoever was there before Campus Lead |
+| **9** | for Campus Lead alone: a heavy blow, which she parries as well |
+| **W A S D** | drive her, as in town; **Ctrl** to walk |
 | **Q** | the ultimate. Sunbringer and Lindverne have one each, and Campus Lead becomes Lindverne for it. Its beginning, or nearly all of it with those two, is seen through the game's own camera, which cannot be moved; then you look at her from behind |
 | **M** | the chain attack; Campus Lead has none |
-| **9** | the fight is over: she stands as every day, and Sunna's cat goes |
-| **C** | Sunna's cat, which **E**, **Z** and **K** call: hidden, and shown again |
+| **Space**, **C** | her next form, and the one before ([how](docs/forms.md)) |
+| **P** | pause, and go on |
+| **T** | Sunna's cat, which her special attacks call: hidden, and shown again |
+| **Tab** or **Esc** | the fight is over: she stands as every day, Sunna's cat goes, and the cursor is yours again |
+
+In the game an enemy's blow brings the counter and the parry, and a comrade the chain attack. There is neither here, so **8**, **9** and **M** stand for them. Look at another window, and the
+mouse is free while combat goes on; a click on the stage catches it again.
+
+| In both | |
+|---|---|
+| **G** | she looks at the camera, whatever she does; again, and she no longer does. Off whenever the viewer starts |
 | **N** | the effects of her attacks and evades, and of Sunna's cat: off, and on again |
-| **Tab** | the mouse looks round, as in a game; its left button then attacks and its right one evades. **Tab** or **Esc** gives the cursor back |
-| **0** | she stands again where she is, facing the front, and no longer as in a fight; a mood ends by its own clip first |
 | **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves. Driven, she keeps her way until you press anew or turn the camera |
 | **F12** | saves a picture of what you see, without the buttons, in the folder `pictures`, and says where it is |
 | **V** | her next outfit; she goes on with what she does, from the same moment. Its button says which one she wears |
-| **F5** | her next form: from Sunbringer to Lindverne, to Campus Lead, and to Sunbringer again. With **Shift**, also with a click on its button, it goes the other way round; but not while **Shift** has her sprint. Between Sunbringer and Lindverne the game has clips for it, in which one leaves while the other comes. Into Campus Lead and out of her it has none: she is there at once, as anybody is who is driven, or if you press again meanwhile. Its button says who is there; Sunna has one form only ([how](docs/forms.md)) |
 | **B** | the other stage: the plain one, or the background of her ultimate. Sunbringer has the plain one only ([why](#game-data)), and a card says so |
 | **L** | the list of all her clips, with the reason why one cannot be played, and in which outfits a dance is. Type to search it; **Up**, **Down** and **Enter** or a click pick one |
 | **H** | hides the buttons and the list, and shows them again |
-| **Space** | pause, and go on |
-| **Backspace** | play what she did backwards; **Space** then pauses, and plays it forwards |
+| **Backspace** | play what she did backwards; the key to pause then stops it, and plays it forwards |
 | **,** and **.** | pause, and one picture back or on; on from the last picture is a sixtieth of a second |
 | **-** and **=** | slower and faster: 1, 1/2, 1/4 and 1/10 of her speed |
 | **End** | she is live again, and goes on from where she was left |
 | **F11** | full screen, and back |
 | **Esc** | empties the search, shuts the list, or goes back from full screen |
-| **Drag** with the left button | go round her, and look from above or below |
-| **Drag** with the right button | raise or lower the camera |
 | **Wheel** | come closer, as near as 5 cm and never into her, or go back; over the list it moves that |
 
 Each key has its button at the left edge. The viewer remembers the stage, the form, the outfit, the expression, the last clip and whether the cat, the effects, the buttons and the list are to
@@ -117,7 +134,7 @@ and she is seen without them. The tool names each effect that is left out, with 
 All clips that bear the character's name are in it, and Lindverne's third normal attack and its end, whose names are broken in the game (`mistyped` in `Clips.cs`); of those that cannot be played, such as those laid over another in one outfit, only the name and the
 reason. One that is made for one outfit alone can be picked in that. The tool also names what the clips move that is left out, as nothing hangs on it, and what of a material is. Of the tool only this goes
 by who it is: the numbers by which each is driven (`Driving.cs`), which two clips have Sunbringer and Lindverne change into one another, and who of them attack together (`Forms.cs`), who dances another's dance (`Borrowed.cs`),
-those two names that are broken (`Clips.cs`), and who fights by keys, with which attacks, effects and cat, and where the game says who is seen in them (`Fighting.cs`, `Zones.cs`, `Fades.cs`, `Effects.cs`, `EventTables.cs`, `Cat.cs`).
+those two names that are broken (`Clips.cs`), and who fights by keys, with which attacks, effects and cat, what the special attacks cost (`Energy.cs`), and where the game says who is seen in them (`Fighting.cs`, `Zones.cs`, `Fades.cs`, `Effects.cs`, `EventTables.cs`, `Cat.cs`).
 
 `tools\extract_character.cmd Summer --controller` prints how the game goes from clip to clip: of each state of a controller its clip, and each way
 into another, from which frame, for what, into which frame and over how long. It takes the figure in town; name another after it, such as one of
@@ -204,6 +221,7 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `driving.c` | drives a character over the stage by their own clips ([how](docs/driving.md)) |
 | `feet.c` | keeps a foot where it came down meanwhile |
 | `drive_keys.c` | the keys for that |
+| `energy.c` | what their special attacks cost, and which of them there is enough for |
 | `act_keys.c` | the keys that ask for something once: to attack in one way or another, or to evade ([how she does it](docs/fighting.md)) |
 | `shot.c` | the game's own camera, for as long as they are in a clip that has one ([when](docs/fighting.md)) |
 | `effects.c` | the effects of a clip: what began when and where, and how it is at any moment ([how](docs/effects.md)) |

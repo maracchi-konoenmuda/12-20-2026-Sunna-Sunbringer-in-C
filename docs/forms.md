@@ -24,7 +24,7 @@ All forms are loaded as the viewer starts, with their outfits (`Form` and `Outfi
 time** with a picture: it took 1.08 ms with one form there and with all three. They cost memory, 260 to 280 MB for each in both outfits, and a quarter of a second each as the viewer starts: with all three it
 was there after 1.03 s and had 953 MB, with Sunbringer alone after 0.50 s with 413.
 
-**F5** changes into the next form: from Sunbringer to Lindverne, to Campus Lead, and to Sunbringer again. That is from the tallest to the smallest as they are built (1.89, 1.68 and 1.40 m), whoever the character is by themselves
+In town **F5** changes into the next form, and in combat **Space**, with **C** for the one before: from Sunbringer to Lindverne, to Campus Lead, and to Sunbringer again. That is from the tallest to the smallest as they are built (1.89, 1.68 and 1.40 m), whoever the character is by themselves
 first. It is the order of the game too, which numbers the sizes of their figures 03, 02 and 01. **Shift** with F5, or with a click on the button, goes the other way round. While she is driven at a sprint Shift is for that
 alone, and F5 goes on as without it. A form that cannot be used is passed over.
 
@@ -42,7 +42,7 @@ ground in them, and so she comes: out of the ground, whirling. The other goes to
 In the file the clip by which she leaves says into whom, and when she is gone (`becomes` and `gone_at` in `src/character.h`). Both parts are at the same moment always; whoever leaves passes into it from what she
 did, for some 0.3 s, and the other waits under the ground for it. While somebody is leaving, the ground hides all that is under it; at other times it hides the cat alone (`docs/look.md`).
 
-| F5 is pressed | What happens |
+| The next form is asked for | What happens |
 |---|---|
 | as she stands, comes to rest, dances or is in a mood or any other clip | they change by the clip; what she did ends |
 | while she is driven | the other is there at once and goes on, at a pace of her own: the clip stands still |
