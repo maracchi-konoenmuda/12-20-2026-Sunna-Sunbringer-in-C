@@ -36,14 +36,11 @@ static partial class ExtractCharacter
     const float elbowAtOnce = .1f, elbowFurthest = .7f;  // radians that the elbow goes out in one try, and in all
     const int chestEvened = 5, elbowWide = 4, elbowEvened = 7;  // frames over which that comes and goes
     const int elbowTries = 12, chestTries = 4, chestTriesAtLast = 20, pressTries = 4;
-    // A trial: a side turns inwards as one piece for an upper arm, by the bone its four bones hang on.
-    static readonly float chestTurns = Asked("CHEST_TURNS", 15) * MathF.PI / 180;  // radians that it turns at most
-    static readonly float turnsBehind = Asked("CHEST_BEHIND", 0) / 100;            // metres that the line it turns about lies behind that bone
-    static readonly float mayPress = Asked("CHEST_PRESS", 1) / 100;                // metres that an upper arm may be in a side that can still turn
+    // A side turns inwards as one piece for an upper arm, by the bone its four bones hang on.
+    const float chestTurns = 15 * MathF.PI / 180;  // radians that it turns at most
+    const float mayPress = .01f;                   // metres that an upper arm may be in a side that can still turn
     const float turnGains = .02f, turnAtOnce = .08f;                               // metres for each radian below which it is not asked to, and radians in one try
     const int turnEvened = 9;                                                      // frames over which that comes and goes
-    static float Asked(string name, float otherwise) =>
-        float.TryParse(Environment.GetEnvironmentVariable(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float asked) ? asked : otherwise;
 
     sealed class Chest
     {
@@ -441,7 +438,7 @@ static partial class ExtractCharacter
                 float turn = Math.Clamp(gives[chests.Count + c].X, 0, chestTurns);
                 gives[chests.Count + c] = new(turn, 0, 0);
                 int hangsOn = parents[chest.Parent];
-                var stands = chest.Base - body.Ahead * turnsBehind;
+                var stands = chest.Base;
                 var about = TurnBy(body.Up * (turn * inwards[c]));
                 pose.Place[chest.Parent] = stands + Turned(about, chest.Base - stands);
                 pose.Turn[chest.Parent] = Unit(Both(about, chest.BaseTurn));
@@ -502,7 +499,7 @@ static partial class ExtractCharacter
                         {
                             if (by[side] <= 0 || gives[sides + side].X >= chestTurns) continue;
                             int hangsOn = parents[chests[side].Parent];
-                            var from = spot - (pose.At[hangsOn] + Turned(pose.Round[hangsOn], chests[side].Base - body.Ahead * turnsBehind));
+                            var from = spot - (pose.At[hangsOn] + Turned(pose.Round[hangsOn], chests[side].Base));
                             float gains = -Dot(Cross(Turned(pose.Round[hangsOn], body.Up) * inwards[side], from), p.Out) * by[side];
                             if (gains > turnGains) more[side] = MathF.Max(more[side], MathF.Min(much / gains, turnAtOnce));
                         }
