@@ -4,7 +4,7 @@
 //   - It lags behind the body, swings on and comes to rest. How softly was found by letting it follow them in clips of their own and holding that against the animators' keys. In those clips the
 //     first bone of each side turns, and where the other three are and how they are turned goes with that, always by the same measure, which is read from the same clips.
 //   - Where an arm comes against it, it keeps its shape, as in their own clips: there it is as it ever is, and an upper arm is a little in its side. So an upper arm may be in it here, as deep
-//     as there. To a forearm or a hand that lies across it, as theirs hardly ever do, a side gives way as one piece: all four bones are set back by the same, never sideways, and by no more than
+//     as there. To a forearm or a hand that lies across it, as theirs hardly ever do, a side gives way as one piece: all four bones are set back by the same, hardly sideways, and by no more than
 //     their own clips have them from where they are as she stands with an arm against her.
 //   - For an upper arm that is more than a centimetre in it a side turns inwards as one piece, by the bone its four bones hang on, about a line that stands upright in her. That is ours: no clip
 //     of Sunbringer's own moves that bone. The owner chose it, live, over a chest that did nothing for an upper arm.

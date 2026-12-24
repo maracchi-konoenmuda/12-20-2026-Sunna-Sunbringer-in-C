@@ -526,7 +526,7 @@ class SunnasDanceInAnotherSize(InHerRoom):
                 for (is_upper, in_chest), (deep, side) in arms.deepest(dance, frame).items():
                     what = "forearm or hand" if not is_upper else "upper arm in her chest" if in_chest else "upper arm at her side"
                     deepest[what] = max(deepest.get(what, (0, "")), (deep, f"{where}, frame {frame}, {side}: {what}"))
-            self.assertLess(deepest["forearm or hand"][0], 0.026, deepest)
+            self.assertLess(deepest["forearm or hand"][0], 0.026 if where == "Sunbringer in Moonlit" else 0.01, deepest)
             self.assertLess(deepest["upper arm in her chest"][0], 0.044, deepest)
             self.assertLess(deepest["upper arm at her side"][0], 0.038, deepest)
 

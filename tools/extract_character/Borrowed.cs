@@ -298,7 +298,7 @@ static partial class ExtractCharacter
                 // The bones of the body are laid along themselves on both, so they turn alike; how long they are is her own. The rest, such as her eyes and what rounds her knees, goes as far from
                 // how it was built; but what no clip of her own moves stays still.
                 bool body = ownNames[i].StartsWith("Bip");
-                if (chests.Any(c => c.Parent == i)) continue;  // it goes by the bones that hang on this one, as in nearly all her own clips
+                if (chests.Any(c => c.Parent == i)) continue;  // her chest goes by the bones that hang on this one, and it turns only for an upper arm (ChestGoesAlong.cs)
                 bool Moved(int moves) => moved.Contains((moves, NameOf(to.Bones[i])));
                 if (body || Moved(1)) she.Turn[i] = body ? they.Turn[j] : Unit(Both(Both(they.Turn[j], Back(built.Turn[j])), ownBuilt.Turn[i]));
                 if (!body && Moved(0)) she.Place[i] = ownBuilt.Place[i] + (they.Place[j] - built.Place[j]) * larger;

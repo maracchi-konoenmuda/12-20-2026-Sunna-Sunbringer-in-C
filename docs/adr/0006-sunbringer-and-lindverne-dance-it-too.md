@@ -57,7 +57,7 @@ turned about the same axes, so a limb of theirs goes the way hers does.
   it, and turned down what was tried after it: bones that give way one by one, and elbows that go out further still. That it turns is ours: none of Sunbringer's own clips moves that bone;
   Lindverne's do, by up to 66 degrees.
 - **To a forearm a side gives way as one piece.** As the arms cross before them a forearm went 4 cm into Sunbringer's chest and a thumb 2.6; in their own clips a forearm hardly ever does. There
-  all four bones of a side are set back by the same, never sideways, and by 2 cm at most: so far is a bone of theirs from where it is as she stands, in their own clips with an arm against her.
+  all four bones of a side are set back by the same, hardly sideways, and by 2 cm at most: so far is a bone of theirs from where it is as she stands, in their own clips with an arm against her.
   That it gives way at all is ours.
 - **What it cannot give, the elbow does.** It goes outwards about the line from the shoulder to the hand, and the hand stays where it is. In Moonlit, whose left sleeve is thick, Sunbringer's left
   elbow turns out by up to 39 degrees about that line at 1.5 seconds, and her right by up to 18; in the default outfit they turn by up to 12 and 6, and Lindverne's by up to 13. That is more
@@ -79,8 +79,8 @@ turned about the same axes, so a limb of theirs goes the way hers does.
 ## Left still
 
 - What no clip of her own moves.
-- The bone that Sunna's dance moves her chest by. Both have one of that name. Sunbringer's animators never use it, and Lindverne's in 7 of her clips; in the first version hers was moved as Sunna's
-  is. The bones that go along hang on it, and with both her chest would go further than in her own clips.
+- How Sunna's dance moves her chest by a single bone. Both have one of that name, on which the four of a side hang; here it turns for an upper arm alone, as told above. Sunbringer's animators never
+  use it, and Lindverne's only in some attacks; in the first version hers was moved as Sunna's is. With both her chest would go further than in her own clips.
 - The two small bones at the shoulders of Sunbringer's top in Moonlit. Her animators turn them a little in her own clips; in the dance they stay as they were built.
 
 ## Left to the game's settings
