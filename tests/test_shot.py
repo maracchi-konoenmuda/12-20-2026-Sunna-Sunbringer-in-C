@@ -94,7 +94,7 @@ class Shot(Fighting):
         self.assertEqual(back["character"], "Somebody")
         self.assertEqual({name: back[name] for name in what}, {name: shot[name] for name in what})
         amid, there = (self.picture(f"{name}.png").box_of(lambda red, green, blue: green > 90 and max(red, blue) < 70) for name in ("amid", "there"))
-        self.assertLess(amid[3] - amid[1], 0.8 * (there[3] - there[1]), "she is not all out of the ground yet")
+        self.assertLess(amid[3] - amid[1], 0.65 * (there[3] - there[1]), "she is not all out of the ground yet")
 
     def test_paused_slowed_down_stepped_and_looked_back_at_it_is_the_same_shot(self):
         """Long after it as well, and the owner's camera is where it was when they go on."""
