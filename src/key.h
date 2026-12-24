@@ -17,6 +17,7 @@ enum {
     KEY_F3,
     KEY_F4,
     KEY_F5,
+    KEY_F6,
     KEY_F11,
     KEY_F12,
     KEY_END,

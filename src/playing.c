@@ -725,6 +725,20 @@ void playing_stay_beside(const Playing *worn, Playing *playing)
         one->along = off(spot, one->stands_off);
 }
 
+void playing_dance_beside(Playing *worn, Playing *playing, const Clip *clip, Vector stands_off)
+{
+    Spot spot = off(worn->spot, stands_off);
+    come(worn, playing, clip, spot, 0);
+    for (Playing *one = playing; one; one = outfit_after(one, playing)) {
+        one->held = one->leaves = false;
+        one->goes_along = true;
+        one->along = spot;
+        one->stands_off = stands_off;
+        one->began = worn->began;
+        go_along(one);
+    }
+}
+
 bool playing_goes_along_by(const Playing *playing, const Clip *clip) { return playing->goes_along && playing->clip == clip; }
 
 // The clip by which they change into that one, and hers in it; false if either is missing.

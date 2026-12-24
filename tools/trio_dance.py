@@ -1,0 +1,305 @@
+"""Makes the dance that three perform together out of a motion for MikuMikuDance and the game's own clip, for tools/extract_character to carry over onto each of them.
+
+    python tools/trio_dance.py DANCE_C.vmd DANCE_L.vmd DANCE_R.vmd Sunna.character OUT_FOLDER
+
+The motion is Kei's, and is not in this repository: it may not be passed on, nor may what is made of it. It was made on the game's own figure of Sunna, so each bone of the body turns as the bone of
+hers does that lies there. What is ours:
+  - Kei's poses lean a little otherwise than the animators' do where both have the same dance. That is taken out of the body and the arms, by no more than a few degrees (HABIT).
+  - Hands and forearms go more smoothly from one pose to the next; the poses themselves, and the moment of each, stay.
+  - From 38.13 s on the game's own clip is played, as that is what Kei's dance goes over into, and at 48 s Kei's last pose is taken.
+  - What rounds knees, elbows and shoulders goes along as in her own clips.
+
+Each file it writes: "MOTION01", how many frames, how many a second, how many bones and shapes; of each bone its name (64 letters), and in each frame where it is and how it is turned as its parent
+sees it (7 numbers); of each shape its name and how much of it there is.
+"""
+
+import pathlib
+import struct
+import sys
+
+import numpy as np
+
+import measure_driving as measured
+import mmd_motion as mmd
+
+RATE = 60
+LARGE = 0.09          # metres for each unit of the motion: by how far her hips and feet go in the dance that both have
+# Where Kei has each of them stand most of the time, in metres, along the game's x and z: the viewer says where that is on the stage, and she goes from there.
+STANDS = {"C": (0, 0), "L": (-0.75, -0.74), "R": (0.75, -0.74)}
+# Where they stand on the viewer's stage (kTogether in src/somebody.c), where they would stand for the change of places, and when that is: it begins, takes so long to get there, ends, and so long back.
+STAGE = {"C": (0, 0), "L": (-1.25, -0.95), "R": (1.25, -0.95)}
+AS_THEY_TRADE = {"C": (0, 0), "L": (-0.8, -0.8), "R": (0.9, -0.9)}
+TRADES = 26.4, 1.6, 34.0, 1.5
+LARGER = {"C": 1.0, "L": 1.146, "R": 1.246}  # than Sunna, by their legs: their steps are as much larger
+APART = 1.0           # metres from hips to hips
+OWN_FROM, OWN_UNTIL = 38.13, 48.0  # seconds: from when until when the game's own clip is played
+GOES_OVER = 0.5       # seconds that it takes to get into it, and out of it
+CALM = 0.10           # seconds over which a hand is calmed on its way
+LAST = 50.1
+DANCE = "MainCity_Stand_Dancing01_Loop"
+# Degrees about the axes of the world that Kei's idle, which is that dance made after it, is off from it all the time (x: forwards, y: to her left, z: to her right side).
+HABIT = {"Pelvis": (-5, 0, 0), "Spine": (-5, 0, 0), "Neck": (-7, 0, 0), "Head": (-9, 0, 0)}
+BY = {"Pelvis": "下半身", "Spine": "上半身", "Spine1": "上半身", "Spine2": "上半身2", "Neck": "首", "Head": "頭"}
+for _x, _e in (("L", "左"), ("R", "右")):
+    BY |= {f"{_x} Clavicle": _e + "肩", f"{_x} UpperArm": _e + "腕捩", f"{_x} Forearm": _e + "ひじ", f"{_x} Hand": _e + "手首", f"{_x} Thigh": _e + "足", f"{_x} Calf": _e + "ひざ",
+           f"{_x} Foot": _e + "足ＩＫ", f"{_x} Toe0": _e + "足ＩＫ"}
+    for _k, _finger in enumerate(("親指", "人指", "中指", "薬指", "小指")):
+        BY |= {f"{_x} Finger{_k}{end}": _e + _finger + of for end, of in zip(("", "1", "2"), "０１２" if _k == 0 else "１２３")}
+# Which shapes of her face those of the motion are, and how much of each.
+MOUTH = {"あ": {"Fac_Mth_AaTalk": 1}, "い": {"Fac_Mth_Ii": 1}, "う": {"Fac_Mth_Uu": 1}, "え": {"Fac_Mth_Ee": 1}, "お": {"Fac_Mth_UuOo": 1}, "口角上げ": {"Fac_Mth_L_Up": 1, "Fac_Mth_R_Up": 1},
+         "口横狭め": {"Fac_Mth_L_In": 1, "Fac_Mth_R_In": 1}, "口上": {"Fac_Mth_Up": 1}}
+EYES = {"まばたき": {"Fac_Eye_Close": 1}, "笑い": {"Fac_Eye_Close": 1, "Fac_Eye_LowlidUp": 0.5}, "ウィンク右": {"Fac_Eye_R_Wink": 1}, "ウィンク２右": {"Fac_Eye_R_Wink": 1}, "ウィンク": {"Fac_Eye_L_Wink": 1},
+        "じと目": {"Fac_Eye_HalfClose": 1}, "困る": {"Fac_Ebr_L_Sad": 1, "Fac_Ebr_R_Sad": 1}, "にこり": {"Fac_Ebr_L_Relax": 1, "Fac_Ebr_R_Relax": 1}}
+
+
+class Figure:
+    """The bones that carry her, and how she is in a clip."""
+
+    def __init__(self, path):
+        self.data = measured.Data(path)
+        self.bones = [(name.replace("Bip001 ", ""), parent, np.array(built)) for name, parent, built in self.data.bones]
+        self.at = {name: i for i, (name, _, _) in enumerate(self.bones)}
+        place, turn = self.world([np.array(b[2][:3])[None] for b in self.bones], [mmd.unit(np.array(b[2][3:7]))[None] for b in self.bones])
+        self.built_place, self.built_turn = [p[0] for p in place], [q[0] for q in turn]
+
+    def world(self, places, turns):
+        at, rounds = [], []
+        for i, (_, parent, _) in enumerate(self.bones):
+            at.append(places[i] if parent < 0 else at[parent] + mmd.turned(rounds[parent], places[i]))
+            rounds.append(turns[i] if parent < 0 else mmd.unit(mmd.both(rounds[parent], turns[i])))
+        return at, rounds
+
+    def clip(self, name):
+        """Of each bone where it is, how it is turned and how large it is in each frame, as its parent sees it; and how much of each shape there is."""
+        clip = next(c for c in self.data.clips if c["name"].endswith(name) and c["frames"])
+        frames = clip["frames"]
+
+        def film(moves, target, numbers, still):
+            at, keys = clip["tracks"].get((moves, target), (0, 0))
+            if not keys:
+                return np.tile(np.asarray(still, float), (frames, 1))
+            own = np.frombuffer(self.data.data, "<f4", keys * numbers, at).reshape(keys, numbers).astype(float)
+            return np.tile(own, (frames, 1)) if keys == 1 else own
+        return (clip, [film(0, i, 3, b[2][:3]) for i, b in enumerate(self.bones)], [mmd.unit(film(1, i, 4, b[2][3:7])) for i, b in enumerate(self.bones)],
+                {shape: film(3, i, 1, [0])[:, 0] for i, shape in enumerate(self.data.shapes)})
+
+
+def about(x, y, z):
+    line = np.radians([x, y, z])
+    far = np.linalg.norm(line)
+    return np.array([*(line * (np.sin(far / 2) / far if far else 0)), np.cos(far / 2)])
+
+
+def line_of(q):
+    q = q * np.where(q[..., 3:] < 0, -1, 1)
+    sine = np.linalg.norm(q[..., :3], axis=-1, keepdims=True)
+    return q[..., :3] * np.where(sine < 1e-7, 2, 2 * np.arctan2(sine, q[..., 3:]) / np.maximum(sine, 1e-7))
+
+
+def shortest(a, b):
+    """The turn that has one way go over into another."""
+    a, b = mmd.unit(a), mmd.unit(b)
+    return mmd.unit(np.concatenate([np.cross(a, b), 1 + np.sum(a * b, -1, keepdims=True)], -1))
+
+
+def calmed(turns, seconds):
+    """A bone's way from pose to pose without its small jerks. Where it rests or turns round it is left as it is: those are the poses, and the hits."""
+    q = turns.copy()
+    q[1:] *= np.cumprod(np.where(np.sum(q[1:] * q[:-1], -1) < 0, -1, 1))[:, None]
+    wide = int(seconds * RATE * 2)
+    weights = np.exp(-0.5 * (np.arange(-wide, wide + 1) / (seconds * RATE)) ** 2)
+    weights /= weights.sum()
+    padded = np.pad(q, ((wide, wide), (0, 0)), "edge")
+    smooth = mmd.unit(np.stack([np.convolve(padded[:, k], weights, "valid") for k in range(4)], 1))
+    speed = np.r_[0, mmd.far_apart(q[1:], q[:-1])] * RATE
+    speed = np.convolve(np.pad(speed, 3, "edge"), np.ones(7) / 7, "valid")
+    share = np.clip((speed - 40) / 160, 0, 1)
+    share = np.convolve(np.pad(share, 6, "edge"), np.hanning(15)[1:-1] / np.hanning(15).sum(), "valid")
+    return mmd.between(q, smooth, share[:, None])
+
+
+def body_of(motion, her, seconds, lift):
+    """How each bone of her body is turned in the world by that motion, and where her hips are."""
+    rounds, gone = motion.at(seconds)
+    turns = {bone: mmd.unit(mmd.both(rounds[by], her.built_turn[her.at[bone]])) for bone, by in BY.items()}
+    for bone, habit in HABIT.items():
+        if habit != (0, 0, 0):  # as she faces then
+            facing = line_of(rounds["下半身"]) * [0, 1, 0]
+            facing = np.stack([about(*np.degrees(row)) for row in facing])
+            turns[bone] = mmd.unit(mmd.both(mmd.both(facing, mmd.both(np.tile(about(*habit), (len(seconds), 1)), mmd.back(facing))), turns[bone]))
+    # Her model has a bone between those two that Kei leaves alone; in the game's clip it turns by half of what the next one does.
+    gone_round = lambda bone: mmd.both(turns[bone], mmd.back(her.built_turn[her.at[bone]])[None])
+    turns["Spine1"] = mmd.unit(mmd.both(mmd.between(gone_round("Spine"), gone_round("Spine2"), 0.5), her.built_turn[her.at["Spine1"]][None]))
+    hips = her.built_place[her.at["Pelvis"]] + gone["下半身"] * LARGE + [0, lift, 0]
+    # Each leg goes from her hips to where the foot is to be: the knee bends about its own axis, and the thigh is turned no further than that takes.
+    pelvis = mmd.both(turns["Pelvis"], mmd.back(her.built_turn[her.at["Pelvis"]])[None])
+    # Where she stands so wide that a leg does not reach, her hips come down for it, over a few frames.
+    for _ in range(6):
+        short = np.zeros(len(seconds))
+        for x, e in (("L", "左"), ("R", "右")):
+            thigh, calf, foot = (her.at[f"{x} {bone}"] for bone in ("Thigh", "Calf", "Foot"))
+            begins = hips + mmd.turned(pelvis, np.tile(her.built_place[thigh] - her.built_place[her.at["Pelvis"]], (len(seconds), 1)))
+            way = her.built_place[foot] + gone[e + "足ＩＫ"] * LARGE + [0, lift, 0] - begins
+            most = (np.linalg.norm(her.bones[calf][2][:3]) + np.linalg.norm(her.bones[foot][2][:3])) * 0.998
+            down = -way[:, 1] - np.sqrt(np.maximum(most ** 2 - way[:, 0] ** 2 - way[:, 2] ** 2, 0))
+            short = np.maximum(short, down)
+        widest = np.max([np.roll(np.pad(short, 8), k)[8:-8] for k in range(-6, 7)], 0)
+        ease = np.hanning(15)[1:-1] / np.hanning(15).sum()
+        hips = hips - np.stack([np.zeros(len(seconds)), np.convolve(np.pad(widest, 6, "edge"), ease, "valid"), np.zeros(len(seconds))], 1)
+    short = []
+    for x, e in (("L", "左"), ("R", "右")):
+        thigh, calf, foot = (her.at[f"{x} {bone}"] for bone in ("Thigh", "Calf", "Foot"))
+        begins = hips + mmd.turned(pelvis, np.tile(her.built_place[thigh] - her.built_place[her.at["Pelvis"]], (len(seconds), 1)))
+        ends = her.built_place[foot] + gone[e + "足ＩＫ"] * LARGE + [0, lift, 0]
+        upper, lower = her.bones[calf][2][:3], her.bones[foot][2][:3]
+        a, b = np.linalg.norm(upper), np.linalg.norm(lower)
+        far = np.linalg.norm(ends - begins, axis=1)
+        most = (a + b) * 0.9995
+        short.append(np.maximum(far - most, 0))
+        far = np.minimum(far, most)
+        bend = np.pi - np.arccos(np.clip((a * a + b * b - far * far) / (2 * a * b), -1, 1))
+        # A knee of these figures bends about its z.
+        way = np.stack([np.zeros_like(bend), np.zeros_like(bend), np.sin(bend / 2), np.cos(bend / 2)], 1)
+        ankle = upper + mmd.turned(way, np.tile(lower, (len(seconds), 1)))
+        turns[f"{x} Thigh"] = mmd.unit(mmd.both(shortest(mmd.turned(turns[f"{x} Thigh"], ankle), ends - begins), turns[f"{x} Thigh"]))
+        turns[f"{x} Calf"] = mmd.unit(mmd.both(turns[f"{x} Thigh"], way))
+    return turns, hips, np.max(short, axis=0)
+
+
+def alongside(her, films):
+    """What rounds her joints, as a matter of how those are bent: found from her own clips. For each such bone, of its place and its turn."""
+    groups = {side: [f"{side} {b}" for b in ("Clavicle", "UpperArm", "Forearm", "Hand", "Thigh", "Calf", "Foot")] for side in "LR"}
+
+    def bent(turns, side):
+        lines = [line_of(mmd.both(mmd.back(mmd.unit(her.bones[her.at[b]][2][3:7]))[None], turns[her.at[b]])) for b in groups[side]]
+        x = np.concatenate(lines, 1)
+        return np.concatenate([np.ones((len(x), 1)), x, x * x, x[:, 6:9] * x[:, 9:12], x[:, 12:15] * x[:, 15:18]], 1)
+    learned = {}
+    for i, (name, parent, built) in enumerate(her.bones):
+        side = next((s for s in "LR" if name.startswith(f"Skn_{s}_") and any(w in name for w in ("Fix", "Adv", "Twist", "Shake", "Elbow", "Clavicle", "RouTui", "Pelvis", "Finesse"))), None)
+        if not side:
+            continue
+        x = np.concatenate([bent(turns, side) for _, _, turns, _ in films])
+        inverse = np.linalg.solve(x.T @ x + np.eye(x.shape[1]) * 0.02 * len(x) * 0.05, x.T)
+        place = np.concatenate([places[i] for _, places, _, _ in films])
+        line = np.concatenate([line_of(mmd.both(mmd.back(mmd.unit(built[3:7]))[None], turns[i])) for _, _, turns, _ in films])
+        learned[i] = (side, inverse @ place, inverse @ line, place.min(0), place.max(0), line.min(0), line.max(0))
+
+    def follow(turns):
+        x = {side: bent(turns, side) for side in "LR"}
+        out = {}
+        for i, (side, by_place, by_line, low, high, low_line, high_line) in learned.items():
+            line = np.clip(x[side] @ by_line, low_line, high_line)
+            far = np.linalg.norm(line, axis=1, keepdims=True)
+            turn = np.concatenate([line * np.where(far < 1e-6, 0.5, np.sin(far / 2) / np.maximum(far, 1e-6)), np.cos(far / 2)], 1)
+            out[i] = (np.clip(x[side] @ by_place, low, high), mmd.unit(mmd.both(mmd.unit(her.bones[i][2][3:7])[None], turn)))
+        return out
+    return follow
+
+
+def room(paths):
+    """How far each of them has to be somewhere else at each moment, in metres on the stage, so that they do not run into one another. As they dance on the spot they stand further apart than in the
+    motion, as they are larger; as they change places they are as far from one another as there, and where that is too near each goes out of the way."""
+    count = len(next(iter(paths.values())))
+    seconds = np.arange(count) / RATE
+    near = eased((seconds - TRADES[0]) / TRADES[1]) * (1 - eased((seconds - TRADES[2]) / TRADES[3]))
+    moved = {who: np.outer(near, np.subtract(AS_THEY_TRADE[who], STAGE[who])) for who in paths}
+    wide = np.exp(-0.5 * (np.arange(-60, 61) / 18) ** 2)
+    wide /= wide.sum()
+    for _ in range(60):
+        push = {who: np.zeros((count, 2)) for who in paths}
+        for a, b in ("CL", "CR", "LR"):
+            way = paths[a] + STAGE[a] + moved[a] - paths[b] - STAGE[b] - moved[b]
+            far = np.linalg.norm(way, axis=1, keepdims=True)
+            need = np.maximum(APART - far, 0) / 2 * way / np.maximum(far, 1e-6)
+            push[a], push[b] = push[a] + need, push[b] - need
+        for who in paths:
+            moved[who] = moved[who] + np.stack([np.convolve(np.pad(push[who][:, k], 60, "edge"), wide, "valid") for k in range(2)], 1)
+    ends = eased((seconds - LAST + 2.2) / 1.8)[:, None]  # and in the last turn each comes to where she stands afterwards
+    for who in paths:
+        moved[who] = moved[who] - ends * (paths[who][-1:] + moved[who][-1:])
+    least = {a + b: np.linalg.norm(paths[a] + STAGE[a] + moved[a] - paths[b] - STAGE[b] - moved[b], axis=1) for a, b in ("CL", "CR", "LR")}
+    print("nearest to one another:", ", ".join(f"{pair} {far.min():.2f} m at {far.argmin() / RATE:.1f} s" for pair, far in least.items()),
+          "; moved by up to", ", ".join(f"{who} {np.linalg.norm(m, axis=1).max():.2f} m, {np.linalg.norm(np.diff(m, axis=0), axis=1).max() * RATE:.2f} m/s" for who, m in moved.items()))
+    return moved
+
+
+def eased(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
+def main():
+    *dances, character, out = map(pathlib.Path, sys.argv[1:])
+    her = Figure(character)
+    own, places, turns, shapes = her.clip(DANCE)
+    stand = her.clip("MainCity_Idle_Loop")
+    lift = np.mean([her.world(stand[1], stand[2])[0][her.at[f"{x} Foot"]][0, 1] - her.built_place[her.at[f"{x} Foot"]][1] for x in "LR"])
+    films = [her.clip(name) for name in (DANCE, "MainCity_Stand_Dancing02_Loop")] + [stand]
+    follow = alongside(her, films)
+    seconds = np.arange(round(LAST * RATE) + 1) / RATE
+    frames = np.clip((seconds - OWN_FROM) * own["rate"], 0, own["frames"] - 1)
+    whole, part = np.minimum(frames.astype(int), own["frames"] - 2), (frames - np.minimum(frames.astype(int), own["frames"] - 2))[:, None]
+    by_the_game = eased((seconds - OWN_FROM + GOES_OVER / 2) / GOES_OVER) * (1 - eased((seconds - OWN_UNTIL) / GOES_OVER))
+    out.mkdir(parents=True, exist_ok=True)
+    made = {}
+    for path, called in zip(dances, "CLR"):
+        motion = mmd.Motion(path)
+        rounds, hips, short = body_of(motion, her, seconds, lift)
+        kei = {}
+        rounds["Bip001"] = mmd.unit(mmd.both(rounds["Pelvis"], mmd.back(mmd.unit(her.bones[her.at["Pelvis"]][2][3:7]))[None]))
+        for bone, turn in rounds.items():
+            i = her.at[bone]
+            parent = her.bones[her.bones[i][1]][0]
+            kei[i] = turn if parent not in rounds else mmd.unit(mmd.both(mmd.back(rounds[parent]), turn))
+        for side in "LR":
+            for bone in ("UpperArm", "Forearm", "Hand"):
+                i = her.at[f"{side} {bone}"]
+                kei[i] = calmed(kei[i], CALM if bone != "UpperArm" else CALM / 2)
+        # Where the game's clip begins she is where Kei has her; and Kei's last pose is where the clip has taken her.
+        game_hips = places[1][whole] * (1 - part) + places[1][whole + 1] * part
+        near = lambda moment: np.abs(seconds - moment) < 0.1
+        flat = np.array([1, 0, 1])
+        into = (hips[near(OWN_FROM)].mean(0) - game_hips[near(OWN_FROM)].mean(0)) * flat
+        later = (game_hips[near(OWN_UNTIL)].mean(0) + into - hips[near(OWN_UNTIL)].mean(0)) * flat
+        share = by_the_game[:, None]
+        hips = (hips + later * (seconds > (OWN_FROM + OWN_UNTIL) / 2)[:, None]) * (1 - share) + (game_hips + into) * share
+        final = {i: np.tile(mmd.unit(b[2][3:7]), (len(seconds), 1)) for i, b in enumerate(her.bones)}
+        for i, turn in kei.items():
+            final[i] = mmd.between(turn, mmd.between(turns[i][whole], turns[i][whole + 1], part), share)
+        hips = hips - [STANDS[called][0], 0, STANDS[called][1]]
+        made[called] = hips, short, kei, final, into, share, motion
+    shifts = room({who: one[0][:, [0, 2]] * LARGER[who] for who, one in made.items()})
+    for called, (hips, short, kei, final, into, share, motion) in made.items():
+        hips = hips + np.insert(shifts[called] / LARGER[called], 1, 0, axis=1)
+        beside = follow(final)
+        spots = {i: np.tile(b[2][:3], (len(seconds), 1)) for i, b in enumerate(her.bones)}
+        spots[1] = hips
+        for i, (place, turn) in beside.items():
+            spots[i] = place * (1 - share) + (places[i][whole] * (1 - part) + places[i][whole + 1] * part) * share
+            final[i] = mmd.between(turn, mmd.between(turns[i][whole], turns[i][whole + 1], part), share)
+        face = {}
+        for table, goes in ((MOUTH, 0), (EYES, 1)):
+            for name, those in table.items():
+                much = motion.shape(name, seconds) * (1 - by_the_game * goes)
+                for shape, share_of in those.items():
+                    face[shape] = np.clip(face.get(shape, 0) + much * share_of, 0, 1)
+        for shape, much in shapes.items():
+            if shape.startswith(("Fac_Eye", "Fac_Ebr")):
+                face[shape] = np.clip(face.get(shape, 0) + (much[whole] * (1 - part[:, 0]) + much[whole + 1] * part[:, 0]) * by_the_game, 0, 1)
+        moved = [i for i in range(len(her.bones)) if i in kei or i in beside or i == 1]
+        with open(out / f"{called}.motion", "wb") as file:
+            file.write(b"MOTION01" + struct.pack("<IfII", len(seconds), RATE, len(moved), len(face)))
+            for i in moved:
+                file.write(her.data.bones[i][0].encode().ljust(64, b"\0") + np.concatenate([spots[i], final[i]], 1).astype("<f4").tobytes())
+            for shape, much in face.items():
+                file.write(shape.encode().ljust(64, b"\0") + np.asarray(much, "<f4").tobytes())
+        at, _ = her.world([spots[i] for i in range(len(her.bones))], [final[i] for i in range(len(her.bones))])
+        ankles = [at[her.at[f"{x} Foot"]][:, 1] for x in "LR"]
+        print(f"{called}: {len(seconds)} frames, {len(moved)} bones, {len(face)} shapes; hips {hips[:, 1].min():.3f} to {hips[:, 1].max():.3f} m high, lowest ankle {np.min(ankles):.3f} m (built {her.built_place[her.at['L Foot']][1] + lift:.3f}), a leg too short by {short.max() * 100:.1f} cm at most, "
+              f"over 1 cm in {np.mean(short > .01):.1%} of the frames; goes from {hips[:, [0, 2]].min(0).round(2)} to {hips[:, [0, 2]].max(0).round(2)}")
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    main()

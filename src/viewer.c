@@ -5,6 +5,7 @@
 #include "notice.h"
 #include "shot.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -89,6 +90,8 @@ static void add_controls(Viewer *viewer)
         form_label(viewer, label);
         controls_add(controls, nullptr, label, KEY_F5, DO_FORM, nullptr);
     }
+    if (somebody_in_the_middle(&viewer->them))
+        controls_add(controls, nullptr, "All three dance", KEY_F6, DO_PERFORM, nullptr);
     controls_add(controls, nullptr, viewer_has_stage(viewer, STAGE_ULTIMATE) ? "Ultimate stage" : "One stage only", 'B', DO_STAGE, nullptr);
     controls_add(controls, nullptr, "All clips", 'L', DO_LIST, nullptr);
 }
@@ -126,6 +129,8 @@ static bool is_on(const Viewer *viewer, const Control *control)
         return viewer->them.shown != viewer->them.shown->form->outfits;
     case DO_FORM:
         return viewer->them.shown->form != viewer->them.forms;
+    case DO_PERFORM:
+        return somebody_dances_together(&viewer->them);
     case DO_STAGE:
         return viewer->stage != STAGE_DREAM_WORLD || (viewer->card.of_stage && card_is_seen(viewer));
     case DO_SEE_WHOLE:
@@ -425,6 +430,12 @@ static Framing framing(const Viewer *viewer, View view)
         return (Framing){.at = at, .rises = fights, .leap = leap};
     }
     float shape = viewer->height ? (float)viewer->width / (float)viewer->height : 1;
+    if (view == VIEW_WHOLE && somebody_dances_together(&viewer->them)) {
+        // Of three no one is followed: they go round one another, and the camera would swing with her in the middle.
+        static const float kWide = 2.6f, kHigh = 1.25f, kBehind = 0.5f, kAbove = 4;  // metres to each side and up from the middle of the picture, and back from her; degrees
+        float half = tanf(camera_height_of_view() / 2), needs = fmaxf(kWide / fmaxf(shape, 0.1f), kHigh);
+        return (Framing){.at = {viewer->them.seen->spot.x, 0.95f, viewer->them.seen->spot.z - kBehind}, .above = kAbove, .distance = needs / half};
+    }
     Framing now = frames_take(&shown->frames, &shown->pose, &viewer->them.seen->gazed, view, shape);
     bool whole = view == VIEW_WHOLE || view == VIEW_BACK;
     now.rises = fights && whole;
@@ -668,6 +679,26 @@ static void go_to_next_form(Viewer *viewer)
     choose(viewer, "outfit", viewer->them.worn->name.text);
 }
 
+static void pick_view(Viewer *viewer, View view);
+
+// All three forms dance together, and the camera takes in all of them.
+static void perform(Viewer *viewer)
+{
+    Outfit *middle = somebody_in_the_middle(&viewer->them);
+    if (!middle)
+        return;
+    viewer->held = KEY_NONE;
+    viewer->drive_keys.counts = false;
+    go_live(viewer);
+    wear(viewer, middle, somebody_wear);
+    if (viewer->them.worn != middle)
+        return;
+    somebody_perform(&viewer->them);
+    somebody_show(&viewer->them);
+    viewer->framed = viewer->them.worn->form;
+    pick_view(viewer, VIEW_WHOLE);
+}
+
 // While one form leaves and the other comes, it is only chosen: follow_with_camera goes there once the other is gone.
 static void pick_view(Viewer *viewer, View view)
 {
@@ -718,6 +749,9 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         break;
     case DO_FORM:
         go_to_next_form(viewer);
+        break;
+    case DO_PERFORM:
+        perform(viewer);
         break;
     case DO_STAGE:
         go_to_next_stage(viewer);
@@ -1054,6 +1088,13 @@ void viewer_tell_of_refused(Viewer *viewer, int refused, const Reason *why)
 }
 
 Moment viewer_moment(const Viewer *viewer) { return playing_moment(viewer->them.seen); }
+
+double viewer_performs_for(const Viewer *viewer)
+{
+    const Somebody *them = &viewer->them;
+    bool goes_on = somebody_is_there(them) && !them->replay.looking && !them->replay.speed && somebody_dances_together(them) && them->seen->time >= them->seen->arrived;
+    return goes_on ? viewer_moment(viewer).seconds : -1;
+}
 
 void viewer_resize(Viewer *viewer, int width, int height, float scale)
 {

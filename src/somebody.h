@@ -61,6 +61,7 @@ typedef struct Somebody {
     Outfit *with[MOST_BESIDE];  // other forms of theirs, who are there as well:
     int with_count;
     bool leaves;          // only one, who is still seen as she leaves;
+    bool performs;        // or who dance together with them,
     uint32_t together;    // or those who fight beside them since they went into a clip for so many times (Entered); 0 for no such clip
     Outfit *shown;        // in what is seen: that which they wear, or wore then
     Outfit *beside[MOST_BESIDE];  // and who else is there in it, or was then
@@ -118,6 +119,10 @@ void somebody_look(Somebody *them, bool on, Vector at);
 uint32_t somebody_seen_too(const Somebody *them, const Playing *playing);
 
 const Playing *somebody_beside(const Somebody *them, const Outfit *outfit);  // what is seen of a form in that outfit as she is there besides; null if she is not
+// The dance of all three forms together (docs/forms.md): they turn into the one in the middle, in the outfit that is called as theirs, and the other two stand beside her. Null if any of them has not her part of it.
+Outfit *somebody_in_the_middle(Somebody *them);
+void somebody_perform(Somebody *them);  // whoever is in the middle is worn by then
+bool somebody_dances_together(const Somebody *them);  // whether that is so in what is seen
 bool somebody_changes(const Somebody *them);  // whether in what is seen one form leaves while another comes
 
 // What there is of the cat in what is seen: its pose if it is there, and is not hidden or for a moment not to be seen; null if nothing is.

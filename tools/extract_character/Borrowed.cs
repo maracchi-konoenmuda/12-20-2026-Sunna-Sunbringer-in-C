@@ -69,6 +69,16 @@ static partial class ExtractCharacter
                 Frames = dance.Frames, Rate = dance.Rate, Length = dance.Length, GoesRound = dance.GoesRound,
                 Made = (_, on, own) => Carried(dance, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangs, bundles),
             });
+            if (TogetherOf(wanted, other) is { } together)
+            {
+                var hangsThen = new Dictionary<string, Led>();
+                all.Insert(1, new Clip
+                {
+                    Name = $"{figure.Name}_{Together}", Rest = Together, Plain = "ReDreaming Angel, together (Kei's motion)", Group = dance.Group, Order = dance.Order,
+                    Frames = together.Frames, Rate = together.Rate, Length = together.Length,
+                    Made = (_, on, own) => Carried(together, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangsThen, bundles),
+                });
+            }
         }
     }
 

@@ -228,6 +228,7 @@ static void be_alone(Somebody *them)
 {
     them->with_count = 0;
     them->together = 0;
+    them->performs = false;
     them->leaves = false;
 }
 
@@ -309,7 +310,74 @@ const Playing *somebody_beside(const Somebody *them, const Outfit *outfit)
     return nullptr;
 }
 
-bool somebody_changes(const Somebody *them) { return them->beside_count && !them->seen_beside[0]->goes_along; }
+static bool stands(const Playing *playing) { return playing->clip && playing->clip->head->use == CLIP_STAND; }
+
+bool somebody_changes(const Somebody *them) { return them->beside_count && !them->seen_beside[0]->goes_along && !stands(them->seen_beside[0]); }
+
+// ---- The dance of three ----
+
+// Who dances where: metres to the right as they face, and forwards. The one in the middle comes first. By how far the motion has them from one another, and further, as they are larger.
+static const struct {
+    const char *form;
+    Vector at;
+} kTogether[] = {{"Campus Lead", {0, 0, 0}}, {"Lindverne", {-1.25f, 0, -0.95f}}, {"Sunbringer", {1.25f, 0, -0.95f}}};
+enum { TOGETHER = sizeof kTogether / sizeof *kTogether };
+
+static const Clip *part_in_it(const Character *character)
+{
+    static const char kEnds[] = "_Together_ReDreamingAngel";
+    for (uint32_t i = 0; i < character->clip_count; i++) {
+        const char *name = character->clips[i].head->name.text;
+        size_t length = strlen(name);
+        if (length >= sizeof kEnds && !strcmp(name + length - (sizeof kEnds - 1), kEnds) && clip_can_be_played(&character->clips[i]))
+            return &character->clips[i];
+    }
+    return nullptr;
+}
+
+Outfit *somebody_in_the_middle(Somebody *them)
+{
+    for (int i = 0; i < TOGETHER; i++) {
+        const Outfit *one = somebody_form_named(them, kTogether[i].form);
+        if (!one || !outfit_can_be_worn(one) || !part_in_it(&one->character))
+            return nullptr;
+    }
+    return somebody_form_named(them, kTogether[0].form);
+}
+
+void somebody_perform(Somebody *them)
+{
+    Playing *playing = &them->worn->playing;
+    const Clip *clip = part_in_it(playing->character);
+    if (!clip || strcmp(them->worn->form->name.text, kTogether[0].form))
+        return;
+    be_alone(them);
+    playing->spot = (Spot){};
+    playing_pick(playing, clip);
+    for (int i = 1; i < TOGETHER; i++) {
+        Outfit *other = somebody_form_named(them, kTogether[i].form);
+        playing_dance_beside(playing, &other->playing, part_in_it(&other->character), kTogether[i].at);
+        them->with[them->with_count++] = other;
+    }
+    them->performs = true;
+}
+
+bool somebody_dances_together(const Somebody *them)
+{
+    return them->beside_count == TOGETHER - 1 && them->seen->clip && them->seen->clip == part_in_it(them->seen->character);
+}
+
+// Whether they still are at it: they dance, or have come to stand after it. The other two come to stand with the one in the middle; if anything else is asked of her they are gone.
+static bool still_performs(Somebody *them)
+{
+    const Playing *playing = &them->worn->playing;
+    if (!them->performs || playing->is_driven || !(stands(playing) || playing->clip == part_in_it(playing->character)))
+        return false;
+    for (int i = 0; stands(playing) && i < them->with_count; i++)
+        if (!stands(&them->with[i]->playing))
+            playing_stand(&them->with[i]->playing);
+    return true;
+}
 
 uint32_t somebody_seen_too(const Somebody *them, const Playing *playing)
 {
@@ -409,6 +477,9 @@ static void go_together(Somebody *them, Outfit *was, float blend)
     Playing *playing = &them->worn->playing;
     const Character *character = playing->character;
     uint32_t together = playing->is_driven ? playing->entered.count : 0;
+    if (still_performs(them))
+        return;
+    them->performs = false;
     if (them->leaves && !character->driving->partners)
         return;
     bool goes_on = together && together == them->together && !was;
