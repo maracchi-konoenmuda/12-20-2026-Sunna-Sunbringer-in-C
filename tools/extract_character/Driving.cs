@@ -189,7 +189,7 @@ static partial class ExtractCharacter
 
     static void Ask(Asks asks, string what, int mode, float than, bool inFight, PressedKey key, (int Number, bool IsThird) form, bool stronger, bool holdsAlone)  // null for no key
     {
-        // The key to attack is kept down, or pressed again and again. Of Sunna neither is so, as her tickets had it.
+        // The key to attack is kept down, or pressed again and again. Sunna's controller asks for neither.
         if (inFight && form.Number > 0 && what is ("Bool_HoldAttackA" or "Bool_CanHoldAttackA" or "Bool_IsClicking"))
         {
             if (mode != (what == "Bool_IsClicking" ? IfNot : If)) throw Wrong($"the controller asks {what} by {mode}");
@@ -312,7 +312,6 @@ static partial class ExtractCharacter
             if (!goesOn && DrivenOf(StateName(t.m_DestinationState)) < 0 && OtherWith(StateName(t.m_DestinationState)) == null) return;
             var asks = AsksOf(t.m_ConditionConstantArray, key, from);
             if (key != null && asks.Pressed == 0) return;  // it does not take that key
-            asks.When &= key?.When ?? All;
             asks.When &= inFight ? ToStand | ToStandHolding | Moving : ~ToStandHolding;  // in a fight they turn round where they stand by no clip
             if (t.m_UseFrameCount && t.m_TotalFramesSrc != 0 && t.m_TotalFramesSrc != leaves.Frames)
                 throw Wrong($"the controller has {t.m_TotalFramesSrc} frames of {leaves.Name}, its clip {leaves.Frames}");

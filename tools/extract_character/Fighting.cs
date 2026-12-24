@@ -18,7 +18,6 @@ static partial class ExtractCharacter
     sealed record PressedKey(int Press, string Pulls, string[] Also = null, Dictionary<int, string> Leads = null)
     {
         public bool OfThird;     // of no other form
-        public int When = All;   // for which wishes (Driving.cs)
         public (string Of, int Is) Number;  // what is not only so but a number, other than 1
         public int NumberOf(string what) => what == Number.Of ? Number.Is : 1;
         public bool Says(string what) => what == Pulls || Also?.Contains(what) == true;
@@ -32,9 +31,9 @@ static partial class ExtractCharacter
         new(32, "Trigger_PressAttackA", new[] { "Trigger_PerfectEvade" }, new() { [0] = "Attack_Counter", [1] = "Attack_Counter_01", [2] = "P2_Attack_Counter_01" }),  // in the game out of an evade at the last moment alone
         new(64, "Trigger_PressExQTE", new[] { "Bool_CanUseExQTE" }),
         new(128, "Trigger_PressExQTE", new[] { "Bool_CanUseExQTE" }, new() { [0] = "SwitchIn_Attack", [1] = "SwitchIn_Attack_P1", [2] = "SwitchIn_Attack" }),  // in the game only as she comes in for a comrade
-        // The third form meets a blow: 1 is that of an ordinary enemy, 2 that of a mighty one. There is no enemy here, so the key stands for the blow, and for the second while the one to evade is kept down, or Shift.
-        new(32, "Trigger_Hit", new[] { "Int_P3ParryLevel" }) { OfThird = true, When = All & ~(ToSprint | ToStandHolding) },
-        new(32, "Trigger_Hit", new[] { "Int_P3ParryLevel" }) { OfThird = true, When = ToSprint | ToStandHolding, Number = ("Int_P3ParryLevel", 2) },
+        // The third form meets a blow: 1 is a light one, 2 a heavy one. There is no enemy here, so the key stands for the blow, and with Shift for the heavy one.
+        new(32, "Trigger_Hit", new[] { "Int_P3ParryLevel" }) { OfThird = true },
+        new(256, "Trigger_Hit", new[] { "Int_P3ParryLevel" }) { OfThird = true, Number = ("Int_P3ParryLevel", 2) },
     };
 
     // After she has met one, the assist follow-up. She has it in the controller of her own by which she is a comrade (Attack_ParryAid_L and _H, the same clips as here), from which frame on it says;
@@ -47,7 +46,7 @@ static partial class ExtractCharacter
     };
 
     // What the controller asks in a fight and neither a key nor anything else in the viewer brings about: hits, comrades, a target that is near, the key for the special attack
-    // that is held, and what a player earns for them. That Sunbringer's held attack takes points that only blows which land bring in is left out (Ask in Driving.cs): for Sunna the key held is never so.
+    // that is held, and what a player earns for them. That Sunbringer's held attack takes points that only blows which land bring in is left out (Ask in Driving.cs); Sunna has no such attack.
     static readonly Regex neverSo = new("^(Trigger_(Hit|PressAid|PressQTESolo|Switch_In|Switch_Out|EtherEyes|Interactive|AFK|P3LightGPSuccess|SawExplode)" +
         "|Bool_(HoldAttackA|HoldAttackB|CanHoldAttackA|EnableBranchAttack|IsClicking|Has[A-Za-z]+Point|CanEnhanceSwitch|CanUseExQTE|IsEnhance|IsFrozen|Talent_[0-9]+|CloseToTarget|QTESolo|ForcedDodge|IsOverheat|UnLockExSp[0-9]+" +
         "|[A-Za-z]+Card[0-9]+_Upgrade[0-9]+)|Int_(SwitchType_In|SwitchType_Out|AFKType|HitEffect|GroundHitIndex|HitForwardType|P3ParryLevel))$");

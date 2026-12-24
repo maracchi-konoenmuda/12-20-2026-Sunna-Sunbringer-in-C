@@ -31,7 +31,7 @@ BEGIN = {
 # Of these what is left out, and why: with that reason it has to stand in the report.
 NO_PART, EMPTY = "Nothing of it can be shown here", "Nothing in it that could be seen is switched on in the game's files either"
 NOT_HERE = {"P2_Attack_Normal_04_11_X-Weapon": NO_PART, "P2_Attack_Normal_04_27_X-Weapon": NO_PART, "P2_Attack_Normal_04_31_Light": EMPTY, "P2_Attack_Normal_Enhance_22_Light": EMPTY}
-PARRIED = {"press 8\n": [("P3_Parry_L", 26), ("P3_Parry_L_End", 14)], "hold X\nwait 0.02\npress 8\nwait 0.05\nlet go X\n": [("P3_Parry_H", 40)]}
+PARRIED = {"press 8\n": [("P3_Parry_L", 26), ("P3_Parry_L_End", 14)], "hold Shift\nwait 0.02\npress 8\nwait 0.05\nlet go Shift\n": [("P3_Parry_H", 40)]}
 
 
 @are_here
@@ -108,11 +108,11 @@ class SunbringerFurtherMoves(SunbringerFilms):
     # ---- Campus Lead meets a blow ----
 
     def test_campus_lead_meets_the_blow_that_the_key_stands_for_and_sunbringer_strikes_back(self):
-        """A light one, and a heavy one while the key to evade is kept down; from standing, running, evading and attacking."""
+        """A light one, and a heavy one with Shift; from standing, running, sprinting, evading with the key kept down, and attacking. That key alone does not make it a heavy one."""
         for keys, parry in PARRIED.items():
-            for before in ("", "hold W\nwait 0.5\n", "press F\nwait 0.5\n"):
-                if before.startswith("hold") and "hold X" in keys:
-                    continue  # then she goes over into Sunbringer's dash
+            for before in ("", "hold W\nwait 0.5\n", "hold W\nhold Shift\nwait 1\n", "hold X\nwait 0.1\n", "hold W\nhold X\nwait 0.1\n", "press F\nwait 0.5\n"):
+                if "hold Shift" in before and "Shift" not in keys:
+                    before += "let go Shift\n"
                 with self.subTest(keys=keys, before=before):
                     film = self.film(f"{FORMS[C]}{before}{keys}", 1.2)
                     self.assert_through([report for report in film if not self.state(report).startswith("P3_Evade")] if "state" in film[0] else film, [*parry, (RUSH, None)])

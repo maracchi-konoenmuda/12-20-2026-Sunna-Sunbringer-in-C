@@ -13,7 +13,7 @@ from made_up_effects import Effects
 from test_driving import ALL, DOWN, GOES, STANDS, STOPS, TO_RUN, TO_STAND, Driving, walker
 
 ACTS = 6
-ATTACK, EVADE, SPECIAL, EX_SPECIAL, SECOND_EX_SPECIAL, COUNTER, ULTIMATE, CHAIN_ATTACK = (1 << i for i in range(8))  # the keys that are pressed
+ATTACK, EVADE, SPECIAL, EX_SPECIAL, SECOND_EX_SPECIAL, COUNTER, ULTIMATE, CHAIN_ATTACK, HEAVY_BLOW = (1 << i for i in range(9))  # the keys that are pressed
 MOVING = ALL & ~TO_STAND
 IDLE, RUN, READY, ONE, TWO, END, FORWARDS, BACK, JOG, SHOOT, THROW, SPIN, STRIKE_BACK, BEGIN, CHAIN, SMASH = range(16)  # what she is driven by
 OTHERS = {SPECIAL: SHOOT, EX_SPECIAL: THROW, SECOND_EX_SPECIAL: SPIN, COUNTER: STRIKE_BACK, ULTIMATE: BEGIN, CHAIN_ATTACK: CHAIN}  # which of those each of the other keys asks for
@@ -482,6 +482,17 @@ class Keys(Fighting):
                 self.assertEqual((lit, report[f"button Fight - {name}"].split(", ")[1]), ([f"button Fight - {name}"], f"key {key}"))
         left, top, right, bottom = map(int, report["button Fight - Evade"].split(",")[0].split())
         self.assertEqual(self.after(f"press H\nclick {(left + right) // 2} {(top + bottom) // 2}\nwait 0.1\n", "1280 720")["clip"], "evade back")
+
+    def test_with_shift_the_eight_is_a_heavy_blow_for_who_meets_one_and_for_nobody_else(self):
+        """Standing, driven and out of an evade whose key is kept down. That key alone does not make it one: held, it leads elsewhere."""
+        heavy = [dict(of_driven=here, at=0, last=4, when=ALL | 128, to=to, pressed=pressed) for here in (IDLE, RUN, JOG, READY, BACK) for to, pressed in ((SMASH, HEAVY_BLOW), (STRIKE_BACK, COUNTER))]
+        for before in ("", "hold W\nwait 1\n", "press F\nwait 2.5\n", "hold X\nwait 0.1\n"):
+            for shift, clip in (("hold Shift\nwait 0.02\n", "smash"), ("", "strike back")):
+                with self.subTest(before=before, shift=shift):
+                    report = self.after(f"{before}{shift}press H\npress 8\nwait 0.1\n", "1280 720", character=fighter(ways=heavy))
+                    self.assertEqual(report["clip"], clip)
+                    self.assertRegex(report["button Fight - Counter"], "key 8, on$")
+        self.assertEqual(self.clip_after("hold Shift\nwait 0.02\npress 8\nwait 0.1\n"), "strike back")
 
     def test_there_are_none_for_who_cannot_fight(self):
         report = self.after("press F\npress X\nwait 0.1\n", character=walker())

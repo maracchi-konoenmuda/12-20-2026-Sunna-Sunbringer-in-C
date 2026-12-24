@@ -262,7 +262,8 @@ class Damaged(HiddenRun):
         good = fighter()
         attack, last_pressed = good.index(made_up.name("Attack_01")), len(good) - 48 + 20
         for wrong, at, number in (("doing what nobody does", attack + 68, 7), ("standing by what does not go round", attack + 68, 0), ("a state without a name", attack, 0),
-                                  ("a key there is not", last_pressed, 256), ("two keys at once", last_pressed, 3)):
+                                  ("more to be seen in it than there are parts", attack + 80, 9),
+                                  ("a key there is not", last_pressed, 512), ("two keys at once", last_pressed, 3)):
             with self.subTest(wrong):
                 self.told(sealed(good[HEAD:at] + struct.pack("<I", number) + good[at + 4:]))
         for wrong, its in (("a part that is not there", track(SEEN, 9, (1,))), ("less than nothing seen", track(SEEN, 0, (-1,))), ("not a key for each frame", track(SEEN, 0, (1,), (0,))),

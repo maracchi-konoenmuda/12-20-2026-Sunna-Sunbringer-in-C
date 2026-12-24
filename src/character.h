@@ -432,7 +432,8 @@ typedef enum Press {
     PRESS_COUNTER = 32,
     PRESS_ULTIMATE = 64,
     PRESS_CHAIN_ATTACK = 128,
-    PRESS_ALL = 255,
+    PRESS_HEAVY_BLOW = 256,  // that they meet: by the key of the counter, with Shift
+    PRESS_ALL = 511,
 } Press;
 
 // What else has to be so for a crossing that takes no press, or for how one is pressed.
