@@ -147,9 +147,9 @@ class HerOutfits(HiddenRun):
     ALIKE = STRINGS_ALIKE = 0.0005  # metres that anything may be off that has hung on her all along or not, and a string at her chest
     COMPARED = 250, 200  # so many bones and loose ends are compared as one outfit is held against itself, and so many bones as two are held against one another
     HOLDS = ""  # a clip in which something is to be seen of her that is not there in the others
-    # In Sunna's dance her chest gives way to her arms, and her elbows to that, as much as the clothes of each outfit ask for (docs/adr/0006): those bones alone may be elsewhere in another outfit.
+    # In Sunna's dance her elbows go out of her chest's way as much as the clothes of each outfit ask for (docs/adr/0006): the bones of her arms, and of her chest, alone may be elsewhere in another outfit.
     WORKED_OUT = {}
-    BY_ITS_CLOTHES = {"MainCity_Stand_Dancing01_Loop": "_Chest_Cj_0[1-4]$| (UpperArm|Forearm|Hand)$|_(UpArm|ForeArm)_Twist0[1-3]$|_Elbow0[12]$|_Forearm$"}
+    BY_ITS_CLOTHES = {"MainCity_Stand_Dancing01_Loop": "_Chest$|_Chest_Cj_0[1-4]$| (UpperArm|Forearm|Hand)$|_(UpArm|ForeArm)_Twist0[1-3]$|_Elbow0[12]$|_Forearm$"}
     OF_ITS_OWN = "UI_Skill", "UI_StoD", "UI_DtoS", "UI_EtoS", "Idle_AFK"  # some in which Tea Break moves her body in its own way
 
     def each(self, script, folder="."):
@@ -521,7 +521,7 @@ class SunbringersOutfits(HerOutfits):
     WORKED_OUT = {dance: f"{those}|_[BLR]_Hair_D_" for dance, those in HerOutfits.BY_ITS_CLOTHES.items()}  # her long hair too: it lies on her clothes, and on a cape in one of them
     SPECIALS = COUNTER_CHAIN_ULTIMATE
     FIGHT_LASTS = 0.25, 0.6, 0.6, 0.8, 2.5, 4, 0.3, 0.4
-    NOT_COMPARED = {"Moonlit": (2, 27, 53, 1325)}  # in the dance 24 of them those of her chest and elbows, and 29 her long hair
+    NOT_COMPARED = {"Moonlit": (2, 27, 55, 1327)}  # in the dance 26 of them those of her chest and elbows, and 29 her long hair
     NOT_THERE = {"Moonlit": 104}
     OF_ITS_OWN_PARTS = {"Moonlit": 4}
     SEEN_IN_ALL = {"Sunbringer_Body_3", "Sunbringer_Eyebrow", "Sunbringer_Face", "Sunbringer_Hair", "Sunbringer_HairShadow"}
@@ -545,8 +545,8 @@ class LindvernesOutfits(HerOutfits):
     WORKED_OUT = HerOutfits.BY_ITS_CLOTHES
     SPECIALS = COUNTER_CHAIN_ULTIMATE
     FIGHT_LASTS = 0.35, 0.5, 0.6, 1.1, 2.7, 5, 0.3, 0.4
-    # In the dance two of them what holds her hair, and 24 those of her chest and elbows. The two clips by which her face with eyes shut comes and goes are faces as the others: 113 each.
-    NOT_COMPARED = {"Moonlit": (0, 120, 113, 3257)}
+    # In the dance two of them what holds her hair, and 26 those of her chest and elbows. The two clips by which her face with eyes shut comes and goes are faces as the others: 113 each.
+    NOT_COMPARED = {"Moonlit": (0, 120, 113, 3259)}
     MOOD = "press 3\n"
     CLIPS, PARTS, BONES = 130, 5, 130  # there are 160 clips and six parts; and in her still faces and poses all of her hair swings: 113 bones
     ENDS = "Ctr_Wis_L_String_C_06", "Ctr_Wis_R_String_C_06"

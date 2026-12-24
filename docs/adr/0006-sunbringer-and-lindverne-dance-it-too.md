@@ -49,11 +49,20 @@ turned about the same axes, so a limb of theirs goes the way hers does.
 - **Their chest goes along by its own bones.** They have four on each side, which the game's animators moved by hand in nearly all their clips. Sunna has none of them, so in the first version
   Sunbringer's chest was as stiff as a statue's. Now it lags behind the body, swings on and comes to rest, about as far as in their own clips of walking and running: 9 degrees to and fro on the
   mean. The other three bones of a side go with the first by the same measure as in those clips.
-- **It gives way to an arm.** As the arms cross before them a forearm went 4 cm into Sunbringer's chest, a thumb 2.6 and an upper arm 5; in their own clips a forearm hardly ever does. The bones that
-  carry that spot are moved out of the way, by up to 7 cm and never further than in some clip of theirs, and get wider or narrower for it.
-- **What it cannot give, the elbow does.** It goes outwards about the line from the shoulder to the hand, and the hand stays where it is. In Moonlit, whose left sleeve is thick, the left elbow goes
-  out by 14 cm at 1.5 seconds, so that this arm differs from Sunna's by up to 35 degrees; elsewhere it is 5 cm at most. How deep an arm is in them is seen from the skins as they are drawn, so
-  each outfit has its own keys for chest and arms.
+- **It keeps its shape where an arm is against it.** In their own clips their chest is as it ever is with an arm against it, and an upper arm is up to 3 cm in its side. So it is here (#60): no
+  bone of it is pushed out of an arm's way by itself, and none is made wider or narrower. The second version did both, by up to 7 cm; where both upper arms squeeze her chest, nearly straight,
+  all of that fell to her chest, and it was pressed flat and creased, which the owner saw. The game has settings by which their chest swings, and nothing in them that it is to keep out of.
+- **For an upper arm a side turns inwards.** With a chest that did nothing for them the owner saw the arms go into it. So the bone that the four of a side hang on turns towards her other side about a
+  line that stands upright in her, by as much as an upper arm is more than 1 cm in that side and by 15 degrees at most, coming and going over 9 frames each way. The owner tried it live and accepted
+  it, and turned down what was tried after it: bones that give way one by one, and elbows that go out further still. That it turns is ours: none of Sunbringer's own clips moves that bone;
+  Lindverne's do, by up to 66 degrees.
+- **To a forearm a side gives way as one piece.** As the arms cross before them a forearm went 4 cm into Sunbringer's chest and a thumb 2.6; in their own clips a forearm hardly ever does. There
+  all four bones of a side are set back by the same, hardly sideways, and by 2 cm at most: so far is a bone of theirs from where it is as she stands, in their own clips with an arm against her.
+  That it gives way at all is ours.
+- **What it cannot give, the elbow does.** It goes outwards about the line from the shoulder to the hand, and the hand stays where it is. In Moonlit, whose left sleeve is thick, Sunbringer's left
+  elbow turns out by up to 39 degrees about that line at 1.5 seconds, and her right by up to 18; in the default outfit they turn by up to 12 and 6, and Lindverne's by up to 13. That is more
+  than while her chest was pressed in: then it was 5 degrees at most in Sunbringer's default outfit. How deep an arm is in them is seen from the skins as they are drawn, so each outfit has
+  its own keys for chest and arms.
 - **How softly each thing follows** was found as for Campus Lead: by letting it follow her in clips of her own, and holding that against the
   animators' keys. Sunbringer's long hair is the exception:
 - **Sunbringer's long hair is loose, and swings on.** At first it was drawn to how all of it hangs like the cape, so strongly that it swung as one stiff piece: its pieces bent against one another by 5 degrees on the mean, and as she walks by 14,
@@ -70,8 +79,8 @@ turned about the same axes, so a limb of theirs goes the way hers does.
 ## Left still
 
 - What no clip of her own moves.
-- The bone that Sunna's dance moves her chest by. Both have one of that name. Sunbringer's animators never use it, and Lindverne's in 7 of her clips; in the first version hers was moved as Sunna's
-  is. The bones that go along hang on it, and with both her chest would go further than in her own clips.
+- How Sunna's dance moves her chest by a single bone. Both have one of that name, on which the four of a side hang; here it turns for an upper arm alone, as told above. Sunbringer's animators never
+  use it, and Lindverne's only in some attacks; in the first version hers was moved as Sunna's is. With both her chest would go further than in her own clips.
 - The two small bones at the shoulders of Sunbringer's top in Moonlit. Her animators turn them a little in her own clips; in the dance they stay as they were built.
 
 ## Left to the game's settings
@@ -98,9 +107,12 @@ turned about the same axes, so a limb of theirs goes the way hers does.
   shut of a moment her eyes are open about a tenth of a second later than Sunna's: so long her mood takes to turn the smile into a blink.
 - With her eyes open she has of the smile in Sunna's eyes what her own happy face has, and no more. On Sunbringer the lower lids are twice as far up in the dance as in her happy
   face, and on Campus Lead about as far as in her own Happy mood.
-- An upper arm that is pressed to her side is still in her: by up to 2.3 cm in her chest and 3.1 cm beside it for Sunbringer in Moonlit, a little less in the default outfit, 1.2 and 2 cm for
-  Lindverne. That is mostly at 3.2 and 4.2 seconds, with the arm nearly straight: there the elbow has nowhere to go, and the bones are as far as they go in her clips. In those an upper arm is
-  up to 3 to 5 cm in her.
+- An upper arm that is pressed to her side is in her: by up to 4.3 cm in her chest and 3.7 cm beside it for Sunbringer, 3.8 and 3.2 cm for Lindverne. That is mostly at 3.2 and 4.2 seconds, with
+  both arms nearly straight: there the elbow has nowhere to go, and her chest keeps its shape and is turned as far as it goes. In their own clips an upper arm is up to 3 cm in her chest, and 3 to 5 beside it.
+- Where her arms cross, the thick sleeve of Sunbringer's forearm in Moonlit is up to 2.5 cm in her chest for a moment, at 1.6 and 2.6 seconds; in the default outfit, and for Lindverne, a forearm is
+  under 1 cm in her.
+- In Moonlit one lock at Sunbringer's back is up to 2.3 cm in her for five frames at 9.65 seconds, where none was 1 cm in her while her chest was pressed in. It was not to be seen from any of three
+  sides.
 - Chest and elbows differ between the two outfits. So whoever changes the outfit in the midst of the dance sees them somewhere else at once, by up to 14 cm for Sunbringer's left elbow at 1.5 seconds.
   So does Sunbringer's long hair: its ends are 8 cm elsewhere on the mean, and up to 60 cm at 11 seconds. Lindverne's hair, and the cape, are the same in both and follow the arms of the default outfit.
 - The cape does not give way to Sunbringer's hair, which only lies on it. Her locks do not push one another away: the one down the middle has some 11 percent of its points inside another in the default outfit and 5 in Moonlit; as she walks it is under 1.

@@ -13,7 +13,7 @@
 //   - What the clip moves of the other's hair and clothes has no place on her. How her own hair, skirt and wristbands go along is worked out (Following.cs), and how Sunbringer's long hair lies on her (LongHair.cs).
 //     What only another outfit of hers has is left still, and so swings by the game's settings, as it does in nearly all her clips. But Sunbringer's skirt in Moonlit goes as her animators
 //     had it in clips of her own, wherever her thighs are much the same (LedByLegs.cs).
-//   - The other has no such bones for her chest as Sunbringer and Lindverne. How that goes along by them and gives way to an arm is worked out, and where it cannot, her elbow goes outwards
+//   - The other has no such bones for her chest as Sunbringer and Lindverne. How that goes along by them is worked out; and where an arm is too deep in it, her elbow goes outwards
 //     (ChestGoesAlong.cs).
 using System;
 using System.Collections.Generic;
@@ -298,7 +298,7 @@ static partial class ExtractCharacter
                 // The bones of the body are laid along themselves on both, so they turn alike; how long they are is her own. The rest, such as her eyes and what rounds her knees, goes as far from
                 // how it was built; but what no clip of her own moves stays still.
                 bool body = ownNames[i].StartsWith("Bip");
-                if (chests.Any(c => c.Parent == i)) continue;  // it goes by the bones that hang on this one, as in nearly all her own clips
+                if (chests.Any(c => c.Parent == i)) continue;  // her chest goes by the bones that hang on this one, and it turns only for an upper arm (ChestGoesAlong.cs)
                 bool Moved(int moves) => moved.Contains((moves, NameOf(to.Bones[i])));
                 if (body || Moved(1)) she.Turn[i] = body ? they.Turn[j] : Unit(Both(Both(they.Turn[j], Back(built.Turn[j])), ownBuilt.Turn[i]));
                 if (!body && Moved(0)) she.Place[i] = ownBuilt.Place[i] + (they.Place[j] - built.Place[j]) * larger;
