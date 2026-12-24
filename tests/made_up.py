@@ -202,9 +202,10 @@ def way_out(form, state):
     return name(form) + name(state)
 
 
-def partner(of_driven, form, clip, until):
-    """Another form who is seen beside them while they are in that driven clip, by that clip of hers, for so many seconds of it."""
-    return struct.pack("<I", of_driven) + name(form) + name(clip, 128) + struct.pack("<f", until)
+def partner(of_driven, form, clip, until, since=0, begins=0, aside=0, ahead=0):
+    """Another form who is seen beside them while they are in that driven clip, by that clip of hers, for so many seconds of it; or
+    from a later one on, by a clip that began at so many, so many metres to the right of where they stood and ahead of it."""
+    return struct.pack("<I", of_driven) + name(form) + name(clip, 128) + struct.pack("<5f", since, until, begins, aside, ahead)
 
 
 NOT_DRIVEN = bytes(160)

@@ -1,5 +1,6 @@
 """Attacks and evades by key that lead from one form of somebody into another, with made-up characters: a crossing of the one names the other and the state in which she is then."""
 
+import itertools
 import math
 import struct
 import unittest
@@ -222,6 +223,27 @@ class BesideAnother(Fighting):
         alone = self.seen(**self.pair(who[2:]))
         self.assertFalse([report for report in alone if "beside 1" in report])
 
+    def test_she_can_come_in_the_midst_of_it_by_a_clip_that_began_later_and_beside_where_the_other_stood(self):
+        """From half a second on, by a clip that began at three tenths, two metres to the right and one behind."""
+        film = [report for report in self.seen(**self.pair((("Somebody", "Somebody follows", 0.9, 0.5, 0.3, 2, -1),))) if report["character"] == "Night"]
+        beside = [report for report in film if "beside 1" in report]
+        moments = [float(report["moment"].split()[0]) for report in beside]
+        self.assertAlmostEqual(moments[0], 0.5, delta=0.021)
+        self.assertAlmostEqual(moments[-1], 0.9, delta=0.021)
+        faces = math.radians(float(film[0]["facing"].split()[0]))
+        for report, moment in zip(beside, moments):
+            x, z = numbers(report["place"])
+            into = numbers(report["beside 1 is at"].split()[0])[0]
+            self.assertAlmostEqual(into, moment - 0.3, delta=0.0002)
+            is_x, _, is_z = numbers(report["beside 1 bone root"])
+            self.assertLess(math.dist((is_x, is_z), (x + math.cos(faces) * 3 + math.sin(faces) * (into - 1), z - math.sin(faces) * 3 + math.cos(faces) * (into - 1))), 0.04)  # which way she faces is told in whole degrees
+
+    def test_she_can_go_over_from_one_clip_into_another_in_the_midst_of_it(self):
+        film = self.seen(**self.pair((("Somebody", "Somebody follows", 0.5), ("Somebody", "Somebody strikes", 0.8, 0.5, 0.5))))
+        self.assertEqual([name for name, _ in itertools.groupby(report.get("beside 1 plays") for report in film if report["character"] == "Night")], ["Somebody follows", "Somebody strikes", None])
+        later = next(report for report in film if report.get("beside 1 plays") == "Somebody strikes")
+        self.assertLess(numbers(later["beside 1 is at"].split()[0])[0], 0.021)
+
     def test_it_is_the_same_at_any_rate_slowed_down_and_looked_back_at(self):
         what = ("beside 1", "beside 1 plays", "beside 1 is at", "beside 1 bone root", "beside 1 bone hand")
         at_once = self.after(self.script + "wait 0.6\n", **self.pair(blend=0.2))
@@ -278,9 +300,10 @@ class BesideAnother(Fighting):
 
 class Damaged(Fighting):
     def test_a_partner_that_makes_no_sense_is_told(self):
-        for of, form, clip_of_hers, until in ((99, "Night", "x", 1), (STRIKES, "", "x", 1), (STRIKES, "Night", "", 1), (STRIKES, "Night", "x", 0), (STRIKES, "Night", "x", math.nan)):
+        for of, form, clip_of_hers, until in ((99, "Night", "x", 1), (STRIKES, "", "x", 1), (STRIKES, "Night", "", 1), (STRIKES, "Night", "x", 0), (STRIKES, "Night", "x", math.nan),
+                                                 *((STRIKES, "Night", "x", (1, *rest)) for rest in ((1,), (-1,), (0.5, 0.6), (0.5, -1), (0.5, 0.5, math.nan)))):
             with self.subTest(of=of, form=form, clip=clip_of_hers, until=until):
-                self.do("wait 0.1\nreport now.txt\n", character=one("Somebody", (255, 0, 0), partners=[made_up.partner(of, form, clip_of_hers, until)]))
+                self.do("wait 0.1\nreport now.txt\n", character=one("Somebody", (255, 0, 0), partners=[made_up.partner(of, form, clip_of_hers, *(until if isinstance(until, tuple) else (until,)))]))
                 self.assertEqual(self.report("now.txt")["game data"], "refused")
 
     def test_a_way_out_that_makes_no_sense_is_told(self):

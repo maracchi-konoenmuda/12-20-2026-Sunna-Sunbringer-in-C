@@ -26,7 +26,7 @@ import made_up  # noqa: E402
 
 VIEWER = ROOT / "build" / "sunna_viewer.exe"
 NUMBERS = 13  # of DrivingHead, that are searched
-CROSSING, WAY_OUT, PARTNER, CLIP_HEAD = 44, 128, 200, 556  # bytes of each Crossing, WayOut, Partner and ClipHead (src/character.h)
+CROSSING, WAY_OUT, PARTNER, CLIP_HEAD = 44, 128, 216, 556  # bytes of each Crossing, WayOut, Partner and ClipHead (src/character.h)
 ON_THE_GROUND = 0.045  # metres: no higher is the ball of a foot that stands in any clip
 STILL = 0.3  # metres a second: a foot slower than this is down, as tools/extract_character/Driving.cs has it
 

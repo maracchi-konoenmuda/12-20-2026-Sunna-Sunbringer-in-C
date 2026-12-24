@@ -470,7 +470,7 @@ static partial class ExtractCharacter
             w.Write(number);
             WriteName(w, by.Form == figure.Of.Wanted ? figure.Of.Called : Words(by.Form));
             WriteWords(w, by.Clip, NoteSize);
-            WriteNumbers(w, by.Until);
+            WriteNumbers(w, by.From, by.Until, by.Begins, by.Aside, by.Ahead);
         }
         if (partners.Count > 0) Console.WriteLine($"  seen beside her: {string.Join(", ", partners.Select(x => $"{Words(x.By.Form)} in {clips[x.Number].Name}"))}");
         if (others.Count > 0) Console.WriteLine($"  led into other forms: {string.Join(", ", others.Select(o => $"{o.State} of {Words(o.Wanted)}"))}");

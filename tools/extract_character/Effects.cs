@@ -437,6 +437,9 @@ static partial class ExtractCharacter
                 catch (NotTaken e) { LeaveOut(name, $"Its part \"{NameOf(t).Trim()}\" {e.Message}"); }
             }
 
+            if (!ShownBeside(name) && its.Where(Seen).Any(t => Components(t).OfType<SkinnedMeshRenderer>().Any()))
+                LeaveOut(name, "A figure, or something else that is moved by bones, is in it. Here it is not drawn.");
+
             if (sources.Count == firstSource)
             {
                 LeaveOut(name, shows || scripts.ContainsKey("MonoEffectPluginScreenEffect") ? "Nothing of it can be shown here, for the reasons that are told of its parts or of the kinds of things in it."

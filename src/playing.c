@@ -692,19 +692,28 @@ void playing_turn_into(Playing *worn, Playing *playing)
 
 float playing_blends(const Playing *playing) { return playing->turns_into ? playing->turns_into->blend : playing->is_driven ? playing->shown->blend : 0; }
 
-void playing_go_along(Playing *worn, Playing *playing, const Clip *clip, bool was_there, float blend)
+static Spot off(Spot spot, Vector by)
 {
-    Spot spot = playing_began_at(worn);
-    int64_t into = llround(worn->driven.seconds * 1e6), takes = llroundf(blend * 1e6f);
+    Vector there = turned(turn_about_up(spot.turned), by);
+    return (Spot){spot.x + there.x, spot.z + there.z, spot.turned};
+}
+
+void playing_go_along(Playing *worn, Playing *playing, const Clip *clip, const Partner *partner, bool was_there, float blend)
+{
+    Vector stands_off = {partner->aside, 0, partner->ahead};
+    Spot spot = off(playing_began_at(worn), stands_off);
+    double seconds = worn->driven.seconds - partner->begins;
+    int64_t into = llround(seconds * 1e6), takes = llroundf(blend * 1e6f);
     if (was_there)
         for (Playing *one = playing; one; one = outfit_after(one, playing))
-            begin_from(one, alike_clip(playing->character, one->character, clip), into + takes, taken_from(spot, clip, worn->driven.seconds), blend);
+            begin_from(one, alike_clip(playing->character, one->character, clip), into + takes, taken_from(spot, clip, seconds), blend);
     else
         come(worn, playing, clip, spot, into);
     for (Playing *one = playing; one; one = outfit_after(one, playing)) {
         one->held = one->leaves = false;
         one->goes_along = true;
         one->along = spot;
+        one->stands_off = stands_off;
         go_along(one);
     }
 }
@@ -713,8 +722,10 @@ void playing_stay_beside(const Playing *worn, Playing *playing)
 {
     Spot spot = playing_began_at(worn);
     for (Playing *one = playing; one; one = outfit_after(one, playing))
-        one->along = spot;
+        one->along = off(spot, one->stands_off);
 }
+
+bool playing_goes_along_by(const Playing *playing, const Clip *clip) { return playing->goes_along && playing->clip == clip; }
 
 // The clip by which they change into that one, and hers in it; false if either is missing.
 static bool find_change(const Character *from, const Character *to, const Clip **leaves, const Clip **comes)

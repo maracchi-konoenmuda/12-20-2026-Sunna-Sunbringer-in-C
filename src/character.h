@@ -453,12 +453,15 @@ typedef struct WayOut {
     Name form, state;
 } WayOut;
 
-// Another of their forms is seen beside them while they are in that state of a fight, by a clip of hers that begins as theirs does, and from where they stood then, facing as they did.
+// Another of their forms is seen beside them while they are in that state of a fight, by a clip of hers that begins as theirs does or at a later moment of it, from
+// where they stood as theirs began or so far from there, facing as they did.
 typedef struct Partner {
     uint32_t driven;  // in which of the driven clips
     Name form;
     Words clip;
-    float until;      // so many seconds of theirs are over
+    float from, until;  // while so many seconds of theirs are over: from the first number to the second
+    float begins;       // at so many her clip does
+    float aside, ahead; // metres, to the right and forwards as they faced
 } Partner;
 
 // A character in one of their outfits.

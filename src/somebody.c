@@ -419,7 +419,7 @@ static void go_together(Somebody *them, Outfit *was, float blend)
     before[before_count++] = was;
     for (uint32_t i = 0; together && i < character->driving->partners && count < MOST_BESIDE; i++) {
         const Partner *partner = &character->partners[i];
-        if (partner->driven != playing->entered.number || playing->driven.round > 1 || playing->driven.seconds >= partner->until)
+        if (partner->driven != playing->entered.number || playing->driven.round > 1 || playing->driven.seconds >= partner->until || playing->driven.seconds < partner->from)
             continue;
         Outfit *other = somebody_form_named(them, partner->form.text);
         const Clip *clip = other && other->form != them->worn->form && outfit_can_be_worn(other) ? clip_named(&other->character, partner->clip.text) : nullptr;
@@ -430,8 +430,8 @@ static void go_together(Somebody *them, Outfit *was, float blend)
             twice = twice || with[k] == other;
         if (!clip || twice)
             continue;
-        if (!goes_on || !was_there)
-            playing_go_along(playing, &other->playing, clip, was_there, blend);
+        if (!goes_on || !was_there || !playing_goes_along_by(&other->playing, clip))
+            playing_go_along(playing, &other->playing, clip, partner, was_there, goes_on ? 0 : blend);  // in the midst of a state she goes into another clip while nothing of her is seen
         with[count++] = other;
     }
     if (them->leaves && !count)

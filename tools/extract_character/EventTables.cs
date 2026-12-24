@@ -250,6 +250,7 @@ static partial class ExtractCharacter
                 var tags = entry.Texts("AnimatorZoneTagsV2").Where(t => t != "Default").ToList();
                 var outfit = tags.Count == 1 ? outfitByTag.GetValueOrDefault(tags[0], "") : "";
                 if (entry.On("maxFrame") || point != "" && form == "" && !points.ContainsKey(point) || place != null && (point != "" || !IsOnCamera(place)) || new[] { "X", "Y", "Z" }.Any(a => entry.Number("OverrideScale" + a) != 1) ||
+                if (point == "FX_Root" && ShownBeside(effect)) continue;  // nothing is in it but the figure, who is a partner here (Forms.cs)
                     tags.Count > 0 && outfit == "" || entry.Texts("AnimateStateTagsV2").Any(t => t != "Default"))
                     leaveOut(effect, "It begins at a place, size or condition that is not known yet.");
                 else
