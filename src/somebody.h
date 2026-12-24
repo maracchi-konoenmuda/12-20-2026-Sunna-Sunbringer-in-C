@@ -5,7 +5,8 @@
 // is to go on in it with what they do.
 //
 // They may have other forms too (docs/forms.md). Each is a character by herself, with a skeleton, clips and outfits of her own, and is loaded from the first as well. But who is not
-// there does nothing: she comes where they are as they change into her. If the game has a clip for that, whoever was there is still seen leaving in it.
+// there does nothing: she comes where they are as they change into her. If the game has a clip for that, whoever was there is still seen leaving in it. And in some attacks another
+// form is there as well, for as long as the game shows her (Partner in character.h).
 #pragma once
 
 #include "after_images.h"
@@ -42,6 +43,7 @@ typedef struct Form {
     Outfit *outfits;      // of all of theirs those that are hers, the default one first
     int outfit_count;
     char outfit_files[MOST_OUTFITS][LONGEST_FILE];
+    Effects effects;      // of her clips. The file is their own form's, and has those of all of them
 } Form;
 
 enum { MOST_WORN = MOST_FORMS * (1 + MOST_OUTFITS) };  // each form in each of her outfits
@@ -56,19 +58,23 @@ typedef struct Somebody {
     int outfit_count;
     Reason left_out;      // which more there are, and why they are not here; empty if there are none
     Outfit *worn;         // now, whatever is looked back at; and by it, which form they are
-    Outfit *leaving;      // another form of theirs, who is still seen as she leaves; null for nobody
+    Outfit *with[MOST_BESIDE];  // other forms of theirs, who are there as well:
+    int with_count;
+    bool leaves;          // only one, who is still seen as she leaves;
+    uint32_t together;    // or those who fight beside them since they went into a clip for so many times (Entered); 0 for no such clip
     Outfit *shown;        // in what is seen: that which they wear, or wore then
-    Outfit *beside;       // and who is leaving in it, or was then
+    Outfit *beside[MOST_BESIDE];  // and who else is there in it, or was then
+    int beside_count;
     Replay replay;        // how their time passes, and what is looked back at
     const Playing *seen;  // what they do in it, or did then,
-    const Playing *seen_beside;  // and whoever is leaving
+    const Playing *seen_beside[MOST_BESIDE];  // and what they do
     Backdrop backdrop;    // without a file if there is none
     Reason no_backdrop;   // why, if there is one that cannot be used
     Cat cat;              // that they call,
     CatNow cat_seen;      // and how it is in what is seen, or was then,
     Pose cat_then;        // with where it was then: only places and shapes count; without places if there is none
-    Effects effects;      // of their clips,
-    Effects cat_effects;  // and of the cat's, from the same file: none while it is hidden
+    bool effects_off;     // the owner wants to see none
+    Effects cat_effects;  // of the cat's clips, from the same file as theirs: none while it is hidden
     EffectsSeen effects_seen;  // both, in the last picture
     Recording left;       // how they were at each moment at which they leave an after-image, whether there was a picture then or not; empty if they never do
     AfterImage after_images[MOST_AFTER_IMAGES];  // those that are seen, in the outfit that was shown: each has its pose there (before)
@@ -82,6 +88,8 @@ void somebody_free(Somebody *them);                          // all but their ga
 void somebody_refuse(Somebody *them, const char *why);       // the same, and that says why
 
 static inline bool somebody_is_there(const Somebody *them) { return them->worn && them->worn->pose.places; }
+
+static inline const Effects *somebody_effects(const Somebody *them) { return &them->forms[0].effects; }  // whether there are any, and what is wrong with them, is told of these
 
 static inline const char *somebody_name(const Somebody *them) { return them->forms[0].name.text; }  // whichever form they are
 
@@ -100,18 +108,27 @@ void somebody_wear(Somebody *them, Outfit *outfit);
 // way, as that clip is made for the spot, or if somebody is still leaving.
 void somebody_change(Somebody *them, Outfit *outfit);
 
+// Has them play it (playing_pick), and has them look there (playing_look). A face and a gaze are also those of whoever else is there: she has the face of that name, or if there is none
+// for her that of her clip.
+void somebody_pick(Somebody *them, const Clip *clip);
+void somebody_look(Somebody *them, bool on, Vector at);
+
 // What is seen of them besides what always is (SeenToo), as they do that. The cat in their own model comes and goes with the other: without its
 // file, and while the owner does not want to see it, there is neither.
 uint32_t somebody_seen_too(const Somebody *them, const Playing *playing);
 
+const Playing *somebody_beside(const Somebody *them, const Outfit *outfit);  // what is seen of a form in that outfit as she is there besides; null if she is not
+bool somebody_changes(const Somebody *them);  // whether in what is seen one form leaves while another comes
+
 // What there is of the cat in what is seen: its pose if it is there, and is not hidden or for a moment not to be seen; null if nothing is.
 const Pose *somebody_cat(const Somebody *them);
 
-// So much of their time passes, for them, for whoever is leaving, and for the cat and the effects of both.
+// So much of their time passes, for them, for whoever else is there, and for the cat and the effects of both. In a fight a clip can lead them into another form: then they are she from then on,
+// in the outfit that is called as theirs.
 void somebody_wait(Somebody *them, int64_t microseconds);
 void somebody_record(Somebody *them);  // how they are now, to be looked back at
 
-// Has them, and whoever is leaving, be seen as they are, or as they were at the moment that is looked back at, in the outfit they wore then.
+// Has them, and whoever else is there, be seen as they are, or as they were at the moment that is looked back at, in the outfit they wore then.
 void somebody_show(Somebody *them);
 
 // And what is to be seen of the effects then, looked at from there (effects_show).

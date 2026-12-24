@@ -19,7 +19,7 @@ static partial class ExtractCharacter
     const int BackdropWidth = 3440, BackdropHeight = 1440;  // wide enough for the widest screens; narrower ones see the middle
     const int ParticleSystemClass = 198, ParticleRendererClass = 199;
     const string LayoutKnown = "C5A99B61";            // how particle systems lie in the files, as the game names it
-    const long BuiltInSquare = 10210;                 // Unity's own mesh, 1 by 1
+    const long BuiltInSquare = 10210, BuiltInCube = 10202;                 // Unity's own mesh, 1 by 1
 
     // What of it glows is set by eye: from what light on, and how quickly more.
     const float GlowsFrom = .5f, GlowsMore = 2;

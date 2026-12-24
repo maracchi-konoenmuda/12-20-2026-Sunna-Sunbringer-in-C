@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 import made_up_effects
-from made_up import POSITION, ROTATION, bone, character, track, worn
+from made_up import POSITION, ROTATION, SCALE, bone, character, track, worn
 from made_up_effects import Effects
 from test_cat_effects import trail
 from test_effects import FROM_THE_LIST, RED, Seen, is_red, sheet
@@ -57,13 +57,34 @@ class OnHerBones(Seen):
             one, (x, z) = self.one_after("press F\nwait 0.4\n", self.with_one(with_place=1, with_turn=1, as_bone=as_bone, begins={"from_there": (0.5, 0, 0)}))
             self.assertPlace(one["place"], (x + 0.5 + off[0], 1.4, z + off[1]), 0.01)
 
-    def test_in_another_outfit_it_is_the_same_bone_by_another_number(self):
-        """Changed into it before the attack or in it, and looked back at as she wore the other."""
+    def test_it_can_be_turned_as_her_bone_without_being_as_large(self):
+        """Her hand is three times as large in that clip: so that is how far off it is seen from there, or not."""
+        large = fighter(bones=[bone("hand", 0, (0.5, 1, 0))], own={ONE: [track(POSITION, 12, *RISES), track(ROTATION, 12, (0, HALF, 0, HALF)), track(SCALE, 12, (3, 3, 3))]})
+        for as_bone, off in ((0, (0.5, 0)), (1, (0, -1.5)), (2, (0, -0.5))):
+            with self.subTest(as_bone=as_bone):
+                one, (x, z) = self.one_after("press F\nwait 0.4\n", self.with_one(with_place=1, with_turn=1, as_bone=as_bone, begins={"from_there": (0.5, 0, 0)}), character=large)
+                self.assertPlace(one["place"], (x + 0.5 + off[0], 1.4, z + off[1]), 0.01)
+
+    @staticmethod
+    def in_blue():
+        """Her in both outfits: in the other the same bones have other numbers."""
         with mock.patch.dict(fighter.__globals__, character=lambda **lists: lists):
             lists = with_hand()
         default, more = character(**lists), [bone("ribbon", 1, (0, 0, 0.1)), bone("bell", 12, (0, 0, 0.1))]
         blue = character(**{**lists, "bones": [*lists["bones"][:12], *more, lists["bones"][12]], "clips": [worn(one) for one in lists["clips"]]}, outfit="Blue",
                          over=(default, [[*range(12), -1, -1, 12], [-1], [], range(len(lists["clips"]))]))
+        return default, blue
+
+    def test_it_can_begin_in_one_outfit_alone(self):
+        default, blue = self.in_blue()
+        for of, change, there in (("Blue", "", 0), ("Blue", "press V\n", 1), ("Default", "", 1), ("Default", "press V\n", 0), ("", "press V\n", 1)):
+            with self.subTest(of=of, change=change):
+                report, _ = self.after(f"{change}press F\nwait 0.4\n", self.with_one(begins={"outfit": of}), character=default, outfits={"Blue": blue})
+                self.assertEqual(len(self.effects_of(report)), there)
+
+    def test_in_another_outfit_it_is_the_same_bone_by_another_number(self):
+        """Changed into it before the attack or in it, and looked back at as she wore the other."""
+        default, blue = self.in_blue()
         for script in ("press V\npress F\nwait 0.6\n", "press F\nwait 0.3\npress V\nwait 0.3\n", "press F\nwait 0.6\npicture now.png\npress V\nwait 0.1\npress Space\npress Comma\n"):
             for place, height in ((1, 1.6), (0, 1.2)):
                 with self.subTest(script=script, place=place):

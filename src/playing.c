@@ -21,6 +21,49 @@ static const float kNoLongerDriven = 0.2f;  // seconds of the one from standing,
 // One outfit after the other, from the one that is worn; null after the last.
 static Playing *outfit_after(const Playing *one, const Playing *worn) { return one->next_outfit == worn ? nullptr : one->next_outfit; }
 
+static const Track *moved_by(const Clip *clip, TrackMoves moves)
+{
+    for (uint32_t i = 0; i < clip->track_count; i++)
+        if (clip->tracks[i].head->moves == moves)
+            return &clip->tracks[i];
+    return nullptr;
+}
+
+Spot playing_began_at(const Playing *playing)
+{
+    Moment now = playing_moment(playing);
+    if (!now.clip)
+        return playing->spot;
+    const Track *way = moved_by(now.clip, TRACK_WAY), *turn = moved_by(now.clip, TRACK_TURN);
+    double frame = now.seconds * now.clip->head->rate;
+    float gone[3] = {}, by[4] = {0, 0, 0, 1};
+    if (way)
+        track_take(way, frame, gone);
+    if (turn)
+        track_take(turn, frame, by);
+    float faced = playing->spot.turned - 2 * atan2f(by[1], by[3]);
+    Vector since = turned(turn_about_up(faced), (Vector){gone[0], 0, gone[2]});
+    return (Spot){playing->spot.x - since.x, playing->spot.z - since.z, faced};
+}
+
+// Where a clip takes somebody by then who was there as it began.
+static Spot taken_from(Spot there, const Clip *clip, double seconds)
+{
+    const Track *way = clip ? moved_by(clip, TRACK_WAY) : nullptr;
+    float gone[3] = {};
+    if (way)
+        track_take(way, seconds * clip->head->rate, gone);
+    Vector so_far = turned(turn_about_up(there.turned), (Vector){gone[0], 0, gone[2]});
+    return (Spot){there.x + so_far.x, there.z + so_far.z, there.turned};
+}
+
+// Who goes along with another form goes the way of their clip. Everybody else who is not driven stays in their place.
+static void go_along(Playing *playing)
+{
+    if (playing->goes_along)
+        playing->spot = taken_from(playing->along, playing->clip, playing_moment(playing).seconds);
+}
+
 Moment playing_moment(const Playing *playing)
 {
     return playing->is_driven ? playing->driven : clip_moment(playing->clip, playing->time - playing->began);
@@ -131,6 +174,10 @@ static void drive(Playing *playing, float seconds, bool to_be_seen)
         seconds -= due;
         have_others_follow(playing, to_be_seen);
         const Crossing *crossing = driving_crossing(driving, state);
+        if (driving_leads_out(driving, crossing)) {
+            playing->turns_into = crossing;
+            return;
+        }
         for (Playing *one = playing; one; one = outfit_after(one, playing))
             go_over(one, crossing, to_be_seen);
     }
@@ -215,11 +262,17 @@ static void hold_weapons(Playing *playing)
     }
 }
 
-// Begins a clip in this outfit, with the passage to it of so many seconds, facing that way. As they arrive they are so many microseconds into it.
-static void begin_in(Playing *playing, const Clip *clip, int64_t into, float facing, float seconds)
+// Begins a clip in this outfit, with the passage to it of so many seconds, from that spot. As they arrive they are so many microseconds into it.
+static void begin_from(Playing *playing, const Clip *clip, int64_t into, Spot spot, float seconds)
 {
     const Character *character = playing->character;
-    float apart = leave_for(playing, clip, facing);
+    float apart = leave_for(playing, clip, spot.turned);
+    if (spot.x != playing->spot.x || spot.z != playing->spot.z) {  // they are where they were, seen from there
+        Vector by = turned(turn_about_up(-spot.turned), from_to(over(spot), over(playing->spot)));
+        pose_shift(character, by, &playing->now);
+        pose_shift(character, by, &playing->near);
+        playing->spot = spot;
+    }
     Moment there = clip_moment(clip, into), later = clip_moment(clip, into + kNear);
     pose_take(character, &there, &playing->next);
     pose_take(character, &later, &playing->after);
@@ -236,12 +289,17 @@ static void begin_in(Playing *playing, const Clip *clip, int64_t into, float fac
         passage_lay_over(character, from, to, seconds, &playing->passage);
 
     playing->clip = clip;
-    playing->is_driven = playing->cut_short = false;
+    playing->is_driven = playing->cut_short = playing->goes_along = false;
     playing->down[0] = playing->down[1] = true;
     playing->picked = playing->time;
     playing->arrived = playing->time + llroundf(playing->passage.seconds * 1e6f);
     playing->began = playing->arrived - into;
     arrive(playing);
+}
+
+static void begin_in(Playing *playing, const Clip *clip, int64_t into, float facing, float seconds)  // from where they are
+{
+    begin_from(playing, clip, into, (Spot){playing->spot.x, playing->spot.z, facing}, seconds);
 }
 
 // Begins it in all of them. The passage takes as long in each as it needs in the one that is worn, so that they are at the same moment of the clip ever after.
@@ -382,7 +440,7 @@ static const Clip *next_of(const Playing *playing)
 static int64_t clip_ends(const Playing *playing)
 {
     const Clip *clip = playing->clip;
-    if (!clip || playing->is_driven || (clip->head->goes_round && !playing->leaves) || !next_of(playing))
+    if (!clip || playing->is_driven || playing->goes_along || (clip->head->goes_round && !playing->leaves) || !next_of(playing))
         return INT64_MAX;
     int64_t first_round = playing->began + clip_length(clip);
     return first_round > playing->time ? first_round : playing->time;
@@ -398,6 +456,7 @@ static void go_on(Playing *playing)
 void playing_wait(Playing *playing, int64_t microseconds)
 {
     int64_t until = playing->time + microseconds;
+    playing->turns_into = nullptr;
     for (;;) {
         int64_t clip = clip_ends(playing), expression = expression_ends(&playing->expression);
         int64_t next = clip < expression ? clip : expression;
@@ -410,6 +469,7 @@ void playing_wait(Playing *playing, int64_t microseconds)
             go_on(playing);
     }
     swing_until(playing, until);
+    go_along(playing);
     float by = (float)microseconds / kUnderWay;
     bool goes = playing->is_driven && driving_goes(&playing->driving, playing->shown);
     playing->under_way = goes ? fminf(playing->under_way + by, 1) : fmaxf(playing->under_way - by, 0);
@@ -565,10 +625,19 @@ void playing_dress(const Playing *worn, Playing *playing)
     playing->driven = driving_moment(&playing->driving, playing->shown);
 }
 
-// As playing_become has it, but if there is a clip she is at the beginning of that.
-static void come(Playing *worn, Playing *playing, const Clip *by)
+// They are driven on in her, from where they are now: by a way out, or else as playing_become has it.
+static bool drive_on(Playing *worn, Playing *playing)
 {
-    float facing = facing_now(worn);
+    const Crossing *out = worn->turns_into;
+    if (!out)
+        return worn->is_driven && driving_go_on(&playing->driving, &worn->driving, worn->drives, playing->drives);
+    float since = (float)(playing->time - playing->swung->step * SWING_STEP) / 1e6f;
+    return driving_come_in(&playing->driving, worn->shown, driving_leads_out(&worn->driving, out)->state.text, out->start, since, out->pressed, playing->drives);
+}
+
+// As playing_become has it, but if there is a clip she is in that, so many microseconds after it began at that spot.
+static void come(Playing *worn, Playing *playing, const Clip *by, Spot spot, int64_t into)
+{
     bool looks = worn->gaze.on && gaze_is_possible(playing->character);
     for (Playing *one = playing; one; one = outfit_after(one, playing)) {
         // How it hung on her as she was seen last goes with her to where she is now.
@@ -577,13 +646,15 @@ static void come(Playing *worn, Playing *playing, const Clip *by)
         swing_let_go(&one->swing, one->clip, &one->seen, one->swung);
         memcpy(one, worn, offsetof(Playing, character));
         one->swung->step = worn->swung->step;
-        one->picked = one->arrived = one->began = one->time;
-        one->held = one->leaves = one->cut_short = false;
+        one->picked = one->arrived = one->time;
+        one->began = one->time - into;
+        one->held = one->leaves = one->cut_short = one->goes_along = false;
         one->down[0] = one->down[1] = true;
         one->entered.count = 0;  // whatever state she is driven in, she came into it just now
-        one->spot.turned = facing;
+        one->spot = spot;
         one->gaze = looks ? worn->gaze : (Gaze){};
-        one->is_driven = !by && worn->is_driven && driving_go_on(&one->driving, &worn->driving, worn->drives, one->drives);
+        one->is_driven = !by && drive_on(worn, one);
+        one->turns_into = nullptr;
         one->clip = one->is_driven ? driving_clip(&one->driving, one->drives) :
                     by             ? alike_clip(playing->character, one->character, by) :
                                      clip_find(one->character, CLIP_STAND, 0);
@@ -595,7 +666,55 @@ static void come(Playing *worn, Playing *playing, const Clip *by)
         show_driven(playing);
 }
 
-void playing_become(Playing *worn, Playing *playing) { come(worn, playing, nullptr); }
+static Spot there_now(Playing *playing) { return (Spot){playing->spot.x, playing->spot.z, facing_now(playing)}; }
+
+void playing_become(Playing *worn, Playing *playing)
+{
+    worn->turns_into = nullptr;  // now it is by what the owner asked for
+    come(worn, playing, nullptr, there_now(worn), 0);
+}
+
+const WayOut *playing_turns_into(const Playing *playing) { return playing->turns_into ? driving_leads_out(&playing->driving, playing->turns_into) : nullptr; }
+
+void playing_open(Playing *playing, uint32_t which)
+{
+    for (Playing *one = playing; one; one = outfit_after(one, playing))
+        one->driving.open |= 1u << which;
+}
+
+bool playing_has_ways_out(const Playing *playing) { return playing->driving.open; }
+
+void playing_turn_into(Playing *worn, Playing *playing)
+{
+    come(worn, playing, nullptr, there_now(worn), 0);
+    worn->turns_into = nullptr;
+}
+
+float playing_blends(const Playing *playing) { return playing->turns_into ? playing->turns_into->blend : playing->is_driven ? playing->shown->blend : 0; }
+
+void playing_go_along(Playing *worn, Playing *playing, const Clip *clip, bool was_there, float blend)
+{
+    Spot spot = playing_began_at(worn);
+    int64_t into = llround(worn->driven.seconds * 1e6), takes = llroundf(blend * 1e6f);
+    if (was_there)
+        for (Playing *one = playing; one; one = outfit_after(one, playing))
+            begin_from(one, alike_clip(playing->character, one->character, clip), into + takes, taken_from(spot, clip, worn->driven.seconds), blend);
+    else
+        come(worn, playing, clip, spot, into);
+    for (Playing *one = playing; one; one = outfit_after(one, playing)) {
+        one->held = one->leaves = false;
+        one->goes_along = true;
+        one->along = spot;
+        go_along(one);
+    }
+}
+
+void playing_stay_beside(const Playing *worn, Playing *playing)
+{
+    Spot spot = playing_began_at(worn);
+    for (Playing *one = playing; one; one = outfit_after(one, playing))
+        one->along = spot;
+}
 
 // The clip by which they change into that one, and hers in it; false if either is missing.
 static bool find_change(const Character *from, const Character *to, const Clip **leaves, const Clip **comes)
@@ -616,7 +735,7 @@ bool playing_change(Playing *worn, Playing *playing)
     if (!find_change(worn->character, playing->character, &leaves, &comes) ||
         (worn->is_driven && worn->drives->asked.goes && driving_can(playing->character)))
         return false;
-    come(worn, playing, comes);
+    come(worn, playing, comes, there_now(worn), 0);
     worn->held = worn->leaves = false;
     begin(worn, leaves, facing_now(worn));
     for (Playing *one = playing; one; one = outfit_after(one, playing))

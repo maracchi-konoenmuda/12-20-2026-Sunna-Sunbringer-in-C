@@ -58,6 +58,11 @@ static Matrix looking(const Eye *eye)
 static Matrix hanging(const Effect *effect, const Matrix *bone, Spot spot)
 {
     Matrix here = effect->as_bone ? *bone : standing(spot);
+    for (int axis = 0; axis < 3 && effect->as_bone == 2; axis++) {
+        float large = sqrtf(here.row[0][axis] * here.row[0][axis] + here.row[1][axis] * here.row[1][axis] + here.row[2][axis] * here.row[2][axis]);
+        for (int i = 0; i < 3 && large > 0; i++)
+            here.row[i][axis] /= large;
+    }
     for (int i = 0; i < 3; i++)
         here.row[i][3] = bone->row[i][3];
     return here;
@@ -123,7 +128,8 @@ static int64_t begins_from(const Beginning *beginning, const Clip *clip, int64_t
 
 static bool is_theirs(const Effects *effects, const Beginning *beginning, uint32_t clip)
 {
-    return beginning->clip == clip && !strcmp(beginning->figure.text, effects->figure.text);
+    return beginning->clip == clip && !strcmp(beginning->figure.text, effects->figure.text) &&
+           (!*beginning->outfit.text || !effects->whose || !strcmp(beginning->outfit.text, effects->whose->outfit));
 }
 
 // Begins all that the clip has from one time on until another.
@@ -141,27 +147,42 @@ static void begin_between(Effects *effects, const Clip *clip, int64_t since, flo
 
 static bool hangs(const Effects *effects, uint32_t beginning) { return effects->hangs[beginning] != NO_BONE && effect_of(effects, beginning)->with_place; }
 
+static bool goes_with_camera(const Effects *effects, const Begun *begun) { return effects->file.beginnings[begun->beginning].on_camera; }
+
 static bool in_its_clip(const Begun *begun, const Doing *doing) { return doing->clip && llabs(doing->since - begun->since) < kRoundedOff; }
 
 // Whether there can be anything of it while they do that. Before they went into its clip there is nothing: what a key asks for counts from a little
-// before it was pressed, and they were seen doing something else then. And what is made for the game's camera, before it or behind them, is there only
-// while that looks; but what hangs on them is so whoever looks. Beyond that clip it goes on in the fight that the game always has follow, and in nothing else.
+// before it was pressed, and they were seen doing something else then. And what is made for a shot is there only in it: what goes with the game's camera for as long
+// as that looks without a break, be it into their next clip; and the rest while they are driven by that clip. But what hangs on them is so whoever looks. Beyond that
+// clip the rest goes on in the fight that the game always has follow, and in nothing else; and where another form came once the shot was over, it ends by itself.
 static bool can_be_there(const Effects *effects, const Begun *begun, const Doing *doing, int64_t time)
 {
+    if (begun->of_shot && goes_with_camera(effects, begun))
+        return begun->since - doing->since < kRoundedOff && doing->since < begun->left_shot && shot_looks(doing);
     if (!doing->clip)
-        return true;
+        return !begun->of_shot || time < begun->left_shot;
     if (begun->since - doing->since >= kRoundedOff)
         return false;
     if (!begun->of_shot)
         return true;
     if (in_its_clip(begun, doing))
         return doing->state || hangs(effects, begun->beginning);
-    return !effects->file.beginnings[begun->beginning].on_camera && time <= begun->left_shot && doing->state && doing->clip->head->fights;
+    return time <= begun->left_shot && doing->state && doing->clip->head->fights;
+}
+
+// Whether the game's camera looked at what they did last, until just before that time.
+static bool shot_looked(const Past *past, int64_t until)
+{
+    Doing was = {.clip = past->clip, .state = past->state};
+    if (was.clip)
+        was.frame = past->from + (float)(until - 1 - past->since) / 1e6f * was.clip->head->rate;
+    return shot_looks(&was);
 }
 
 // They do that from then on: what may not live on in its clip is let go.
 static void let_go(Effects *effects, const Doing *doing, int64_t at)
 {
+    bool looked = shot_looked(&effects->past, at);
     const EffectsFile *file = &effects->file;
     uint32_t name = name_of(file, doing->clip);
     for (uint32_t i = first_begun(&effects->past); i < effects->past.count; i++) {
@@ -172,7 +193,8 @@ static void let_go(Effects *effects, const Doing *doing, int64_t at)
             stays = file->stays[beginning->first_stay + k] == name;
         if (!stays)
             begun->let_go = at > begun->at ? at : begun->at;
-        if (begun->left_shot > at && !can_be_there(effects, begun, doing, at))
+        bool stopped = goes_with_camera(effects, begun) ? !looked : looked && !doing->clip;  // the shot was over by then, or they left in the midst of it
+        if (begun->left_shot > at && (stopped || !can_be_there(effects, begun, doing, at)))
             begun->left_shot = at;
     }
 }
@@ -240,6 +262,7 @@ void effects_note(Effects *effects, const Acts *acts)
     }
     past->character = acts->character;
     past->clip = doing.clip;
+    past->state = doing.state;
     past->noted = now;
 }
 
@@ -422,7 +445,7 @@ static bool bring_to(Effects *effects, const Begun *begun, const Acts *acts, con
     int64_t time = acts->time;
     const EffectsFile *file = &effects->file;
     const Effect *effect = &file->effects[file->beginnings[begun->beginning].effect];
-    bool on_camera = file->beginnings[begun->beginning].on_camera;  // where that was before is not known, and does not matter: only what is seen now is brought there
+    bool on_camera = goes_with_camera(effects, begun);  // where that was before is not known, and does not matter: only what is seen now is brought there
     int64_t last_step = time / EFFECT_STEP * EFFECT_STEP;
     if (shown->steps.effect && shown->number == begun->number && begun->at + shown->steps.time > last_step && shown->steps.time)
         played_free(&shown->steps);  // it is further on than that: from its beginning again
@@ -466,8 +489,7 @@ static int64_t seen_at(const Effects *effects, const Begun *begun, const Acts *a
 // What a shot has behind them: it goes with the camera, and the game takes it away with that clip.
 static bool is_background(const Effects *effects, const Begun *begun)
 {
-    const Beginning *beginning = &effects->file.beginnings[begun->beginning];
-    return begun->of_shot && beginning->on_camera && beginning->stays;
+    return begun->of_shot && goes_with_camera(effects, begun) && effects->file.beginnings[begun->beginning].stays;
 }
 
 // From the middle of the picture on.

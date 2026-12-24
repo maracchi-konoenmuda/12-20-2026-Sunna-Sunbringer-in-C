@@ -1,4 +1,4 @@
-# How Sunna attacks and evades
+# How they attack and evade
 
 **F** attacks and **X** evades; **E**, **Z**, **K** and **8** are her special attack, her two EX special attacks and her counter; **Q** is her ultimate and **M** her chain attack.
 It is driving (`docs/driving.md`) with more clips: the states of her controller in a fight stand in her data file behind
@@ -8,7 +8,7 @@ those of town, with every crossing between them, and `src/driving.c` goes from o
 
 `tools/extract_character/Fighting.cs` has two lists and reads the rest from the controller:
 
-- `movesInFight` and `attacks`: which states there are, and what she does in each. One more attack is its states, one line each.
+- `movesInFight` and `fights`: which states there are, and what she does in each, for Sunna and for each of Sunbringer's forms. One more attack is its states, one line each.
 - `keys`: which trigger of the controller a key of the viewer is, and what else is so while it is asked for (`Press` in `src/character.h`; the keys are in `src/act_keys.c`).
 
 What the controller asks and nothing in the viewer brings about, such as a hit or a comrade, is in `neverSo`: a crossing that needs it is left out.
@@ -27,6 +27,49 @@ In the game one button does all three special attacks, and what she has at the t
 The viewer has neither energy nor enemies, so each has a key of its own. **K** in the first 0.6 s of the first EX special leads straight into the second, as holding the button does in the game.
 If an enemy is close, the game plays another clip in place of the first EX special, in which she leaps back and not forwards. It never comes here, and is in the list of all clips.
 
+## Sunbringer and her forms
+
+One controller has all three in a fight. A number in it says who is there, and each state belongs to one of them (`formsInFights`). So each form's file has the states of that form, and **F** and **X** play the set of the
+form that is there; **F5** chooses it.
+
+| | Normal attacks | Out of an evade or a run | Evades | More |
+|---|---|---|---|---|
+| Sunbringer | four; after the fourth comes the rush attack, and then the second again | the rush attack | forwards, backwards | the dash, its attack, and an evade out of it |
+| Lindverne | four; the fourth ends in a blast by itself | the rush attack | forwards, backwards | |
+| Campus Lead | one, again and again | the same | forwards, backwards | |
+
+**A crossing can lead into another form.** The dash is Sunbringer's alone, but an evade forwards of any form becomes it as frame 17 is passed if the key of the evade is held; so Lindverne's and Campus Lead's lead into
+hers. An evade backwards of Lindverne's that is held becomes a run of Campus Lead's, and one of Campus Lead's becomes Sunbringer's rush attack. Such a crossing names a *way out*: the form and its state (`WayOut` in
+`src/character.h`). The other form is there at once, where the first had got to, in the same outfit.
+
+Held is the key **X** or **Shift**. The right mouse button evades too, but does not count as held.
+
+**Moonlit** has clips of its own for all that Sunbringer does by these keys but the evade out of the dash. For Lindverne and Campus Lead the game has none, so theirs are the default outfit's.
+
+### Their special attacks, counters, ultimates and chain attacks
+
+The keys are Sunna's, and play what the form who is there has. In the game most of these attacks are how one form takes over from another, so **after them another form is there**:
+
+| Key | Sunbringer | Lindverne, and Campus Lead too | Then there is |
+|---|---|---|---|
+| **E** | `P2_SwitchTo_P1`, the change without a blow | `P1_SwitchTo_P2` | the other of the two |
+| **Z** | `Attack_P2_SwitchTo_P1_01`; out of the fourth attack, the counter, the chain attack and the ultimate the stronger one (`_Enhance`), in which Campus Lead helps | `Attack_P1_SwitchTo_P2_01`, and the stronger one as well | the other of the two |
+| **K** | `Attack_P2_SwitchTo_P1_02` | `Attack_P1_SwitchTo_P2_02`, which begins with a shot | the other of the two |
+| **8** | `P2_Attack_Counter_01` | `Attack_Counter_01`; Campus Lead has none | the same |
+| **Q** | `SwitchIn_Attack_Ex_Start`, `SwitchIn_Attack_Ex` | `SwitchIn_Attack_Ex_P2_Start`, `SwitchIn_Attack_Ex_P2` | the same; after Campus Lead, Lindverne |
+| **M** | `SwitchIn_Attack` | `SwitchIn_Attack_P1`; Campus Lead has none | the same |
+
+Held, an evade backwards of Sunbringer's becomes `P2_SwitchTo_P1` as frame 24 is passed. One of Lindverne's becomes Campus Lead's run: the game asks that first, and `P1_SwitchTo_P2` only if Campus Lead is out already.
+
+**Who is seen beside her.** In the game all forms stand in one figure, and a clip moves the bones of two of them. Here each has her part of it in her own file, and the attack names who is there as well, by which clip and
+until when: a *partner* (`Partner` in `src/character.h`). She begins where the other stands as the attack begins, and is played by the same time (`somebody.c`); so she is the same paused, slowed down and looked back at,
+and what her clip begins hangs on her. A face that the owner picks meanwhile is hers too, if she has one of that name, and with **G** both look at the camera. Campus Lead is called in by a setting of the game into a controller of her own (`calledIn` in `Forms.cs`).
+
+**When each of them is seen.** The game's table hides one of them in some frames (`Zones.cs`). In others it has her dissolve through a grid of points, or come so: the table of effects says when that begins and ends, and a table of
+changes of materials has the curve (`Fades.cs`). Both are in one track of each part, `TRACK_SEEN`: how much of it is there.
+
+**Moonlit** has clips of its own for all of these of Sunbringer's, with Lindverne beside her in them. Lindverne has them for her own **Z** and **M**; for her **E**, **K**, **8** and **Q** she plays the default outfit's, and so does Sunbringer beside her in **M** and as **Q** begins.
+
 ## Her ultimate and her chain attack
 
 **Q** begins the ultimate out of whatever else she does, and **M** can begin wherever **Q** can. Both begin as a cut. In the game the ultimate needs her full power, and the chain attack is played only as
@@ -38,8 +81,9 @@ The cat in both is the one in her own model (`docs/the-cat.md`).
 
 ## The game's own camera
 
-The first part of the ultimate, 2.9 s, is a **shot**: it is seen through a camera of the game's, which has a clip of its own. `tools/extract_character/Shots.cs` finds it by its name, which has that of the
-state in it, and writes it into her clip as one more track (`TRACK_CAMERA`): where the camera is, how it is turned, and how much it sees, for each frame. One more shot needs nothing but its state in `attacks`.
+The first part of Sunna's ultimate, 2.9 s, is a **shot**: it is seen through a camera of the game's, which has a clip of its own. `tools/extract_character/Shots.cs` finds it by its name, which has that of the
+state in it, and writes it into her clip as one more track (`TRACK_CAMERA`): where the camera is, how it is turned, and how much it sees, for each frame. One more shot needs nothing but its state in `fights`. Sunbringer's and Lindverne's ultimates have one over both of their parts, and Lindverne's second EX special attack over its first 105 frames: such a clip says for each frame
+whether the game still looks through it, and whether all that is behind them is dark.
 
 - **Where**: it counts from where she stood, and the way she faced, as the state began. The clip takes her further meanwhile; `src/shot.c` takes that off again.
 - **When**: for as long as she is driven by such a clip. It goes by what she is doing alone, so it is the same paused, slowed down, stepped, and looked back at later. Out of the list of all clips the same clip is
@@ -68,6 +112,9 @@ Outside of a fight her weapons are put away, though the clips of town leave them
 Those clips also have them lying metres away from her. So where one clip goes over into another, a weapon that only one of the two shows is in her hand as that one has it, from the
 first to the last, and only its size is mixed (`pose_weapon` in `src/pose.h`). One that both show goes over as she does.
 
+Of Sunbringer's and her forms' weapons the table only says when one is gone, and they are drawn at all other times of a fight: Sunbringer's lance is not there in frames 38 to 100 of her fourth attack, in which an
+effect has its place, and from frame 133 of her counter to frame 45 of its end.
+
 Her phone is drawn in the first part of her ultimate alone. The clips of her EX specials have it at full size, but under the ground.
 
 ## What she is doing
@@ -82,13 +129,23 @@ at which she is, which key it answers, and which one waits. Two attacks of the s
 - Where she attacks: in the game that is up to its code, and to the enemies. Here it is straight ahead, or the way the keys ask for in the first 0.3 s of each attack.
 - In the game each trigger waits by itself, so that an attack and an evade can wait at once. Here only the last key pressed does.
 - After her first EX special attack the game gives only the second for a while. Here **E** and **Z** work then too.
-- The game's usual camera shakes, comes closer, goes back and sees more or less in most attacks, above all in the ultimate, the chain attack and the second EX special attack. Here only the shot of the
-  ultimate is as the game has it. In that the game also changes colours and glow, darkens the edges, blurs what is far off, and has lamps that light her: none of that is built.
+- The game's usual camera shakes, comes closer, goes back and sees more or less in most attacks, above all in the ultimate, the chain attack and the second EX special attack. Here only the shots
+  are as the game has them: those of the ultimates, and the one with which Lindverne's second EX special attack begins. In Sunna's the game also changes colours and glow, darkens the edges, blurs what is far off, and has lamps that light her: none of that is built, nor what it does so in the others (docs/effects.md).
 - Time slows down in the game after an evade at the last moment, and for the first half second of the chain attack. Neither is built.
 - How far above her the owner's camera is after the shot, 10 degrees, is ours. That it is 15 degrees to one side and 1.3 times as far off is concluded from numbers of the game whose names cannot be read.
 - What she earns for more power in the game changes some crossings. Here she has none of it.
 - In a fight the camera goes up with her when she leaps, as soon as her head or her middle is a little higher than as she stands (in the third attack a
   few centimetres), and looks a moment ahead, so that her head stays in the picture. **F2** and **F3** stay close on her. How the game's camera does it is not known.
 - The camera pays no heed to her weapons. Her hammer is as large as she is: where it swings past the camera, it fills the picture for a moment.
+
+- Holding the attack key does nothing. In the game it charges an attack once she has earned points by wounding enemies, and has Lindverne's third attack go over into her fourth.
+- Campus Lead stays until **F5**. In the game she is there for a while only. Her parries need an enemy's blow, and are not there.
+- Sunbringer and Lindverne each have an ultimate. In the game Lindverne's comes first, and Sunbringer's once that has struck an enemy who staggers. Here each form plays her own.
+- The stronger of the first EX special attacks is there out of the states that the game's setting names, and at once. In the game it needs a share of her energy as well.
+- Whoever has dissolved as another form takes over stays away until the attack is over. The game's table lets go of her again some frames later, when her clip moves her no more: there she would hang in the air (`Fades.cs`).
+- The game's controller asks which of Lindverne's evades she attacks out of (`Int_CurEvadeIndex`). Here it is always the first (`Driving.cs`). By that controller the same attack follows either way.
+- Lindverne's counter is mixed of two clips in the game, a short one and a longer one, by a number that its code sets (`Float_CounterBlend`). When it sets which is not known. Here the number stays 0, and she plays the short one alone.
+- Bodies dissolve as the game has it in the attacks that show two forms. In an evade backwards or forwards of Sunbringer's and as she throws her lance it does so for a moment too: that is not built.
+- The space that opens in both ultimates is dark here, with those effects of it that can be drawn. In the second part of Lindverne's the camera looks into it for over two seconds, away from all three of them: in the game it is full of blocks and walls there, and here nearly empty (docs/effects.md). None of them has a picture behind her as Sunna has.
 
 The controller has no sprint in a fight, and no way from the run back to the walk but by stopping. So **Shift** makes no difference there, and **Ctrl** only as she sets off.

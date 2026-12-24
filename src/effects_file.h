@@ -20,7 +20,7 @@
 
 #include "character.h"
 
-enum { EFFECTS_VERSION = 5 };
+enum { EFFECTS_VERSION = 6 };
 enum { MOST_BUFFERS = 8, MOST_TEXTURES_USED = 16, MOST_STREAMS = 16, MOST_MESHES_USED = 4 };  // of one program; of one source
 enum { MOST_AFTER_IMAGES = 10 };
 
@@ -328,12 +328,13 @@ typedef struct Effect {
     float comes, goes;  // seconds: to be there, and to be gone once it is let go
     Curve coming, going;  // how much of it shows meanwhile; without keys evenly
     uint32_t with_place, with_turn;  // 1: it goes with who began it
-    uint32_t as_bone;    // 1: where it hangs on a bone it is turned as that is, and as large; 0: it stays upright, turned as they face
+    uint32_t as_bone;    // 1: where it hangs on a bone it is turned as that is, and as large; 2: only turned so; 0: it stays upright, turned as they face
     uint32_t first_node, nodes, first_move, moves, first_source, sources;
 } Effect;
 
 typedef struct Beginning {
     Name figure;    // whose clip it is
+    Name outfit;    // in which alone it begins; empty for any
     Name bone;      // of theirs, on which it hangs; empty: it is where they stand
     uint32_t clip;  // which name
     float seconds;  // of the clip

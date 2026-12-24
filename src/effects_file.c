@@ -11,7 +11,7 @@ static_assert(sizeof(EffectsHead) == 72 && sizeof(CurveKey) == 28 && sizeof(Colo
               sizeof(Changing) == 28 && sizeof(Tint) == 76);
 static_assert(sizeof(TextureEdges) == 12 && sizeof(EffectCorner) == 72 && sizeof(EffectMeshHead) == 84 && sizeof(BufferHead) == 12 && sizeof(Moving) == 12 &&
               sizeof(TextureUse) == 12 && sizeof(PassHead) == 64 && sizeof(EffectMaterial) == 76);
-static_assert(sizeof(NodeMove) == 20 && sizeof(Burst) == 44 && sizeof(Effect) == 128 && sizeof(Beginning) == 176 && sizeof(AfterImages) == 96 && sizeof(LeftOut) == 192);
+static_assert(sizeof(NodeMove) == 20 && sizeof(Burst) == 44 && sizeof(Effect) == 128 && sizeof(Beginning) == 240 && sizeof(AfterImages) == 96 && sizeof(LeftOut) == 192);
 static_assert(sizeof(Source) == 376 + SOURCE_NUMBERS * sizeof(Changing) + SOURCE_TINTS * sizeof(Tint));
 
 enum { MOST_OF_A_KIND = 1 << 20, LARGEST_BUFFER = 65536, LARGEST_PROGRAM = 1 << 20 };
@@ -228,7 +228,7 @@ static bool can_go_with_a_camera(const EffectsFile *effects, const Beginning *be
 static bool check_beginning(const EffectsFile *effects, const Beginning *beginning)
 {
     const EffectsHead *head = effects->head;
-    if (!good_name(&beginning->figure) || !good_words(beginning->bone.text, NAME_SIZE) || beginning->clip >= head->clips || !(beginning->seconds >= 0 && beginning->seconds <= kFurthest) ||
+    if (!good_name(&beginning->figure) || !good_words(beginning->outfit.text, NAME_SIZE) || !good_words(beginning->bone.text, NAME_SIZE) || beginning->clip >= head->clips || !(beginning->seconds >= 0 && beginning->seconds <= kFurthest) ||
         beginning->effect >= head->effects || !within(&beginning->from_there.x, 6, kFurthest) ||
         !among(beginning->first_stay, beginning->stays, head->stays) || (beginning->on_camera && !can_go_with_a_camera(effects, beginning)))
         return false;

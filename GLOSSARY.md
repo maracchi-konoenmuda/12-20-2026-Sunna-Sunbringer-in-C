@@ -130,6 +130,14 @@ Where one clip can be left for another while a character is driven, as the game'
 which pose of the other, and for how long the two are mixed.
 _Avoid_: Transition, meeting
 
+**Way out**:
+A crossing's aim in another form: the form and the state she is in at once, as an evade that is held becomes Sunbringer's dash.
+_Avoid_: Switch, hand-over
+
+**Partner**:
+Another of Sunbringer's forms who is seen beside the one that is there, in an attack that the game shows with both: by a clip of her own, and only for as long as the attack has her there.
+_Avoid_: Helper, assist, ally
+
 **State**:
 What the game's controller calls a clip together with where it can be left for what. A driven character is always in one.
 _Avoid_: Node, mode
@@ -145,7 +153,11 @@ _Avoid_: Combo, hit, skill
 
 **Evade**:
 A leap out of the way, by a key: forwards, or backwards.
-_Avoid_: Dodge, dash
+_Avoid_: Dodge
+
+**Dash**:
+What Sunbringer alone goes on with out of an evade forwards whose key is held: faster than a sprint, for as long as she is driven.
+_Avoid_: Sprint, evade
 
 **Marks**:
 Dots, stars and hearts that lie still on the ground while a character is driven, so that they are seen to get somewhere.

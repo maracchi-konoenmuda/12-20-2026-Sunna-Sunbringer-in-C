@@ -14,7 +14,7 @@ static partial class ExtractCharacter
     sealed class NotTaken : Exception { public NotTaken(string why) : base(why) { } }
 
     // The passes that are drawn, and what becomes of them (PassKind).
-    static readonly Dictionary<string, int> passes = new() { ["TransparentFullRes"] = 0, ["ForwardLit"] = 0, ["Distortion"] = 1 };
+    static readonly Dictionary<string, int> passes = new() { ["TransparentFullRes"] = 0, ["ForwardLit"] = 0, ["Forward"] = 0, ["Distortion"] = 1 };
 
     // The game can draw a material at the full size of the picture, or at half of it. The two do the same, but only the second fades what is
     // near the camera. So it is taken for each material that asks for that, and is drawn at the full size here.
@@ -88,9 +88,10 @@ static partial class ExtractCharacter
         // At half the size the edges of the largest writing are a little softer in a picture of 3840 x 2160, if one looks for it.
         const int LongestSide = 2048;
 
-        const string Square = "Square";  // the one that Unity has built in: it is not in the game's files
+        const string Square = "Square", Cube = "Cube";  // those that Unity has built in: they are not in the game's files
         public int MeshOf(Mesh mesh) => PlaceOf(meshes, mesh);
         public int MeshOfSquare => PlaceOf(meshes, Square);
+        public int MeshOfCube => PlaceOf(meshes, Cube);
 
         // ---- A material ----
 
@@ -115,7 +116,7 @@ static partial class ExtractCharacter
             int Answers(SerializedPass p) { Best(p.progFragment, shader, asked, out _, out int fits); return fits; }
             if (drawn.Count == 0)
                 throw new NotTaken(its.Any(p => p.m_State.m_Name.Contains("Decal")) ? "is a crack in the floor. The game's program for it needs all of the game's lit scene."
-                    : $"is drawn by a program for which there is no place here ({shader.Name}).");
+                    : $"is drawn by a program for which there is no place here ({shader.Name.Split('/')[^1]}).");
             if (asked.Contains("_VFX_VOLUMETRIC_SHADOW")) leaveOut("Shadows on smoke", "Some smoke is darker or thinner in the shadow. How much, the game's scenes set, which is not known. Here it is as in the light.");
 
             var values = ValuesOf(m, shader);
@@ -125,7 +126,7 @@ static partial class ExtractCharacter
             foreach (var p in drawn) WritePass(w, m, shader, p, asked, values);
             pass.Write(bytes.ToArray());  // only if all went well
             passCount += drawn.Count;
-            WriteName(material, m.m_Name[..Math.Min(m.m_Name.Length, NameSize - 1)]);
+            WriteName(material, m.m_Name, cut: true);
             material.Write(held.Whole("queue") > 0 ? held.Whole("queue") : 3000);
             material.Write(first);
             material.Write(drawn.Count);
@@ -265,6 +266,7 @@ static partial class ExtractCharacter
             if (name == "_MainLightShadowmapTexture") return -2;
             if (name.Contains("SceneColor") || name.Contains("OpaqueTexture") || name == "_GrabTexture") throw new NotTaken("shows what is behind it by itself, which is not known here.");
             var slot = m.m_SavedProperties.m_TexEnvs.FirstOrDefault(x => x.Key == name).Value;
+            if (slot != null && slot.m_Texture.m_PathID != 0 && name.Contains("Cube")) throw new NotTaken("mirrors a picture of all that is around it, for which there is no place here.");
             if (slot != null && slot.m_Texture.m_PathID != 0)
                 return PlaceOf(textures, bundles.Follow<AnimeStudio.Texture>(m, slot.m_Texture.Cast<AnimeStudio.Texture>()) as Texture2D ?? throw Wrong($"{m.m_Name}: its texture {name} is missing"));
             var plain = shader.m_ParsedForm.m_PropInfo.m_Props.FirstOrDefault(p => p.m_Name == name)?.m_DefTexture.m_DefaultName ?? "";
@@ -293,6 +295,7 @@ static partial class ExtractCharacter
             }
             foreach (var mesh in meshes)
                 if (mesh is Mesh m) WriteMesh(w, m);
+                else if ((string)mesh == Cube) WriteCube(w);
                 else WriteSquare(w);
             foreach (var program in programs)
             {
@@ -326,6 +329,29 @@ static partial class ExtractCharacter
             foreach (int i in new[] { 0, 3, 1, 3, 0, 2 }) w.Write(i);
         }
 
+        // 1 by 1 by 1, each of its sides with the whole picture.
+        static void WriteCube(BinaryWriter w)
+        {
+            WriteName(w, Cube);
+            w.Write(24);
+            w.Write(36);
+            WriteNumbers(w, 1, 1, 1);
+            var sides = new[] { (new[] { 0f, 0, 1 }, new[] { -1f, 0, 0 }), (new[] { 0f, 0, -1 }, new[] { 1f, 0, 0 }), (new[] { 1f, 0, 0 }, new[] { 0f, 0, 1 }),
+                (new[] { -1f, 0, 0 }, new[] { 0f, 0, -1 }), (new[] { 0f, 1, 0 }, new[] { 1f, 0, 0 }), (new[] { 0f, -1, 0 }, new[] { 1f, 0, 0 }) };
+            foreach (var (out_, right) in sides)
+            {
+                var up = new[] { right[1] * out_[2] - right[2] * out_[1], right[2] * out_[0] - right[0] * out_[2], right[0] * out_[1] - right[1] * out_[0] };
+                foreach (var (u, v) in new[] { (0f, 0f), (1f, 0f), (0f, 1f), (1f, 1f) })
+                {
+                    WriteNumbers(w, Enumerable.Range(0, 3).Select(i => out_[i] / 2 - right[i] * (u - .5f) - up[i] * (v - .5f)).ToArray());
+                    WriteNumbers(w, out_);
+                    WriteNumbers(w, right);
+                    WriteNumbers(w, -1, 1, 1, 1, 1, u, v, u, v);
+                }
+            }
+            for (int side = 0; side < 6; side++) foreach (int i in new[] { 0, 3, 1, 3, 0, 2 }) w.Write(side * 4 + i);
+        }
+
         static void WriteMesh(BinaryWriter w, Mesh m)
         {
             int count = m.m_VertexCount;
@@ -334,7 +360,7 @@ static partial class ExtractCharacter
                 int stride = from == null ? 0 : from.Length / count;
                 for (int k = 0; k < many; k++) w.Write(k < stride ? from[i * stride + k] : missing);
             }
-            WriteName(w, m.m_Name);
+            WriteName(w, m.m_Name, cut: true);
             w.Write(count);
             w.Write(m.m_Indices.Count);
             for (int axis = 0; axis < 3; axis++)

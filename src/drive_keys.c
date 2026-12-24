@@ -29,11 +29,15 @@ void drive_keys_touch(DriveKeys *keys, Key key, float looks)
     keys->looks = looks;
 }
 
+void drive_keys_evade(DriveKeys *keys, Key key) { keys->evades = key; }
+
 bool drive_keys_release(DriveKeys *keys, Key key)
 {
     uint32_t bit = bit_of(key);
+    bool evaded = key && key == keys->evades;
+    keys->evades = evaded ? KEY_NONE : keys->evades;
     keys->down &= ~bit;
-    return bit;
+    return bit || evaded;
 }
 
 bool drive_keys_hold(const DriveKeys *keys, Key key)
@@ -45,10 +49,11 @@ Asked drive_keys_ask(const DriveKeys *keys)
 {
     int ahead = drive_keys_hold(keys, 'W') - drive_keys_hold(keys, 'S');
     int right = drive_keys_hold(keys, 'D') - drive_keys_hold(keys, 'A');
-    bool sprints = keys->down & bit_of(KEY_SHIFT), walks = keys->down & bit_of(KEY_CONTROL);
+    bool sprints = keys->evades || keys->down & bit_of(KEY_SHIFT), walks = keys->down & bit_of(KEY_CONTROL);
     return (Asked){
         .goes = ahead || right,
         .way = keys->looks + atan2f((float)right, (float)ahead),
         .pace = sprints ? PACE_SPRINT : walks ? PACE_WALK : PACE_RUN,
+        .holds = sprints,
     };
 }

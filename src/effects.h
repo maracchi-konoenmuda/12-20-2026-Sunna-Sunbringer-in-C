@@ -33,14 +33,15 @@ typedef struct Begun {
     int64_t left;        // since then it stays behind, where it was at the last step
     int64_t since;       // when they went into the clip that has it (Doing)
     bool of_shot;        // that clip has the game's camera,
-    int64_t left_shot;   // and since then they do something that the game never has after it
+    int64_t left_shot;   // and since then they do something that the game never has after it; or for what goes with that camera, something it has not looked at all along
     Matrix from;         // where they were, as far as it goes by that
 } Begun;
 
 typedef struct Past {
     int64_t noted;       // up to that time all is known; -1 for none yet
     const Character *character;  // what they did then: their outfit,
-    const Clip *clip;            // the clip,
+    const Clip *clip;            // the clip, and the state if they were driven,
+    const char *state;
     int64_t since;               // since when, and from which frame of it on
     float from;
     uint32_t came;

@@ -35,6 +35,8 @@ typedef struct Playing {
     int64_t began;    // their clip did: as they arrived, or before if they were led into the midst of it
     bool held;        // a gesture that is to go on until it is let go
     bool leaves;      // what goes round is left for what follows it once its first round is over
+    bool goes_along;  // with another form who is driven (playing_go_along): then what comes after their clip is hers to say
+    Spot along;       // and their clip takes them over the stage from there
     Spot spot;        // where they stand, and which way they face
     Gaze gaze;          // whether they look at the camera,
     Gazed gazed;        // and what that made of them when they were taken last
@@ -42,6 +44,7 @@ typedef struct Playing {
     bool down[2];          // whether it has their left and right foot down and leaves them there;
     Entered entered;       // that is this one of them;
     bool cut_short;        // whether how they were is mixed into it, held, as one crossing came before the mixing of another was over;
+    const Crossing *turns_into;  // by this one of their crossings they are to leave now, out into another form: null if they are not. Until that is done they stay just before it;
     float under_way;       // from 0 to 1: it grows while that takes them along the ground, and shrinks again
 
     // What each outfit has of its own.
@@ -104,6 +107,9 @@ void playing_wear(Playing *playing, const Clip *expression);  // null for the fa
 // Whether they are to look there, the camera, from now on. Off until they are asked, and whenever they cannot.
 void playing_look(Playing *playing, bool on, Vector at);
 
+// Where they stood, and which way they faced, as the clip they are driven by began: that has taken them on since, and turned them.
+Spot playing_began_at(const Playing *playing);
+
 Moment playing_moment(const Playing *playing);  // during the passage to a clip it is at its beginning
 void playing_take(Playing *playing, Pose *pose);  // how they are now
 
@@ -113,6 +119,21 @@ void playing_dress(const Playing *worn, Playing *playing);
 // They change into another form in one of her outfits, who shares no clip with them and did nothing meanwhile. She stands where they are and faces as they do; or, if they are driven,
 // she is where they are and as fast. She has the same expression, if there is one of that name for her, and looks at the camera if they do.
 void playing_become(Playing *worn, Playing *playing);
+
+// Which way out they are to go now; null for none. Whoever is to have them do it has opened that way (playing_open), and asks as often as playing_stays_for says. Then she is there in
+// that state, in all of her outfits, where they are, and is asked what they were.
+const WayOut *playing_turns_into(const Playing *playing);
+void playing_open(Playing *playing, uint32_t which);
+bool playing_has_ways_out(const Playing *playing);  // any that are open
+void playing_turn_into(Playing *worn, Playing *playing);
+
+// Over how many seconds they went over into the clip they are driven by, or are to by the way out that they are to go now.
+float playing_blends(const Playing *playing);
+
+// She does what they do in a fight, by that clip of hers: it is as far as theirs, and began where they stood. Whoever was there until now goes over into it within so many seconds;
+// or else she is there at once. Her time passes as theirs does (playing_wait), and after each while of it she is to be told where they are by now.
+void playing_go_along(Playing *worn, Playing *playing, const Clip *clip, bool was_there, float blend);
+void playing_stay_beside(const Playing *worn, Playing *playing);
 
 // The same by the clip in which they leave and she comes, both on the spot where they are. They pass into it from what they do, and she is as at its beginning until then. From then on both
 // are at the same moment of it as long as the same time passes for both. False, and nothing is changed, if there is none for the two, or they are driven and to go on.

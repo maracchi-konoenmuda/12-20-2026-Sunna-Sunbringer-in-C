@@ -27,7 +27,7 @@ static partial class ExtractCharacter
 
     // One that cannot be taken is left out, if there is no file of it yet. If there is, it would no longer go with the default outfit's:
     // then no file is changed.
-    static List<Outfit> OutfitsOf(Figure defaults, List<Clip> clips, Dictionary<string, List<Zone>> zones, string wanted, string called, uint checksum, string path, Bundles bundles,
+    static List<Outfit> OutfitsOf(Figure defaults, List<Clip> clips, Dictionary<string, List<Zone>> zones, Dictionary<string, List<Fade>> fades, string wanted, string called, uint checksum, string path, Bundles bundles,
         Dictionary<(string Kind, string Name), List<string>> index, List<int> armed)  // in which clips a form has what she has in the menus alone; null for no form
     {
         var all = new List<Outfit>();
@@ -38,10 +38,14 @@ static partial class ExtractCharacter
             try
             {
                 var figure = ReadFigure(defaults.Name + name, defaults.Name, bundles, index);
+                figure.Of = defaults.Of;
+                figure.Fighter = defaults.Fighter;
+                figure.Outfit = name;
+                if (armed != null) figure.InFight = defaults.InFight;
                 foreach (var part in figure.Parts) part.IsCat = defaults.Parts.Any(p => p.IsCat && p.Name == part.Name);
                 var own = WornIn(clips, figure, defaults, name, bundles, index);
-                SayWhatIsDrawn(figure, own, zones);
-                if (armed != null) ShowInMenusAlone(figure, own, armed);
+                SayWhatIsDrawn(figure, own, zones, fades);
+                if (armed != null) ShowAtTimes(figure, own, armed, fights.ContainsKey(wanted));
                 all.Add(OutfitOf(words, figure, defaults, clips, own, wanted, called, checksum, bundles));
             }
             catch (InvalidDataException e) when (!File.Exists(OutfitPath(path, words)))
@@ -100,6 +104,9 @@ static partial class ExtractCharacter
         bool Shared(Track t) => t.Moves == 3 ? shapes.Contains((figure.Parts[figure.Shapes[t.Target].Part].Name, figure.Shapes[t.Target].Name)) : t.Moves > 3 || paths[t.Target];
 
         var ownClips = OwnClips(defaults, outfit, bundles, index);
+        // What she wears in the attacks of another form goes by that one's clips for this outfit, as far as they move anything of hers.
+        var withOthers = clips.Where(c => attacksOfBoth.IsMatch(RestOf($"_Ani_{c.Rest.Split(": ")[^1]}")) && c.Rest.Contains(": ") && c.Frames > 0).Select(c => (Clip: c, Name: c.Name.Replace("_Ani_", $"_{outfit}_Ani_")))
+            .Where(x => index.ContainsKey(("AnimationClip", x.Name))).ToDictionary(x => x.Clip.Rest, x => index[("AnimationClip", x.Name)].SelectMany(bundles.Read).SelectMany(f => f.Objects).OfType<AnimationClip>().Where(c => c.m_Name == x.Name).ToList());
         var laidOver = new HashSet<string>();
         var instead = new HashSet<string>();
         var alone = new HashSet<string>();      // of those, such as the default outfit has none of
@@ -147,8 +154,10 @@ static partial class ExtractCharacter
         // What the outfit has of its own for a clip; null for nothing. If there are two versions of the clip, it goes with the one that is as long.
         Clip OwnOf(Clip clip)
         {
-            if (!ownClips.TryGetValue(clip.Rest, out var many)) return null;
-            var all = many.Select(c => Read(c, figure)).ToList();
+            bool ofOther = withOthers.TryGetValue(clip.Rest, out var many);
+            if (!ofOther && !ownClips.TryGetValue(clip.Rest, out many)) return null;
+            var all = many.Select(c => Read(c, figure)).Where(c => !ofOther || c.Tracks.Any(t => t.Moves < 4)).ToList();
+            if (all.Count == 0) return null;
             return all.FirstOrDefault(own => AsLong(own, clip)) ?? (clips.Any(c => c.Rest == clip.Rest && c.Frames > 0 && all.Any(own => AsLong(own, c))) ? null : all[0]);
         }
     }

@@ -15,7 +15,7 @@
 //     Felt
 //     cloths: ClothHead, ClothPoint..., ClothBody..., ClothSpring..., ClothSway...
 //     GazeSettings
-//     DrivingHead, driven clips: DrivenHead and its marks, Crossing...
+//     DrivingHead, driven clips: DrivenHead and its marks, Crossing..., WayOut..., Partner...
 // The character's own file, whose name ends in .character, has the default outfit. Each other one has a file beside it that ends in .outfit
 // (NAME.OUTFIT.outfit) and is of use only together with that: a clip which is in both holds only the tracks that are not in the
 // default outfit's. Whoever loads it has the whole of it again, as if all lay in one file. Such a clip may be of another length than the default outfit's, if that
@@ -29,8 +29,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 20, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
-enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256 };
+enum { CHARACTER_VERSION = 23, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256, MOST_WAYS_OUT = 32, MOST_PARTNERS = 256 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
 // How a texture's bytes are to be read, by the numbers Direct3D has for it (DXGI_FORMAT). What is AS_SEEN is sRGB, not light.
@@ -245,9 +245,10 @@ typedef enum TrackMoves {
     TRACK_WAY = 4,       // where the figure as a whole has gone to on the stage: 3. This and the turn are in the bones as well
     TRACK_TURN = 5,      // how it has turned as a whole: 4
     TRACK_BLINK = 6,     // how far the eyes are shut by a blink, from 0 to 1: 1
-    TRACK_SEEN = 7,      // whether a part is seen, from each frame until the next: 1, which is 1 or 0. Without one it is, if it is ever seen in such a clip
-    TRACK_CAMERA = 8,    // the game's own camera (shot.h): 8. Where it is as seen from where they stood as the clip began, 3; how it is turned, its z ahead, 4; and
-                         // the angle that it sees from the lower to the upper edge, in radians
+    TRACK_SEEN = 7,      // how much of a part is seen, from each frame until the next: 1, from 0 to 1. Without one all of it is, if it is ever seen in such a clip
+    TRACK_CAMERA = 8,    // the game's own camera (shot.h): 9. Where it is as seen from where they stood as the clip began, 3; how it is turned, its z ahead, 4; and
+                         // the angle that it sees from the lower to the upper edge, in radians, or 0 once the game no longer looks through it; and 1 while
+                         // all that is behind them is dark, or 0. Those two are so from each frame until the next
 } TrackMoves;
 
 typedef struct TrackHead {
@@ -358,6 +359,8 @@ typedef enum Pace {
 // metres, times seconds.
 typedef struct DrivingHead {
     uint32_t clips, crossings;  // how many; without any clip they cannot be driven
+    uint32_t ways_out;          // and into how many states of other forms some of these lead
+    uint32_t partners;          // and how often another form is seen beside them in one of these
     uint32_t legs[2][4];        // the bones of the left and the right: thigh, calf, foot, ball of the foot, each on the one before
     float quickly[1 + PACES];   // how quickly they come round while they stand or set off, and at each pace: the share of the way to a second,
     float at_most[1 + PACES];   // and no faster than this
@@ -413,6 +416,7 @@ typedef enum Wish {
     WISH_TURN_BACK = 16,
     WISH_TURN_LEFT = 32,
     WISH_TURN_RIGHT = 64,
+    WISH_STAND_HOLDING = 128,  // to stand, but the key for evading is kept down: in a fight alone
 } Wish;
 
 // What can be asked of them by a key that is pressed once. What each says to the game's controller is in tools/extract_character/Fighting.cs.
@@ -437,11 +441,24 @@ typedef struct Crossing {
     uint32_t played;       // once so many poses of it have been played since they went into it,
     uint32_t when;         // for which wishes,
     uint32_t pressed;      // and only once this was pressed: one of Press, or 0 for nothing
-    uint32_t to;
+    uint32_t to;           // another; or, counted on after the last of the clips, a way out
     uint32_t exits;        // 1: only just as that pose, the first, is passed
     float start, by;       // they go into the other so many seconds in, and so many more for each second they were into this one
     float blend;           // seconds over which the one is mixed into the other
 } Crossing;
+
+// Into another of their forms, who shares neither bones nor clips with them: she is there at once, in that state, and they are gone.
+typedef struct WayOut {
+    Name form, state;
+} WayOut;
+
+// Another of their forms is seen beside them while they are in that state of a fight, by a clip of hers that begins as theirs does, and from where they stood then, facing as they did.
+typedef struct Partner {
+    uint32_t driven;  // in which of the driven clips
+    Name form;
+    Words clip;
+    float until;      // so many seconds of theirs are over
+} Partner;
 
 // A character in one of their outfits.
 typedef struct Character {
@@ -463,6 +480,8 @@ typedef struct Character {
     const DrivingHead *driving;
     Driven *driven;
     const Crossing *crossings;
+    const WayOut *ways_out;
+    const Partner *partners;
     bool *put_away;    // of each bone, whether a clip of a fight puts away by it what is seen in one alone
     bool *of_cat;      // and whether only the cat in their own model hangs on it,
     bool *of_weapons;  // or only what is seen in a fight alone

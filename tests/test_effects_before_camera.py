@@ -3,9 +3,11 @@
 import math
 import unittest
 
-from made_up import bone, camera
+from made_up import CAMERA, bone, camera, track
 from made_up_effects import AS_MESH, TO_STAGE, WITH_NODE, Effects
-from test_effects import RED, Seen, is_green, is_red
+from test_effects import RED, Seen, is_green, is_red, sheet
+from test_fighting import BEGIN, SMASH, fighter
+from test_forms import changing, night
 from test_shot import SEEN_FROM, in_a_shot
 
 BESIDE = (0.2, 0.3, 2)  # to the right of the middle of the picture, above it, and ahead
@@ -82,12 +84,15 @@ class BeforeCamera(Seen):
             self.assertIn("beginning 0", report["card"])
 
 
+HAND = bone("hand", 0, (0.5, 1, 0))
+
+
 class OfAShot(Seen):
     """What the clip with the game's camera has, all of it for long: a red box before that camera, light on her hand, and light behind her."""
 
-    def film(self, script):
+    def film(self, script, stays=(), character=None, **more):
         """Each report of the script, and each picture: whether anything red is in it."""
-        effects = before_camera("begin", begins={"seconds": 0})
+        effects = before_camera("begin", begins={"seconds": 0, "stays": stays})
         source = effects.source(effects.material(nearer=0), tints={"colour": (0, 0, 4, 1)}, size=0.2, lasts=9)
         effects.begin(effects.effect("on her", source, seconds=9, goes=2, with_place=1), "begin", 0, on_bone="hand")
         effects.begin(effects.effect("behind her", source, seconds=9), "begin", 0, stays=("begin",), from_there=(0, 1, -2))
@@ -96,7 +101,7 @@ class OfAShot(Seen):
             if line == "look":
                 line, count = f"report {count}.txt\npicture {count}.png", count + 1
             lines.append(line)
-        self.do("resize 320 240\n" + "\n".join(lines) + "\n", character=in_a_shot(SEEN_FROM, bones=[bone("hand", 0, (0.5, 1, 0))]), effects=effects.file())
+        self.do("resize 320 240\n" + "\n".join(lines) + "\n", character=character or in_a_shot(SEEN_FROM, bones=[HAND]), effects=effects.file(), **more)
         return [(self.report(f"{i}.txt"), {one["called"] for one in self.effects_of(self.report(f"{i}.txt")).values() if one["shows"]}, self.picture(f"{i}.png").box_of(is_red) is not None)
                 for i in range(count)]
 
@@ -115,6 +120,38 @@ class OfAShot(Seen):
         self.assertEqual([(report["clip"], *seen) for report, *seen in next_one], [("smash", {"on her"}, False)] * 2)
         self.assertEqual(over[1:], (set(), False))
 
+    def test_it_goes_on_for_as_long_as_the_game_looks_also_into_the_next_clip_and_no_longer(self):
+        """A shot of two clips that is over in the midst of the second: whatever the effect says of the clips it stays in, it goes when that camera does. The next shot has one of its own."""
+        looks = [camera((2, 1, 1), yaw=-117, view=20 if frame < 5 else 0) for frame in range(10)]
+        both = fighter(own={BEGIN: [track(CAMERA, 0, *SEEN_FROM)], SMASH: [track(CAMERA, 0, *looks)]}, bones=[HAND])
+        for stays in ((), ("begin", "smash")):
+            with self.subTest(stays=stays):
+                film = self.film("press Q\nwait 0.85\nlook\nwait 0.1\nlook\nwait 0.3\nlook\nwait 0.25\nlook\nwait 0.2\nlook\nwait 0.5\npress Q\nwait 0.2\nlook\n", stays, both)
+                self.assertEqual([(report["clip"], report["seen through"], red) for report, _, red in film],
+                                 [("begin", "the game's camera", True), ("smash", "the game's camera", True), ("smash", "the game's camera", True), ("smash", "the owner's camera", False),
+                                  ("smash", "the owner's camera", False), ("begin", "the game's camera", True)])
+                self.assertEqual([sum(one["called"] == "before" for one in self.effects_of(report).values()) for report, *_ in film], [1, 1, 1, 0, 0, 1])
+
+    def test_as_another_form_comes_nothing_of_it_is_before_the_owner_s_camera(self):
+        """Also if she is there at once, without a clip for it; and looked back at it is there again."""
+        for by_clip in (True, False):
+            with self.subTest(by_clip=by_clip):
+                one = in_a_shot(SEEN_FROM, bones=[HAND], clips=changing("Night", True) if by_clip else ())
+                film = self.film("press Q\n" + "wait 0.05\n" * 8 + "look\npress F5\nlook\n" + "wait 0.05\nlook\n" * 3 + "press Space\n" + "press Comma\n" * 4 + "look\n",
+                                 character=one, forms={"Night": night(by_clip)[0]})
+                self.assertEqual([(report["character"], report["seen through"], red) for report, _, red in film],
+                                 [("Somebody", "the game's camera", True), *[("Night", "the owner's camera", False)] * 4, ("Somebody", "the game's camera", True)])
+
+    def test_what_began_about_her_goes_with_the_shot_as_another_form_comes_and_stays_once_the_shot_was_over(self):
+        """She leaves in the midst of it, and then after the game's camera left off in the same clip."""
+        effects = Effects()
+        effects.begin(effects.effect("about her", sheet(effects, (0, 2.2, 0)), seconds=9), "begin", 0)
+        looks = [camera((0, 1, 5), yaw=180, view=40 if frame < 5 else 0) for frame in range(10)]
+        for wait, there in ((0.3, False), (0.7, True)):
+            with self.subTest(wait=wait):
+                self.do(f"resize 320 240\npress Q\nwait {wait}\npicture before.png\npress F5\nwait 0.02\npicture after.png\n", character=in_a_shot(looks), forms={"Night": night()[0]}, effects=effects.file())
+                self.assertEqual([self.picture(f"{name}.png").box_of(is_red) is not None for name in ("before", "after")], [True, there])
+
     def test_out_of_the_list_there_is_only_what_hangs_on_her(self):
         """Nobody looks through that camera then."""
         for report, *seen in self.film("press L\ntype begin\npress Enter\npress L\npress H\nwait 0.4\nlook\nwait 0.2\nlook\n"):
@@ -128,8 +165,8 @@ class OfAShot(Seen):
         for size, larger in (("320 180", 1), ("420 180", 1), ("640 180", 640 / 420), ("960 180", 960 / 420)):
             with self.subTest(size=size):
                 effects = before_camera("begin", begins={"seconds": 0, "from_there": (0, 0.2, 1)})
-                sheet = effects.source(effects.material(nearer=0), meshes=(effects.box((-half, -0.1, 0), (half, 0.1, 0.01)),), drawn=AS_MESH, faces=WITH_NODE, size=1, tints={"colour": (0, 1, 0, 1)}, lasts=9)
-                effects.begin(effects.effect("far", sheet, seconds=9, with_place=1, with_turn=1), "begin", 0, stays=("begin",), on_camera=1, from_there=(0, 0, 4))
+                far = effects.source(effects.material(nearer=0), meshes=(effects.box((-half, -0.1, 0), (half, 0.1, 0.01)),), drawn=AS_MESH, faces=WITH_NODE, size=1, tints={"colour": (0, 1, 0, 1)}, lasts=9)
+                effects.begin(effects.effect("far", far, seconds=9, with_place=1, with_turn=1), "begin", 0, stays=("begin",), on_camera=1, from_there=(0, 0, 4))
                 _, picture = self.after("press Q\nwait 0.8\n", effects, size, character=in_a_shot((view,)))
                 left, top, right, bottom = picture.box_of(is_green)
                 self.assertEqual((left, right), (0, picture.width))

@@ -69,7 +69,7 @@ static void add_controls(Viewer *viewer)
         controls_add(controls, "Fight", "End fight", '9', DO_END_FIGHT, nullptr);
     if (cat_can_come(&viewer->them.cat))
         controls_add(controls, "Fight", "Cat", 'C', DO_CAT, nullptr);
-    if (effects_can_be_seen(&viewer->them.effects))
+    if (effects_can_be_seen(somebody_effects(&viewer->them)))
         controls_add(controls, "Fight", "Effects", 'N', DO_EFFECTS, nullptr);
     controls_add(controls, "Camera", "Whole body", KEY_F1, DO_SEE_WHOLE, nullptr);
     controls_add(controls, "Camera", "Upper body", KEY_F2, DO_SEE_UPPER, nullptr);
@@ -150,7 +150,7 @@ static bool is_on(const Viewer *viewer, const Control *control)
     case DO_CAT:
         return !viewer->them.cat.hidden;
     case DO_EFFECTS:
-        return !viewer->them.effects.off;
+        return !viewer->them.effects_off;
     case DO_LOOK_ROUND:
         return viewer->takes_mouse;
     }
@@ -304,6 +304,15 @@ static void have_list_know_outfits(Viewer *viewer)
             clip_list_knows_outfit(&viewer->list, &form->outfits[i].playing.swing);
 }
 
+// The buttons and the list are for the outfit they wear now.
+static void take_up_worn(Viewer *viewer)
+{
+    have_list_know_outfits(viewer);
+    controls_clear(&viewer->controls);
+    add_controls(viewer);
+    lay_out(viewer);
+}
+
 // Has them go on in that outfit, or change into another form in hers, by one of these two; and the buttons and the list be for it.
 static void wear(Viewer *viewer, Outfit *outfit, void (*somebody_does)(Somebody *them, Outfit *outfit))
 {
@@ -317,10 +326,7 @@ static void wear(Viewer *viewer, Outfit *outfit, void (*somebody_does)(Somebody 
         return;
     }
     somebody_does(&viewer->them, outfit);
-    have_list_know_outfits(viewer);
-    controls_clear(&viewer->controls);
-    add_controls(viewer);
-    lay_out(viewer);
+    take_up_worn(viewer);
 }
 
 // Which form they are to be, and if she is not there, or any cannot be used, what of it the owner is told.
@@ -368,7 +374,7 @@ static void take_up_outfit(Viewer *viewer, Reason *told)
 // What is wrong with their effects. That there are none is a fault only with somebody who fights: the game has some with every blow.
 static void tell_of_effects(const Viewer *viewer, Reason *told)
 {
-    const Effects *effects = &viewer->them.effects, *of_cat = &viewer->them.cat_effects;
+    const Effects *effects = somebody_effects(&viewer->them), *of_cat = &viewer->them.cat_effects;
     const Character *character = &viewer->them.worn->character;
     bool fights = false;
     for (uint32_t i = 0; i < character->clip_count; i++)
@@ -390,7 +396,7 @@ static void take_up_choices(Viewer *viewer)
         if (is_chosen(viewer, "stage", kStages[stage]))
             viewer_choose_stage(viewer, stage);
     viewer->hidden = is_chosen(viewer, "buttons", "hidden");
-    viewer->them.effects.off = is_chosen(viewer, "effects", "off");
+    viewer->them.effects_off = is_chosen(viewer, "effects", "off");
     viewer->them.cat.hidden = is_chosen(viewer, "cat", "hidden");
     clip_list_open(&viewer->list, is_chosen(viewer, "list", "open"));
     viewer->list.typing = false;
@@ -430,6 +436,7 @@ static Framing framing(const Viewer *viewer, View view)
 static void look(Viewer *viewer)
 {
     Camera camera = viewer->camera;
+    Shot shot;
     // Further back it may have to be higher above the ground, and there it may have to be still further back.
     for (int i = 0; somebody_is_there(&viewer->them) && i < 16; i++) {
         float distance = outside_distance(
@@ -439,9 +446,9 @@ static void look(Viewer *viewer)
         camera_keep_away(&camera, distance);
     }
     viewer->distance = camera.distance;
-    viewer->in_shot = somebody_is_there(&viewer->them) && shot_take(viewer->them.seen, &viewer->sight);
-    if (!viewer->in_shot)
-        viewer->sight = (Sight){camera_eye(&camera), camera_target(&camera), {0, 1, 0}, camera_height_of_view()};
+    viewer->in_shot = somebody_is_there(&viewer->them) && shot_take(viewer->them.seen, &shot);
+    viewer->dark = viewer->in_shot && shot.dark;
+    viewer->sight = viewer->in_shot ? shot.sight : (Sight){camera_eye(&camera), camera_target(&camera), {0, 1, 0}, camera_height_of_view()};
 }
 
 // The owner has turned the camera: ahead is where it looks now.
@@ -481,21 +488,37 @@ static void go_live(Viewer *viewer)
     replay_go_live(&viewer->them.replay);
 }
 
+// What they did has led them into another form.
+static void take_up_other(Viewer *viewer)
+{
+    if (!clip_list_dress(&viewer->list, &viewer->them.worn->character)) {
+        refuse(&viewer->card.text, "There is no memory for it.");
+        tell(viewer, "The list is still that of the other form", kTold);
+    }
+    somebody_show(&viewer->them);
+    take_up_worn(viewer);
+    choose(viewer, "form", viewer->them.worn->form->name.text);
+    choose(viewer, "outfit", viewer->them.worn->name.text);
+}
+
 // So much of their time passes. They follow the camera with their eyes only then: what is looked back at stays as it was, wherever it is now.
 static void go_on(Viewer *viewer, int64_t microseconds)
 {
     Playing *playing = &viewer->them.worn->playing;
-    Sight sight;
-    bool in_shot = shot_take(playing, &sight);
-    playing_look(playing, playing->gaze.on, viewer->sight.position);
+    Shot shot;
+    bool in_shot = shot_take(playing, &shot);
+    somebody_look(&viewer->them, playing->gaze.on, viewer->sight.position);
+    const Outfit *was = viewer->them.worn;
     somebody_wait(&viewer->them, microseconds);
-    viewer->shot_is_over = in_shot && !shot_take(playing, &sight);
+    viewer->shot_is_over = in_shot && !shot_take(&viewer->them.worn->playing, &shot);
+    if (viewer->them.worn != was)
+        take_up_other(viewer);
 }
 
 // Has them go where the keys say.
 static void drive(Viewer *viewer)
 {
-    if (somebody_is_there(&viewer->them) && viewer->drive_keys.counts)
+    if (somebody_is_there(&viewer->them))
         playing_drive(&viewer->them.worn->playing, drive_keys_ask(&viewer->drive_keys));
 }
 
@@ -580,7 +603,7 @@ static void pick(Viewer *viewer, const Clip *clip, Key by)
     if (clip_can_be_played(clip))
         go_live(viewer);
     viewer->drive_keys.counts = viewer->drive_keys.counts && clip->head->use == CLIP_EXPRESSION;  // what is asked for last is done
-    playing_pick(&viewer->them.worn->playing, clip);
+    somebody_pick(&viewer->them, clip);
     choose(viewer, "last clip", clip->head->name.text);
 }
 
@@ -648,7 +671,7 @@ static void go_to_next_form(Viewer *viewer)
 static void pick_view(Viewer *viewer, View view)
 {
     Camera *camera = &viewer->camera;
-    if (viewer->them.beside) {
+    if (somebody_changes(&viewer->them)) {
         camera->view = view;
         camera->moved = false;
         viewer->framed = nullptr;
@@ -680,7 +703,7 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         break;
     case DO_LOOK:  // never remembered: off is how they begin
         go_live(viewer);
-        playing_look(&viewer->them.worn->playing, !viewer->them.worn->playing.gaze.on, viewer->sight.position);
+        somebody_look(&viewer->them, !viewer->them.worn->playing.gaze.on, viewer->sight.position);
         break;
     case DO_OUTFIT:
         go_to_next_outfit(viewer);
@@ -716,7 +739,10 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         drive(viewer);
         break;
     case DO_ACT:
+        if (act_key_asks(control->key) == PRESS_EVADE)
+            drive_keys_evade(&viewer->drive_keys, by);
         act(viewer, act_key_asks(control->key));
+        drive(viewer);
         break;
     case DO_END_FIGHT:  // a key that is held drives them on from there, as every day
         if (!playing_fights(&viewer->them.worn->playing))
@@ -730,8 +756,8 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         choose(viewer, "cat", viewer->them.cat.hidden ? "hidden" : "shown");
         break;
     case DO_EFFECTS:
-        viewer->them.effects.off = !viewer->them.effects.off;
-        choose(viewer, "effects", viewer->them.effects.off ? "off" : "on");
+        viewer->them.effects_off = !viewer->them.effects_off;
+        choose(viewer, "effects", viewer->them.effects_off ? "off" : "on");
         break;
     case DO_LOOK_ROUND:
         viewer->takes_mouse = !viewer->takes_mouse;
@@ -846,6 +872,7 @@ void viewer_look_away(Viewer *viewer)
 {
     viewer->takes_mouse = viewer->shift = false;
     viewer->drive_keys.down = 0;
+    viewer->drive_keys.evades = KEY_NONE;
     drive_if_live(viewer);
     viewer_let_go(viewer);
 }
@@ -920,7 +947,7 @@ void viewer_create(Viewer *viewer, const char *assets, const char *character, co
     bool no_form = *told.text;
     take_up_outfit(viewer, &told);
     const char *title = no_form ? "A form is not there" : *told.text ? "An outfit cannot be worn" : *them->no_backdrop.text ? kBadStage : *them->cat.why_not.text ? "The cat cannot be shown"
-        : effects_can_be_seen(&them->effects) ? "The cat's effects cannot be shown" : kNoEffects;
+        : effects_can_be_seen(somebody_effects(them)) ? "The cat's effects cannot be shown" : kNoEffects;
     if (*them->no_backdrop.text)
         say_what_is_wrong_with_the_stage(viewer, &told);
     if (*them->cat.why_not.text)
@@ -952,7 +979,7 @@ static void follow_with_camera(Viewer *viewer, int64_t microseconds)
     Camera *camera = &viewer->camera;
     const Somebody *them = &viewer->them;
     Framing now = framing(viewer, camera->view);
-    if (camera->view != VIEW_STAGE && them->beside) {
+    if (camera->view != VIEW_STAGE && somebody_changes(them)) {
         now = camera->to;
         now.at = camera->there;
     } else if (viewer->framed != them->shown->form) {
@@ -1108,10 +1135,11 @@ static size_t put_on_stage(const Viewer *viewer, Figure figures[MOST_FIGURES])
     // The outfits that are not seen are hidden there too, so that the graphics card has all of them before they are worn.
     for (int i = 0; somebody_is_there(them) && i < them->outfit_count; i++) {
         const Outfit *outfit = &them->outfits[i];
-        uint32_t too = somebody_seen_too(them, outfit == them->beside ? them->seen_beside : them->seen);
+        const Playing *beside = somebody_beside(them, outfit);
+        uint32_t too = somebody_seen_too(them, beside ? beside : them->seen);
         if (outfit_can_be_worn(outfit) && count < MOST_FIGURES)
             figures[count++] = (Figure){.character = &outfit->character, .places = outfit->pose.places, .shapes = outfit->pose.shapes, .seen = outfit->pose.seen,
-                .hidden = outfit != them->shown && outfit != them->beside, .too = too};
+                .hidden = outfit != them->shown && !beside, .too = too};
         if (outfit == them->shown && count)
             figures[count - 1].cat_left_out = own_cat_left_out(viewer, &outfit->pose);
     }
@@ -1148,8 +1176,8 @@ static const EffectsSeen *show_effects(Viewer *viewer)
 
 Frame viewer_frame(Viewer *viewer)
 {
-    bool effects = somebody_is_there(&viewer->them) && effects_can_be_seen(&viewer->them.effects);
-    const Texture *backdrop = viewer->stage == STAGE_ULTIMATE || (viewer->in_shot && viewer->them.backdrop.file) ? &viewer->them.backdrop.texture : nullptr;
+    bool effects = somebody_is_there(&viewer->them) && effects_can_be_seen(somebody_effects(&viewer->them));
+    const Texture *backdrop = viewer->stage == STAGE_ULTIMATE || (viewer->dark && viewer->them.backdrop.file) ? &viewer->them.backdrop.texture : nullptr;
     const Picture *notice = &viewer->notice;
     int left = (viewer->width - notice->width) / 2, top = (viewer->height - notice->height) / 2;
     return (Frame){
@@ -1162,14 +1190,14 @@ Frame viewer_frame(Viewer *viewer)
         .after_image_count = put_after_images(viewer, viewer->after_images),
         .middle = stands_at(viewer),
         .marks = viewer->them.seen->under_way,
-        .ground_hides = viewer->them.beside,
-        .effects = effects ? &viewer->them.effects.file : nullptr,
+        .ground_hides = viewer->them.beside_count,
+        .effects = effects ? &somebody_effects(&viewer->them)->file : nullptr,
         .effects_seen = effects ? show_effects(viewer) : nullptr,
         .without_glow = viewer->without_glow,
         .light_on_stage = viewer->light_on_stage,
         .backdrop = backdrop,
         .backdrop_seen = viewer->in_shot && backdrop ? tanf(viewer->sight.height_of_view / 2) / viewer->them.backdrop.high : 1,
-        .bare = viewer->in_shot,
+        .bare = viewer->dark,
         .overlays = {
             overlay_of(&viewer->controls.picture, viewer->controls.version,
                 controls_are_seen(&viewer->controls) ? viewer->controls.area : (Area){}),

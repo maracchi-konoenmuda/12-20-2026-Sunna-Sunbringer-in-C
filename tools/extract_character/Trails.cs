@@ -42,7 +42,7 @@ static partial class ExtractCharacter
             var (never, once) = (Changing.Always(0), Changing.Always(1));
             var (wide, stays) = (WhileItLasts(does.Curve("width"), does.Number("wide")), WhileItLasts(does.Curve("staying"), does.Number("stays") / seconds));
 
-            WriteName(w, NameOf(its));
+            WriteName(w, NameOf(its), cut: true);
             w.Write(node);
             w.Write(seconds);
             foreach (int x in new[] { 0, 0, 0, 1, 0, 0, bursts.Count, 1, 100 }) w.Write(x);  // one, at a point

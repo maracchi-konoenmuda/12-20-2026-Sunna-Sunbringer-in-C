@@ -74,6 +74,14 @@ class Shot(Fighting):
         (x, y, z), (seen_x, seen_y, seen_z) = ([a - b for a, b in zip(numbers(report["camera"]), numbers(report["camera looks at"]))] for report in (owner, left))
         self.assertLess(math.dist((x, y, z), (seen_x, seen_y, seen_z)), 0.01)
 
+    def test_the_game_may_leave_off_before_her_clip_is_over(self):
+        """From that frame on the owner has the camera, and until then it sees as much as before."""
+        ends = [camera((2, 1, 1), yaw=-117, view=20 if frame < 5 else 0) for frame in range(10)]
+        self.do("press Q\nwait 0.47\nreport shot.txt\nwait 0.08\nreport after.txt\n", character=in_a_shot(ends))
+        shot, after = self.report("shot.txt"), self.report("after.txt")
+        self.assertEqual((shot["clip"], shot["seen through"], shot["height of view"]), ("begin", "the game's camera", "20.0 degrees"))
+        self.assertEqual((after["clip"], after["seen through"], after["height of view"]), ("begin", "the owner's camera", "35.0 degrees"))
+
     def test_out_of_the_list_the_clip_is_seen_through_the_owners_camera(self):
         """There one looks at her from all sides."""
         report = self.after("press L\ntype begin\npress Enter\nwait 0.3\n")
@@ -161,6 +169,17 @@ class InThePicture(Fighting):
         seen = self.seen([camera((0, 3, 4), yaw=180, pitch=-20)])
         self.assertEqual({seen.pixel(x, y) for x in (3, 316) for y in (3, 120, 236)}, {(0, 0, 0)})
         self.assertGreater(max(max(seen.pixel(160, y)) for y in range(240)), 100)
+
+    def test_where_the_game_keeps_its_place_so_does_the_stage(self):
+        """Only for as long as the game has it dark the stage is gone."""
+        lit = self.seen([camera((0, 3, 4), yaw=180, pitch=-20, dark=int(frame < 5)) for frame in range(10)], before="", stage=in_bands())
+        self.assertEqual(lit.pixel(3, 120)[2], 0)
+        self.do("resize 320 240\npress Q\nwait 0.7\npicture seen.png\nreport seen.txt\n", character=in_a_shot([camera((0, 3, 4), yaw=180, pitch=-20, dark=int(frame < 5)) for frame in range(10)]),
+                effects=Effects().file(), stage=in_bands())
+        self.assertEqual(self.report("seen.txt")["seen through"], "the game's camera")
+        red, green, blue = self.picture("seen.png").pixel(3, 236)
+        self.assertLess(max(red, green, blue) - min(red, green, blue), 40, "it is the ground, and no coloured background")
+        self.assertGreater(min(red, green, blue), 10)
 
     def test_as_the_camera_leans_over_she_does_so_the_other_way(self):
         """She is a tall box. And an effect above her head is where that has gone to: to the left of the middle, as the camera leans to its right."""
