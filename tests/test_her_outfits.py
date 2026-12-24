@@ -147,7 +147,7 @@ class HerOutfits(HiddenRun):
     ALIKE = STRINGS_ALIKE = 0.0005  # metres that anything may be off that has hung on her all along or not, and a string at her chest
     COMPARED = 250, 200  # so many bones and loose ends are compared as one outfit is held against itself, and so many bones as two are held against one another
     HOLDS = ""  # a clip in which something is to be seen of her that is not there in the others
-    # In Sunna's dance her chest gives way to her arms, and her elbows to that, as much as the clothes of each outfit ask for (docs/adr/0006): those bones alone may be elsewhere in another outfit.
+    # In Sunna's dance her elbows go out of her chest's way as much as the clothes of each outfit ask for (docs/adr/0006): the bones of her arms, and of her chest, alone may be elsewhere in another outfit.
     WORKED_OUT = {}
     BY_ITS_CLOTHES = {"MainCity_Stand_Dancing01_Loop": "_Chest_Cj_0[1-4]$| (UpperArm|Forearm|Hand)$|_(UpArm|ForeArm)_Twist0[1-3]$|_Elbow0[12]$|_Forearm$"}
     OF_ITS_OWN = "UI_Skill", "UI_StoD", "UI_DtoS", "UI_EtoS", "Idle_AFK"  # some in which Tea Break moves her body in its own way
