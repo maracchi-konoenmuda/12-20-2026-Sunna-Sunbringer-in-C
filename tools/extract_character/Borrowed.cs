@@ -13,7 +13,7 @@
 //   - What the clip moves of the other's hair and clothes has no place on her. How her own hair, skirt and wristbands go along is worked out (Following.cs), and how Sunbringer's long hair lies on her (LongHair.cs).
 //     What only another outfit of hers has is left still, and so swings by the game's settings, as it does in nearly all her clips. But Sunbringer's skirt in Moonlit goes as her animators
 //     had it in clips of her own, wherever her thighs are much the same (LedByLegs.cs).
-//   - The other has no such bones for her chest as Sunbringer and Lindverne. How that goes along by them and gives way to an arm is worked out, and where it cannot, her elbow goes outwards
+//   - The other has no such bones for her chest as Sunbringer and Lindverne. How that goes along by them is worked out; and where an arm is too deep in it, her elbow goes outwards
 //     (ChestGoesAlong.cs).
 using System;
 using System.Collections.Generic;
