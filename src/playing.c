@@ -530,7 +530,7 @@ void playing_wear(Playing *playing, const Clip *expression)
 {
     for (Playing *one = playing; one; one = outfit_after(one, playing)) {
         take_own(one, 0, &one->now);
-        expression_choose(one->character, alike_clip(playing->character, one->character, expression), one->time, one->now.blink, &one->expression);
+        expression_choose(one->character, alike_clip(playing->character, one->character, expression), one->time, &one->now, &one->expression);
     }
 }
 

@@ -12,9 +12,10 @@ def up(*keys):
     return track(POSITION, 0, *[(0, y, 0) for y in keys])
 
 
-def actor(**more):
+def actor(faces=(), **more):
     """She stands at 1 m. Her mood goes up to 1.4 m within 0.4 s, sways there by 0.1 m for 0.5 s, and comes down again within 0.4 s. Her
-    expression lifts her brow and narrows her eyes, and with it she blinks by shutting them whole; as she stands she blinks at 1 s."""
+    expression lifts her brow and narrows her eyes, and with it she blinks by shutting them whole; as she stands she blinks at 1 s. More faces
+    come after her other clips, from the ninth on."""
     small = box((-0.1, -0.1, -0.1), (0.1, 0.1, 0.1))
     lift, shut = shape("brow", [(0, (0, 0.1, 0))]), shape("eyes", [(1, (0, 0.1, 0))])
     blinks = [(0,)] * 9 + [(0,), (1,), (0,)] + [(0,)] * 9
@@ -29,6 +30,7 @@ def actor(**more):
              goes_round=0, button=""),
         clip("jump", OTHER, [up(1, 2, 1)], 3, goes_round=0),
         clip_not_to_be_played("lost", "Nobody can read it."),
+        *faces,
     ]
     return character(**{"bones": [bone("hip"), bone("hand", 0, (0.5, 0, 0))], "shapes": [lift, shut], "clips": clips,
                         "parts": [part("body", *small), part("glove", *small, joints=[joint(1)])], **more})
@@ -221,6 +223,16 @@ class Moods(Playing):
         self.assert_no_jump(self.along("press 3\n", 1.8, 360), 0.008)
 
 
+# A face on T that shuts her eyes whole and lifts her brow a little. It comes by a clip of its own, in which her lids wait a tenth of a second and then go down within two.
+# It goes by another, in which her brow first goes up further, as no plain passage would have it, while her lids open.
+SHUT = [
+    clip("shut, coming", EXPRESSION, [track(SHAPE, 1, (0,), (0,), (0.5,), (1,))], 4, goes_round=0, then=10, button=""),
+    clip("shut", EXPRESSION, [track(SHAPE, 0, (0.3,)), track(SHAPE, 1, (1,))], 2, then=11),
+    clip("shut, going", EXPRESSION, [track(SHAPE, 0, (0.3,), (0.8,), (0.8,), (0.2,), (0,)), track(SHAPE, 1, (1,), (0.6,), (0.2,), (0,), (0,))], 5, goes_round=0, button=""),
+]
+ASLEEP = clip("asleep", DANCE, [up(1, 1), track(SHAPE, 0, (0.3,)), track(SHAPE, 1, (1,))], 2)  # a second dance, which has her face just as that one
+
+
 class Expressions(Playing):
     def shapes(self, script, body=None):
         report = self.after(script, body)
@@ -247,6 +259,46 @@ class Expressions(Playing):
         self.assertEqual(self.shapes("press R\nwait 1\n"), (0.6, 0.9))
         self.assertAlmostEqual(self.shapes("press R\nwait 0.95\n")[1], 0.55, delta=0.001)
         self.assertEqual(self.shapes("press R\nwait 1.1\n"), (0.6, 0.2))
+
+    def test_one_that_has_a_clip_to_come_by_comes_as_that_clip_has_it(self):
+        """Her lids wait and go down as in that clip. What it does not move comes as ever, and then the face is held."""
+        body = actor(faces=SHUT)
+        self.assertEqual(self.shapes("press T\nwait 0.1\n", body)[1], 0)
+        self.assertEqual(self.shapes("press T\nwait 0.2\n", body), (0.3, 0.5))
+        for seconds in (0.3, 0.7):
+            report = self.after(f"press T\nwait {seconds}\n", body)
+            self.assertEqual((report["expression"], report["shape body brow"], report["shape body eyes"]), ("shut", "0.3000", "1.0000"))
+
+    def test_one_that_has_a_clip_to_go_by_goes_as_that_clip_has_it(self):
+        """Taken off, or as another is chosen: what that clip moves is as it has it, and only as it ends as whatever comes then. Nothing jumps: in a hundredth of
+        a second that clip goes by 0.05 at most, and nothing here by twice as much."""
+        body, worn = actor(faces=SHUT), "press T\nwait 0.3\n"
+        for then, at_last in (("press T\n", ("that of the clip", "0.0000", "0.0000")), ("press R\n", ("face", "0.6000", "0.2000"))):
+            with self.subTest(then=then):
+                self.assertEqual(self.shapes(f"{worn}{then}wait 0.1\n", body), (0.8, 0.6))
+                self.assertEqual(self.shapes(f"{worn}{then}wait 0.2\n", body), (0.8, 0.2))
+                over = self.after(f"{worn}{then}wait 0.4\n", body)
+                self.assertEqual((over["expression"], over["shape body brow"], over["shape body eyes"]), at_last)
+                film = [(float(report["shape body brow"]), float(report["shape body eyes"])) for report in self.along(worn + then, 0.5, 50, body)]
+                self.assertEqual(film[0], (0.3, 1))
+                for before, after in zip(film, film[1:]):
+                    self.assertLess(max(abs(a - b) for a, b in zip(before, after)), 0.1, (before, after))
+
+    def test_one_chosen_while_her_clip_has_her_face_as_such_a_clip_begins_comes_by_that(self):
+        """Her dance has her eyes shut. What is laid over it then comes as the clip has it by which that face goes, whoever had her so."""
+        body, asleep = actor(faces=[*SHUT, ASLEEP]), "press 2\nwait 1\n"
+        self.assertEqual(self.shapes(asleep, body), (0.3, 1))
+        self.assertEqual(self.shapes(f"{asleep}press R\nwait 0.1\n", body), (0.8, 0.6))
+        self.assertEqual(self.shapes(f"{asleep}press R\nwait 0.2\n", body), (0.8, 0.2))
+        self.assertEqual(self.shapes(f"{asleep}press R\nwait 0.4\n", body), (0.6, 0.2))
+
+    def test_her_face_stays_as_it_is_where_such_a_clip_would_only_lead_back_to_it(self):
+        """Her dance has her eyes shut as that face does. Put on over it, and taken off again, nothing of her face moves: neither clip is gone through."""
+        body, asleep = actor(faces=[*SHUT, ASLEEP]), "press 2\nwait 1\n"
+        for script in (f"{asleep}press T\n", f"{asleep}press T\nwait 1\npress T\n"):
+            with self.subTest(script=script):
+                film = {(report["shape body brow"], report["shape body eyes"]) for report in self.along(script, 0.5, 25, body)}
+                self.assertEqual(film, {("0.3000", "1.0000")})
 
     def test_one_that_is_over_in_a_moment_takes_itself_off(self):
         self.assertEqual(self.after(self.pick("blinking") + "wait 0.1\n")["expression"], "face, blinking")

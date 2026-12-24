@@ -224,7 +224,9 @@ typedef struct ClipHead {
     uint32_t use;
     uint32_t goes_round;  // 1 if at its length it is where it was at 0, and begins again; otherwise it ends there
     int32_t then;         // the clip that comes after it, -1 for none. One that goes round is left for it when she is let go. An expression
-                          // has the same face here as it blinks
+                          // that goes round has the same face here as it blinks, if that clip has a blink in it. If it has none and ends, it is the clip
+                          // that the expression goes by; and an expression that ends and has that one after it is the clip that it comes by. Of
+                          // these two the shapes alone count (expression.h)
     uint32_t frames, tracks;  // how many
     float rate;               // frames a second
     float length;             // in seconds; no frame further on than the last one is needed for it
