@@ -36,6 +36,14 @@ static partial class ExtractCharacter
     const float elbowAtOnce = .1f, elbowFurthest = .7f;  // radians that the elbow goes out in one try, and in all
     const int chestEvened = 5, elbowWide = 4, elbowEvened = 7;  // frames over which that comes and goes
     const int elbowTries = 12, chestTries = 4, chestTriesAtLast = 20, pressTries = 4;
+    // A trial: a side turns inwards as one piece for an upper arm, by the bone its four bones hang on.
+    static readonly float chestTurns = Asked("CHEST_TURNS", 15) * MathF.PI / 180;  // radians that it turns at most
+    static readonly float turnsBehind = Asked("CHEST_BEHIND", 0) / 100;            // metres that the line it turns about lies behind that bone
+    static readonly float mayPress = Asked("CHEST_PRESS", 1) / 100;                // metres that an upper arm may be in a side that can still turn
+    const float turnGains = .02f, turnAtOnce = .08f;                               // metres for each radian below which it is not asked to, and radians in one try
+    const int turnEvened = 9;                                                      // frames over which that comes and goes
+    static float Asked(string name, float otherwise) =>
+        float.TryParse(Environment.GetEnvironmentVariable(name), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float asked) ? asked : otherwise;
 
     sealed class Chest
     {
@@ -44,6 +52,8 @@ static partial class ExtractCharacter
         public Vector3[] Place;             // as she was built, and so on
         public Quaternion[] Turn;
         public Quaternion Rest, Leans;      // how the first is turned as she stands, and how its parent is then
+        public Vector3 Base;                // where what they hang on is as she was built, and how turned
+        public Quaternion BaseTurn;
         public Vector3[,] MovesBy, TurnsBy; // by which measure each goes with how far the first is turned about its y and its z
         public Vector3[] LowPlace, HighPlace, LowTurn, HighTurn, LowSize, HighSize;  // how far each goes in any clip of hers
     }
@@ -98,6 +108,7 @@ static partial class ExtractCharacter
             var chest = new Chest
             {
                 Parent = parents[bones[0]], Bones = bones, Rest = standing.Turn[bones[0]], Leans = standing.Round[parents[bones[0]]],
+                Base = figure.Bones[parents[bones[0]]].m_LocalPosition, BaseTurn = Unit(figure.Bones[parents[bones[0]]].m_LocalRotation),
                 Place = bones.Select(b => figure.Bones[b].m_LocalPosition).ToArray(), Turn = bones.Select(b => Unit(figure.Bones[b].m_LocalRotation)).ToArray(),
                 MovesBy = new Vector3[4, 2], TurnsBy = new Vector3[4, 2],
                 LowPlace = new Vector3[4], HighPlace = new Vector3[4], LowTurn = new Vector3[4], HighTurn = new Vector3[4], LowSize = Enumerable.Repeat(new Vector3(1, 1, 1), 4).ToArray(), HighSize = Enumerable.Repeat(new Vector3(1, 1, 1), 4).ToArray(),
@@ -414,6 +425,7 @@ static partial class ExtractCharacter
             return pose;
         }).ToArray();
         var lags = chests.Select(c => LagsBehind(c, poses.Select(p => (p.At, p.Round)).ToArray(), round, rate)).ToArray();
+        var inwards = chests.Select(c => Dot(c.Base, body.Aside) < 0 ? 1f : -1f).ToArray();  // which way about that line is inwards
 
         static float Along(Vector3 v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
 
@@ -425,6 +437,16 @@ static partial class ExtractCharacter
             for (int c = 0; c < chests.Count; c++)
             {
                 var (chest, (y, z)) = (chests[c], lags[c][f % round]);
+                // What the four hang on turns inwards about a line that stands upright in her, and they with it.
+                float turn = Math.Clamp(gives[chests.Count + c].X, 0, chestTurns);
+                gives[chests.Count + c] = new(turn, 0, 0);
+                int hangsOn = parents[chest.Parent];
+                var stands = chest.Base - body.Ahead * turnsBehind;
+                var about = TurnBy(body.Up * (turn * inwards[c]));
+                pose.Place[chest.Parent] = stands + Turned(about, chest.Base - stands);
+                pose.Turn[chest.Parent] = Unit(Both(about, chest.BaseTurn));
+                pose.At[chest.Parent] = pose.At[hangsOn] + Turned(pose.Round[hangsOn], pose.Place[chest.Parent]);
+                pose.Round[chest.Parent] = Unit(Both(pose.Round[hangsOn], pose.Turn[chest.Parent]));
                 (y, z) = (Math.Clamp(y, chest.LowTurn[0].Y, chest.HighTurn[0].Y), Math.Clamp(z, chest.LowTurn[0].Z, chest.HighTurn[0].Z));
                 var goes = Enumerable.Range(0, 4).Select(k => Larger(chest.LowPlace[k], Smaller(chest.HighPlace[k], chest.MovesBy[k, 0] * y + chest.MovesBy[k, 1] * z))).ToArray();
                 var back = gives[c] * MathF.Min(1, chestGives / MathF.Max(gives[c].Length(), 1e-6f));
@@ -461,15 +483,31 @@ static partial class ExtractCharacter
                 Set(f, gives);
                 var pose = poses[f];
                 var aside = Turned(pose.Round[body.Spine], body.Aside);
-                var (sums, counts) = (new Vector3[gives.Length], new float[gives.Length]);
+                int sides = chests.Count;
+                var (sums, counts, more) = (new Vector3[sides], new float[sides], new float[sides]);
                 foreach (var p in In(body, pose, places[f], ref moved[f]))
                 {
-                    float much = TooDeep(body, p), sideways = Dot(p.Out, aside), left = 1 - sideways * sideways;
-                    if (much <= 0 || body.IsUpper[p.Point] || body.OfChest[p.Triangle] < .05f || left < fromTheSide) continue;
-                    var by = new float[gives.Length];
+                    bool upper = body.IsUpper[p.Point];
+                    float much = upper ? p.Deep - mayPress : TooDeep(body, p), sideways = Dot(p.Out, aside), left = 1 - sideways * sideways;
+                    if (much <= 0 || body.OfChest[p.Triangle] < .05f || !upper && left < fromTheSide) continue;
+                    var by = new float[sides];
                     for (int corner = 0; corner < 3; corner++)
                         for (int k = 4 * body.Torso[3 * p.Triangle + corner]; k < 4 * body.Torso[3 * p.Triangle + corner] + 4; k++)
                             if (sideOf[body.Skin.Bones[k]] is var side && side >= 0) by[side] += body.Skin.Weights[k] * (corner == 0 ? p.Share.X : corner == 1 ? p.Share.Y : p.Share.Z);
+                    if (upper)
+                    {
+                        // The spot of her skin that the upper arm is nearest to is to come to it: how far that spot goes that way for each radian the side turns.
+                        var spot = p.Place + p.Out * p.Deep;
+                        for (int side = 0; side < sides; side++)
+                        {
+                            if (by[side] <= 0 || gives[sides + side].X >= chestTurns) continue;
+                            int hangsOn = parents[chests[side].Parent];
+                            var from = spot - (pose.At[hangsOn] + Turned(pose.Round[hangsOn], chests[side].Base - body.Ahead * turnsBehind));
+                            float gains = -Dot(Cross(Turned(pose.Round[hangsOn], body.Up) * inwards[side], from), p.Out) * by[side];
+                            if (gains > turnGains) more[side] = MathF.Max(more[side], MathF.Min(much / gains, turnAtOnce));
+                        }
+                        continue;
+                    }
                     float square = MathF.Max(by.Sum(x => x * x), .1f);
                     var way = (p.Out - aside * sideways) * (-much / left);
                     for (int side = 0; side < by.Length; side++)
@@ -479,10 +517,13 @@ static partial class ExtractCharacter
                         counts[side] += much * by[side];
                     }
                 }
-                if (counts.Max() <= 0) break;
+                if (counts.Max() <= 0 && more.Max() <= 0) break;
                 any = true;
-                for (int side = 0; side < gives.Length; side++)
+                for (int side = 0; side < sides; side++)
+                {
                     if (counts[side] > 0) gives[side] += Turned(Back(pose.Round[chests[side].Parent]), sums[side] * (1 / counts[side]));
+                    gives[sides + side] += new Vector3(more[side], 0, 0);
+                }
             }
             return any;
         }
@@ -491,13 +532,14 @@ static partial class ExtractCharacter
         Vector3[][] pressed = null;
         void PressAll(int tries)
         {
-            var raw = poses.Select(_ => new Vector3[chests.Count]).ToArray();
+            var raw = poses.Select(_ => new Vector3[2 * chests.Count]).ToArray();  // of each side how far it is set back, and after those how far each turns inwards
             for (int time = 0; ; time++)
             {
-                pressed = Enumerable.Range(0, round).Select(f => Enumerable.Range(0, chests.Count).Select(k =>
+                pressed = Enumerable.Range(0, round).Select(f => Enumerable.Range(0, 2 * chests.Count).Select(k =>
                 {
+                    int wide = k < chests.Count ? chestEvened : turnEvened;
                     var sum = new Vector3(0, 0, 0);
-                    for (int i = -chestEvened; i <= chestEvened; i++) sum += raw[((f + i) % round + round) % round][k] * ((1 + MathF.Cos(i * MathF.PI / (chestEvened + 1))) / (2 * chestEvened + 2));
+                    for (int i = -wide; i <= wide; i++) sum += raw[((f + i) % round + round) % round][k] * ((1 + MathF.Cos(i * MathF.PI / (wide + 1))) / (2 * wide + 2));
                     return sum;
                 }).ToArray()).ToArray();
                 if (time == tries) break;
@@ -561,6 +603,6 @@ static partial class ExtractCharacter
             pose.Follow();
         }
 
-        Console.WriteLine($"  her chest goes along, and gives way to a forearm by up to {100 * MathF.Min(chestGives, pressed.Max(p => p.Max(v => v.Length()))):0.0} cm as one piece; her elbows go out by up to {string.Join(" and ", goesOut.Select(g => $"{g.Max() * 180 / MathF.PI:0}"))} degrees");
+        Console.WriteLine($"  her chest goes along, and gives way to a forearm by up to {100 * MathF.Min(chestGives, pressed.Max(p => p.Take(chests.Count).Max(v => v.Length()))):0.0} cm as one piece and turns inwards for an upper arm by up to {string.Join(" and ", Enumerable.Range(0, chests.Count).Select(c => $"{MathF.Min(chestTurns, pressed.Max(p => p[chests.Count + c].X)) * 180 / MathF.PI:0}"))} degrees; her elbows go out by up to {string.Join(" and ", goesOut.Select(g => $"{g.Max() * 180 / MathF.PI:0}"))} degrees");
     }
 }
