@@ -19,8 +19,9 @@ turned as it is and as large, as the hearts on the cat's eyes, which grow with i
 **Some go with the camera** that looks: the writing about her and the moving background as her ultimate begins, and the rings that spread as the second EX special opens a space for
 her team. Their particles fly as they do anywhere, and only as a picture is made is all of it brought before the camera, so where that was before does not matter.
 
-**What belongs to the shot** (docs/fighting.md) is there only while the game's camera looks: all that goes with that camera, and what begins about her in its clip. Left early by **9** or by another clip it is
-gone at once, and out of the list, where the owner's camera looks, it does not begin. What hangs on her, such as her tears, goes on as long as the game has it, but only in the fight that the game always has
+**What belongs to the shot** (docs/fighting.md): all that goes with the game's camera is there only while that looks, and so also into the next clip if the shot goes on there, as in Sunbringer's ultimate,
+and no longer if it is over before the clip is. What begins about her in such a clip comes with it. Left early by **9**, by another clip or by a change of form, both are
+gone at once, and out of the list, where the owner's camera looks, neither begins. What hangs on her, such as her tears, goes on as long as the game has it, but only in the fight that the game always has
 follow. It cannot be left early in the game, so that part is ours (`can_be_there` in `src/effects.c`).
 
 **The rings** of the second EX special are not in the table of events: one of the game's settings says after which frames the space opens, and another what begins then (`AsSpaceOpens`).

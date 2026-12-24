@@ -15,19 +15,28 @@ float shot_enlarges(float shape) { return fmaxf(shape / kWidest, 1); }
 
 bool shot_has_camera(const Clip *clip) { return track_of(clip, TRACK_CAMERA); }
 
-bool shot_take(const Playing *playing, Shot *shot)
+bool shot_looks(const Doing *doing)
 {
-    Moment now = playing_moment(playing);
-    const Track *camera = playing->is_driven && now.clip ? track_of(now.clip, TRACK_CAMERA) : nullptr;
+    const Track *camera = doing->clip && doing->state ? track_of(doing->clip, TRACK_CAMERA) : nullptr;
     if (!camera)
         return false;
+    float now[9];
+    track_take(camera, floor(doing->frame), now);
+    return now[7];
+}
+
+bool shot_take(const Playing *playing, Shot *shot)
+{
+    Doing doing = playing_doing(playing);
+    if (!shot_looks(&doing))
+        return false;
+    Moment now = playing_moment(playing);
+    const Track *camera = track_of(now.clip, TRACK_CAMERA);
     double frame = now.seconds * now.clip->head->rate;
     float at[9], before[9], after[9];
     track_take(camera, frame, at);
     track_take(camera, floor(frame), before);
     track_take(camera, floor(frame) + 1, after);
-    if (!before[7])
-        return false;
     // From where they stood as the clip began.
     Spot spot = playing_began_at(playing);
     Quaternion faced = turn_about_up(spot.turned), turned_by = both(faced, whole((Quaternion){at[3], at[4], at[5], at[6]}));

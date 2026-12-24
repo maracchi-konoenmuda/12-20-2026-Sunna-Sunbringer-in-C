@@ -57,6 +57,8 @@ BEGIN = {
     "SwitchIn_Attack_Ex_Start": {0, 3, 35, 41, 51, 64, 68, 75, 77, 79, 131, 150, 157, 164, 170, 187}, "SwitchIn_Attack_Ex": {0, 14, 20, 48, 55, 74, 149, 151, 172, 180},
     "SwitchIn_Attack_Ex_P2_Start": {0, 1, 44, 52, 68, 81, 110, 113, 121},
     "SwitchIn_Attack_Ex_P2": {0, 12, 13, 19, 20, 23, 25, 27, 29, 31, 33, 34, 35, 36, 38, 40, 44, 46, 47, 48, 54, 56, 61, 63, 66, 69, 71, 73, 77, 78, 79, 90, 91, 92, 94, 109, 114, 123, 133, 139}}
+# What goes with the camera in their ultimates, by the ends of their names.
+WITH_CAMERA = {"ImpactFrames", "BoxBG", "Chunk", "Logo1", "FxChunk", "Logo2", "ChunkBurst", "BurstWind", "FXOpen", "Ring"}
 # What follows if she is asked to attack all the while: from which frame on, and which attack.
 ASKED = {(S, "E"): (51, "Attack_Normal_02"), (S, "Z"): (100, "Attack_Normal_03"), (S, "K"): (165, "Attack_Normal_04"), (S, "8"): (75, "P2_Attack_Normal_04"), (S, "M"): (125, "P2_Attack_Normal_04"),
          (L, "E"): (50, "P2_Attack_Normal_02"), (L, "Z"): (90, "P2_Attack_Normal_03"), (L, "K"): (175, "P2_Attack_Normal_04"), (L, "8"): (85, "Attack_Normal_03"), (L, "M"): (125, "Attack_Normal_03")}
@@ -152,6 +154,20 @@ class SunbringerSpecialAttacks(SunbringerFilms):
                         self.assertGreaterEqual(len(frames), len(BEGIN.get(state, set())) // 2, state)
                     off = self.film(f"{FORMS[form]}press N\npress {key}\n", seconds, 0.2)
                     self.assertFalse([line for report in off for line in report if re.fullmatch(r"(beside \d )?effect \d+", line)])
+
+    def test_what_goes_with_the_games_camera_is_there_while_that_looks_and_never_before_the_owners(self):
+        """The one that opens the space begins 17 frames before the first part is over and lasts 84; the ring would last to the end of the second part and beyond, but the camera leaves off
+        at frame 200."""
+        film = self.film("press Q\n", (204 + 245 + 30) * FRAME)
+        frames = {}
+        for i, report in enumerate(film):
+            for one in self.effects_of(report).values():
+                if one["called"].split("_")[-1] in WITH_CAMERA:
+                    self.assertEqual(report["seen through"], "the game's camera", (one["called"], report["state"]))
+                    frames.setdefault(one["called"].split("_")[-1], []).append(i + 1)
+        for name, (first, last) in {"FXOpen": (187, 187 + 84), "Ring": (204 + 48, 204 + 200)}.items():
+            self.assertTrue(abs(frames[name][0] - first) <= 2 and abs(frames[name][-1] - last) <= 2, (name, frames[name][0], frames[name][-1]))
+            self.assertEqual(len(frames[name]), frames[name][-1] - frames[name][0] + 1, name)
 
     def test_looked_back_at_slowed_down_and_step_by_step_it_is_the_same(self):
         """With whoever is beside her, at a frame at which two are seen, and through the game's camera."""
