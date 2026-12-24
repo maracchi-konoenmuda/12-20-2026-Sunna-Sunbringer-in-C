@@ -110,7 +110,7 @@ class OutfitFile:
             for _ in range(tracks):
                 moves, target, keys = self.numbers("3I", at)
                 shared |= {self.bones[target]} if moves < 3 and self.in_default[target] >= 0 else set()
-                at += 12 + 4 * keys * (3, 4, 3, 1, 3, 4, 1, 1, 8)[moves]
+                at += 12 + 4 * keys * (3, 4, 3, 1, 3, 4, 1, 1, 9)[moves]
             if not why_not:
                 before = found.get(name, (set(), False))
                 found[name] = shared | before[0], bool(leaves) or before[1]
@@ -143,6 +143,7 @@ class HerOutfits(HiddenRun):
     FIGHT_LASTS = 0.25, 0.6, 0.6, 0.8, 2.5, 4, 0.5, 0.4  # seconds after each key: her four attacks, an end, standing, an evade and the attack out of it
     CLIPS, PARTS, BONES = 150, 6, 150  # she has more of each: of clips, parts that are seen, and bones that both outfits have and that do not swing in a clip
     KEYED_ANYWAY = {"else": ()}  # what only an outfit has, and the default one's clips have keys for all the same: in all but those named
+    NOT_IN_IT = ()  # clips in which she stands still and is not seen, as they are of an attack of another form's
     ALIKE = STRINGS_ALIKE = 0.0005  # metres that anything may be off that has hung on her all along or not, and a string at her chest
     COMPARED = 250, 200  # so many bones and loose ends are compared as one outfit is held against itself, and so many bones as two are held against one another
     HOLDS = ""  # a clip in which something is to be seen of her that is not there in the others
@@ -295,7 +296,7 @@ class HerOutfits(HiddenRun):
                     self.assertEqual(moments[0][0], moments[1][0])
                     self.assertEqual(moments[0][1] == moments[1][1], what not in self.OF_ANOTHER_LENGTH)
                     keyed = any(bone and f"bone {bone}" not in default and bone not in self.KEYED_ANYWAY.get(what, self.KEYED_ANYWAY["else"]) for bone in worn["keyed"].split(", "))
-                    self.assertEqual(keyed, bool(instead[outfit]) and worn["clip"] not in left_out[outfit] and name in in_default)
+                    self.assertEqual(keyed, bool(instead[outfit]) and worn["clip"] not in left_out[outfit] and name in in_default and not name.endswith(self.NOT_IN_IT))
                     # What swings need not hang alike: a tie does in one outfit that is keyed in the other, where a clip moves only its end and this one has none.
                     swings = {f"bone {bone}" for bone in f"{default['swings']}, {worn['swings']}".split(", ")}
                     apart = {bone: math.dist(place, there[bone]) for bone, place in self.places(default).items()
@@ -516,10 +517,11 @@ COUNTER_CHAIN_ULTIMATE = "press 8\nwait 0.6\n", "wait 2.5\n", "press M\nwait 1.2
 class SunbringersOutfits(HerOutfits):
     """All of the above for her. Two clips that go round stand for the dances here, though she has one, which is Sunna's: in the first of them all of her hair swings."""
     WHO = "Sunbringer"
+    NOT_IN_IT = ("Lindverne_Ani_SwitchIn_Attack_Ex_End",)
     WORKED_OUT = {dance: f"{those}|_[BLR]_Hair_D_" for dance, those in HerOutfits.BY_ITS_CLOTHES.items()}  # her long hair too: it lies on her clothes, and on a cape in one of them
     SPECIALS = COUNTER_CHAIN_ULTIMATE
     FIGHT_LASTS = 0.25, 0.6, 0.6, 0.8, 2.5, 4, 0.3, 0.4
-    NOT_COMPARED = {"Moonlit": (2, 24, 53, 1221)}  # in the dance 24 of them those of her chest and elbows, and 29 her long hair
+    NOT_COMPARED = {"Moonlit": (2, 27, 53, 1325)}  # in the dance 24 of them those of her chest and elbows, and 29 her long hair
     NOT_THERE = {"Moonlit": 104}
     OF_ITS_OWN_PARTS = {"Moonlit": 4}
     SEEN_IN_ALL = {"Sunbringer_Body_3", "Sunbringer_Eyebrow", "Sunbringer_Face", "Sunbringer_Hair", "Sunbringer_HairShadow"}
@@ -543,12 +545,14 @@ class LindvernesOutfits(HerOutfits):
     WORKED_OUT = HerOutfits.BY_ITS_CLOTHES
     SPECIALS = COUNTER_CHAIN_ULTIMATE
     FIGHT_LASTS = 0.35, 0.5, 0.6, 1.1, 2.7, 5, 0.3, 0.4
-    NOT_COMPARED = {"Moonlit": (0, 115, 113, 2317)}  # in the dance two of them what holds her hair, and 24 those of her chest and elbows
+    NOT_COMPARED = {"Moonlit": (0, 120, 113, 3031)}  # in the dance two of them what holds her hair, and 24 those of her chest and elbows
     MOOD = "press 3\n"
     CLIPS, PARTS, BONES = 130, 5, 130  # there are 138 clips and six parts; and in her still faces and poses all of her hair swings: 113 bones
     ENDS = "Ctr_Wis_L_String_C_06", "Ctr_Wis_R_String_C_06"
     EARS = tuple(f"Ctr_Wis_{side}_Ear_0{i}" for side in "LR" for i in (1, 2))
-    KEYED_ANYWAY = {"else": ENDS, "SwitchIn_Attack": (*ENDS, *EARS, "Ctr_R_Shoes_03"), "SwitchIn_Attack_End": (*ENDS, *EARS)}
+    KNOTS = "Ctr_Wis_F_Knot_01", "Ctr_Wis_B_Knot_01", *(f"Ctr_Wis_{side}_Knot_{which}_01" for side in "LR" for which in "ABC")
+    KEYED_ANYWAY = {"else": ENDS, "SwitchIn_Attack": (*ENDS, *EARS, "Ctr_R_Shoes_03"), "SwitchIn_Attack_End": (*ENDS, *EARS),
+                    "Attack_ExSp_01_Sw_02": (*ENDS, *EARS, *KNOTS, "Ctr_R_Shoes_03"), "Attack_ExSp_01_Sw_02_End": (*ENDS, *EARS, *KNOTS)}
     STRINGS_ALIKE = 0.0015  # one at her chest that is still swinging was 1.1 mm off, once
     NOT_THERE = {"Moonlit": 29}
     OF_ITS_OWN_PARTS = {"Moonlit": 2}

@@ -175,16 +175,18 @@ class SunbringerSpecialAttacks(SunbringerFilms):
                         self.assertLess(math.dist(*([float(x) for x in one[line].split()] for one in (report, live))), 0.005 if "Bip001" in line else 0.03, line)
 
     def test_moonlit_has_clips_of_its_own_for_them(self):
-        """In the game too: for all that Sunbringer does by these keys. Lindverne has her part in those of the two in which she attacks; for her counter and her ultimate there are none, and none for
+        """In the game too: for all that Sunbringer does by these keys. Lindverne has her part in most of those, and clips for two attacks of her own; for the others there are none, and none for
         the third form."""
         def own(form, wanted):
-            return {name.split("_Ani_")[1]: not leaves for name, (_, leaves) in OutfitFile(FOLDER / f"{form.replace(' ', '-')}.Moonlit.outfit").own_clips().items() if re.search(f"_Ani_({wanted})$", name)}
+            clips = OutfitFile(FOLDER / f"{form.replace(' ', '-')}.Moonlit.outfit").own_clips()
+            found = [not leaves for name, (_, leaves) in clips.items() if re.search(f"_({wanted})(_End)?$", name)]
+            return len(found), set(found)
 
-        hers = own(S, "Attack_(ExSp_0[12]_Sw_0[12]|Counter_01)(_E)?(_End)?|SwitchIn_Attack.*|P[12]SwitchToP[12]")
-        self.assertEqual((len(hers), set(hers.values())), (21, {True}))
-        self.assertEqual(set(own(L, "Attack_ExSp_01_Sw_0[12](_End)?|SwitchIn_Attack(_End)?|P1SwitchToP2").values()), {True})
-        self.assertEqual(set(own(L, "Attack_Counter_01(_End)?|SwitchIn_Attack_Ex(_End)?").values()), {False})
-        self.assertEqual(set(own(C, "Attack_ExSp_.*|SwitchIn_.*").values()), {False})
+        self.assertEqual(own(S, "Sunbringer_Ani_(Attack_(ExSp_0[12]_Sw_0[12](_E)?|Counter_01)|SwitchIn_Attack(_Ex(_Start)?)?|P[12]SwitchToP[12])"), (21, {True}))
+        self.assertEqual(own(S, "Lindverne_Ani_SwitchIn_Attack(_Ex_Start)?"), (3, {False}))  # beside Lindverne
+        self.assertEqual(own(L, "Sunbringer_Ani_(Attack_ExSp_(01_Sw_0[12]|0[12]_Sw_01_E|02_Sw_01)|SwitchIn_Attack(_Ex_Start)?|P1SwitchToP2)|Lindverne_Ani_SwitchIn_Attack"), (16, {True}))
+        self.assertEqual(own(L, "Sunbringer_Ani_(Attack_ExSp_02_Sw_02|P2SwitchToP1)|Lindverne_Ani_(Attack_Counter_01|SwitchIn_Attack_Ex(_Start)?)"), (8, {False}))
+        self.assertEqual(own(C, ".*_Ani_(Attack_ExSp_.*|SwitchIn_.*)")[1], {False})
 
     def test_what_is_left_out_is_named(self):
         self.of_her("press Q\nwait 0.3\nreport now.txt\n")
