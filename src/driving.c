@@ -442,8 +442,44 @@ bool driving_go_on(Driving *driving, const Driving *others, const DrivingState *
 
 // ---- What they do next ----
 
+static const Gait *gait_named(const Driving *driving, const char *state)
+{
+    const Character *character = &driving->character;
+    for (uint32_t i = 0; i < character->driving->clips; i++)
+        if (driving->gaits[i].clip->head->fights && !strcmp(character->driven[i].head->state.text, state))
+            return &driving->gaits[i];
+    return nullptr;
+}
+
+bool driving_has_state(const Character *character, const char *state)
+{
+    for (uint32_t i = 0; i < character->driving->clips; i++)
+        if (character->clips[character->driven[i].head->clip].head->fights && !strcmp(character->driven[i].head->state.text, state))
+            return true;
+    return false;
+}
+
+bool driving_come_in(Driving *driving, const DrivingState *was, const char *called, float start, float later, DrivingState *state)
+{
+    const Character *character = &driving->character;
+    const Gait *gait = gait_named(driving, called);
+    if (!gait)
+        return false;
+    memset(state, 0, driving_state_size(character));
+    *state = (DrivingState){.asked = was->asked, .let_go = was->let_go, .now = (uint32_t)(gait - driving->gaits), .seconds = start - later, .round = 1, .entered = 1, .from_start = start,
+        .spot = was->spot, .acts = was->asked.way, .pressed = was->pressed, .since = -later, .from = -1, .passing = kFadeInPassing};
+    Vector way = turned(turn_about_up(state->spot.turned), goes(gait, start - later, start));
+    state->spot.x -= way.x;
+    state->spot.z -= way.z;
+    take_pose(driving, gait, state->seconds, &driving->now);
+    set_down(character, state->spot, &driving->now);
+    state->feet = feet_begin(character, &driving->now);
+    return true;
+}
+
 void driving_ask(DrivingState *state, Asked asked)
 {
+    state->asked.holds = asked.holds;
     if (asked.goes) {
         state->asked = asked;
         state->let_go = 0;
@@ -506,7 +542,7 @@ static uint32_t wish_of(const Driving *driving, const DrivingState *state)
     const DrivingHead *numbers = driving->character.driving;
     const Asked *asked = &state->asked;
     if (!asked->goes && state->let_go > kLetsGo)
-        return WISH_STAND;
+        return asked->holds && driving->gaits[state->now].clip->head->fights ? WISH_STAND_HOLDING : WISH_STAND;
     float still = still_to_turn(driving, state);
     if (turns_on(driving, state))
         return driving->gaits[state->now].turns < 0 ? WISH_TURN_LEFT : WISH_TURN_RIGHT;
@@ -531,6 +567,9 @@ static void choose(const Driving *driving, uint32_t wish, DrivingState *state)
     for (uint32_t i = 0; i < gait->count; i++) {
         const Crossing *crossing = &crossings[i];
         if (!(crossing->when & wish) || (crossing->pressed && crossing->pressed != state->pressed))
+            continue;
+        uint32_t clips = driving->character.driving->clips;
+        if (crossing->to >= clips && !(driving->open >> (crossing->to - clips) & 1))
             continue;
         float earliest = state->seconds + fmaxf((float)crossing->played / rate - state->since, 0);
         for (int round = 0; round < rounds; round++) {
@@ -559,6 +598,12 @@ float driving_due_in(const Driving *driving, DrivingState *state)
 }
 
 const Crossing *driving_crossing(const Driving *driving, const DrivingState *state) { return &driving->character.crossings[state->crossing]; }
+
+const WayOut *driving_leads_out(const Driving *driving, const Crossing *crossing)
+{
+    uint32_t clips = driving->character.driving->clips;
+    return crossing->to < clips ? nullptr : &driving->character.ways_out[crossing->to - clips];
+}
 
 // How far into the clip a crossing leads, from so far into the one it leaves.
 static float entry_of(const Driving *driving, const Crossing *crossing, float seconds)

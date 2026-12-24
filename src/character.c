@@ -14,7 +14,7 @@ static_assert(sizeof(Vertex) == 92 && sizeof(Joint) == 52 && sizeof(Section) == 
 static_assert(sizeof(ShapeHead) == 72 && sizeof(Shift) == 16 && sizeof(ClipHead) == 556 && sizeof(TrackHead) == 12);
 static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 96 && sizeof(ClothPoint) == 76 && sizeof(ClothBody) == 36 && sizeof(ClothSpring) == 16 &&
               sizeof(ClothSway) == 32);
-static_assert(sizeof(DrivingHead) == 152 && sizeof(DrivenHead) == 80 && sizeof(Crossing) == 44);
+static_assert(sizeof(DrivingHead) == 156 && sizeof(WayOut) == 128 && sizeof(DrivenHead) == 80 && sizeof(Crossing) == 44);
 
 enum { LARGEST_TEXTURE = 16384 };
 static const float kFarthest = 1000;  // metres; also the most that anything is scaled by
@@ -589,10 +589,10 @@ static uint32_t entry_of(const Character *character, const Crossing *crossing, u
     return (uint32_t)fminf(fmaxf(pose, 0), (float)(poses - 1));
 }
 
-// Whether a crossing is taken from that pose as soon as they are there, with none of its clip played, and no key pressed for it.
-static bool taken_at_once(const Crossing *crossing, uint32_t at, uint32_t wishes)
+// Whether a crossing is taken from that pose as soon as they are there, with none of its clip played, and no key pressed for it. One that leads out is not: then it is another who goes on.
+static bool taken_at_once(const Character *character, const Crossing *crossing, uint32_t at, uint32_t wishes)
 {
-    return crossing->when & wishes && !crossing->pressed && !crossing->played && crossing->first <= at && at <= crossing->last && (!crossing->exits || at == crossing->first);
+    return crossing->to < character->driving->clips && crossing->when & wishes && !crossing->pressed && !crossing->played && crossing->first <= at && at <= crossing->last && (!crossing->exits || at == crossing->first);
 }
 
 // Whether they could go over from one driven clip into another without end while no time passes: from where a crossing takes them another
@@ -605,7 +605,7 @@ static bool goes_over_for_ever(const Character *character, uint32_t wishes, cons
     for (uint32_t i = 0; i < head->crossings; i++) {
         const Crossing *crossing = &character->crossings[i];
         for (uint32_t at = crossing->first; at <= crossing->last; at++)
-            if (taken_at_once(crossing, at, wishes))
+            if (taken_at_once(character, crossing, at, wishes))
                 ways[first[crossing->to] + entry_of(character, crossing, at)]++;
     }
     for (uint32_t i = 0; i < poses; i++)
@@ -618,8 +618,10 @@ static bool goes_over_for_ever(const Character *character, uint32_t wishes, cons
         uint32_t at = next[done] - first[from];
         for (uint32_t i = 0; i < head->crossings; i++) {
             const Crossing *crossing = &character->crossings[i];
+            if (crossing->from != from || !taken_at_once(character, crossing, at, wishes))
+                continue;
             uint32_t there = first[crossing->to] + entry_of(character, crossing, at);
-            if (crossing->from == from && taken_at_once(crossing, at, wishes) && !--ways[there])
+            if (!--ways[there])
                 next[open++] = there;
         }
     }
@@ -628,7 +630,7 @@ static bool goes_over_for_ever(const Character *character, uint32_t wishes, cons
 
 static bool check_crossings(const Character *character, Reason *why)
 {
-    static const uint32_t kTogether[] = {WISH_STAND, WISH_WALK | WISH_TURN_LEFT | WISH_TURN_RIGHT, WISH_RUN | WISH_TURN_BACK, WISH_SPRINT | WISH_TURN_BACK};
+    static const uint32_t kTogether[] = {WISH_STAND, WISH_STAND_HOLDING, WISH_WALK | WISH_TURN_LEFT | WISH_TURN_RIGHT, WISH_RUN | WISH_TURN_BACK, WISH_SPRINT | WISH_TURN_BACK};
     uint32_t clips = character->driving->clips, first[MOST_DRIVEN + 1] = {};  // the number of the first pose of each clip, among all
     for (uint32_t i = 0; i < clips; i++)
         first[i + 1] = first[i] + character->driven[i].head->poses;
@@ -647,9 +649,9 @@ static bool read_driving(Character *character, Reader *reader)
     const DrivingHead *head = character->driving = take(reader, 1, sizeof *head, "how they are driven");
     if (!head)
         return false;
-    if (!head->clips && !head->crossings)
+    if (!head->clips && !head->crossings && !head->ways_out)
         return true;
-    if (!head->clips || head->clips > MOST_DRIVEN || !good_legs(character, head) || !good_driving(head))
+    if (!head->clips || head->clips > MOST_DRIVEN || head->ways_out > MOST_WAYS_OUT || !good_legs(character, head) || !good_driving(head))
         return refuse(reader->why, "how they are driven makes no sense.");
     if (!(character->driven = calloc(head->clips, sizeof *character->driven)))
         return refuse(reader->why, "there is no memory for it.");
@@ -660,12 +662,17 @@ static bool read_driving(Character *character, Reader *reader)
         return false;
     for (uint32_t i = 0; i < head->crossings; i++) {
         const Crossing *crossing = &character->crossings[i], *before = i ? crossing - 1 : crossing;
-        if (crossing->from >= head->clips || crossing->to >= head->clips || crossing->first > crossing->last ||
+        if (crossing->from >= head->clips || crossing->to >= head->clips + head->ways_out || crossing->first > crossing->last ||
             crossing->last >= character->driven[crossing->from].head->poses || crossing->played > kMostPlayed || !crossing->when ||
-            crossing->when >= WISH_TURN_RIGHT * 2 || crossing->pressed > PRESS_ALL || crossing->pressed & (crossing->pressed - 1) || crossing->exits > 1 || (crossing->exits && crossing->first != crossing->last) ||
+            crossing->when >= WISH_STAND_HOLDING * 2 || crossing->pressed > PRESS_ALL || crossing->pressed & (crossing->pressed - 1) || crossing->exits > 1 || (crossing->exits && crossing->first != crossing->last) ||
             !within(&crossing->start, 2, kFarthest) || !(crossing->blend >= 0 && crossing->blend <= kLongestBlend) || crossing->from < before->from)
             return refuse(reader->why, "crossing %u leads nowhere.", i);
     }
+    if (!(character->ways_out = take(reader, head->ways_out, sizeof *character->ways_out, "how they are driven")))
+        return false;
+    for (uint32_t i = 0; i < head->ways_out; i++)
+        if (!good_name(&character->ways_out[i].form) || !good_name(&character->ways_out[i].state))
+            return refuse(reader->why, "way out %u leads nowhere.", i);
     return check_crossings(character, reader->why);
 }
 

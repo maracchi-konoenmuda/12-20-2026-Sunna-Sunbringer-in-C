@@ -221,7 +221,7 @@ void viewer_report(const Viewer *viewer, FILE *out)
         Moment now = viewer_moment(viewer);
         report_time(&viewer->them.replay, viewer->them.seen, out);
         report_playing(viewer->them.seen, &now, out);
-        effects_report(&viewer->them.effects, out);
+        effects_report(&viewer->them.shown->form->effects, out);
         report_after_images(&viewer->them, out);
         report_controls(viewer, out);
         replay_bar_report(&viewer->bar, &viewer->them.replay, out);

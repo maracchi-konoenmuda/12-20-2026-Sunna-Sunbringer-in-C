@@ -77,7 +77,10 @@ static void put_in_turn(Somebody *them)
 
 static bool make_room_for_after_images(size_t largest, Somebody *them)
 {
-    if (!effects_can_be_seen(&them->effects) || !after_images_of(&them->effects.file, them->effects.figure.text))
+    bool any = false;
+    for (int i = 0; i < them->form_count; i++)
+        any = any || (effects_can_be_seen(&them->forms[i].effects) && after_images_of(&them->forms[i].effects.file, them->forms[i].effects.figure.text));
+    if (!any)
         return true;
     if (!recording_create(largest, &them->left))
         return false;
@@ -86,6 +89,19 @@ static bool make_room_for_after_images(size_t largest, Somebody *them)
             if (!pose_create(&them->outfits[i].character, &them->outfits[i].before[k]))
                 return false;
     return true;
+}
+
+// Opens every way out to a form that is there and has the state.
+static void open_ways_out(Somebody *them)
+{
+    for (int i = 0; i < them->form_count; i++) {
+        const Character *character = &them->forms[i].outfits->character;
+        for (uint32_t k = 0; outfit_can_be_worn(them->forms[i].outfits) && k < character->driving->ways_out; k++) {
+            const Outfit *other = somebody_form_named(them, character->ways_out[k].form.text);
+            if (other && other->form != &them->forms[i] && outfit_can_be_worn(other) && driving_has_state(&other->character, character->ways_out[k].state.text))
+                playing_open(&them->forms[i].outfits->playing, k);
+        }
+    }
 }
 
 bool somebody_create(const char *assets, const char *character, Somebody *them)
@@ -106,6 +122,7 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
         if (!form_create(them->form_files[i], them))
             name_by_file(them->form_files[i], &them->forms[them->form_count - 1].name);
     put_in_turn(them);
+    open_ways_out(them);
     cat_create(them->game_data.file, &them->outfits[0].character, &them->cat);
     if (cat_can_come(&them->cat) && !pose_create(&them->cat.file.character, &them->cat_then)) {
         somebody_refuse(them, "there is no memory for it.");
@@ -123,9 +140,13 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
         return false;
     }
     backdrop_load(them->game_data.file, &them->backdrop, &them->no_backdrop);
-    effects_create(them->game_data.file, &them->outfits[0].character, &them->effects);
+    Effects *own = &them->forms[0].effects;
+    effects_create(them->game_data.file, &them->outfits[0].character, own);
+    for (int i = 1; i < them->form_count; i++)
+        if (outfit_can_be_worn(them->forms[i].outfits))
+            effects_create_beside(own, &them->forms[i].outfits->character, &them->forms[i].effects);
     if (cat)
-        effects_create_beside(&them->effects, cat, &them->cat_effects);
+        effects_create_beside(own, cat, &them->cat_effects);
     if (!make_room_for_after_images(largest, them)) {
         somebody_refuse(them, "there is no memory for it.");
         return false;
@@ -137,7 +158,8 @@ void somebody_free(Somebody *them)
 {
     seen_free(&them->effects_seen);
     effects_free(&them->cat_effects);
-    effects_free(&them->effects);
+    for (int i = them->form_count; i-- > 0;)  // their own after those who have the file from it
+        effects_free(&them->forms[i].effects);
     pose_free(&them->cat_then);
     cat_free(&them->cat);
     backdrop_free(&them->backdrop);
@@ -270,6 +292,21 @@ static Acts cat_acts(const Cat *cat, const CatNow *now, const Pose *pose, int64_
     return acts;
 }
 
+static Effects *effects_of(Somebody *them, const Outfit *outfit) { return &them->forms[outfit->form - them->forms].effects; }
+
+// Who is not there does nothing: what she has begun stays behind, and ends by itself.
+static Acts gone_acts(const Form *form, int64_t time) { return (Acts){.time = time, .character = &form->outfits->character}; }
+
+static void tell_others_effects(Somebody *them)
+{
+    for (int i = 0; i < them->form_count; i++) {
+        Form *form = &them->forms[i];
+        Acts gone = gone_acts(form, them->worn->playing.time);
+        if (form != them->worn->form && outfit_can_be_worn(form->outfits))
+            effects_note(&form->effects, &gone);
+    }
+}
+
 static void tell_cat_effects(Somebody *them)
 {
     cat_wait(&them->cat, &them->worn->playing);
@@ -284,7 +321,8 @@ static void leave_after_image(Somebody *them)
     const Playing *playing = &them->worn->playing;
     Doing doing = playing_doing(playing);
     AfterImage images[MOST_AFTER_IMAGES];
-    if (!them->left.moments || !after_images_at(&them->effects.file, them->effects.figure.text, &doing, playing->time, images))
+    const Effects *effects = effects_of(them, them->worn);
+    if (!them->left.moments || !effects->file.file || !after_images_at(&effects->file, effects->figure.text, &doing, playing->time, images))
         return;
     if (playing->time - images[0].at > SWING_STEP || (them->left.count && recording_last(&them->left) >= images[0].at))
         return;
@@ -293,17 +331,27 @@ static void leave_after_image(Somebody *them)
 }
 
 // So long may pass until that is to be asked again.
-static int64_t after_image_due_in(const Somebody *them, int64_t most)
+static int64_t after_image_due_in(Somebody *them, int64_t most)
 {
     const Playing *playing = &them->worn->playing;
-    if (!them->left.moments)
+    const Effects *effects = effects_of(them, them->worn);
+    if (!them->left.moments || !effects->file.file)
         return most;
     Doing doing = playing_doing(playing);
-    return after_images_due_in(&them->effects.file, them->effects.figure.text, &doing, playing->time, playing_stays_for(playing, most));
+    return after_images_due_in(&effects->file, effects->figure.text, &doing, playing->time, playing_stays_for(playing, most));
 }
 
 // The viewer was held up for long: after so many microseconds what they were at is over, and before the last so many nothing began that is still seen.
 static const int64_t kSettled = 21 * 1000000;
+
+// The state they are in leads into another form.
+static void turn_into(Somebody *them, const WayOut *out)
+{
+    Outfit *other = somebody_form_named(them, out->form.text);
+    playing_turn_into(&them->worn->playing, &other->playing);
+    them->worn = other;
+    them->leaving = nullptr;
+}
 
 void somebody_wait(Somebody *them, int64_t microseconds)
 {
@@ -315,7 +363,15 @@ void somebody_wait(Somebody *them, int64_t microseconds)
         int64_t left = microseconds - passed, now = after_image_due_in(them, effects_due_in(&them->cat_effects, cat_due_in(&them->cat, playing, left)));
         if (passed > kSettled && left > 2 * kSettled)
             now = left - kSettled;
-        effects_wait(&them->effects, playing, now);
+        if (playing_has_ways_out(playing))
+            now = playing_stays_for(playing, now);  // up to the moment at which one is to be gone
+        effects_wait(effects_of(them, them->worn), playing, now);
+        const WayOut *out = playing_turns_into(playing);
+        if (out) {
+            turn_into(them, out);
+            playing = &them->worn->playing;
+        }
+        tell_others_effects(them);
         tell_cat_effects(them);
         leave_after_image(them);
         passed += now;
@@ -333,11 +389,17 @@ const EffectsSeen *somebody_show_effects(Somebody *them, const Eye *eye, float l
     Acts acts = effects_acts(them->seen, &them->shown->pose);
     acts.time = replay->looking ? replay->at : acts.time;
     seen_forget(&them->effects_seen);
-    effects_show(&them->effects, &acts, eye, larger, &them->effects_seen);
+    for (int i = 0; i < them->form_count; i++) {
+        Form *form = &them->forms[i];
+        Acts gone = gone_acts(form, acts.time);
+        form->effects.off = them->effects_off;
+        if (outfit_can_be_worn(form->outfits))
+            effects_show(&form->effects, form == them->shown->form ? &acts : &gone, eye, larger, &them->effects_seen);
+    }
     acts = cat_acts(&them->cat, &them->cat_seen, replay->looking ? &them->cat_then : &them->cat.pose, acts.time);
     if (acts.places)
         acts.seen *= 1 - cat_left_out(&them->cat.file.character, replay->looking ? &them->cat_then : &them->cat.pose, false, eye->at);
-    them->cat_effects.off = them->effects.off || them->cat.hidden;
+    them->cat_effects.off = them->effects_off || them->cat.hidden;
     effects_show(&them->cat_effects, &acts, eye, larger, &them->effects_seen);
     seen_put_in_order(&them->effects_seen);
     return &them->effects_seen;
@@ -348,8 +410,9 @@ void somebody_show_after_images(Somebody *them)
     const Replay *replay = &them->replay;
     AfterImage images[MOST_AFTER_IMAGES];
     Doing doing = playing_doing(them->seen);
-    size_t count = effects_can_be_seen(&them->effects) && !them->effects.off
-        ? after_images_at(&them->effects.file, them->effects.figure.text, &doing, replay->looking ? replay->at : them->seen->time, images) : 0;
+    const Effects *effects = effects_of(them, them->shown);
+    size_t count = effects_can_be_seen(effects) && !them->effects_off
+        ? after_images_at(&effects->file, effects->figure.text, &doing, replay->looking ? replay->at : them->seen->time, images) : 0;
     them->after_image_count = 0;
     for (size_t i = 0; i < count; i++)
         if (recording_take_pose(&them->left, images[i].at, &them->shown->character, &them->shown->before[them->after_image_count]))

@@ -131,6 +131,10 @@ static void drive(Playing *playing, float seconds, bool to_be_seen)
         seconds -= due;
         have_others_follow(playing, to_be_seen);
         const Crossing *crossing = driving_crossing(driving, state);
+        if (driving_leads_out(driving, crossing)) {
+            playing->turns_into = crossing;
+            return;
+        }
         for (Playing *one = playing; one; one = outfit_after(one, playing))
             go_over(one, crossing, to_be_seen);
     }
@@ -398,6 +402,7 @@ static void go_on(Playing *playing)
 void playing_wait(Playing *playing, int64_t microseconds)
 {
     int64_t until = playing->time + microseconds;
+    playing->turns_into = nullptr;
     for (;;) {
         int64_t clip = clip_ends(playing), expression = expression_ends(&playing->expression);
         int64_t next = clip < expression ? clip : expression;
@@ -565,6 +570,16 @@ void playing_dress(const Playing *worn, Playing *playing)
     playing->driven = driving_moment(&playing->driving, playing->shown);
 }
 
+// They are driven on in her, from where they are now: by a way out, or else as playing_become has it.
+static bool drive_on(Playing *worn, Playing *playing)
+{
+    const Crossing *out = worn->turns_into;
+    if (!out)
+        return worn->is_driven && driving_go_on(&playing->driving, &worn->driving, worn->drives, playing->drives);
+    float since = (float)(playing->time - playing->swung->step * SWING_STEP) / 1e6f;
+    return driving_come_in(&playing->driving, worn->shown, driving_leads_out(&worn->driving, out)->state.text, out->start, since, playing->drives);
+}
+
 // As playing_become has it, but if there is a clip she is at the beginning of that.
 static void come(Playing *worn, Playing *playing, const Clip *by)
 {
@@ -583,7 +598,8 @@ static void come(Playing *worn, Playing *playing, const Clip *by)
         one->entered.count = 0;  // whatever state she is driven in, she came into it just now
         one->spot.turned = facing;
         one->gaze = looks ? worn->gaze : (Gaze){};
-        one->is_driven = !by && worn->is_driven && driving_go_on(&one->driving, &worn->driving, worn->drives, one->drives);
+        one->is_driven = !by && drive_on(worn, one);
+        one->turns_into = nullptr;
         one->clip = one->is_driven ? driving_clip(&one->driving, one->drives) :
                     by             ? alike_clip(playing->character, one->character, by) :
                                      clip_find(one->character, CLIP_STAND, 0);
@@ -595,7 +611,27 @@ static void come(Playing *worn, Playing *playing, const Clip *by)
         show_driven(playing);
 }
 
-void playing_become(Playing *worn, Playing *playing) { come(worn, playing, nullptr); }
+void playing_become(Playing *worn, Playing *playing)
+{
+    worn->turns_into = nullptr;  // now it is by what the owner asked for
+    come(worn, playing, nullptr);
+}
+
+const WayOut *playing_turns_into(const Playing *playing) { return playing->turns_into ? driving_leads_out(&playing->driving, playing->turns_into) : nullptr; }
+
+void playing_open(Playing *playing, uint32_t which)
+{
+    for (Playing *one = playing; one; one = outfit_after(one, playing))
+        one->driving.open |= 1u << which;
+}
+
+bool playing_has_ways_out(const Playing *playing) { return playing->driving.open; }
+
+void playing_turn_into(Playing *worn, Playing *playing)
+{
+    come(worn, playing, nullptr);
+    worn->turns_into = nullptr;
+}
 
 // The clip by which they change into that one, and hers in it; false if either is missing.
 static bool find_change(const Character *from, const Character *to, const Clip **leaves, const Clip **comes)

@@ -22,6 +22,7 @@ typedef struct Asked {
     bool goes;  // or else to stop
     float way;  // as Spot has it
     Pace pace;
+    bool holds;  // the key for evading is kept down: then in a fight some clips lead on otherwise, also for who stands
 } Asked;
 
 // How far a bone is from where the clip has it: a turn is an axis as long as its angle.
@@ -66,6 +67,7 @@ typedef struct DrivingState {
 typedef struct Driving {
     Character character;  // a copy; what it points to is the character's own
     struct Gait *gaits;   // what is known of each driven clip
+    uint32_t open;        // of each way out a bit, if she to whom it leads is there: whoever drives them says so
     Pose now, before, here, there, leaving;  // to work with
 } Driving;
 
@@ -83,6 +85,11 @@ const Clip *driving_stands_by(const Driving *driving, const Clip *clip);  // whi
 // were not to go on, or there is no clip for it: then nobody is driven.
 bool driving_go_on(Driving *driving, const Driving *others, const DrivingState *was, DrivingState *state);
 
+// Has them be driven from there as somebody else was, who went out by a way: in the clip of that state, so many seconds into it. That is how they are to be so many seconds later.
+// False if they have no such state.
+bool driving_come_in(Driving *driving, const DrivingState *was, const char *state, float start, float later, DrivingState *drives);
+bool driving_has_state(const Character *character, const char *state);  // of a fight
+
 void driving_ask(DrivingState *state, Asked asked);
 
 // A key was pressed that asks for this. As a trigger of the game's controller it waits until a clip can be left for it; but only the last
@@ -94,6 +101,7 @@ bool driving_answers(const Character *character, Press press);  // whether they 
 // of it before, and takes it up after.
 float driving_due_in(const Driving *driving, DrivingState *state);
 const Crossing *driving_crossing(const Driving *driving, const DrivingState *state);
+const WayOut *driving_leads_out(const Driving *driving, const Crossing *crossing);  // null if it leads into another clip of theirs: a way out is not for driving_cross
 void driving_cross(Driving *driving, const Crossing *crossing, const Swing *swing, const Pose *seen, DrivingState *state);
 
 // So much time passes: no more than one step, nor than there is until they are to go over.

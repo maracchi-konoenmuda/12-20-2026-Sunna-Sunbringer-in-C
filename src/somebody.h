@@ -42,6 +42,7 @@ typedef struct Form {
     Outfit *outfits;      // of all of theirs those that are hers, the default one first
     int outfit_count;
     char outfit_files[MOST_OUTFITS][LONGEST_FILE];
+    Effects effects;      // of her clips. The file is their own form's, and has those of all of them
 } Form;
 
 enum { MOST_WORN = MOST_FORMS * (1 + MOST_OUTFITS) };  // each form in each of her outfits
@@ -67,8 +68,8 @@ typedef struct Somebody {
     Cat cat;              // that they call,
     CatNow cat_seen;      // and how it is in what is seen, or was then,
     Pose cat_then;        // with where it was then: only places and shapes count; without places if there is none
-    Effects effects;      // of their clips,
-    Effects cat_effects;  // and of the cat's, from the same file: none while it is hidden
+    bool effects_off;     // the owner wants to see none
+    Effects cat_effects;  // of the cat's clips, from the same file as theirs: none while it is hidden
     EffectsSeen effects_seen;  // both, in the last picture
     Recording left;       // how they were at each moment at which they leave an after-image, whether there was a picture then or not; empty if they never do
     AfterImage after_images[MOST_AFTER_IMAGES];  // those that are seen, in the outfit that was shown: each has its pose there (before)
@@ -82,6 +83,8 @@ void somebody_free(Somebody *them);                          // all but their ga
 void somebody_refuse(Somebody *them, const char *why);       // the same, and that says why
 
 static inline bool somebody_is_there(const Somebody *them) { return them->worn && them->worn->pose.places; }
+
+static inline const Effects *somebody_effects(const Somebody *them) { return &them->forms[0].effects; }  // whether there are any, and what is wrong with them, is told of these
 
 static inline const char *somebody_name(const Somebody *them) { return them->forms[0].name.text; }  // whichever form they are
 
@@ -107,7 +110,8 @@ uint32_t somebody_seen_too(const Somebody *them, const Playing *playing);
 // What there is of the cat in what is seen: its pose if it is there, and is not hidden or for a moment not to be seen; null if nothing is.
 const Pose *somebody_cat(const Somebody *them);
 
-// So much of their time passes, for them, for whoever is leaving, and for the cat and the effects of both.
+// So much of their time passes, for them, for whoever is leaving, and for the cat and the effects of both. In a fight a clip can lead them into another form: then they are she from then on,
+// in the outfit that is called as theirs.
 void somebody_wait(Somebody *them, int64_t microseconds);
 void somebody_record(Somebody *them);  // how they are now, to be looked back at
 
