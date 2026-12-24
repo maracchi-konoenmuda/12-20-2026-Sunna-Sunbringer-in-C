@@ -464,6 +464,9 @@ bool driving_has_state(const Character *character, const char *state)
     return false;
 }
 
+// What waits once they have gone over for that key, or for none. One that is held can lead on while another waits: that one is not answered by it.
+static uint32_t still_waits(uint32_t pressed, uint32_t answered) { return pressed == answered ? 0 : pressed; }
+
 bool driving_come_in(Driving *driving, const DrivingState *was, const char *called, float start, float later, Press answers, DrivingState *state)
 {
     const Character *character = &driving->character;
@@ -472,7 +475,7 @@ bool driving_come_in(Driving *driving, const DrivingState *was, const char *call
         return false;
     memset(state, 0, driving_state_size(character));
     *state = (DrivingState){.asked = was->asked, .let_go = was->let_go, .now = (uint32_t)(gait - driving->gaits), .seconds = start - later, .round = 1, .entered = 1, .from_start = start,
-        .spot = was->spot, .acts = was->asked.way, .pressed = answers ? 0 : was->pressed, .answers = answers, .attack_held = was->attack_held, .mashes = was->mashes, .since = -later, .from = -1, .passing = kFadeInPassing};
+        .spot = was->spot, .acts = was->asked.way, .pressed = still_waits(was->pressed, answers), .answers = answers, .attack_held = was->attack_held, .mashes = was->mashes, .since = -later, .from = -1, .passing = kFadeInPassing};
     Vector way = turned(turn_about_up(state->spot.turned), goes(gait, start - later, start));
     state->spot.x -= way.x;
     state->spot.z -= way.z;
@@ -688,8 +691,7 @@ void driving_cross(Driving *driving, const Crossing *crossing, const Swing *swin
     state->entered++;
     state->answers = driving_answered_by(crossing);
     state->acts = state->asked.way;
-    if (state->answers)
-        state->pressed = 0;
+    state->pressed = still_waits(state->pressed, state->answers);
     state->round = 1;
     state->wish = 0;
     if (to->driven->head->kind == DRIVEN_TURNS_BACK)

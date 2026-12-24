@@ -127,6 +127,13 @@ class HeldOrPressedAgainAndAgain(Fighting):
         film = self.film("hold F\nwait 0.8\nlet go F\n", 2.5, character=fighter(ways=self.held))
         self.assertEqual(self.in_turn(film), ["smash", "ready"])
 
+    def test_another_key_that_waits_is_not_answered_by_what_is_held(self):
+        """Her special attack, asked for before the key that is held leads on, comes as soon as she can leave what that led to: at its third pose. Each is a trigger of its own in the game."""
+        shoots = dict(of_driven=SMASH, at=2, last=9, when=ALL, to=SHOOT, pressed=SPECIAL, blend=0.1)
+        film = self.film("hold F\nwait 0.3\npress E\n", 1.2, character=fighter(ways=[*self.held, shoots]))
+        self.assertEqual(self.in_turn(film), ["strike one", "smash", "shoot"])
+        self.assertAlmostEqual(sum(report["clip"] == "smash" for report in film) * 0.02, 0.2, delta=0.041)
+
     def test_the_key_held_is_looked_back_at_and_slowed_down_as_it_was(self):
         self.do("resize 64 64\nhold F\n" + f"wait {1 / 60}\n" * 42 + "report live.txt\n" + f"wait {1 / 60}\n" * 20 + "press Space\n" + "press Comma\n" * 20 + "report back.txt\n", character=fighter(ways=self.held))
         live, back = self.report("live.txt"), self.report("back.txt")

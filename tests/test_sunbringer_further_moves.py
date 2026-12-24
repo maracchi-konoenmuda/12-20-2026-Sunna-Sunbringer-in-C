@@ -63,6 +63,11 @@ class SunbringerFurtherMoves(SunbringerFilms):
         self.assert_through(film, [("Attack_Normal_02", 42), ("Attack_Normal_03", 58), ("Attack_Normal_04", 72), ("Attack_Normal_04_Explode", 20), (HELD, None)])
         self.assertEqual(self.who(film), [L, S])
 
+    def test_kept_down_it_leaves_another_key_waiting_that_was_pressed_meanwhile(self):
+        """Out of her assist follow-up the held attack comes from frame 30 on, and a special attack out of that from frame 60."""
+        film = self.film(f"{FORMS[C]}press 8\nwait 0.1\npress E\nwait 0.4\nhold F\npress E\n", 2.4)
+        self.assert_through(film, [("P2_Attack_AssaultAid", None), (HELD, 60), ("P2_SwitchTo_P1", None)])
+
     # ---- Pressed again and again ----
 
     def test_pressed_again_and_again_her_fourth_attack_lasts_for_up_to_twelve_frames_longer(self):

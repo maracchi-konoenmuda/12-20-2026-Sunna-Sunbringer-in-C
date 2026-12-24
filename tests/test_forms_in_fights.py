@@ -9,7 +9,7 @@ import made_up
 from made_up import EXPRESSION, OTHER, POSITION, SEEN, WAY, box, character, clip, joint, part, plain, track
 from made_up_effects import Effects
 from test_driving import ALL, DOWN, GOES, STANDS, TO_STAND
-from test_fighting import ACTS, ATTACK, EVADE, Fighting
+from test_fighting import ACTS, ATTACK, EVADE, SPECIAL, Fighting
 from test_fighting import MOVING as TO_GO
 
 TO_STAND_HOLDING, TO_SPRINT = 128, 8
@@ -18,10 +18,11 @@ STILL = TO_STAND | TO_STAND_HOLDING
 IDLE, RUN, READY, EVADES, STRIKES, DASHES = range(6)
 
 
-def one(called, colour, ways_out=(), by_bone="hand", partners=(), blend=0, start=0.2, strikes_as_the_other=False, there=(1,), strikes_there=(1,), faces=(), **more):
+def one(called, colour, ways_out=(), by_bone="hand", partners=(), blend=0, start=0.2, strikes_as_the_other=False, there=(1,), strikes_there=(1,), faces=(), ways=(), **more):
     """Of two forms: she evades, strikes and dashes, 1, 0 and 6 m a second. At the third pose of her evade she goes into another form, if a way out says so: while evading is still asked for. In the clip that is only for being
     seen beside another she is a metre to her right, and there tells how much of her is seen in each of its frames; and strikes_there, in each frame of her strike. With any faces
-    she has a head too that can look at something, and each of them lifts her brow so many metres."""
+    she has a head too that can look at something, and each of them lifts her brow so many metres. There may be more
+    ways from one clip into another, which are tried first."""
     legs = [made_up.bone("root"), made_up.bone("hips", 0, (0, 0.8, 0))]
     for side in (-0.1, 0.1):
         at = len(legs)
@@ -55,6 +56,7 @@ def one(called, colour, ways_out=(), by_bone="hand", partners=(), blend=0, start
     out = [leaves(EVADES, len(kinds) + i, TO_SPRINT | TO_STAND_HOLDING, 3, exits=1, start=start, blend=blend) for i in range(len(ways_out))]
     crossings = [*acts(IDLE), leaves(IDLE, RUN, MOVING), *acts(RUN), leaves(RUN, IDLE, TO_STAND), *acts(READY), leaves(READY, DASHES, MOVING), *out, leaves(EVADES, READY, first=10, exits=1),
                  *acts(STRIKES), leaves(STRIKES, READY, first=10, exits=1), *acts(DASHES), leaves(DASHES, READY, STILL, 5)]
+    crossings = sorted([*(made_up.crossing(**way) for way in ways), *crossings], key=lambda each: struct.unpack_from("<I", each))
     return character(called, legs, [plain(*colour, 255)], parts=[part("body", *box((-0.15, -0.8, -0.1), (0.15, 0.8, 0.1)), joints=[joint(1)])], clips=clips,
                      driving=made_up.driving([[2, 3, 4, 5], [6, 7, 8, 9]], driven, crossings, ways_out=ways_out, partners=partners), **more)
 
@@ -95,6 +97,14 @@ class IntoAnotherForm(Fighting):
         script = "hold W\nwait 0.5\npress F\n"
         self.assertEqual(self.in_turn(self.seen(script, character=day, forms={"Night": night}), "character"), ["Somebody", "Night"])
         self.assertEqual(self.in_turn(self.seen(script + "wait 0.3\npress F\n", character=day, forms={"Night": night}), "character"), ["Night", "Somebody"])
+
+    def test_another_key_that_waits_as_a_held_one_leads_into_her_is_answered_by_her(self):
+        """Her strike leads into the other's from its seventh pose on while the key is kept down; the evade that was asked for before that comes there, from the third pose on. The key that is held does not wait there itself."""
+        day = one("Somebody", (255, 0, 0), [STRIKE], ways=[dict(of_driven=STRIKES, at=6, last=9, when=ALL | TO_STAND_HOLDING, to=6, only=1), dict(of_driven=STRIKES, at=9, when=ALL, to=EVADES, pressed=SPECIAL)])
+        night = one("Night", (0, 255, 0), by_bone="claw", ways=[dict(of_driven=STRIKES, at=2, last=9, when=ALL, to=EVADES, pressed=SPECIAL)])
+        for waits, expected in (("press E\n", ["Somebody strikes", "Night strikes", "Night evades"]), ("", ["Somebody strikes", "Night strikes"])):
+            with self.subTest(waits=waits):
+                self.assertEqual(self.in_turn(self.seen(f"hold F\nwait 0.3\n{waits}", 0.9, character=day, forms={"Night": night})), expected)
 
     def test_shift_holds_it_as_well(self):
         self.assertEqual(self.in_turn(self.seen("hold Shift\nhold W\nwait 0.5\npress X\n"), "character"), ["Somebody", "Night"])
