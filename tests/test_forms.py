@@ -304,6 +304,22 @@ class ToTheSong(Dancers):
                         self.assertNotIn("song", there)
                     self.assertEqual(there["clip"], "stand")
 
+    def test_an_outfit_in_which_one_of_them_cannot_dance_ends_it(self):
+        forms = self.dancers(self.RISES, rate=60, goes_round=0)
+
+        def blue(called, why=""):
+            """That one in the outfit Blue, for which it may be said why they cannot dance in it."""
+            clips = [clip("stand", STAND, [], 301), clip("Her_Together_ReDreamingAngel", DANCE, [], 301, rate=60, goes_round=0, why=why)]
+            return character(called=called, bones=[bone("root")], parts=[part("body", *made_up.box((-0.1, 0, -0.1), (0.1, 1.5, 0.1)))], clips=clips, outfit="Blue", over=(forms[called], [[0], [-1], [], [0, 1]]))
+        for cannot in (None, *forms):
+            for changes in ("press F6\nwait 1\npress V\nwait 1.8\n", "press F6\nwait 2.8\npress V\nwait 0.01\n"):
+                with self.subTest(cannot=cannot, changes=changes):
+                    outfits = {f"{called}.Blue": blue(called, "It is not to be." if called == cannot else "") for called in forms}
+                    there = self.after(changes + "report then.txt\nwait 1\n", forms=forms, outfits=outfits)
+                    self.assertEqual(there["outfit"], "Blue")
+                    self.assertEqual(self.clips(there), ["Her_Together_ReDreamingAngel"] * 3 if cannot is None else ["stand"])
+                    self.assertEqual("song" in there, cannot is None)
+
     def test_the_song_is_heard_from_there_and_is_still_while_time_is_not_as_fast_as_it_is(self):
         def heard(script):
             return self.after("press F6\nwait 4.5\n" + script).get("song is to be heard from")

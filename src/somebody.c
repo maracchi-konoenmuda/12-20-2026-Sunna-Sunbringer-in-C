@@ -483,11 +483,27 @@ static void go_by_song(Somebody *them)
     }
 }
 
+// Whether each of them has the dance in the outfit they wear now, which may be another than the one they began in.
+static bool all_can_dance(const Somebody *them)
+{
+    bool can = dance_of(them->worn->playing.character);
+    for (int i = 0; can && i < them->with_count; i++)
+        can = dance_of(&them->with[i]->character);
+    return can;
+}
+
 // Whether they still are at it: they dance, or have come to stand after it. The other two come to stand with the one in the middle; if anything else is asked of her they are gone.
+// If one of them cannot dance in the outfit they wear now it is over, and she stands.
 static bool still_performs(Somebody *them)
 {
     const Playing *playing = &them->worn->playing;
-    if (!them->performs || playing->is_driven || !(stands(playing) || playing->clip == dance_of(playing->character)))
+    if (!them->performs || playing->is_driven)
+        return false;
+    if (playing->to_song && !all_can_dance(them)) {
+        somebody_stand(them);
+        return false;
+    }
+    if (!stands(playing) && playing->clip != dance_of(playing->character))
         return false;
     for (int i = 0; stands(playing) && i < them->with_count; i++)
         if (!stands(&them->with[i]->playing))
