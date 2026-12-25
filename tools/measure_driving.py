@@ -394,7 +394,7 @@ class Arms:
         if not inside:
             return {}
         # How far each is from the nearest of the triangles that begin within 12 cm of it, each way; and how much of that one is of her chest: the least, where two are as near.
-        outer = [numpy.array([flat[face[k]] for face, _ in self.outer]) for k in (0, 1, 2)]
+        outer = corners_of([face for face, _ in self.outer], flat)
         _, nearest = nearest_of_many(numpy.array([place for _, place in inside]), outer, lambda places: (numpy.abs(outer[0][None] - places[:, None]) < 0.12).all(2))
         least = {}
         for which, number in nearest.tolist():
@@ -402,7 +402,7 @@ class Arms:
             least[which] = min(least.get(which, (9, 0)), (from_triangle(inside[which][1], *(flat[i] for i in face)), chest))
         found = [(*least.get(which, (0, 0)), place, i) for which, (i, place) in enumerate(inside)]
         found = [(far, place, self.arms[i][1], chest > 0.3, self.arms[i][0]) for far, chest, place, i in found]
-        every = [numpy.array([flat[face[k]] for face in self.faces]) for k in (0, 1, 2)]
+        every = corners_of(self.faces, flat)
         deepest = {}
         for far, place, is_upper, in_chest, side in sorted(found, reverse=True):
             if (is_upper, in_chest) not in deepest and goes_round(place, every) > 0.5:
@@ -471,17 +471,17 @@ class BehindCape:
         if not self.faces:
             return 0
         # Of each point of the hair the nearest triangle of the cape, of those that it is within reach of each way; the one that comes first, where two are as near.
-        corners = [numpy.array([at[face[k]] for face in self.faces]) for k in (0, 1, 2)]
+        corners = corners_of(self.faces, at)
         low, high = numpy.minimum.reduce(corners) - self.REACH, numpy.maximum.reduce(corners) + self.REACH
         _, nearest = nearest_of_many(numpy.array([at[i] for i in self.hair]), corners, lambda places: ((low[None] < places[:, None]) & (places[:, None] < high[None])).all(2))
         least = {}
-        for which, number in nearest.tolist():
-            far, shares = nearest_on(at[self.hair[which]], *(at[i] for i in self.faces[number]))
-            if far < least.get(which, (self.REACH,))[0]:
-                least[which] = far, number, shares
+        for point, number in nearest.tolist():
+            far, shares = nearest_on(at[self.hair[point]], *(at[i] for i in self.faces[number]))
+            if far < least.get(point, (self.REACH,))[0]:
+                least[point] = far, number, shares
         found = 0
-        for which, (far, number, shares) in least.items():
-            place, face = at[self.hair[which]], self.faces[number]
+        for point, (far, number, shares) in least.items():
+            place, face = at[self.hair[point]], self.faces[number]
             if far > found:
                 those = [(self.same[k], share, at[k]) for k, share in zip(face, shares) if share > 1e-6]
                 if not all(k in self.border for k, _, _ in those):
@@ -509,9 +509,9 @@ def far_from_each(p, a, b, c):
     ab, ac, ap = b - a, c - a, p - a
     aa, bb, cc, d, e = (ab * ab).sum(1), (ab * ac).sum(1), (ac * ac).sum(1), (ab * ap).sum(1), (ac * ap).sum(1)
     whole = aa * cc - bb * bb
-    flat = whole > 1e-18
-    v, w = (cc * d - bb * e) / numpy.where(flat, whole, 1), (aa * e - bb * d) / numpy.where(flat, whole, 1)
-    over = flat & (v >= 0) & (w >= 0) & (v + w <= 1)  # the nearest spot is inside it
+    has_size = whole > 1e-18  # it is not squashed to a line or a spot
+    v, w = (cc * d - bb * e) / numpy.where(has_size, whole, 1), (aa * e - bb * d) / numpy.where(has_size, whole, 1)
+    over = has_size & (v >= 0) & (w >= 0) & (v + w <= 1)  # the nearest spot is inside it
     far = numpy.full(len(aa), 9.0)
     for start, end in ((a, b), (b, c), (c, a)):
         side, to = end - start, p - start
@@ -519,6 +519,11 @@ def far_from_each(p, a, b, c):
         share = numpy.clip((side * to).sum(1) / numpy.where(long == 0, 1, long), 0, 1)
         far = numpy.minimum(far, numpy.sqrt(((to - share[:, None] * side) ** 2).sum(1)))
     return numpy.where(over, numpy.sqrt(((ap - v[:, None] * ab - w[:, None] * ac) ** 2).sum(1)), far)
+
+
+def corners_of(faces, at):
+    """The first, the second and the third corner of each triangle, as three lists of places with a row for each."""
+    return [numpy.array([at[face[k]] for face in faces], float).reshape(-1, 3) for k in (0, 1, 2)]
 
 
 AT_A_TIME = 64  # places: each is held against every triangle to see which are near, and that is as much as fits in memory with ease

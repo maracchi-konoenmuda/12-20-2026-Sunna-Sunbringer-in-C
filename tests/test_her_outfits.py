@@ -163,10 +163,11 @@ class HerOutfits(HiddenRun):
 
     def each(self, script, folder="."):
         """Runs the script for each outfit, with {change} for the keys that change from the default one into it, and {back} for those that change back. What it reports is in
-        that folder. A script without a change is the same for all of them: run_her plays it once."""
+        that folder. A script without either is the same for all of them, and is played once."""
         outfits = self.outfits()
         for number, outfit in enumerate(outfits, 1):
-            self.run_her(self.WHO, script.replace("{change}", "press V\n" * number).replace("{back}", "press V\n" * (len(outfits) + 1 - number)), folder)
+            if number == 1 or "{change}" in script or "{back}" in script:
+                self.run_her(self.WHO, script.replace("{change}", "press V\n" * number).replace("{back}", "press V\n" * (len(outfits) + 1 - number)), folder)
             yield outfit
 
     def run_her(self, character, script, folder="."):
@@ -443,10 +444,7 @@ class HerOutfits(HiddenRun):
             script = before + "wait 1\n"
             for i, way in enumerate(ways):
                 script += way + change + "".join(f"report {i} {when}.txt\nwait {wait}\n" for when, wait in looks.items()) + after + LET_GO + "press Town\npress 0\nwait 3\n"
-            if "{change}" not in script:  # the default outfit all along: the same film whichever of the others it is held against
-                self.run_her(self.WHO, script, called)
-            return {(outfit, way, when): self.report(f"{called}/{i} {when}.txt") for outfit in (self.each(script, called) if "{change}" in script else self.outfits())
-                    for i, way in enumerate(ways) for when in looks}
+            return {(outfit, way, when): self.report(f"{called}/{i} {when}.txt") for outfit in self.each(script, called) for i, way in enumerate(ways) for when in looks}
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             films = dict(zip(keys, pool.map(film, keys)))
         for all_along, changed in (("worn all along", "put on"), ("the default one worn all along", "taken off")):
