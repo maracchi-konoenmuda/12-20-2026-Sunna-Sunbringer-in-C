@@ -108,30 +108,53 @@ class TheDance(unittest.TestCase):
                 for (begins, ends), degrees in (((10, 30), 6.6), ((39, 47), 6), ((frame(105) / RATE, frame(140) / RATE), 3)):
                     self.assertAlmostEqual(float(apart(eye[round(begins * RATE):round(ends * RATE)], straight)), degrees, delta=0.2)
 
-    def test_who_changes_places_walks_there_with_each_foot_on_its_own_side_and_its_toes_ahead(self):
+    def crossings(self):
+        """Of who changes places, for each time: the movement, its frames, and at each of them which way the pelvis looks, ahead and to its left."""
         one = self.dance["L"]
-        feet = {x: one.at[f"Bip001 {x} Toe0"] for x in SIDES}
-        for begins, ends, landings in ((26.80, 28.72, (("R", 27.17), ("L", 27.55), ("R", 27.94))), (32.90, 34.47, (("L", 33.32), ("R", 33.71)))):
-            a, b = round(begins * RATE), round(ends * RATE)
-            way = (one.at["Bip001"][b] - one.at["Bip001"][a])[[0, 2]]
-            self.assertGreater(np.linalg.norm(way), 0.7)
-            ahead = way / np.linalg.norm(way)
-            left = np.array([-ahead[1], ahead[0]])  # x is to the right of whoever looks along z
-            landed = {x: feet[x][round((when + 0.03) * RATE)][[0, 2]] for x, when in landings}
-            self.assertGreaterEqual((landed["L"] - landed["R"]) @ left, 0, "her legs are crossed")
-            for x, when in landings:
-                f = round((when + 0.03) * RATE)
-                toes = (feet[x][f] - one.at[f"Bip001 {x} Foot"][f])[[0, 2]]
-                off = np.degrees(np.arccos(toes @ ahead / np.linalg.norm(toes)))
-                self.assertLess(off, 50, f"her {x} foot does not point where she goes at {when} s")
-            for x, when in landings[:-1]:  # that foot is lifted as the other one lands
-                f = round((when + 60 / 156) * RATE)
-                heel, ball = one.at[f"Bip001 {x} Foot"][:, 1], feet[x][:, 1]
-                self.assertGreater(heel[f] - heel[f - 12], 0.01, "her heel is to come up before her toes")
-                toes = (feet[x] - one.at[f"Bip001 {x} Foot"])[f - 3:f + 12][:, [0, 2]] @ ahead
-                self.assertLess(toes.min(), 0, "as the foot leaves the ground its toes hang down and back, as in the walk")
-            stride = np.linalg.norm((feet["L"] - feet["R"])[a:b][:, [0, 2]], axis=1).max() * LARGER["L"]
-            self.assertLess(stride, 0.8, "she lunges")
+        for begins, ends in ((26.80, 28.82), (32.92, 35.08)):
+            rows = np.arange(round(begins * RATE), round(ends * RATE) + 1)
+            x, y, z, w = one.round["Bip001 Pelvis"][rows].T
+            ahead = np.stack([2 * (x * z + w * y), 1 - 2 * (x * x + y * y)], 1)
+            ahead /= np.linalg.norm(ahead, axis=1, keepdims=True)
+            self.assertGreater(np.linalg.norm((one.at["Bip001"][rows[-1]] - one.at["Bip001"][rows[0]])[[0, 2]]), 0.7)
+            yield one, rows, ahead, np.stack([-ahead[:, 1], ahead[:, 0]], 1)  # x is to the right of whoever looks along z
+
+    def test_who_changes_places_never_crosses_her_legs(self):
+        for one, rows, _, left in self.crossings():
+            apart = np.sum((one.at["Bip001 L Toe0"][rows] - one.at["Bip001 R Toe0"][rows])[:, [0, 2]] * left, 1)
+            self.assertGreater(apart.min(), 0.03)
+
+    def test_she_does_so_in_small_steps_on_feet_that_stay_where_they_are_down(self):
+        for one, rows, _, _ in self.crossings():
+            for x in SIDES:
+                ball = one.at[f"Bip001 {x} Toe0"][rows]
+                high, fast = ball[:, 1] - np.median(ball[:, 1][ball[:, 1] < ball[:, 1].min() + 0.02]), np.linalg.norm(np.diff(ball[:, [0, 2]], axis=0), axis=1) * RATE
+                steps = np.flatnonzero((high[1:-1] > 0.02) & (high[1:-1] >= high[:-2]) & (high[1:-1] > high[2:]))
+                self.assertGreaterEqual(len(steps), 5)
+                self.assertLess(high.max(), 0.08)
+                stands = (np.abs(high[1:]) < 0.002) & (np.abs(high[:-1]) < 0.002)
+                self.assertGreater(stands.mean(), 0.3)
+                self.assertLess(fast[stands].max(), 0.05)
+            stride = np.linalg.norm((one.at["Bip001 L Toe0"][rows] - one.at["Bip001 R Toe0"][rows])[:, [0, 2]], axis=1).max() * LARGER["L"]
+            self.assertLess(stride, 0.5, "she lunges")
+
+    def test_her_pelvis_turns_there_first_and_then_her_shoulders_and_a_foot_and_her_head_stays(self):
+        for one, rows, ahead, _ in self.crossings():
+            wide = np.arange(rows[0] - 20, rows[0] + 40)
+
+            def turned(bone):
+                """How far it has turned about the upright line, in degrees, more than on her who does the same and stays there."""
+                ways = []
+                for who in "LC":
+                    x, y, z, w = self.dance[who].round[f"Bip001 {bone}"][wide].T
+                    ways.append(np.degrees(np.unwrap(np.arctan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)))))
+                return np.abs(ways[0] - ways[1])
+            pelvis, shoulders, head = turned("Pelvis"), turned("Spine2"), turned("Head")
+            sets_out = [int((way > 0.2 * way[-1]).argmax()) for way in (pelvis, shoulders)]
+            self.assertGreaterEqual(sets_out[1] - sets_out[0], 3)
+            self.assertGreater(pelvis[-1], shoulders[-1] + 15)
+            self.assertLess(head.max(), 2)
+            self.assertGreater(pelvis[20], 3, "at that frame the first foot is lifted")
 
     def test_between_them_each_stands_as_she_does_in_the_game(self):
         """By the made-up clips: each has the arms down by degrees of her own."""
