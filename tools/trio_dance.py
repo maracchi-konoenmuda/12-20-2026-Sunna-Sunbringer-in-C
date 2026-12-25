@@ -254,6 +254,11 @@ def on_their_feet(called, her, turns, hips, shift, stand, by_the_game, walk):
     ankles = [at[leg[2]] + moved[k] for k, leg in enumerate(legs)]
     long = [np.linalg.norm(her.bones[leg[1]][2][:3]) + np.linalg.norm(her.bones[leg[2]][2][:3]) for leg in legs]
     hips, ankles, feet = steps.walked(called, np.arange(count) / RATE, hips, ankles, [rounds[leg[2]] for leg in legs], [her.bones[leg[3]][2][:3] for leg in legs], long[0], walk)
+    names, parents = [name for name, _, _ in her.bones], [parent for _, parent, _ in her.bones]
+    steps.recovers(called, np.arange(count) / RATE, turns, names)
+    _, rounds = her.world(places, [turns[i] for i in range(len(her.bones))])
+    steps.idles(called, np.arange(count) / RATE, hips, turns, rounds, names, parents)
+    _, rounds = her.world(places, [turns[i] for i in range(len(her.bones))])
     pelvis = rounds[her.at["Pelvis"]]
     offs = [mmd.turned(pelvis, np.tile(mmd.turned(mmd.back(her.built_turn[her.at["Pelvis"]])[None], (her.built_place[leg[0]] - her.built_place[her.at["Pelvis"]])[None])[0], (count, 1))) for leg in legs]
     before = hips

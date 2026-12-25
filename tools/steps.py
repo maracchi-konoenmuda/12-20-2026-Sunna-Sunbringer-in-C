@@ -3,26 +3,35 @@
 Kei's dancers change places in three steps. On a wider stage, and by somebody larger, those were 1.9 m, with the feet further apart than a leg is long: a lunge. Here they take six, to the beat: slow, then
 quick, and slow again to close. She looks at the audience: the pelvis turns first to where she goes, the shoulders come after it and less far, and the head stays.
 
-One clock drives hips and feet, so that they stay together. It has a tame, in which her weight goes onto the foot that stays, then a tsume, fastest past the middle, and she goes a little too far and settles. How
-long a step is comes of that: a foot lands where her hips will be as she stands on it. Each foot keeps to its own side of the other, and the last one is put down beside the one before: so the legs never
+One clock drives hips and feet, so that they stay together. It has a tame, in which her weight goes onto the foot that stays, and then a tsume, fastest past the middle. Her hips come down once for it and stay as
+high until she recovers. That begins as the first foot lands where it is to stay: from there on nothing is Kei's until she stands. Each part goes on as fast as it was and comes to rest softly, her pelvis first
+and her hands last; Kei's keys had all of them go on evenly, and stop at one moment. How long a step is comes of that: a foot lands where her hips will be as she stands on it. Each foot keeps to its own side of the other, and the last one is put down beside the one before: so the legs never
 cross. How a foot rolls is as in the walk that the game made for that very character. All of that is ours, as the owner asked for it.
 """
 
 import numpy as np
 
 import mmd_motion as mmd
+from stretches import line_of, turn_of
 
 # Who; from when until when, in seconds; which way the pelvis looks meanwhile, and which way the feet point, in degrees from the audience towards the left of whoever watches; which foot goes first; and when
 # they land, the first, the third, and the last two of them on the beat or halfway to the next: an even number, so that the other foot is the last. The first is the one on the side she goes to. At the end both are on the ground in the dance, and stand there.
-CROSSINGS = {"L": [dict(begins=26.70, ends=28.90, looks=70.0, feet=75.0, first="R", lands=(27.17, 27.45, 27.74, 28.03, 28.32, 28.71)),
-                   dict(begins=32.80, ends=35.08, looks=-95.0, feet=-110.0, first="L", lands=(33.32, 33.61, 33.90, 34.19, 34.48, 34.86))]}
+# Settled: the moment of the dance whose pose she recovers into, and from which it goes on. Whole: her body and arms do so too, and not her hips alone, as where the next move of the dance has begun by then.
+CROSSINGS = {"L": [dict(begins=26.70, ends=28.90, looks=70.0, feet=75.0, first="R", lands=(27.17, 27.45, 27.74, 28.03, 28.32, 28.71), settled=29.20, whole=True),
+                   dict(begins=32.80, ends=35.08, looks=-95.0, feet=-110.0, first="L", lands=(33.32, 33.61, 33.90, 34.19, 34.48, 34.86), settled=35.08, whole=False)]}
+# Who stands still in the motion while the other two still perform, from when until when, and at which moment those sink into their knees. She sways with them: over four beats her weight goes onto the leg on
+# her right and then onto the other, on which she sets off after that, and she sinks as they do. How far is between the two of them: Campus Lead sinks by 7 cm there, Sunbringer by 1.5, and their hands go
+# 20 and 70 cm a second against 10 of hers.
+IDLES = {"L": [dict(begins=28.73, ends=28.73 + 4 * 60 / 156, sinks=29.66)]}
 WALKS = {"L": ("Sunbringer.Lindverne.form", "MC_Walk_Loop")}
 TAME = 0.25        # how much longer the slow part before the fast one is; at 0 it is as fast on both sides of the middle
 ARRIVES = 0.02     # seconds before the last foot lands that her hips are there
-TOO_FAR = 0.035    # metres that they go beyond that before they settle
 ONTO = 0.04        # metres that they go over towards the foot that stays, before the first one is lifted
-GATHERS = 0.03     # metres that they come down for it, and again as she arrives
-STEPS_DOWN = 0.008  # metres that they come down as a foot lands, and up as they pass over it
+RECOVERS = {"Bip001": 0.7, "Spine": 0.72, "Spine1": 0.76, "Spine2": 0.8, "Neck": 0.84, "Head": 0.88, "Clavicle": 0.84, "UpperArm": 0.88, "Forearm": 0.94, "Hand": 1.0, "Finger": 1.04}  # seconds until each is at rest
+SWAYS, SINKS = 0.04, 0.05  # metres that her hips go aside, and down
+SWAYING = {"Bip001": (0, 5.0, 8.0), "Spine1": (0.08, -4.0, -4.0), "Spine2": (0.12, -4.0, -5.0), "Neck": (0.16, 2.0, 0), "Head": (0.2, 6.0, 4.0)}  # how much later than her hips; degrees to the side; and round
+LIFTING = {"UpperArm": (0.06, 14.0), "Forearm": (0.14, 10.0), "Hand": (0.2, 12.0)}  # as she sinks her arms open: how much later, and degrees
+HIPS_RECOVER = 0.8  # and until her hips are where she stands, and as high
 TURNS_IN, TURNS_OUT = 0.75, 0.65  # seconds that the pelvis takes to turn to there, and back into the dance
 CHEST = 0.45       # of what the pelvis turns more than in the motion, the chest does; the head keeps to the audience
 AFTER = {"Spine": 0.04, "Spine1": 0.08}  # seconds that these come after the pelvis, and all above them:
@@ -31,8 +40,9 @@ BETWEEN = 0.12     # metres from one foot's line to the other's, as they stand
 TOES_IN = 4.0      # degrees that each foot points inwards, as in the walks that the game made for the three
 SOFT = 0.07        # metres that the hips are lower than as they stand tallest: with less a knee is straight for a moment, and snaps as it bends
 SWINGS, LONGEST = 0.9, 0.34  # of the time from one landing to the next a foot is in the air, but no more seconds than that: on the slow ones both stand for a moment
-LIFTS = 0.03, 0.09  # metres that a foot is lifted at least, and for each metre that it goes
-CLEARS = 0.6       # of that it is up at least on its way, or it would brush over the floor before it lands
+LIFTS = 0.022, 0.045 # metres that a foot is lifted at least, and for each metre that it goes
+CLEARS = 0.9       # of that it is up at least on its way, or it would brush over the floor before it lands
+OVER_IT = 0.84     # of its time in the air after which a foot is over its spot, and only comes down
 ROLLS = 0.55       # of how far a foot rolls in the walk, with its longer steps
 FOOT_TURNS = 62.0  # degrees that a foot turns in one step at most
 
@@ -123,6 +133,62 @@ def rolls(walk):
     return out
 
 
+def left_of(count, takes):
+    """So many frames after she begins to recover: how much is left of how far she is from there, and how far she has gone on by how fast she was, which was one a frame. The end is longer than the beginning."""
+    after = np.arange(1, count + 1)
+    x = np.clip(after / takes, 0, 1)
+    return ((1 - x) ** 3 * (1 + 3 * x))[:, None], (after * (1 - x) ** 3)[:, None]
+
+
+def recovering(place, fast, way, takes):
+    """From a place, and as fast as she was there, into a way."""
+    left, goes_on = left_of(len(way), takes)
+    return way + (place - way[0]) * left + fast * goes_on
+
+
+def recovers(called, seconds, turns, names):
+    """Has her body and arms recover too. Turns: of each bone by its number how it is turned, as its parent sees it, which is changed; names: what each is called."""
+    rate = 1 / (seconds[1] - seconds[0])
+    for one in CROSSINGS.get(called, []):
+        if not one["whole"]:
+            continue
+        at, still = int(round(one["lands"][-2] * rate)), int(round(one["settled"] * rate))
+        for i, turn in turns.items():
+            takes = next((takes for part, takes in RECOVERS.items() if names[i] == part or names[i][2:].startswith(part)), None)
+            if takes is None:
+                continue
+            into = turn[at + 1:].copy()
+            into[:still - at - 1] = turn[still]
+            left, goes_on = left_of(len(into), takes * rate)
+            off, fast = line_of(mmd.both(turn[at], mmd.back(into[0]))), line_of(mmd.both(turn[at], mmd.back(turn[at - 1])))
+            turn[at + 1:] = mmd.unit(mmd.both(turn_of(off * left + fast * goes_on), into))
+
+
+def idles(called, seconds, hips, turns, rounds, names, parents):
+    """Has her go on moving with the others where she would stand still. Changes her hips and the turns; rounds: how each bone is turned in the world, before that."""
+    def turn(i, aside, about):
+        """Turns a bone further, in the world: over to her right by so many degrees, and round to there."""
+        more = mmd.both(yaw(about), np.stack([np.zeros(len(aside)), np.zeros(len(aside)), np.sin(np.radians(aside) / 2), np.cos(np.radians(aside) / 2)], 1))
+        above = rounds[parents[i]] if parents[i] >= 0 else np.tile([0, 0, 0, 1.0], (len(aside), 1))
+        turns[i] = mmd.unit(mmd.both(mmd.back(above), mmd.both(more, mmd.both(above, turns[i]))))
+
+    for one in IDLES.get(called, []):
+        begins, ends = one["begins"], one["ends"]
+
+        def sway(after):
+            t = seconds - after
+            return np.sin((t - begins) / (ends - begins) * 2 * np.pi) * eased((t - begins) / 0.3) * (1 - eased((t - ends + 0.3) / 0.3))
+
+        def sink(after):
+            return bump(seconds - after, one["sinks"] - 0.42, one["sinks"], one["sinks"] + 0.42)
+        hips += np.stack([SWAYS * sway(0), -SINKS * sink(0), np.zeros(len(seconds))], 1)
+        for part, (after, aside, about) in SWAYING.items():
+            turn(names.index(part), aside * sway(after), about * sway(after))
+        for part, (after, degrees) in LIFTING.items():
+            for x, side in (("L", -1), ("R", 1)):
+                turn(names.index(f"{x} {part}"), side * degrees * sink(after), np.zeros(len(seconds)))
+
+
 def landings(one, begins, ends, points, ending):
     """Which foot comes down when, where its ball is then, and which way it points. Begins, ends: where the ball of each foot is before and after; points, ending: which way they point then, in degrees."""
     way = np.radians(one["looks"])  # on which side of her a foot is goes by her pelvis
@@ -173,7 +239,8 @@ def walked(called, seconds, hips, ankles, feet, toes, leg, walk):
                 then = feet[k][b] if ending else mmd.both(yaw(way - points), feet[k][a][None])[0]
                 for g in range(left_off, to + 1):
                     x = np.clip((g - off) / (to - off), 0, 1)
-                    s = x * x * x * (10 - 15 * x + 6 * x * x)
+                    there = min(x / OVER_IT, 1)
+                    s = there ** 3 * (10 - 15 * there + 6 * there ** 2)
                     i = g - a
                     ball[i] = was + (spot - was) * s
                     if x > 0:
@@ -201,16 +268,17 @@ def walked(called, seconds, hips, ankles, feet, toes, leg, walk):
         out_of, into = (hips[a] - hips[a - 1]) * rate, (hips[b + 1] - hips[b]) * rate
         fades = lambda since: since * np.clip(1 - since / 0.3, 0, 1) ** 2
         level[:, [0, 2]] = (hips[a] + np.outer(travelled(one, t), hips[b] - hips[a]) + np.outer(fades(t - t[0]), out_of) - np.outer(fades(t[-1] - t), into))[:, [0, 2]]
-        goes = (hips[b] - hips[a]) * [1, 0, 1]
-        first, last = one["lands"][0], one["lands"][-1]
+        first = one["lands"][0]
         stays = 1 if one["first"] == "L" else 0
         lifted = first - min(SWINGS, LONGEST)
         onto = (balls[stays][a] - balls[1 - stays][a]) * [1, 0, 1]
-        level += np.outer(bump(t, t[0], lifted, first), onto / np.linalg.norm(onto) * ONTO) + np.outer(bump(t, last - 0.35, last - ARRIVES, t[-1]), goes / np.linalg.norm(goes) * TOO_FAR)
+        level += np.outer(bump(t, t[0], lifted, first), onto / np.linalg.norm(onto) * ONTO)
         tall = max(hips[a, 1], np.quantile(hips[a - 60:b + 60, 1], 0.9)) - SOFT
-        steps_down = sum(bump(t, when - 0.09, when + 0.03, when + 0.16) for when in one["lands"][:-1]) * STEPS_DOWN * 2 - STEPS_DOWN
-        tall = tall - steps_down - GATHERS * (bump(t, t[0], lifted + 0.02, first + 0.1) + bump(t, last - 0.3, last - 0.02, t[-1]))
-        level[:, 1] = hips[f, 1] + (tall - hips[f, 1]) * eased((f - a) / 12) * (1 - eased((f - b + 12) / 12))
+        level[:, 1] = hips[f, 1] + (tall - hips[f, 1]) * eased((t - t[0]) / (first - t[0]))
+        dance = hips.copy()
         hips[f] = level
+        at, still = int(round(one["lands"][-2] * rate)), int(round(one["settled"] * rate))
+        dance[at:still] = dance[still]
+        hips[at + 1:] = recovering(hips[at], hips[at] - hips[at - 1], dance[at + 1:], HIPS_RECOVER * rate)
         print(f"   {called} goes from {seconds[a]:.2f} to {seconds[b]:.2f} s in {len(lands)} steps, of up to " + f"{max(np.linalg.norm((q[2] - p[2])[[0, 2]]) for p, q in zip(lands, lands[2:])):.2f} m with a foot")
     return hips, ankles, feet

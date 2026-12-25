@@ -93,7 +93,7 @@ class TheDance(unittest.TestCase):
     def test_the_first_time_it_is_the_motion_and_then_the_games_own_clip(self):
         """By what the made-up ones are: a head that nods by 8 degrees each half second, and an arm that swings by 50 in the clip, which begins at 38.13 s."""
         for one in self.dance.values():
-            for second, degrees in ((10, 8), (10.5, -8), (30, 8)):
+            for second, degrees in ((10, 8), (10.5, -8), (20, 8)):
                 self.assertLess(apart(one.turn["Bip001 Head"][[round(second * RATE)]], np.array([made_up_dance.about("x", -degrees)])), 0.01)
             for f in (2400, 2600, 2800):
                 in_clip = (f / RATE - 38.13) * RATE / 739 * np.pi * 2
@@ -139,7 +139,7 @@ class TheDance(unittest.TestCase):
             stride = np.linalg.norm((one.at["Bip001 L Toe0"][rows] - one.at["Bip001 R Toe0"][rows])[:, [0, 2]], axis=1).max() * LARGER["L"]
             self.assertLess(stride, 0.65, "she lunges")
 
-    def test_she_goes_slowly_and_then_fast_and_settles(self):
+    def test_she_goes_slowly_and_then_fast(self):
         """Not at one speed: that looks as if she were drawn along."""
         for one, rows, _, _ in self.crossings():
             hips = one.at["Bip001"][rows]
@@ -150,9 +150,49 @@ class TheDance(unittest.TestCase):
             self.assertLess(fast.max(), 2.4)
             self.assertAlmostEqual(fast.argmax() / len(far), 0.53, delta=0.06)
             self.assertLess(far[len(far) // 5], 0.06, "she gathers first")
-            self.assertGreater(far.max(), 1.01, "she goes a little too far")
-            lowest = hips[:len(far) // 4, 1].min()
-            self.assertLess(lowest, np.median(hips[len(far) // 3:2 * len(far) // 3, 1]) - 0.01, "she comes down as she gathers")
+            self.assertLess(far.max(), 1.03, "she does not go to and fro as she arrives")
+
+    def test_her_hips_come_down_once_and_go_up_once(self):
+        """Between the first landing and that of the foot which stays she is as high all the time."""
+        for (one, _, _, _), first, stays in zip(self.crossings(), (27.17, 33.32), (28.32, 34.48)):
+            high = one.at["Bip001"][round(first * RATE):round(stays * RATE), 1]
+            self.assertLess(np.ptp(high), 0.004)
+
+    def test_she_recovers_as_that_foot_lands_and_all_of_her_comes_to_rest_softly(self):
+        one, lands, stands = self.dance["L"], round(28.32 * RATE), round(29.20 * RATE)
+
+        def speed(bone):
+            """How fast it turns as its parent sees it, in degrees a second, from that moment on."""
+            turn = one.turn[f"Bip001 {bone}".strip()][lands:stands]
+            return np.degrees(2 * np.arccos(np.clip(np.abs(np.sum(turn[1:] * turn[:-1], 1)), 0, 1))) * RATE
+        # Until 28.73 s: then she sways with the others.
+        sways = round(28.73 * RATE) - lands
+        hips = np.linalg.norm(np.diff(one.at["Bip001"][lands:stands], axis=0), axis=1)[:sways] * RATE
+        self.assertLess(np.diff(hips[12:]).max(), 0.01, "slower and slower")
+        self.assertLess(hips[-1], 0.25 * hips.max())
+        left = []
+        for bone in ("", "Spine2", "L UpperArm"):
+            fast = speed(bone)[:sways]
+            self.assertGreater(fast.max(), 10, bone)
+            self.assertLess(fast[-1], 0.6 * fast.max(), f"{bone} is to be slower already")
+            self.assertLess(np.abs(np.diff(fast)).max(), 0.35 * fast.max(), f"{bone} is not to stop at once")
+            left.append(fast[-1] / fast.max())
+        self.assertLess(left[0], left[2], "her pelvis is there before her arms")
+
+    def test_then_she_sways_with_the_others_and_does_not_stand_still(self):
+        """Her weight goes onto the leg on her right and then onto the other, and she sinks at 29.6 s as they do in the motion."""
+        one, begins = self.dance["L"], round(28.73 * RATE)
+        rows = slice(begins, begins + round(4 * 60 / 156 * RATE))
+        hips = one.at["Bip001"][rows]
+        feet = {x: one.at[f"Bip001 {x} Toe0"][rows] for x in SIDES}
+        aside = hips[:, 0] - (feet["L"][:, 0] + feet["R"][:, 0]) / 2
+        self.assertLess(aside.argmax(), aside.argmin())
+        self.assertGreater(np.ptp(aside), 0.05)
+        self.assertGreater(np.ptp(hips[:, 1]), 0.035)
+        for bone in ("Spine2", "Head", "L UpperArm", "R UpperArm"):
+            turn = one.turn[f"Bip001 {bone}"][rows]
+            still = np.degrees(2 * np.arccos(np.clip(np.abs(np.sum(turn[1:] * turn[:-1], 1)), 0, 1))) * RATE < 1
+            self.assertLess(still.mean(), 0.25, bone)
 
     def test_her_weight_is_on_the_foot_that_stays_before_the_first_is_lifted(self):
         for (one, rows, _, _), goes, lands in zip(self.crossings(), "RL", (27.17, 33.32)):
