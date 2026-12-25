@@ -106,6 +106,32 @@ static void open_ways_out(Somebody *them)
     }
 }
 
+// A line for each: "RIGHT FORWARDS NAME", the one in the middle first. Without that file, or if anything is wrong with it, nobody dances together.
+static void read_dancers(Somebody *them)
+{
+    const char *character = them->game_data.file, *ending = strrchr(character, '.');
+    char path[LONGEST_FILE + sizeof ".together"];
+    snprintf(path, sizeof path, "%.*s.together", (int)(ending ? ending - character : (ptrdiff_t)strlen(character)), character);
+    FILE *from = fopen(path, "rb");
+    if (!from)
+        return;
+    char line[2 * NAME_SIZE];
+    int count = 0;
+    bool good = true;
+    while (good && fgets(line, sizeof line, from)) {
+        Vector at = {};
+        int name = 0;
+        line[strcspn(line, "\r\n")] = 0;
+        good = count < 1 + MOST_BESIDE && sscanf(line, "%f %f %n", &at.x, &at.z, &name) == 2 && name && line[name] && strlen(line + name) < NAME_SIZE && fabsf(at.x) < 100 && fabsf(at.z) < 100;
+        if (good) {
+            them->dancers[count].at = at;
+            strcpy(them->dancers[count++].form.text, line + name);
+        }
+    }
+    fclose(from);
+    them->dancer_count = good ? count : 0;
+}
+
 bool somebody_create(const char *assets, const char *character, Somebody *them)
 {
     memset(them, 0, sizeof *them);  // it is too large to be made elsewhere first
@@ -125,6 +151,7 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
             name_by_file(them->form_files[i], &them->forms[them->form_count - 1].name);
     put_in_turn(them);
     open_ways_out(them);
+    read_dancers(them);
     cat_create(them->game_data.file, &them->outfits[0].character, &them->cat);
     if (cat_can_come(&them->cat) && !pose_create(&them->cat.file.character, &them->cat_then)) {
         somebody_refuse(them, "there is no memory for it.");
@@ -316,13 +343,6 @@ bool somebody_changes(const Somebody *them) { return them->beside_count && !them
 
 // ---- The dance of three ----
 
-// Who dances where: metres to the right as they face, and forwards. The one in the middle comes first. By how far the motion has them from one another, and further, as they are larger.
-static const struct {
-    const char *form;
-    Vector at;
-} kTogether[] = {{"Campus Lead", {0, 0, 0}}, {"Lindverne", {-1.0f, 0, -0.85f}}, {"Sunbringer", {1.0f, 0, -0.85f}}};
-enum { TOGETHER = sizeof kTogether / sizeof *kTogether };
-
 static const Clip *part_in_it(const Character *character)
 {
     static const char kEnds[] = "_Together_ReDreamingAngel";
@@ -337,26 +357,26 @@ static const Clip *part_in_it(const Character *character)
 
 Outfit *somebody_in_the_middle(Somebody *them)
 {
-    for (int i = 0; i < TOGETHER; i++) {
-        const Outfit *one = somebody_form_named(them, kTogether[i].form);
+    for (int i = 0; i < them->dancer_count; i++) {
+        const Outfit *one = somebody_form_named(them, them->dancers[i].form.text);
         if (!one || !outfit_can_be_worn(one) || !part_in_it(&one->character))
             return nullptr;
     }
-    return somebody_form_named(them, kTogether[0].form);
+    return them->dancer_count ? somebody_form_named(them, them->dancers[0].form.text) : nullptr;
 }
 
 void somebody_perform(Somebody *them)
 {
     Playing *playing = &them->worn->playing;
     const Clip *clip = part_in_it(playing->character);
-    if (!clip || strcmp(them->worn->form->name.text, kTogether[0].form))
+    if (!clip || !them->dancer_count || strcmp(them->worn->form->name.text, them->dancers[0].form.text))
         return;
     be_alone(them);
     playing->spot = (Spot){};
     playing_pick(playing, clip);
-    for (int i = 1; i < TOGETHER; i++) {
-        Outfit *other = somebody_form_named(them, kTogether[i].form);
-        playing_dance_beside(playing, &other->playing, part_in_it(&other->character), kTogether[i].at);
+    for (int i = 1; i < them->dancer_count; i++) {
+        Outfit *other = somebody_form_named(them, them->dancers[i].form.text);
+        playing_dance_beside(playing, &other->playing, part_in_it(&other->character), them->dancers[i].at);
         them->with[them->with_count++] = other;
     }
     them->performs = true;
@@ -364,7 +384,7 @@ void somebody_perform(Somebody *them)
 
 bool somebody_dances_together(const Somebody *them)
 {
-    return them->beside_count == TOGETHER - 1 && them->seen->clip && them->seen->clip == part_in_it(them->seen->character);
+    return them->beside_count == them->dancer_count - 1 && them->seen->clip && them->seen->clip == part_in_it(them->seen->character);
 }
 
 // Whether they still are at it: they dance, or have come to stand after it. The other two come to stand with the one in the middle; if anything else is asked of her they are gone.

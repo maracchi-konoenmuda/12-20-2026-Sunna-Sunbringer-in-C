@@ -48,11 +48,19 @@ typedef struct Form {
 
 enum { MOST_WORN = MOST_FORMS * (1 + MOST_OUTFITS) };  // each form in each of her outfits
 
+// Who has a part in the dance they perform together, and where: metres to the right as they face, and forwards.
+typedef struct Dancer {
+    Name form;
+    Vector at;
+} Dancer;
+
 typedef struct Somebody {
     GameData game_data;   // where they come from, or why they do not
     char form_files[MOST_FORMS - 1][LONGEST_FILE];
     Form forms[MOST_FORMS];    // their own first
     int form_count;
+    Dancer dancers[1 + MOST_BESIDE];  // the one in the middle first; from the file beside theirs, NAME.together
+    int dancer_count;     // 0 if there is none
     Form *in_turn[MOST_FORMS];  // the same: their own, then the others from the tallest to the smallest, as the game counts its figures' sizes
     Outfit outfits[MOST_WORN];  // of all forms, one after the other
     int outfit_count;

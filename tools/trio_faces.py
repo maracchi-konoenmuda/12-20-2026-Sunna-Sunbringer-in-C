@@ -2,7 +2,7 @@
 
     python tools/trio_faces.py DANCE_C.vmd DANCE_L.vmd DANCE_R.vmd FROM_FOLDER TO_FOLDER
 
-FROM_FOLDER has what tools/extract_character.cmd made, and stays as it is; TO_FOLDER gets the files with the faces. An outfit has the face of its default outfit, and is only told that this is another file now.
+FROM_FOLDER has what tools/extract_character.cmd made, and stays as it is; TO_FOLDER gets the files with the faces, and one that says who stands where. An outfit has the face of its default outfit, and is only told that this is another file now.
 
 Each face is one that the game made for that very character: brows, eyes and the corners of the mouth are of their own clips. How one passes into the next goes as their own happy mood comes. The words
 they sing are Kei's. Which face comes when is ours (FACES), and when they blink or smile with their eyes shut (SHUTS). From 38 s on the dance is the game's, and so is its face.
@@ -17,6 +17,7 @@ import numpy as np
 
 import measure_driving
 import mmd_motion
+import trio_dance
 
 NAME = "Together_ReDreamingAngel"
 LETTERS = {"Campus-Lead": 0, "Lindverne": 1, "Sunbringer": 2}
@@ -205,6 +206,8 @@ def main():
         for name in (file, outfit):
             (goal / (name + ".new")).replace(goal / name)
         print(f"{called}: {len(FACES[called])} faces written")
+    # Who stands where, the one in the middle first (read_dancers in src/somebody.c). To the viewer's right is +x for them as well.
+    (goal / "Sunbringer.together").write_text("".join(f"{right} {forwards} {called.replace('-', ' ')}\n" for called, (right, forwards) in zip(LETTERS, trio_dance.STAGE.values())), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

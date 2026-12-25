@@ -27,7 +27,7 @@ RATE = 60
 LARGE = 0.09          # metres for each unit of the motion: by how far her hips and feet go in the dance that both have
 # Where Kei has each of them stand most of the time, in metres, along the game's x and z: the viewer says where that is on the stage, and she goes from there.
 STANDS = {"C": (0, 0), "L": (-0.75, -0.74), "R": (0.75, -0.74)}
-# Where they stand on the viewer's stage (kTogether in src/somebody.c), where they would stand for the change of places, and when that is: it begins, takes so long to get there, ends, and so long back.
+# Where they stand on the viewer's stage (tools/trio_faces.py writes it beside their files), where they would stand for the change of places, and when that is: it begins, takes so long to get there, ends, and so long back.
 STAGE = {"C": (0, 0), "L": (-1.0, -0.85), "R": (1.0, -0.85)}
 AS_THEY_TRADE = {"C": (0, 0), "L": (-0.8, -0.8), "R": (0.9, -0.9)}
 TRADES = 25.0, 3.4, 33.0, 3.6

@@ -165,15 +165,24 @@ class Several(Forms):
 
 
 class AllThree(Forms):
-    """The dance of three forms: a box each, one in the middle and one behind her to each side (somebody.c)."""
+    """The dance of three forms: a box each, one in the middle and one behind her to each side."""
     ASIDE, BEHIND = 1.25, 0.95  # metres
+    TOGETHER = f"0 0 The Middle\n{-ASIDE} {-BEHIND} Left\n{ASIDE} {-BEHIND} Right\n"
 
     def after(self, script, *options, **more):
         dancers = {}
-        for called, high in (("Campus Lead", 1.4), ("Lindverne", 1.7), ("Sunbringer", 1.7)):
+        for called, high in (("The Middle", 1.4), ("Left", 1.7), ("Right", 1.7)):
             dancers[called] = character(called=called, bones=[bone("root")], parts=[part("body", *made_up.box((-0.1, 0, -0.1), (0.1, high, 0.1)))],
                                         clips=[clip(name, use, [track(POSITION, 0, (0, 0, 0))], 301) for name, use in (("stand", STAND), ("Her_Together_ReDreamingAngel", DANCE))])
-        return super().after(script, *options, **{"forms": dancers, "outfits": {}, "character": small("Somebody", 1.6), **more})
+        return super().after(script, *options, **{"forms": dancers, "outfits": {}, "character": small("Somebody", 1.6), "together": self.TOGETHER, **more})
+
+    def test_they_dance_together_only_if_a_file_says_who_stands_where(self):
+        self.assertIn("button All three dance", self.after(""))
+        for wrong in (None, "", "0 0\n", "0 The Middle\n", self.TOGETHER + "x", self.TOGETHER.replace("Left", "Nobody"), self.TOGETHER.replace("1.25", "nan"), self.TOGETHER * 9, f"0 0 {'x' * 500}\n"):
+            with self.subTest(wrong=wrong):
+                there = self.after("press F6\nwait 1\n", together=wrong)
+                self.assertNotIn("button All three dance", there)
+                self.assertEqual(there["character"], "Somebody")
 
     @staticmethod
     def seen_from(report):
