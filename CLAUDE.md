@@ -10,6 +10,7 @@ Never a generated name (`nice-mahavira-2b65f8`), and never a bare number, letter
 ## Stay with what the game's creators made
 
 How the characters look, move, sound and behave comes from the game's own data. Do not invent personality, motion or dialogue for them.
+The dance of three is the exception: where neither Kei's motion nor the game's clip has it, we make our own moves, after the video and by the motion profiles (`docs/adr/0009-we-make-moves-of-our-own.md`).
 How the game goes from clip to clip is in a controller: `tools\extract_character.cmd Summer --controller` prints it (README.md, "Game data").
 If the game's data contradicts a ticket or the spec, tell the owner before building it.
 

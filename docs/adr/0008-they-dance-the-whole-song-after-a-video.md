@@ -7,7 +7,7 @@ So those parts are to be read from the video and made anew, in pieces of about f
 ends (#67). Where the choreography repeats itself, Kei's motion and the game's clip are used again. **It is a chosen difference from the game**, which has 12 seconds of this dance, for Sunna alone.
 
 - **Much of it is inferred.** The video has one camera, and wide clothes: how far an arm reaches towards it, or what is hidden, cannot be seen for certain. With each piece the owner is told what was guessed.
-- **It is worked out in vectors and matrices.** No pose detector and no model from elsewhere: so the owner wishes it.
+- **It is worked out in vectors and matrices.** No pose detector and no model from elsewhere: so the owner wished it, until 0009 allowed them for a first guess.
 - **Only the choreography is taken**, not how the dancers look. The video, its sound, the poses read from it and all that is made of them stay on the owner's computer, as Kei's motion does.
 
 ## Time goes by the song
