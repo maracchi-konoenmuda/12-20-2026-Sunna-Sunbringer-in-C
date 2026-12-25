@@ -69,7 +69,7 @@ static partial class ExtractCharacter
             {
                 Name = dance.Name, Rest = dance.Rest, Plain = $"{called}'s dance (chosen, the game has none for her)", Group = dance.Group, Button = $"{called}'s dance", Use = Dance, Order = dance.Order,
                 Frames = dance.Frames, Rate = dance.Rate, Length = dance.Length, GoesRound = dance.GoesRound,
-                Made = (_, on, own) => !string.IsNullOrEmpty(onlyStretch) ? new() : CarriedOrKept(dance, on, hangs, null, dance, () =>
+                Made = (_, on, own) => CarriedOrKept(dance, on, hangs, null, dance, () =>  // also if one stretch alone is wanted: in another outfit this is one of the clips by which her skirt and her chest go
                     Carried(dance, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangs, bundles)),
             });
             if (TogetherOf(wanted, other) is { } stretches)
