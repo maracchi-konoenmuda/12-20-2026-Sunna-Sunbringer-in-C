@@ -16,7 +16,12 @@ _Avoid_: Side character, NPC
 
 **Form**:
 One of the three characters Sunbringer can be: Sunbringer, Lindverne and Campus Lead, each with a model, face, hair and weapon of her own.
+The owner also calls Sunbringer's own form Eldreda, and Campus Lead Dracaene; code and files have the names above.
 _Avoid_: Phase, transformation, variant
+
+**The dance of three**:
+ReDreaming Angel as the three forms perform it together: Kei's motion, with the game's own dance at its end.
+_Avoid_: Trio, group dance
 
 **Cat**:
 The pink winged spirit that Sunna calls when she fights. The game names it Bubblegum; here it is the cat.
