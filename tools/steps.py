@@ -1,36 +1,62 @@
-"""Small steps where a dancer goes across the stage (tools/trio_dance.py).
+"""Steps where a dancer goes across the stage (tools/trio_dance.py).
 
-Kei's dancers change places in three steps. On a wider stage, and by somebody larger, those were 1.9 m, with the feet further apart than a leg is long: a lunge. Here they go in small steps, two on each beat of
-the song, and look at the audience: the pelvis turns first to where they go, the shoulders come after it and less far, and the head stays. Each foot keeps to its own side of the other, and the last one is
-put down beside the one before: so the legs never cross. How a foot rolls is as in the walk that the game made for that very character. All of that is ours, as the owner asked for it.
+Kei's dancers change places in three steps. On a wider stage, and by somebody larger, those were 1.9 m, with the feet further apart than a leg is long: a lunge. Here they take six, to the beat: slow, then
+quick, and slow again to close. She looks at the audience: the pelvis turns first to where she goes, the shoulders come after it and less far, and the head stays.
+
+One clock drives hips and feet, so that they stay together. It has a tame, in which her weight goes onto the foot that stays, then a tsume, fastest past the middle, and she goes a little too far and settles. How
+long a step is comes of that: a foot lands where her hips will be as she stands on it. Each foot keeps to its own side of the other, and the last one is put down beside the one before: so the legs never
+cross. How a foot rolls is as in the walk that the game made for that very character. All of that is ours, as the owner asked for it.
 """
 
 import numpy as np
 
 import mmd_motion as mmd
 
-# Who; from when until when, in seconds; which way the pelvis looks meanwhile, and which way the feet point, in degrees from the audience towards the left of whoever watches; which foot goes first, when it
-# lands, and how many steps there are: an even number, so that the other foot is the last. The first is the one on the side she goes to. At the end both are on the ground in the dance, and stand there.
-CROSSINGS = {"L": [dict(begins=26.80, ends=28.82, looks=70.0, feet=75.0, first="R", lands=26.98, steps=10), dict(begins=32.92, ends=35.08, looks=-65.0, feet=-75.0, first="L", lands=33.13, steps=10)]}
-STEP = 60 / 156 / 2  # seconds from one landing to the next: half a beat
+# Who; from when until when, in seconds; which way the pelvis looks meanwhile, and which way the feet point, in degrees from the audience towards the left of whoever watches; which foot goes first; and when
+# they land, the first, the third, and the last two of them on the beat or halfway to the next: an even number, so that the other foot is the last. The first is the one on the side she goes to. At the end both are on the ground in the dance, and stand there.
+CROSSINGS = {"L": [dict(begins=26.70, ends=28.90, looks=70.0, feet=75.0, first="R", lands=(27.17, 27.45, 27.74, 28.03, 28.32, 28.71)),
+                   dict(begins=32.80, ends=35.08, looks=-95.0, feet=-110.0, first="L", lands=(33.32, 33.61, 33.90, 34.19, 34.48, 34.86))]}
 WALKS = {"L": ("Sunbringer.Lindverne.form", "MC_Walk_Loop")}
-LEADS = 0.16       # seconds that the pelvis begins to turn before a foot is lifted
-TURNS_IN, TURNS_OUT = 0.62, 0.5  # seconds that it takes to turn to there, and back into the dance
+TAME = 0.25        # how much longer the slow part before the fast one is; at 0 it is as fast on both sides of the middle
+ARRIVES = 0.02     # seconds before the last foot lands that her hips are there
+TOO_FAR = 0.035    # metres that they go beyond that before they settle
+ONTO = 0.04        # metres that they go over towards the foot that stays, before the first one is lifted
+GATHERS = 0.03     # metres that they come down for it, and again as she arrives
+STEPS_DOWN = 0.008  # metres that they come down as a foot lands, and up as they pass over it
+TURNS_IN, TURNS_OUT = 0.75, 0.65  # seconds that the pelvis takes to turn to there, and back into the dance
 CHEST = 0.45       # of what the pelvis turns more than in the motion, the chest does; the head keeps to the audience
 AFTER = {"Spine": 0.04, "Spine1": 0.08}  # seconds that these come after the pelvis, and all above them:
 SHOULDERS_AFTER = 0.12
-BETWEEN = 0.10     # metres from one foot's line to the other's, as they stand
+BETWEEN = 0.12     # metres from one foot's line to the other's, as they stand
 TOES_IN = 4.0      # degrees that each foot points inwards, as in the walks that the game made for the three
-SOFT = 0.05        # metres that the hips are lower than as they stand tallest: with less a knee is straight for a moment, and snaps as it bends
-SWINGS = 0.98      # of the time from one landing to the next a foot is in the air: hardly do both stand at once, at this pace
-LIFTS = 0.045      # metres that a foot is lifted: these steps are small
-ROLLS = 0.4        # of how far a foot rolls in the walk, with its longer steps
-FOOT_TURNS = 50.0  # degrees that a foot turns in one step at most
+SOFT = 0.07        # metres that the hips are lower than as they stand tallest: with less a knee is straight for a moment, and snaps as it bends
+SWINGS, LONGEST = 0.9, 0.34  # of the time from one landing to the next a foot is in the air, but no more seconds than that: on the slow ones both stand for a moment
+LIFTS = 0.03, 0.09  # metres that a foot is lifted at least, and for each metre that it goes
+CLEARS = 0.6       # of that it is up at least on its way, or it would brush over the floor before it lands
+ROLLS = 0.55       # of how far a foot rolls in the walk, with its longer steps
+FOOT_TURNS = 62.0  # degrees that a foot turns in one step at most
 
 
 def eased(x):
     x = np.clip(x, 0, 1)
     return x * x * (3 - 2 * x)
+
+
+def clock(u):
+    """The same time with a tame in it: slow for longer, and then all the faster."""
+    u = np.clip(u, 0, 1)
+    return 0.85 * u ** (1 + TAME) + 0.15 * u
+
+
+def travelled(one, seconds):
+    """How much of the way her hips have come, from 0 to 1."""
+    x = clock((np.asarray(seconds, float) - one["begins"]) / (one["lands"][-1] - ARRIVES - one["begins"]))
+    return 0.3 * x * x * x * (10 - 15 * x + 6 * x * x) + 0.7 * eased(x)  # the first of them alone has her steps longer than her legs carry, where she is fastest
+
+
+def bump(seconds, begins, top, ends):
+    """From 0 up to 1 at the top, and back."""
+    return eased((seconds - begins) / (top - begins)) * (1 - eased((seconds - top) / (ends - top)))
 
 
 def yaw(degrees):
@@ -53,7 +79,7 @@ def look_there(called, rounds, seconds, built):
             if bone == "Neck":
                 much = CHEST / 2
             after = seconds - (0 if bone in ("Bip001", "Pelvis") else AFTER.get(bone, SHOULDERS_AFTER))
-            share = eased((after - one["begins"] + LEADS) / TURNS_IN) * (1 - eased((after - one["ends"] + TURNS_OUT + SHOULDERS_AFTER) / TURNS_OUT))
+            share = eased(clock((after - one["begins"]) / TURNS_IN)) * (1 - eased((after - one["ends"] + TURNS_OUT + SHOULDERS_AFTER) / TURNS_OUT))
             those = share > 0
             if much:
                 turn[those] = mmd.unit(mmd.both(yaw((far * share)[those] * much), turn[those]))
@@ -99,19 +125,19 @@ def rolls(walk):
 
 def landings(one, begins, ends, points, ending):
     """Which foot comes down when, where its ball is then, and which way it points. Begins, ends: where the ball of each foot is before and after; points, ending: which way they point then, in degrees."""
-    way = np.radians(one["feet"])
+    way = np.radians(one["looks"])  # on which side of her a foot is goes by her pelvis
     ahead, left = np.array([np.sin(way), 0, np.cos(way)]), np.array([-np.cos(way), 0, np.sin(way)])  # x is to the right of whoever looks along z
     middle = (begins["L"] + begins["R"]) / 2
     goes = (ends["L"] + ends["R"]) / 2 - middle
-    count, out = one["steps"], []
-    for i in range(count):
+    count, out = len(one["lands"]), []
+    over = travelled(one, (np.array(one["lands"]) + np.r_[one["lands"][1:], one["ends"]]) / 2)  # how far her hips are when they are right over that foot
+    for i, when in enumerate(one["lands"]):
         side = one["first"] if i % 2 == 0 else "R" if one["first"] == "L" else "L"
-        when = one["lands"] + i * STEP
         if i >= count - 2:
             out.append((side, when, ends[side], ending[side]))
             continue
         # Ahead they pass one another as in any walk. To the side the second foot comes after the first, and never beyond it.
-        spot = middle + ahead * (goes @ ahead) * (i + 1) / (count - 1) + left * ((goes @ left) * (i // 2 + 1) / (count // 2) + (BETWEEN / 2 if side == "L" else -BETWEEN / 2))
+        spot = middle + ahead * (goes @ ahead) * over[i] + left * ((goes @ left) * over[i // 2 * 2] + (BETWEEN / 2 if side == "L" else -BETWEEN / 2))
         done, still = i // 2 + 1, count // 2 - i // 2 - 1
         toes = one["feet"] + (TOES_IN if side == "L" else -TOES_IN)
         toes = np.clip(np.clip(toes, points[side] - FOOT_TURNS * done, points[side] + FOOT_TURNS * done), ending[side] - FOOT_TURNS * still, ending[side] + FOOT_TURNS * still)
@@ -135,13 +161,14 @@ def walked(called, seconds, hips, ankles, feet, toes, leg, walk):
         lands = landings(one, {"L": balls[0][a], "R": balls[1][a]}, {"L": balls[0][b], "R": balls[1][b]}, {"L": pointing(0, a), "R": pointing(1, a)}, {"L": pointing(0, b), "R": pointing(1, b)})
         for k, side in enumerate("LR"):
             high, pitch, air = rolling[k]
-            mine = [(when, spot, way) for x, when, spot, way in lands if x == side]
+            swings = [min(SWINGS * (when - before), LONGEST) for when, before in zip(one["lands"], (one["lands"][0] - 1, *one["lands"]))]
+            mine = [(when, spot, way, swing) for (x, when, spot, way), swing in zip(lands, swings) if x == side]
             ball, turn, heel = balls[k][f].copy(), feet[k][f].copy(), np.zeros(len(f))
             was, was_turn, points = balls[k][a], feet[k][a], pointing(k, a)
             left_off = a
-            for when, spot, way in mine:
+            for when, spot, way, swing in mine:
                 ending = when == mine[-1][0]
-                to, off = int(round(when * rate)), int(round((when - STEP * SWINGS) * rate))
+                to, off = int(round(when * rate)), int(round((when - swing) * rate))
                 off = max(off, a + 1)
                 then = feet[k][b] if ending else mmd.both(yaw(way - points), feet[k][a][None])[0]
                 for g in range(left_off, to + 1):
@@ -150,11 +177,11 @@ def walked(called, seconds, hips, ankles, feet, toes, leg, walk):
                     i = g - a
                     ball[i] = was + (spot - was) * s
                     if x > 0:
-                        ball[i, 1] += np.interp(x, np.linspace(0, 1, len(high)), high / high.max()) * LIFTS
+                        ball[i, 1] += max(np.interp(x, np.linspace(0, 1, len(high)), high / high.max()), CLEARS * np.sin(np.pi * x)) * (LIFTS[0] + LIFTS[1] * np.linalg.norm(spot - was))
                     turn[i] = mmd.between(was_turn[None], then[None], np.array([[s]]))[0]
                     # The heel comes up in the last part of the time that it stands, as in the walk, and is down soon after it lands.
                     n = len(pitch)
-                    phase = x * air if x > 0 else 1 - np.clip((off - g) / (STEP * rate * (1 / air - 1) + 1e-6), 0, 1) * (1 - air)
+                    phase = x * air if x > 0 else 1 - np.clip((off - g) / (swing * rate * (1 / air - 1) + 1e-6), 0, 1) * (1 - air)
                     fades = eased((g - a) / 6) * (1 - eased((g - (to - 5)) / 5) if ending else 1)
                     heel[i] = np.interp(phase * n, np.arange(n + 1), np.r_[pitch, pitch[0]]) * fades * ROLLS
                 was, was_turn, left_off = spot, then, to + 1
@@ -168,20 +195,21 @@ def walked(called, seconds, hips, ankles, feet, toes, leg, walk):
             turn = mmd.unit(mmd.both(lift, turn))
             feet[k][f] = turn
             ankles[k][f] = ball - mmd.turned(turn, np.tile(toes[k], (len(f), 1)))
-        # As a foot lands the hips are midway between both, and go on from there without a halt. They stay as high as she stands; how far they come down as the feet are apart is worked out after this.
-        stands = {"L": balls[0][a], "R": balls[1][a]}
-        knots, middles = [seconds[a]], [np.zeros(3)]
-        offset = hips[a] - (stands["L"] + stands["R"]) / 2, hips[b] - (balls[0][b] + balls[1][b]) / 2  # she need not be right between them in the dance
-        for i, (side, when, spot, _) in enumerate(lands[:-1]):
-            stands[side] = spot
-            share = (i + 1) / len(lands)
-            knots.append(when)
-            middles.append((stands["L"] + stands["R"]) / 2 + offset[0] * (1 - share) + offset[1] * share - hips[a])
-        knots, middles = np.array(knots + [seconds[b]]), np.array(middles + [hips[b] - hips[a]])
+        # Her hips go by the clock, and come out of the dance and back into it as fast as they are there.
+        t = seconds[f]
         level = hips[f].copy()
-        for axis in (0, 2):
-            level[:, axis] = hips[a, axis] + smooth(knots, middles[:, axis], seconds[f], [(hips[a] - hips[a - 1])[axis] * rate, (hips[b + 1] - hips[b])[axis] * rate])
+        out_of, into = (hips[a] - hips[a - 1]) * rate, (hips[b + 1] - hips[b]) * rate
+        fades = lambda since: since * np.clip(1 - since / 0.3, 0, 1) ** 2
+        level[:, [0, 2]] = (hips[a] + np.outer(travelled(one, t), hips[b] - hips[a]) + np.outer(fades(t - t[0]), out_of) - np.outer(fades(t[-1] - t), into))[:, [0, 2]]
+        goes = (hips[b] - hips[a]) * [1, 0, 1]
+        first, last = one["lands"][0], one["lands"][-1]
+        stays = 1 if one["first"] == "L" else 0
+        lifted = first - min(SWINGS, LONGEST)
+        onto = (balls[stays][a] - balls[1 - stays][a]) * [1, 0, 1]
+        level += np.outer(bump(t, t[0], lifted, first), onto / np.linalg.norm(onto) * ONTO) + np.outer(bump(t, last - 0.35, last - ARRIVES, t[-1]), goes / np.linalg.norm(goes) * TOO_FAR)
         tall = max(hips[a, 1], np.quantile(hips[a - 60:b + 60, 1], 0.9)) - SOFT
+        steps_down = sum(bump(t, when - 0.09, when + 0.03, when + 0.16) for when in one["lands"][:-1]) * STEPS_DOWN * 2 - STEPS_DOWN
+        tall = tall - steps_down - GATHERS * (bump(t, t[0], lifted + 0.02, first + 0.1) + bump(t, last - 0.3, last - 0.02, t[-1]))
         level[:, 1] = hips[f, 1] + (tall - hips[f, 1]) * eased((f - a) / 12) * (1 - eased((f - b + 12) / 12))
         hips[f] = level
         print(f"   {called} goes from {seconds[a]:.2f} to {seconds[b]:.2f} s in {len(lands)} steps, of up to " + f"{max(np.linalg.norm((q[2] - p[2])[[0, 2]]) for p, q in zip(lands, lands[2:])):.2f} m with a foot")

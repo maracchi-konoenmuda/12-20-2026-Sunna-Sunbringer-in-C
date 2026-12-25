@@ -111,7 +111,7 @@ class TheDance(unittest.TestCase):
     def crossings(self):
         """Of who changes places, for each time: the movement, its frames, and at each of them which way the pelvis looks, ahead and to its left."""
         one = self.dance["L"]
-        for begins, ends in ((26.80, 28.82), (32.92, 35.08)):
+        for begins, ends in ((26.70, 28.90), (32.80, 35.08)):
             rows = np.arange(round(begins * RATE), round(ends * RATE) + 1)
             x, y, z, w = one.round["Bip001 Pelvis"][rows].T
             ahead = np.stack([2 * (x * z + w * y), 1 - 2 * (x * x + y * y)], 1)
@@ -124,19 +124,45 @@ class TheDance(unittest.TestCase):
             apart = np.sum((one.at["Bip001 L Toe0"][rows] - one.at["Bip001 R Toe0"][rows])[:, [0, 2]] * left, 1)
             self.assertGreater(apart.min(), 0.03)
 
-    def test_she_does_so_in_small_steps_on_feet_that_stay_where_they_are_down(self):
+    def test_she_does_so_in_six_steps_on_feet_that_stay_where_they_are_down(self):
         for one, rows, _, _ in self.crossings():
             for x in SIDES:
                 ball = one.at[f"Bip001 {x} Toe0"][rows]
                 high, fast = ball[:, 1] - np.median(ball[:, 1][ball[:, 1] < ball[:, 1].min() + 0.02]), np.linalg.norm(np.diff(ball[:, [0, 2]], axis=0), axis=1) * RATE
-                steps = np.flatnonzero((high[1:-1] > 0.02) & (high[1:-1] >= high[:-2]) & (high[1:-1] > high[2:]))
-                self.assertGreaterEqual(len(steps), 5)
-                self.assertLess(high.max(), 0.08)
+                up = high > 0.012
+                self.assertIn(int((up[1:] & ~up[:-1]).sum()), (2, 3), "three each, of which the first may go on from the dance")
+                self.assertLess(high.max(), 0.13)
                 stands = (np.abs(high[1:]) < 0.002) & (np.abs(high[:-1]) < 0.002)
                 self.assertGreater(stands.mean(), 0.3)
                 self.assertLess(fast[stands].max(), 0.05)
+                self.assertLess(fast[(high[1:] < 0.01) & (high[:-1] < 0.01)].max(), 0.8, "it brushes over the floor")
             stride = np.linalg.norm((one.at["Bip001 L Toe0"][rows] - one.at["Bip001 R Toe0"][rows])[:, [0, 2]], axis=1).max() * LARGER["L"]
-            self.assertLess(stride, 0.5, "she lunges")
+            self.assertLess(stride, 0.65, "she lunges")
+
+    def test_she_goes_slowly_and_then_fast_and_settles(self):
+        """Not at one speed: that looks as if she were drawn along."""
+        for one, rows, _, _ in self.crossings():
+            hips = one.at["Bip001"][rows]
+            way = (hips[-1] - hips[0])[[0, 2]]
+            far = (hips - hips[0])[:, [0, 2]] @ way / (way @ way)  # from 0 to 1
+            fast = np.gradient(far) * len(far)  # 1 is as fast as on the mean
+            self.assertGreater(fast.max(), 1.7)
+            self.assertLess(fast.max(), 2.4)
+            self.assertAlmostEqual(fast.argmax() / len(far), 0.53, delta=0.06)
+            self.assertLess(far[len(far) // 5], 0.06, "she gathers first")
+            self.assertGreater(far.max(), 1.01, "she goes a little too far")
+            lowest = hips[:len(far) // 4, 1].min()
+            self.assertLess(lowest, np.median(hips[len(far) // 3:2 * len(far) // 3, 1]) - 0.01, "she comes down as she gathers")
+
+    def test_her_weight_is_on_the_foot_that_stays_before_the_first_is_lifted(self):
+        for (one, rows, _, _), goes, lands in zip(self.crossings(), "RL", (27.17, 33.32)):
+            ball = {x: one.at[f"Bip001 {x} Toe0"][rows] for x in SIDES}
+            lifts = round((lands - 0.3) * RATE) - rows[0]
+            stays = ball["L" if goes == "R" else "R"]
+            towards = (stays[0] - ball[goes][0])[[0, 2]]
+            hips = one.at["Bip001"][rows][:, [0, 2]] @ towards / np.linalg.norm(towards)
+            comes = hips[lifts] - (hips[0] + hips[2 * lifts]) / 2  # further towards it than before and after
+            self.assertGreater(comes, 0.005)
 
     def test_her_pelvis_turns_there_first_and_then_her_shoulders_and_a_foot_and_her_head_stays(self):
         for one, rows, ahead, _ in self.crossings():
@@ -154,7 +180,7 @@ class TheDance(unittest.TestCase):
             self.assertGreaterEqual(sets_out[1] - sets_out[0], 3)
             self.assertGreater(pelvis[-1], shoulders[-1] + 15)
             self.assertLess(head.max(), 2)
-            self.assertGreater(pelvis[20], 3, "at that frame the first foot is lifted")
+            self.assertGreater(pelvis[30], 3, "at that frame the first foot is lifted")
 
     def test_between_them_each_stands_as_she_does_in_the_game(self):
         """By the made-up clips: each has the arms down by degrees of her own."""

@@ -246,5 +246,5 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `measure_driving.py` | holds the feet of a character who is driven against their own clips; `Sunbringer.Lindverne` names a form |
 | `search_driving.py` | finds the numbers of driving that no clip gives |
 | `trio_dance.py` | makes the parts of three dancers from Kei's motion; `mmd_motion.py` reads such a motion, `stretches.py` joins what is danced again and has them stand in between |
-| `footwork.py`, `steps.py` | have their feet stand still where they are down, and Lindverne go across the stage in small steps |
+| `footwork.py`, `steps.py` | have their feet stand still where they are down, and Lindverne go across the stage in steps with a rhythm |
 | `trio_faces.py` | writes their faces into the finished files, and who stands where |

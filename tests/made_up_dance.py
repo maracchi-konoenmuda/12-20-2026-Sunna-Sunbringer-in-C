@@ -42,7 +42,8 @@ def bones(large=1.0):
 def step(share):
     """How thigh, calf and foot are turned at that share of a round of walking on the spot: for half of it the foot is on the ground, and its heel comes up before the toes leave it, and is highest soon after."""
     heel = 80 * math.exp(-((share - 0.55) / 0.08) ** 2)  # degrees
-    ball = 0.1 * math.sin(math.pi * (share - 0.5) * 2) if share > 0.5 else 0
+    air = max(share - 0.5, 0) * 2
+    ball = 0.1 * max(math.sin(math.tau * air), 0) + 0.04 * max(-math.sin(math.tau * air), 0) + 0.014 * math.sin(math.pi * air)  # low as it goes by the other one, as in the game
     down = math.radians(heel)
     raised = max(ball + 0.1 * math.sin(down) + 0.08 * math.cos(down) - 0.08, 0) + 0.01  # by so much the ankle is higher than with a straight leg
     low, high = 0.0, 1.5
