@@ -9,11 +9,20 @@ Who decides what, in this order:
 2. **The motion profile** of the form that dances: how the body gets from one key pose to the next, as fast and as far as the game's animators have it, with what leads and how it settles.
 3. **We ourselves**, only for what the video does not show. The owner is told of it each time.
 
-Between key poses the movement is worked out frame by frame, forwards in time.
+Between key poses the movement is worked out frame by frame, forwards in time, and the next key pose is where it has to be on the beat.
+
+What holds for every move of our own:
+
+- **Balance**: a held pose has the center of mass over the base. She may be off balance for about half a second at most, until the game's clips give a better number, and only while she goes on moving and a foot or a
+  counter-move is on its way to catch her. In steps and turns that is as it should be.
+- **Before a move**: hips and trunk prepare a fast or a large one. In a small one the chest begins, and shoulder and arm come after it.
+- **Where a pose cannot be reached on the beat**, first the pose gets smaller. Then the motion profile may be passed, as far as the game goes in a fight, and the owner is told. The beat and planted feet never give way.
+- **Nobody is ever a statue**: where the video has them stand, each breathes, shifts her weight and moves her eyes by her own profile for standing.
 
 **Each piece stops three times for the owner**: as key poses beside the video, as movement without hair and clothes, and whole. Before that they saw only the last, and a wrong pose was found when all was built on it.
 
-**A pose detector may give the first guess** of a pose, on the owner's own computer. 0008 had ruled that out. What it says is held against our own measurements, and the movement does not come from it.
+**Poses are read from the video by eye and by our own measurements first.** A pose detector is allowed now, which 0008 had ruled out, but only for a first guess, on the owner's own computer, and only when the
+owner says that our own way is not good enough.
 
 In the 50 seconds that are finished we make moves of our own only where the owner points at something.
 

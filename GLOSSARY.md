@@ -350,6 +350,10 @@ _Avoid_: Root, pivot
 The floor the feet cover, and all the floor between them. Of somebody standing still the center of mass is above it.
 _Avoid_: Footprint, stance
 
+**Off balance**:
+With the center of mass beyond the base. Nobody can hold it: she goes on moving until a foot or a counter-move catches her.
+_Avoid_: Unstable, falling
+
 **Weight shift**:
 The center of mass moving over what will carry her next. It comes before a foot lifts, and is mostly seen in the pelvis.
 _Avoid_: Lean, sway
