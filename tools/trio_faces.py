@@ -5,7 +5,7 @@
 FROM_FOLDER has what tools/extract_character.cmd made, and stays as it is; TO_FOLDER gets the files with the faces. An outfit has the face of its default outfit, and is only told that this is another file now.
 
 Each face is one that the game made for that very character: brows, eyes and the corners of the mouth are of their own clips. How one passes into the next goes as their own happy mood comes. The words
-they sing, and when they blink and when they smile with their eyes shut, are Kei's. Which face comes when is ours (FACES). From 38 s on the dance is the game's, and its face stays, with a little more smile.
+they sing are Kei's. Which face comes when is ours (FACES), and when they blink or smile with their eyes shut (SHUTS). From 38 s on the dance is the game's, and its face stays, with a little more smile.
 """
 
 import pathlib
@@ -29,17 +29,22 @@ SINGING_LEAVES = 0.6     # of the corners of the mouth while a word has it wide 
 MORE_SMILE = 0.2         # in the game's own part
 COMES = 0.45             # seconds that one face takes to become the next
 
-# From which second on who has which of their own faces, and how much of it. "shut" is the happy one with the eyes shut in a smile, and
-# "laugh" the happy one with the laughing mouth of StreetChasePose, a scene of her story in which she laughs and winks.
+# From which second on who has which of their own faces, and how much of it. "laugh" is the happy one with the laughing mouth of StreetChasePose, a scene of her story in which she laughs and winks.
 FACES = {
     "Lindverne": [
         (0.0, "Facial_Happy", 1.0), (2.4, "laugh", 1.0), (3.8, "Facial_Happy", 1.0), (6.2, "laugh", 1.0), (7.5, "Facial_Happy", 1.0), (9.3, "laugh", 1.0), (10.6, "Facial_Happy", 1.0),
-        (12.0, "laugh", 1.0), (13.5, "Special_Loop", 0.9), (14.7, "StreetChasePose", 1.0), (15.6, "Facial_Happy", 1.0), (18.5, "laugh", 1.0), (20.8, "Facial_Happy", 1.0),
+        (12.0, "laugh", 1.0), (13.5, "Special_Loop", 0.9), (14.7, "StreetChasePose", 1.0), (15.4, "Facial_Happy", 1.0), (18.5, "laugh", 1.0), (20.8, "Facial_Happy", 1.0),
         (25.1, "laugh", 0.9), (26.7, "Special_Loop", 1.0), (29.3, "laugh", 0.8), (30.4, "Facial_Happy", 1.0),
-        (31.2, "laugh", 1.0), (31.75, "StreetChasePose", 1.0), (32.4, "Facial_Shy", 1.0), (32.95, "shut", 1.0), (33.6, "laugh", 0.9), (35.2, "Facial_Happy", 1.0), (36.6, "laugh", 0.8),
+        (31.2, "laugh", 1.0), (31.7, "StreetChasePose", 1.0), (32.4, "Facial_Shy", 1.0), (33.3, "laugh", 0.9), (35.2, "Facial_Happy", 1.0), (36.6, "laugh", 0.8),
     ],
 }
 
+
+# When the eyes are shut: a blink, at the second at which it is furthest down; or a smile with the eyes shut, from then until then. A wink is a face, above. Kei's and the game's shut them some thirty times
+# in 50 seconds, which the owner found too much. So each has its reason here: most blinks are where the head turns fastest. No two are nearer than 2 seconds, and the eyes are open whenever she is in front.
+SHUTS = {
+    "Lindverne": [(0.05,), (2.65, 3.35), (5.5,), (9.9,), (17.8,), (20.0, 20.55), (24.1,), (28.5,), (35.4,), (42.85, 43.45), (47.4,)],
+}
 
 def ways(length, seconds, rate):
     """From 0 to 1 and as slow at both ends."""
@@ -77,7 +82,7 @@ def faces_of(called, faces, motion):
     mouth = np.array([name.startswith("Fac_Mth") for name in faces.shapes])
 
     def face(name):
-        whole = faces.called("Facial_Happy" if name in ("shut", "laugh") else name)
+        whole = faces.called("Facial_Happy" if name == "laugh" else name)
         whole = whole[len(whole) // 2].copy()
         if name == "laugh":
             whole[mouth] = faces.called("StreetChasePose")[0][mouth]
@@ -85,19 +90,14 @@ def faces_of(called, faces, motion):
     comes, goes = faces.called("Facial_Happy_EyesShut_Start"), faces.called("Facial_Happy_EyesShut_End")
     shut = faces.called("Facial_Happy_EyesShut")[0]
     blinks = faces.called("Facial_Blink_Happy")
-    blinks = blinks[blinks[:, at["Fac_Eye_Close"]].argmax()]
+    down = int(blinks[:, at["Fac_Eye_Close"]].argmax())
 
     # The faces, one after the other.
     now = np.zeros((frames, len(faces.shapes)))
-    smiles = np.clip(motion.shape("笑い", seconds), 0, 1)
     for i, (begins, name, much) in enumerate(FACES[called]):
         first = int(round(begins * rate))
         share = ways(frames - first, COMES, rate)[:, None] if i else np.ones((frames, 1))
         now[first:] += (face(name) * much - now[first:]) * share
-        if name == "shut":
-            until = int(round(FACES[called][i + 1][0] * rate))
-            there = np.minimum(np.clip((np.arange(frames) - first) / 12, 0, 1), np.clip((until - np.arange(frames)) / 14, 0, 1))
-            smiles = np.maximum(smiles, there)
 
     # The words, over the corners of the mouth.
     words = np.zeros(frames)
@@ -108,37 +108,26 @@ def faces_of(called, faces, motion):
     for name in CORNERS:
         now[:, at[name]] *= 1 - (1 - SINGING_LEAVES) * words
 
-    # Her eyes shut in a smile by the frames in which they do in the game, as fast as there, and open again by those. Lowered a little, they go straight.
+    # What is asked of the eyes, by the frames of the game: a smile that shuts them, as fast as there, and opens them again; and a blink.
     wink = at["Fac_Eye_L_Wink"]
     full = 0.9 * shut[wink]
     shut_at, leaves = int((comes[:, wink] >= full).argmax()), int((goes[:, wink] < full).argmax()) - 1
-    whole = np.flatnonzero(np.diff(np.r_[0, (smiles >= 0.9).astype(int), 0]))
-    lowered, closed = smiles.copy(), np.zeros(frames)
-    for first, end in zip(whole[::2], whole[1::2]):
-        last = end - 1
-        a, b = first, last
-        while a > 0 and 0 < smiles[a - 1] <= smiles[a]:
-            a -= 1
-        while b < frames - 1 and 0 < smiles[b + 1] <= smiles[b]:
-            b += 1
-        lowered[a:b + 1] = 0  # what leads there and back is the game's way, and not this one
-    now[:, eyes] += (shut[eyes] - now[:, eyes]) * lowered[:, None]
     f = np.arange(frames)
-    for first, end in zip(whole[::2], whole[1::2]):
-        last = end - 1
-        mood = comes[np.clip(shut_at + f - first, 0, len(comes) - 1)] + goes[np.clip(leaves + f - last, 0, len(goes) - 1)] - shut
-        begins, over = first - shut_at, last + len(goes) - 1 - leaves
+    for first, *last in SHUTS[called]:
+        first = int(round(first * rate))
+        if last:
+            last = int(round(last[0] * rate))
+            keys = comes[np.clip(shut_at + f - first, 0, len(comes) - 1)] + goes[np.clip(leaves + f - last, 0, len(goes) - 1)] - shut
+            begins, over = first - shut_at, last + len(goes) - 1 - leaves
+        else:
+            keys = blinks[np.clip(down + f - first, 0, len(blinks) - 1)]
+            begins, over = first - down, first + len(blinks) - 1 - down
         share = np.minimum(np.clip((f - begins + 4) / 4, 0, 1), np.clip((over + 4 - f) / 4, 0, 1))
-        now[:, eyes] += (mood[:, eyes] - now[:, eyes]) * share[:, None]
-        closed = np.maximum(closed, share)
+        now[:, eyes] += (keys[:, eyes] - now[:, eyes]) * share[:, None]
 
-    # And they blink, and look from under their lids, where Kei's do.
-    blink = np.clip(motion.shape("まばたき", seconds), 0, 1)[:, None] * (1 - closed)[:, None]
-    now[:, eyes] += (blinks[eyes] - now[:, eyes]) * blink
-    now[:, at["Fac_Eye_HalfClose"]] += np.clip(motion.shape("じと目", seconds), 0, 1) * (1 - blink[:, 0]) * (1 - closed)
-
-    # The game's own part.
+    # The game's own part, but for when the eyes are shut.
     own = faces.keys(dance)
+    own[:, eyes] = now[:, eyes]
     for side in "LR":
         smile = MORE_SMILE * (1 - np.abs(own[:, at[f"Fac_Mth_{side}_Up"]]))
         own[:, at[f"Fac_Mth_{side}_Up"]] += smile
