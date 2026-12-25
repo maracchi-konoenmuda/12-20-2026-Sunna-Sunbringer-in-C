@@ -120,8 +120,24 @@ class Combat(Fighting):
         self.assertNotIn("smash", self.in_turn(film))
 
     def test_hidden_with_its_list_open_the_mouse_is_caught_again(self):
-        report = self.after("press H\npress Tab\nwait 1\npress L\npress Enter\ntouch 640 300\nlet go\npress H\n", "1280 900")
-        self.assertEqual((report["buttons"], report["looking round with the mouse"]), ("hidden", "asked for"))
+        """By a click on its button, which catches no mouse by itself."""
+        script = "press H\npress Tab\nwait 1\npress L\n"
+        report = self.after(script, "1280 900")
+        self.assertEqual((report["list"], report["looking round with the mouse"]), ("open, typing", "not asked for"))
+        left, top, right, bottom = map(int, report["button Hide"].split(",")[0].split())
+        report = self.after(f"{script}click {(left + right) // 2} {(top + bottom) // 2}\n", "1280 900")
+        self.assertEqual((report["buttons"], report["keys"], report["looking round with the mouse"]), ("hidden", "combat", "asked for"))
+
+    def test_into_combat_with_the_list_open_the_mouse_stays_free_until_it_is_shut(self):
+        """Also with a list that is open since the viewer started, as it was the last time."""
+        for start, opens in (("", "press L\n"), ("list: open\n", "")):
+            for keys, there, mouse in (("", "open", "not asked for"), ("press Escape\n", "shut", "asked for"), ("touch 640 300\nlet go\n", "open", "asked for")):
+                with self.subTest(start=start, keys=keys):
+                    (self.folder / "last time.txt").write_text(start, encoding="utf-8")
+                    done = self.run_viewer(f"resize 1280 900\n{opens}press Tab\nwait 1\n{keys}report now.txt\n", "--choices", "last time.txt", character=fighter(), effects=Effects().file(), buttons=True)
+                    self.assertEqual((done.returncode, done.stderr), (0, ""))
+                    report = self.report("now.txt")
+                    self.assertEqual((report["keys"], report["list"], report["looking round with the mouse"]), ("combat", there, mouse))
 
     def test_after_a_dance_from_the_list_she_is_driven_as_in_a_fight(self):
         dance = "press Tab\nwait 1\npress L\ntype dance\npress Enter\npress Escape\nwait 0.5\n"

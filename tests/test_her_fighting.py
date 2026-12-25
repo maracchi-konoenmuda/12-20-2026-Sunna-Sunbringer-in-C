@@ -219,8 +219,7 @@ class HerFighting(Films):
     def test_nothing_of_her_jumps_as_she_goes_into_a_fight_or_out_of_it(self):
         """Nor as she goes into combat on her feet. In each of the first ten steps of 5 ms after the key none of her bones goes further than 12 cm: at most it was 9.9, of a hand as she evades out of an attack.
         Were the clips not mixed, that hand would go over by 57 cm at once. Her weapons are left out, which are put away, and her spirit, which is hidden.
-        Her second EX special and her counter throw her forwards faster and faster, by up to 14 cm in a step: they are held to 15.
-        """""
+        Her second EX special and her counter throw her forwards faster and faster, by up to 14 cm in a step: they are held to 15."""
         for before, asked in (("wait 1\n", "press Attack\n"), ("hold W\nwait 1.5\n", "press Combat\n"), ("wait 1\n", "press Combat\n"), ("press Combat\nhold W\nwait 1.5\n", "press Attack\n"), ("hold W\nhold Shift\nwait 1.5\n", "press Evade\n"), ("press 1\nwait 1\n", "press Attack\n"),
                               ("press Attack\nwait 0.3\n", "press Evade\n"), ("press Attack\nwait 6\n", "press Attack\n"), ("press Attack\nwait 0.3\n", "press Town\npress 0\n"), ("press Attack\nwait 6\n", "press Town\npress 1\n"),
                               ("press Attack\nwait 6\n", "press Town\npress 0\n"), ("press Attack\nwait 6\n", "hold W\n"), ("hold W\nwait 1.5\npress Evade\nwait 1.5\nlet go W\nwait 1.5\n", "press Town\npress 4\n"),

@@ -789,7 +789,8 @@ void viewer_ask(Viewer *viewer, Press press)
 // The other keys count from now on, and what was held is let go; a key that says a way goes on driving them. Whoever comes back to town is as every day again.
 static void go_into_combat(Viewer *viewer, bool combat)
 {
-    viewer->in_combat = viewer->takes_mouse = combat;
+    viewer->in_combat = combat;
+    viewer->takes_mouse = combat && !viewer->list.area.right;  // as when the list is opened in combat
     drive_keys_end_fight(&viewer->drive_keys);
     viewer_let_go(viewer);
     viewer->list.typing = false;
