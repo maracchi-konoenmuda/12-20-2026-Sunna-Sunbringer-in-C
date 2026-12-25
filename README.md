@@ -114,8 +114,8 @@ always made together. If one is missing or damaged, the others can be worn all t
 Her forms are taken along: Lindverne into `Sunbringer.Lindverne.form` (235 MB) and `Sunbringer.Lindverne.Moonlit.outfit` (52 MB), Campus Lead into `Sunbringer.Campus-Lead.form` (147 MB) and
 `Sunbringer.Campus-Lead.Moonlit.outfit` (142 MB), all laid out as the others are. If one of them is missing or damaged, the others can be chosen all the same; without any there is no button for it, and **F5** does nothing.
 For the dance of three, `tools\trio_dance.py` makes a file for each dancer from Kei's motion and Sunna's dance. With the folder of those in the variable `TOGETHER`, `extract_character` gives each form her part;
-Beside them `stretches.txt` says of what stretches the dance is joined. With `EXTRACT_KEEPS`, `EXTRACT_ONLY` and `EXTRACT_STRETCH` one of these is worked out for one form, in a minute or some, and kept for when the files are written (`KeptWork.cs`);
 `tools\trio_faces.py` then writes their faces, and `Sunbringer.together`, which says who stands where, and where in the song they dance. The song, all of it, is `assets\songs\Together_ReDreamingAngel.wav`; without it they dance to nothing.
+`stretches.txt` beside those files says of what stretches the dance is joined. With `EXTRACT_KEEPS`, `EXTRACT_ONLY` and `EXTRACT_STRETCH` one of these is worked out for one form alone, and kept for when the files are written (`KeptWork.cs`).
 What is in such files is written down in `src\character.h`, and how an outfit is put on in `docs\outfits.md`.
 Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage, and **B** says so on a card;
 if it is damaged, a card says that for a while, with the reason. Only a character whose ultimate has a flat picture behind it in the game can have one, as Sunna's

@@ -56,6 +56,7 @@ AGAIN = [("Chorus 2", (94, 3), (104, 1)), ("Drop 2", (113, 1), None)]
 # How much further forwards each stands then than the first time, in metres on the stage: as the dancers of the rehearsal video do, by how long her legs are. In chorus 2, and sideways, it is no more than
 # can be measured there, some 10 cm. Found from the foot on which each of them stands at 62.0 and 148.15 s, and at 88.0 and 174.15.
 FORWARDS = {"Drop 2": {"C": -0.73, "L": -0.41, "R": -0.70}}
+GOES_BACK = 2  # bars after that until they are again where the viewer has them stand
 # Between the two they stand as each does in the game.
 STANDS_BY = {"C": ("Sunbringer.Campus-Lead.form", "MC_Idle_Loop"), "L": ("Sunbringer.Lindverne.form", "MC_Idle_Loop"), "R": ("Sunbringer.character", "MC_Idle_Loop")}
 DANCE = "MainCity_Stand_Dancing01_Loop"
@@ -98,7 +99,7 @@ def score():
         last = frame(bar(*ends)) if ends else finished - 1 + later
         over = those[-1][1] + those[-1][2]
         those += [(f"Before {name.lower()}", over, first - over, None), (name, first, last - first + 1, first - later)]
-    return those
+    return those + [("After the last", those[-1][1] + those[-1][2], round(GOES_BACK * BAR * RATE), None)]
 
 
 def said_of(those):
@@ -322,7 +323,7 @@ def all_of_it(called, her, first, stand, follow, legs):
         films.append(None if begins is None else first.part(begins, count, (0, 0, forwards)))
     for k, (_, _, count, begins) in enumerate(those):
         if begins is None:
-            films[k] = stretches.standing(her, stand, films[k - 1], films[k + 1], count, BAR / 4 * RATE, legs, follow, fitted_legs(her, legs))
+            films[k] = stretches.standing(her, stand, films[k - 1], films[k + 1] if k + 1 < len(films) else None, count, BAR / 4 * RATE, legs, follow, fitted_legs(her, legs))
     return stretches.joined(films)
 
 

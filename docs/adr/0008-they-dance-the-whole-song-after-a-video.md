@@ -26,7 +26,7 @@ movement file (`tools/stretches.py`). What is finished stays as it is; only what
 - **Drop 2 begins further back**: by 0.73 m (Campus Lead), 0.41 m (Lindverne) and 0.70 m (Sunbringer), as the dancers do in the video. They go there in steps. In chorus 2 the dancers stand where they stood before,
   as far as that can be measured, to some 10 cm.
 - **Drop 2 ends otherwise than in the video.** From about 182.4 s the dancers raise their hands and take one another's, without a turn. Kei's motion and the game's clip both turn round once there, as the video does only
-  after drop 1. That turn is danced to its end, at 184.4 s, until the ending is made (#84).
+  after drop 1. That turn is danced to its end, at 184.4 s, until the ending is made (#84). Then they step back to where the viewer has them stand.
 - **Each stretch is worked out by itself for each form** (`Together.cs`), and kept. She begins it with her hair hanging still, as she stood before it.
 
 ## Considered

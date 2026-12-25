@@ -120,9 +120,27 @@ class TheDance(unittest.TestCase):
                     continue  # the root, which nothing moves
                 sudden = np.linalg.norm(np.diff(at, 2, axis=0), axis=1)  # of the frames i to i + 2
                 most = max(1.25 * sudden[:frame(98.1)].max(), 0.003)
-                for join in (98.21, *CHORUS_2, DROP_2[0]):
+                for join in (98.21, *CHORUS_2, *DROP_2):
                     self.assertLess(sudden[frame(join) - 5:frame(join) + 4].max(), most, f"{called} at {join} s")
                 self.assertLess(sudden[frame(98.3):frame(143.8)].max(), most, called)
+
+    def test_no_bone_turns_with_a_jerk_there(self):
+        """Also those on which no other hangs, as the tips of the fingers and the toes."""
+        for one in self.dance.values():
+            for called, turn in one.turn.items():
+                by_a_frame = np.linalg.norm(np.diff(turn * np.where(np.sum(turn * turn[0], 1) < 0, -1, 1)[:, None], 2, axis=0), axis=1)
+                most = max(1.25 * by_a_frame[:frame(98.1)].max(), 0.004)
+                for join in (98.21, *CHORUS_2, *DROP_2):
+                    self.assertLess(by_a_frame[frame(join) - 5:frame(join) + 4].max(), most, f"{called} at {join} s")
+
+    def test_at_the_end_each_is_where_the_viewer_has_her_stand(self):
+        """The clip for that goes on from its first pose, on the spot from which the dance is counted."""
+        for who, degrees in (("C", 80), ("L", 60), ("R", 45)):
+            one = self.dance[who]
+            self.assertLess(np.abs(one.at["Bip001"][-60:, [0, 2]]).max(), 0.001)
+            self.assertLess(apart(one.turn["Bip001 L UpperArm"][-60:], np.array([made_up_dance.about("z", degrees)])), 0.1)
+            self.assertLess(apart(one.turn["Bip001 Head"][-1:], np.array([[0, 0, 0, 1.0]])), 0.2)
+            self.assertLess(BEGINS + one.frames / RATE, 190.88)
 
     def test_for_the_second_drop_they_stand_further_back_as_in_the_video(self):
         for who, back in (("C", 0.73), ("L", 0.41), ("R", 0.70)):
@@ -136,7 +154,7 @@ class TheDance(unittest.TestCase):
     def test_they_get_there_in_steps(self):
         """While one foot goes the other is on the floor and stays where it is; and no knee bends the wrong way."""
         for one in self.dance.values():
-            for begins, ends in ((98.3, 143.4), (158.9, 171.9)):
+            for begins, ends in ((98.3, 143.4), (158.9, 171.9), (184.6, 187.4)):
                 rows = slice(frame(begins), frame(ends))
                 ways = []
                 for x in SIDES:
@@ -160,8 +178,8 @@ class TheDance(unittest.TestCase):
         lines = [line.split(" ", 3) for line in (self.folder / "made/stretches.txt").read_text(encoding="utf-8").splitlines()]
         there = [(what, int(first), int(count), name) for what, first, count, name in lines if what != "game"]
         self.assertEqual([(what, name) for what, _, _, name in there],
-                         [("dances", "Chorus 1 to drop 1"), ("stands", "Before chorus 2"), ("dances", "Chorus 2"), ("stands", "Before drop 2"), ("dances", "Drop 2")])
-        self.assertEqual([first for _, first, _, _ in there], [0, 3007, frame(CHORUS_2[0]), frame(CHORUS_2[1]) + 1, frame(DROP_2[0])])
+                         [("dances", "Chorus 1 to drop 1"), ("stands", "Before chorus 2"), ("dances", "Chorus 2"), ("stands", "Before drop 2"), ("dances", "Drop 2"), ("stands", "After the last")])
+        self.assertEqual([first for _, first, _, _ in there], [0, 3007, frame(CHORUS_2[0]), frame(CHORUS_2[1]) + 1, frame(DROP_2[0]), frame(DROP_2[1]) + 1])
         self.assertEqual(sum(there[-1][1:3]), self.dance["C"].frames)
 
 

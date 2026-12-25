@@ -21,6 +21,11 @@ for %%v in (GAME_DATA ANIME_STUDIO GAME_INDEX GAME_MAP) do if not defined %%v (
     echo %%v is not set. What it is to name stands at the top of tools\extract_character.cmd.
     exit /b 1
 )
+rem Without the others the files would be written, and the other dances in them would be empty.
+if defined EXTRACT_STRETCH for %%v in (EXTRACT_ONLY EXTRACT_KEEPS TOGETHER) do if not defined %%v (
+    echo EXTRACT_STRETCH goes with %%v, which is not set.
+    exit /b 1
+)
 set "CALLED=%~2"
 if not defined CALLED set "CALLED=%~1"
 set "FOLDER=%~3"

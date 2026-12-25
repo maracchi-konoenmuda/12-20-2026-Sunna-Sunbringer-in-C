@@ -42,7 +42,7 @@ static partial class ExtractCharacter
         {
             if (line.Length < 4 || line[0] is not ("dances" or "stands")) throw Wrong("stretches.txt is not as tools/trio_dance.py writes it");
             var (dances, first, count) = (line[0] == "dances", int.Parse(line[1]), int.Parse(line[2]));
-            if (first != stretches.Sum(x => x.Count) || count < 2 || first + count > whole.Frames || !dances && (first == 0 || first + count == whole.Frames)) throw Wrong("the stretches do not follow upon one another");
+            if (first != stretches.Sum(x => x.Count) || count < 2 || first + count > whole.Frames || !dances && first == 0) throw Wrong("the stretches do not follow upon one another");
             var from = Enumerable.Range(first - stillBefore, stillBefore + count + stillAfter)
                 .Select(f => dances ? Math.Clamp(f, first, first + count - 1) : Math.Clamp(f, 0, whole.Frames - 1)).ToArray();
             float[] Of(float[] keys, int numbers) => from.SelectMany(f => keys.AsSpan(f * numbers, numbers).ToArray()).ToArray();
@@ -79,6 +79,7 @@ static partial class ExtractCharacter
                 if (!parts[k].Stretch.Dances)
                 {
                     GiveWay(keys[k], keys[k - 1][^1], keys[k - 1][^2], what.Moves == 1);
+                    if (k + 1 == parts.Count) continue;  // behind the last one the viewer goes on with how she stands
                     Array.Reverse(keys[k]);
                     GiveWay(keys[k], keys[k + 1][0], keys[k + 1][1], what.Moves == 1);
                     Array.Reverse(keys[k]);

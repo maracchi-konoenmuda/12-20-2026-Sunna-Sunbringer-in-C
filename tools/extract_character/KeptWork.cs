@@ -19,7 +19,7 @@ static partial class ExtractCharacter
     // Of a file that is not read whole, as it has gigabytes.
     static string Mark(string path) => new FileInfo(path) is { Exists: true } file ? $"{file.Length} {file.LastWriteTimeUtc.Ticks}" : throw Wrong($"{path} is not there, so what is kept cannot be told apart");
 
-    static List<Track> CarriedOrKept(Clip clip, Figure to, Dictionary<string, Led> hangs, float[] free, Func<List<Track>> carried)
+    static List<Track> CarriedOrKept(Clip clip, Figure to, Dictionary<string, Led> hangs, float[] free, Clip liesAsIn, Func<List<Track>> carried)
     {
         if (!string.IsNullOrEmpty(only) && !to.Name.Contains($"_{only}")) return new();
         if (string.IsNullOrEmpty(keeps)) return carried();
@@ -36,7 +36,7 @@ static partial class ExtractCharacter
         Words(Bundles.GamesFiles);
         Words(Environment.GetEnvironmentVariable("TOGETHER_DRAFT") ?? "");
         Words($"{to.Name} {clip.Name} {clip.Rest} {clip.Frames} {clip.Rate:R} {clip.Length:R} {clip.Tracks.Count}");
-        foreach (var track in clip.Tracks)
+        foreach (var track in clip.Tracks.Concat(liesAsIn == clip ? new() : liesAsIn.Tracks))
         {
             Words($"{track.Moves} {track.Target} {track.Numbers}");
             Numbers(track.Keys);

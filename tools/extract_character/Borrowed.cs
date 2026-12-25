@@ -69,19 +69,20 @@ static partial class ExtractCharacter
             {
                 Name = dance.Name, Rest = dance.Rest, Plain = $"{called}'s dance (chosen, the game has none for her)", Group = dance.Group, Button = $"{called}'s dance", Use = Dance, Order = dance.Order,
                 Frames = dance.Frames, Rate = dance.Rate, Length = dance.Length, GoesRound = dance.GoesRound,
-                Made = (_, on, own) => !string.IsNullOrEmpty(onlyStretch) ? new() : CarriedOrKept(dance, on, hangs, null, () =>
+                Made = (_, on, own) => !string.IsNullOrEmpty(onlyStretch) ? new() : CarriedOrKept(dance, on, hangs, null, dance, () =>
                     Carried(dance, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangs, bundles)),
             });
             if (TogetherOf(wanted, other) is { } stretches)
             {
+                var longest = stretches.Where(x => x.Dances).MaxBy(x => x.Count).Clip;  // how her toes lie is found from this for all, or what is danced again would not be the same
                 var (frames, rate) = (stretches.Sum(x => x.Count), stretches[0].Clip.Rate);
                 all.Insert(1, new Clip
                 {
                     Name = $"{figure.Name}_{Together}", Rest = Together, Plain = "ReDreaming Angel, together (Kei's motion)", Group = dance.Group, Order = dance.Order,
                     Frames = frames, Rate = rate, Length = (frames - 1) / rate,
                     Made = (_, on, own) => Joined(stretches.Select(one => (one, string.IsNullOrEmpty(onlyStretch) || one.Name == onlyStretch
-                        ? OfTheDance(CarriedOrKept(one.Clip, on, one.Hangs, one.Free, () =>
-                            Carried(one.Clip, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, one.Hangs, bundles, one.Free)), one.Clip.Frames)
+                        ? OfTheDance(CarriedOrKept(one.Clip, on, one.Hangs, one.Free, longest, () =>
+                            Carried(one.Clip, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, one.Hangs, bundles, one.Free, longest)), one.Clip.Frames)
                         : new())).ToList()),
                 });
             }
@@ -239,7 +240,7 @@ static partial class ExtractCharacter
 
     // The tracks by which one figure does what the other does in the clip. How each stands says how thick their soles are; her lids are as her own clips have them, if those are given.
     static List<Track> Carried(Clip clip, Clip stands, Figure from, List<Clip> ownClips, Figure to, string mark, Lids lids, string takenOff,
-        HashSet<(int Moves, string Bone)> moved, Dictionary<string, Led> hangs, Bundles bundles, float[] free = null)
+        HashSet<(int Moves, string Bone)> moved, Dictionary<string, Led> hangs, Bundles bundles, float[] free = null, Clip liesAsIn = null)
     {
         var ownStands = ownClips.First(c => c.Use == Stand);
         var (fromParents, toParents) = (ParentsOf(from.Bones), ParentsOf(to.Bones));
@@ -290,7 +291,7 @@ static partial class ExtractCharacter
         Vector3[] flat = null;
         if (!asLarge)
         {
-            flat = FlatToes(clip, new Posed(from, fromParents), legs.Select(x => (same[x[2]], same[x[3]])).ToArray(), theirs.Select(x => x.High).ToArray());
+            flat = FlatToes(liesAsIn ?? clip, new Posed(from, fromParents), legs.Select(x => (same[x[2]], same[x[3]])).ToArray(), theirs.Select(x => x.High).ToArray());
             ownBuilt.Follow();
             own = own.Select((_, side) => (own.Max(x => x.High), Turned(Back(ownBuilt.Round[legs[side][3]]), up))).ToArray();
         }

@@ -105,7 +105,8 @@ def faces_of(called, faces, motion):
             goes = ways(count, COMES, dance["rate"])[:, None]
             rows = slice(at, at + count)
             whole[rows] = whole[at - 1] * (1 - goes) + whole[rows] * goes
-            whole[rows] = whole[at + count] * (1 - goes[::-1]) + whole[rows] * goes[::-1]
+            if at + count < len(whole):
+                whole[rows] = whole[at + count] * (1 - goes[::-1]) + whole[rows] * goes[::-1]
     return whole
 
 
