@@ -15,10 +15,12 @@ typedef enum Deed {
     DO_STAGE,  // the next stage there is
     DO_OUTFIT,  // the next outfit they have
     DO_FORM,  // the next form they have, or with Shift the one before
+    DO_PERFORM,  // all three forms dance together
     DO_SEE_WHOLE,  // from here on the views, in the order of View
     DO_SEE_UPPER,
     DO_SEE_FACE,
     DO_SEE_BACK,
+    DO_RESET,    // brings the camera back to where it was at the start
     DO_PICTURE,  // saves what is seen
     DO_LIST,  // opens the list of clips, or shuts it
     DO_HIDE,  // the buttons, or shows them again

@@ -20,6 +20,7 @@
 //     drag right 0 100       the same with its right button
 //     look 200 -40           the mouse goes so many of its own counts to the right and down, while it is taken to look round
 //     scroll 3               the mouse's wheel, so many notches forwards; back if less than 0
+//     scroll right 3         the same, with its right button held; or with its left one
 //     picture NAME.png       saves what is to be seen at this moment
 //     figure NAME.character 0.5 -1    has somebody else stand there in the pictures, as they were built: so many metres
 //                            to their right and ahead of the middle, as they face. The viewer knows nothing of them. A second time moves them

@@ -106,6 +106,32 @@ static void open_ways_out(Somebody *them)
     }
 }
 
+// A line for each: "RIGHT FORWARDS NAME", the one in the middle first. Without that file, or if anything is wrong with it, nobody dances together.
+static void read_dancers(Somebody *them)
+{
+    const char *character = them->game_data.file, *ending = strrchr(character, '.');
+    char path[LONGEST_FILE + sizeof ".together"];
+    snprintf(path, sizeof path, "%.*s.together", (int)(ending ? ending - character : (ptrdiff_t)strlen(character)), character);
+    FILE *from = fopen(path, "rb");
+    if (!from)
+        return;
+    char line[2 * NAME_SIZE];
+    int count = 0;
+    bool good = true;
+    while (good && fgets(line, sizeof line, from)) {
+        Vector at = {};
+        int name = 0;
+        line[strcspn(line, "\r\n")] = 0;
+        good = count < 1 + MOST_BESIDE && sscanf(line, "%f %f %n", &at.x, &at.z, &name) == 2 && name && line[name] && strlen(line + name) < NAME_SIZE && fabsf(at.x) < 100 && fabsf(at.z) < 100;
+        if (good) {
+            them->dancers[count].at = at;
+            strcpy(them->dancers[count++].form.text, line + name);
+        }
+    }
+    fclose(from);
+    them->dancer_count = good ? count : 0;
+}
+
 bool somebody_create(const char *assets, const char *character, Somebody *them)
 {
     memset(them, 0, sizeof *them);  // it is too large to be made elsewhere first
@@ -125,6 +151,7 @@ bool somebody_create(const char *assets, const char *character, Somebody *them)
             name_by_file(them->form_files[i], &them->forms[them->form_count - 1].name);
     put_in_turn(them);
     open_ways_out(them);
+    read_dancers(them);
     cat_create(them->game_data.file, &them->outfits[0].character, &them->cat);
     if (cat_can_come(&them->cat) && !pose_create(&them->cat.file.character, &them->cat_then)) {
         somebody_refuse(them, "there is no memory for it.");
@@ -228,6 +255,7 @@ static void be_alone(Somebody *them)
 {
     them->with_count = 0;
     them->together = 0;
+    them->performs = false;
     them->leaves = false;
 }
 
@@ -262,9 +290,15 @@ void somebody_change(Somebody *them, Outfit *outfit)
     somebody_show(them);
 }
 
+static const Clip *part_in_it(const Character *character);
+
 void somebody_pick(Somebody *them, const Clip *clip)
 {
     Playing *playing = &them->worn->playing;
+    if (them->performs && clip && clip == part_in_it(playing->character)) {  // the others begin anew with her
+        somebody_perform(them);
+        return;
+    }
     playing_pick(playing, clip);
     for (int i = 0; clip && clip->head->use == CLIP_EXPRESSION && clip_can_be_played(clip) && i < them->with_count; i++)
         playing_wear(&them->with[i]->playing, alike_clip(playing->character, &them->with[i]->character, playing->expression.clip));
@@ -309,7 +343,66 @@ const Playing *somebody_beside(const Somebody *them, const Outfit *outfit)
     return nullptr;
 }
 
-bool somebody_changes(const Somebody *them) { return them->beside_count && !them->seen_beside[0]->goes_along; }
+static bool stands(const Playing *playing) { return playing->clip && playing->clip->head->use == CLIP_STAND; }
+
+bool somebody_changes(const Somebody *them) { return them->beside_count && !them->seen_beside[0]->goes_along && !stands(them->seen_beside[0]); }
+
+// ---- The dance of three ----
+
+static const Clip *part_in_it(const Character *character)
+{
+    static const char kEnds[] = "_Together_ReDreamingAngel";
+    for (uint32_t i = 0; i < character->clip_count; i++) {
+        const char *name = character->clips[i].head->name.text;
+        size_t length = strlen(name);
+        if (length >= sizeof kEnds && !strcmp(name + length - (sizeof kEnds - 1), kEnds) && clip_can_be_played(&character->clips[i]))
+            return &character->clips[i];
+    }
+    return nullptr;
+}
+
+Outfit *somebody_in_the_middle(Somebody *them)
+{
+    for (int i = 0; i < them->dancer_count; i++) {
+        const Outfit *one = somebody_form_named(them, them->dancers[i].form.text);
+        if (!one || !outfit_can_be_worn(one) || !part_in_it(&one->character))
+            return nullptr;
+    }
+    return them->dancer_count ? somebody_form_named(them, them->dancers[0].form.text) : nullptr;
+}
+
+void somebody_perform(Somebody *them)
+{
+    Playing *playing = &them->worn->playing;
+    const Clip *clip = part_in_it(playing->character);
+    if (!clip || !them->dancer_count || strcmp(them->worn->form->name.text, them->dancers[0].form.text))
+        return;
+    be_alone(them);
+    playing_dance_in_the_middle(playing, clip);
+    for (int i = 1; i < them->dancer_count; i++) {
+        Outfit *other = somebody_form_named(them, them->dancers[i].form.text);
+        playing_dance_beside(playing, &other->playing, part_in_it(&other->character), them->dancers[i].at);
+        them->with[them->with_count++] = other;
+    }
+    them->performs = true;
+}
+
+bool somebody_dances_together(const Somebody *them)
+{
+    return them->beside_count == them->dancer_count - 1 && them->seen->clip && them->seen->clip == part_in_it(them->seen->character);
+}
+
+// Whether they still are at it: they dance, or have come to stand after it. The other two come to stand with the one in the middle; if anything else is asked of her they are gone.
+static bool still_performs(Somebody *them)
+{
+    const Playing *playing = &them->worn->playing;
+    if (!them->performs || playing->is_driven || !(stands(playing) || playing->clip == part_in_it(playing->character)))
+        return false;
+    for (int i = 0; stands(playing) && i < them->with_count; i++)
+        if (!stands(&them->with[i]->playing))
+            playing_stand(&them->with[i]->playing);
+    return true;
+}
 
 uint32_t somebody_seen_too(const Somebody *them, const Playing *playing)
 {
@@ -409,6 +502,9 @@ static void go_together(Somebody *them, Outfit *was, float blend)
     Playing *playing = &them->worn->playing;
     const Character *character = playing->character;
     uint32_t together = playing->is_driven ? playing->entered.count : 0;
+    if (still_performs(them))
+        return;
+    them->performs = false;
     if (them->leaves && !character->driving->partners)
         return;
     bool goes_on = together && together == them->together && !was;
@@ -570,4 +666,6 @@ void somebody_show(Somebody *them)
         them->cat_seen = them->cat.now;
     }
     outside_moved(&them->shown->outside);
+    for (int i = 0; i < them->beside_count; i++)
+        outside_moved(&them->beside[i]->outside);
 }

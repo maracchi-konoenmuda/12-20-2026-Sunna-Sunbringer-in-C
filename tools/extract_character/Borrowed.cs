@@ -39,6 +39,8 @@ static partial class ExtractCharacter
     const float rests = .1f, rises = .35f;          // metres a second: no faster does a foot that is down go up or down
     const int wide = 5;                             // frames over which her hips come down for a foot
     const float handsMet = .15f, handsApart = .35f; // and so for the hands, by how far they are from one another
+    const float atFace = .11f, offFace = .24f;      // and in the dance of three for a hand, by how far its finger is from the middle of the eyes
+    const float elbowTogether = .26f;               // radians that an elbow goes out for her chest at most in that: further it is seen that the arm is not where it is in the motion
 
     static string FigureOf(string wanted, Dictionary<(string Kind, string Name), List<string>> index)
     {
@@ -67,8 +69,20 @@ static partial class ExtractCharacter
             {
                 Name = dance.Name, Rest = dance.Rest, Plain = $"{called}'s dance (chosen, the game has none for her)", Group = dance.Group, Button = $"{called}'s dance", Use = Dance, Order = dance.Order,
                 Frames = dance.Frames, Rate = dance.Rate, Length = dance.Length, GoesRound = dance.GoesRound,
-                Made = (_, on, own) => Carried(dance, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangs, bundles),
+                Made = (_, on, own) => CarriedOrKept(dance, on, hangs, null, () =>
+                    Carried(dance, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangs, bundles)),
             });
+            if (TogetherOf(wanted, other) is { } together)
+            {
+                var hangsThen = new Dictionary<string, Led>();
+                all.Insert(1, new Clip
+                {
+                    Name = $"{figure.Name}_{Together}", Rest = Together, Plain = "ReDreaming Angel, together (Kei's motion)", Group = dance.Group, Order = dance.Order,
+                    Frames = together.Frames - stillBefore - stillAfter, Rate = together.Rate, Length = (together.Frames - stillBefore - stillAfter - 1) / together.Rate,
+                    Made = (_, on, own) => OfTheDance(CarriedOrKept(together, on, hangsThen, FreeHands(together), () =>
+                        Carried(together, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangsThen, bundles, FreeHands(together))), together.Frames),
+                });
+            }
         }
     }
 
@@ -223,7 +237,7 @@ static partial class ExtractCharacter
 
     // The tracks by which one figure does what the other does in the clip. How each stands says how thick their soles are; her lids are as her own clips have them, if those are given.
     static List<Track> Carried(Clip clip, Clip stands, Figure from, List<Clip> ownClips, Figure to, string mark, Lids lids, string takenOff,
-        HashSet<(int Moves, string Bone)> moved, Dictionary<string, Led> hangs, Bundles bundles)
+        HashSet<(int Moves, string Bone)> moved, Dictionary<string, Led> hangs, Bundles bundles, float[] free = null)
     {
         var ownStands = ownClips.First(c => c.Use == Stand);
         var (fromParents, toParents) = (ParentsOf(from.Bones), ParentsOf(to.Bones));
@@ -332,16 +346,17 @@ static partial class ExtractCharacter
             var between = hands.Select(hand => middle + (hand - theirMiddle) * largerHands).ToArray();
             for (int side = 0; side < 2 && met > 0; side++)
                 she.Bend(arms[side][0], arms[side][1], arms[side][2], she.At[arms[side][2]] + (between[side] - she.At[arms[side][2]]) * met);
+            if (free != null) HandsAtHerFace(they, she, arms, same, free[f]);
             frames[f] = ((Vector3[])she.Place.Clone(), (Quaternion[])she.Turn.Clone(), (Vector3[])she.Size.Clone());
         }
 
         foreach (var x in new[] { "L", "R" })
         {
             var wrist = Bones($"Bip {x} Hand, Skn_{x}_ForeArm_Twist02, Skn_{x}_ForeArm_Twist03");
-            CalmWrist(frames.Select(f => f.Turn).ToArray(), round, ownBuilt.Turn[wrist[0]], wrist[0], wrist[1], wrist[2]);
+            CalmWrist(frames.Select(f => f.Turn).ToArray(), round, ownBuilt.Turn[wrist[0]], wrist[0], wrist[1], wrist[2], free);
         }
         if (chests.Count > 0)
-            ChestGoesAlong(chests, BodyFor(to, new Posed(to, toParents), chests, legs), to, toParents, frames, arms, new[] { "L", "R" }.Select(x => Bones($"Skn_{x}_ForeArm_Twist02, Skn_{x}_ForeArm_Twist03")).ToArray(), round, clip.Rate);
+            ChestGoesAlong(chests, BodyFor(to, new Posed(to, toParents), chests, legs), to, toParents, frames, arms, new[] { "L", "R" }.Select(x => Bones($"Skn_{x}_ForeArm_Twist02, Skn_{x}_ForeArm_Twist03")).ToArray(), round, clip.Rate, free == null ? elbowFurthest : elbowTogether);
         // What an outfit alone has, as Moonlit Sunbringer's skirt, is worked out for that one. What of it hangs on something that goes along already swings from there, as the tips of Lindverne's tails.
         var alone = hanging.Where(h => follows[h.Kind].Lies != Lies.OnHer && !hangs.ContainsKey(ownNames[RootOf(h).Bone])).ToList();
         if (alone.Count > 0)
@@ -354,12 +369,12 @@ static partial class ExtractCharacter
             }).ToArray();
             var led = LedByLegs(alone.Where(h => follows[h.Kind].Lies == Lies.Tight).Select(h => h.Bone).ToList(), ownClips, to, toParents, legs.Select(x => x[0]).ToArray(), frames.Select(f => legs.Select(x => f.Turn[x[0]]).ToArray()).ToArray(), round);
             foreach (var h in alone) h.Led = led.GetValueOrDefault(h.Bone);
-            var turns = Following(alone, spots.Where(s => alone.Contains(s.Of)).ToList(), body, round, clip.Rate);
+            var turns = Following(alone, spots.Where(s => alone.Contains(s.Of)).ToList(), body, round, clip.Rate, once: free != null);
             for (int k = 0; k < alone.Count; k++) hangs[ownNames[alone[k].Bone]] = new(PlacesOf(alone[k], alone, turns), turns.Select(t => t[k]).ToArray(), alone[k].Led?.Size);
         }
         // Her long hair lies on all of that.
         var hair = hanging.Where(h => follows[h.Kind].Lies == Lies.OnHer).ToList();
-        if (hair.Count > 0)
+        if (hair.Count > 0 && !(free != null && Environment.GetEnvironmentVariable("TOGETHER_DRAFT") == "1"))  // a draft leaves out what takes longest
         {
             foreach (var h in hair) hangs.Remove(ownNames[h.Bone]);
             var all = Enumerable.Range(0, clip.Frames).Select(f =>
@@ -370,11 +385,28 @@ static partial class ExtractCharacter
                 she.Follow();
                 return ((Vector3[])she.At.Clone(), (Quaternion[])she.Round.Clone(), she.Size);
             }).ToArray();
-            var turns = HairOnHer(hair, to, toParents, all, round, clip.Rate);
+            var turns = HairOnHer(hair, to, toParents, all, round, clip.Rate, free != null);
             for (int k = 0; k < hair.Count; k++) hangs[ownNames[hair[k].Bone]] = new(PlacesOf(hair[k], hair, turns), turns.Select(t => t[k]).ToArray(), null);
         }
 
         var tracks = new List<Track>();
+        // A hand that the other has at her face, before her mouth or at her brow, is at the same spot of hers: her neck and her head are of another size.
+        void HandsAtHerFace(Posed they, Posed she, int[][] arms, int[] same, float share)
+        {
+            var (eyes, knuckles) = (Bones("Skn_L_Eye, Skn_R_Eye"), Bones("Bip L Finger21, Bip R Finger21"));
+            int head = Bone(ownNames, "Bip Head");
+            Vector3 Eyes(Posed one, Func<int, int> of) => (one.At[of(eyes[0])] + one.At[of(eyes[1])]) * .5f;
+            var (theirs, hers) = (Eyes(they, i => Bone(names, ownNames[i])), Eyes(she, i => i));
+            float largerHead = (hers - she.At[head]).Length() / (theirs - they.At[same[head]]).Length();
+            for (int side = 0; side < 2; side++)
+            {
+                var (hand, knuckle) = (arms[side][2], knuckles[side]);
+                var off = they.At[same[knuckle]] - theirs;
+                float near = Fading(off.Length(), atFace, offFace) * share;
+                if (near > 0) she.Bend(arms[side][0], arms[side][1], hand, she.At[hand] + (hers + off * largerHead - she.At[knuckle]) * near);
+            }
+        }
+
         void Add(int moves, int target, int numbers, Func<int, float[]> key)
         {
             var keys = Enumerable.Range(0, clip.Frames).Select(key).ToList();

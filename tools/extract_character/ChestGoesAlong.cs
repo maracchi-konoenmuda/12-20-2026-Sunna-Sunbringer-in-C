@@ -415,7 +415,7 @@ static partial class ExtractCharacter
     // ---- All of it ----
 
     // Moves the bones of her chest in the poses of a dance that goes round after so many frames, and her elbows where they have to.
-    static void ChestGoesAlong(List<Chest> chests, Body body, Figure figure, int[] parents, (Vector3[] Place, Quaternion[] Turn, Vector3[] Size)[] frames, int[][] arms, int[][] twists, int round, float rate)
+    static void ChestGoesAlong(List<Chest> chests, Body body, Figure figure, int[] parents, (Vector3[] Place, Quaternion[] Turn, Vector3[] Size)[] frames, int[][] arms, int[][] twists, int round, float rate, float furthest = elbowFurthest)
     {
         var poses = frames.Select(f =>
         {
@@ -570,7 +570,7 @@ static partial class ExtractCharacter
                     float gains = Dot(Cross(Outwards(pose, p.Arm), p.Place - shoulder), p.Out);  // metres for each radian
                     if (gains > (body.IsUpper[p.Point] ? turnsFreeUpper : turnsFree)) more[p.Arm] = MathF.Max(more[p.Arm], MathF.Min(much / gains, elbowAtOnce));
                 }
-                for (int a = 0; a < arms.Length; a++) if (more[a] > 0) needs[a][f] = MathF.Max(needs[a][f], MathF.Min(goesOut[a][f] + more[a], elbowFurthest));
+                for (int a = 0; a < arms.Length; a++) if (more[a] > 0) needs[a][f] = MathF.Max(needs[a][f], MathF.Min(goesOut[a][f] + more[a], furthest));
             });
             for (int a = 0; a < arms.Length; a++) goesOut[a] = Evened(Widest(needs[a], round, elbowWide), round, elbowEvened);
             Parallel.For(0, poses.Length, f => { for (int a = 0; a < arms.Length; a++) TurnOut(f, a, goesOut[a][f % round]); });

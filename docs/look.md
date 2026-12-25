@@ -81,7 +81,8 @@ brighter or clearer than the game has them: shadow on a face keeps some pink, or
   ultimate's background do. Skin, her face and the plain stage do not, and it only ever adds what is left to white, so nothing is washed out.
   `--without-glow` leaves it out.
 - **The light** comes from before her, above and to one side, as seen from the camera: it goes round her with the camera, so that whichever
-  way she faces, what is seen of her is lit alike, and her shadow on the ground falls away from who looks. `--light-on-stage` keeps it where it is
+  way she faces, what is seen of her is lit alike, and her shadow on the ground falls away from who looks. Over the top it comes
+  straight from above for a moment, and then from the other side. `--light-on-stage` keeps it where it is
   on the stage instead, as when the camera looks from before the stage.
 - **The plain stage** is the dream world in its simplest form: pale tiles in white and mint, a few with a heart or a star, under white, pink and lilac.
 

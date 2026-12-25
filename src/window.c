@@ -1,6 +1,7 @@
 #include "window.h"
 
 #include "saved_picture.h"
+#include "song.h"
 
 #include <windows.h>
 
@@ -111,6 +112,8 @@ static void draw(Window *window, bool by_clock)
     }
     if (by_clock)
         count_picture(window);
+    if (!window->by_script)
+        song_follow(viewer_performs_for(window->viewer));
     const Reason *why = nullptr;
     int refused = drawing_refused(window->drawing, &why);
     viewer_tell_of_refused(window->viewer, refused, why);
@@ -205,9 +208,9 @@ static const struct {
     unsigned code;  // as Windows has it
     Key key;
 } kKeys[] = {{VK_ESCAPE, KEY_ESCAPE}, {VK_RETURN, KEY_ENTER}, {VK_UP, KEY_UP}, {VK_DOWN, KEY_DOWN}, {VK_PRIOR, KEY_PAGE_UP},
-    {VK_NEXT, KEY_PAGE_DOWN}, {VK_F1, KEY_F1}, {VK_F2, KEY_F2}, {VK_F3, KEY_F3}, {VK_F4, KEY_F4}, {VK_F5, KEY_F5},
+    {VK_NEXT, KEY_PAGE_DOWN}, {VK_F1, KEY_F1}, {VK_F2, KEY_F2}, {VK_F3, KEY_F3}, {VK_F4, KEY_F4}, {VK_F5, KEY_F5}, {VK_F6, KEY_F6},
     {VK_F11, KEY_F11}, {VK_F12, KEY_F12},
-    {VK_SPACE, ' '}, {VK_BACK, KEY_BACKSPACE}, {VK_OEM_COMMA, ','}, {VK_OEM_PERIOD, '.'}, {VK_OEM_MINUS, '-'}, {VK_OEM_PLUS, '='}, {VK_END, KEY_END},
+    {VK_SPACE, ' '}, {VK_BACK, KEY_BACKSPACE}, {VK_OEM_COMMA, ','}, {VK_OEM_PERIOD, '.'}, {VK_OEM_MINUS, '-'}, {VK_OEM_PLUS, '='}, {VK_END, KEY_END}, {VK_HOME, KEY_HOME},
     {VK_SHIFT, KEY_SHIFT}, {VK_CONTROL, KEY_CONTROL}, {VK_TAB, KEY_TAB}};
 
 static Key key_of(WPARAM code)
@@ -321,9 +324,15 @@ static LRESULT CALLBACK on_message(HWND handle, UINT message, WPARAM w, LPARAM l
         if (!(w & (MK_LBUTTON | MK_RBUTTON)))  // the other may still be held
             ReleaseCapture();
         return 0;
-    case WM_MOUSEWHEEL:
-        viewer_scroll(window->viewer, (float)GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA);
+    case WM_MOUSEWHEEL: {
+        float notches = (float)GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA;
+        WPARAM held = GetCapture() == handle && window->dragging ? GET_KEYSTATE_WPARAM(w) & (MK_LBUTTON | MK_RBUTTON) : 0;
+        if (held)
+            viewer_scroll_held(window->viewer, held & MK_LBUTTON ? BUTTON_LEFT : BUTTON_RIGHT, notches);
+        else
+            viewer_scroll(window->viewer, notches);
         return 0;
+    }
     case WM_GETMINMAXINFO: {
         int dpi = (int)GetDpiForWindow(handle);
         MINMAXINFO *limits = (MINMAXINFO *)l;
@@ -458,6 +467,7 @@ bool window_run(Viewer *viewer, bool on_processor, Reason *why)
                 MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
         }
     bool good = !window->failed;
+    song_follow(-1);
     window_close(window);
     return good;
 }
@@ -546,6 +556,17 @@ bool window_look_away(Window *window) { return post(window, WM_KILLFOCUS, 0, 0);
 bool window_scroll(Window *window, float notches)
 {
     PostMessageW(window->handle, WM_MOUSEWHEEL, MAKEWPARAM(0, (short)lroundf(notches * WHEEL_DELTA)), 0);
+    return do_messages(window);
+}
+
+bool window_scroll_held(Window *window, Button button, float notches)
+{
+    bool left = button == BUTTON_LEFT;
+    WPARAM held = left ? MK_LBUTTON : MK_RBUTTON;
+    LPARAM middle = MAKELPARAM(window->viewer->width / 2, window->viewer->height / 2);
+    PostMessageW(window->handle, left ? WM_LBUTTONDOWN : WM_RBUTTONDOWN, held, middle);
+    PostMessageW(window->handle, WM_MOUSEWHEEL, MAKEWPARAM(held, (short)lroundf(notches * WHEEL_DELTA)), 0);
+    PostMessageW(window->handle, left ? WM_LBUTTONUP : WM_RBUTTONUP, 0, middle);
     return do_messages(window);
 }
 

@@ -424,7 +424,7 @@ class SunnasDanceInAnotherSize(InHerRoom):
             self.assertGreater(len(straps), 500)
             self.assertEqual([bones for bones in straps if not bones <= {first, *others}], [], "with the bones of the straps something else would go")
             for clip in data.clips:
-                dances = clip["name"].endswith("_Dancing01_Loop")
+                dances = clip["name"].endswith(("_Dancing01_Loop", "_Together_ReDreamingAngel"))
                 if clip["frames"]:
                     sizes = size(data, clip, first)
                     self.assertEqual({sum(map(abs, one)) == 0 for one in sizes}, {dances}, clip["name"])

@@ -15,7 +15,7 @@ from test_fighting import fighter
 
 COMPILER = shutil.which("x86_64-w64-mingw32-clang")
 REPLACED = ("pose_create", "effects_wait", "effects_unload")
-LIBRARIES = "d3d11 dxgi dxguid uuid ole32 windowscodecs gdi32 user32 shell32".split()
+LIBRARIES = "d3d11 dxgi dxguid uuid ole32 windowscodecs gdi32 user32 shell32 winmm".split()
 
 
 @unittest.skipUnless(COMPILER, "the compiler is on the path only if build.cmd runs the tests")
