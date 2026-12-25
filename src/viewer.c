@@ -432,7 +432,7 @@ static Framing framing(const Viewer *viewer, View view)
     float shape = viewer->height ? (float)viewer->width / (float)viewer->height : 1;
     if (view == VIEW_WHOLE && somebody_dances_together(&viewer->them)) {
         // Of three no one is followed: they go round one another, and the camera would swing with her in the middle.
-        static const float kWide = 2.6f, kHigh = 1.25f, kBehind = 0.5f, kAbove = 4;  // metres to each side and up from the middle of the picture, and back from her; degrees
+        static const float kWide = 2.35f, kHigh = 1.25f, kBehind = 0.5f, kAbove = 4;  // metres to each side and up from the middle of the picture, and back from her; degrees
         float half = tanf(camera_height_of_view() / 2), needs = fmaxf(kWide / fmaxf(shape, 0.1f), kHigh);
         return (Framing){.at = {viewer->them.seen->spot.x, 0.95f, viewer->them.seen->spot.z - kBehind}, .above = kAbove, .distance = needs / half};
     }

@@ -320,7 +320,7 @@ bool somebody_changes(const Somebody *them) { return them->beside_count && !them
 static const struct {
     const char *form;
     Vector at;
-} kTogether[] = {{"Campus Lead", {0, 0, 0}}, {"Lindverne", {-1.25f, 0, -0.95f}}, {"Sunbringer", {1.25f, 0, -0.95f}}};
+} kTogether[] = {{"Campus Lead", {0, 0, 0}}, {"Lindverne", {-1.0f, 0, -0.85f}}, {"Sunbringer", {1.0f, 0, -0.85f}}};
 enum { TOGETHER = sizeof kTogether / sizeof *kTogether };
 
 static const Clip *part_in_it(const Character *character)
