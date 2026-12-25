@@ -13,6 +13,10 @@ import numpy as np
 import made_up_dance
 from hidden_run import ROOT
 
+sys.path.insert(0, str(ROOT / "tools"))
+import mmd_motion as mmd  # noqa: E402
+import steps  # noqa: E402
+
 BEGINS = 48.111        # seconds: where in the song the first frame is
 RATE = 60
 AGAIN = 56 * 4 * 60 / 156  # seconds: 56 bars of four beats, 156 a minute
@@ -179,18 +183,42 @@ class TheDance(unittest.TestCase):
             left.append(fast[-1] / fast.max())
         self.assertLess(left[0], left[2], "her pelvis is there before her arms")
 
-    def test_then_her_left_shoulder_comes_up_and_goes_back(self):
-        """At its furthest just after the beat at 29.306 s, and back as the next step begins, at 30 s."""
-        one, begins = self.dance["L"], round(28.8 * RATE)
-        rows = slice(begins, round(30.1 * RATE))
-        moves = {x: one.at[f"Bip001 {x} UpperArm"][rows] - one.at["Bip001 Spine2"][rows] for x in SIDES}
-        far = np.linalg.norm(moves["L"] - moves["L"][-1], axis=1)
-        top = far.argmax()
-        self.assertAlmostEqual(28.8 + top / RATE, 29.33, delta=0.08)
-        self.assertGreater(moves["L"][top, 1] - moves["L"][-1, 1], 0.01, "it comes up")
-        self.assertGreater(moves["L"][top, 2] - moves["L"][-1, 2], 0.01, "and forward")
-        self.assertLess(far.max(), 0.09, "it is a subtle one")
-        self.assertGreater(np.ptp(moves["L"][:, 1]), 2 * np.ptp(moves["R"][:, 1]), "it is the left one")
+    def test_then_her_left_shoulder_goes_forward_and_the_right_one_back_after_it(self):
+        """From the beat at 29.306 s to the next, as Lindverne has it in the game; most of the way back at 30.3 s."""
+        one, begins = self.dance["L"], round(29.2 * RATE)
+        rows = slice(begins, round(30.35 * RATE))
+        ways = {x: mmd.turned(one.turn[f"Bip001 {x} Clavicle"][rows], np.tile([-1.0 if x == "L" else 1.0, 0, 0], (rows.stop - begins, 1))) for x in SIDES}
+        forward, up = ({x: np.degrees(np.arcsin(way[:, k])) for x, way in ways.items()} for k in (2, 1))
+        top, after = forward["L"].argmax(), forward["R"].argmin()
+        self.assertAlmostEqual(29.2 + top / RATE, 29.7, delta=0.05)
+        self.assertAlmostEqual(forward["L"][top], 12, delta=2)
+        self.assertLess(np.abs(up["L"]).max(), 5, "not up")
+        self.assertAlmostEqual(forward["R"][after], -8, delta=2)
+        self.assertAlmostEqual((after - top) / RATE, 0.1, delta=0.05)
+        self.assertLess(forward["L"][-1], 0.4 * forward["L"][top])
+        self.assertGreater(forward["L"][-1], 0.15 * forward["L"][top], "a rest of it stays for a while")
+
+    def test_her_shoulders_come_after_her_chest_as_she_steps(self):
+        """The motion holds them still there."""
+        one, rows = self.dance["L"], slice(round(26.9 * RATE), round(27.15 * RATE))
+        for x, side in (("L", -1.0), ("R", 1.0)):
+            way = mmd.turned(one.turn[f"Bip001 {x} Clavicle"][rows], np.tile([side, 0, 0], (rows.stop - rows.start, 1)))
+            self.assertGreater(np.degrees(np.arcsin(way[:, 2] * side)).max(), 2, "her chest turns to her right")
+
+    def test_what_hangs_swings_against_a_push_and_goes_on_after_it(self):
+        push = np.zeros((240, 2))
+        push[:120, 0] = 2.0
+        swing = steps.answers(push, 60)
+        self.assertAlmostEqual(swing[119, 0], -2.0 / 9.81, delta=0.01)
+        self.assertGreater(swing[120:, 0].max(), 0.01, "past where it hangs still")
+        self.assertLess(np.abs(swing[-1]).max(), 0.002, "and it comes to rest")
+        self.assertEqual(np.abs(swing[:, 1]).max(), 0)
+
+    def test_both_her_feet_are_down_until_her_hips_are_nearly_there(self):
+        """Or she is far off balance as she closes them."""
+        one, late = self.dance["L"], round(28.42 * RATE)
+        ball = one.at["Bip001 L Toe0"][:, 1]
+        self.assertLess(ball[late] - ball[round(28.2 * RATE)], 0.005)
 
     def test_as_the_shoulder_goes_back_she_is_already_on_her_way_to_the_front(self):
         one = self.dance["L"]

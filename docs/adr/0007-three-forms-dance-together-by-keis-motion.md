@@ -14,9 +14,10 @@ is here is only how it is carried over, with a few seconds and places by which t
 - **Lindverne goes across the stage in six steps**, at 27 to 29 seconds and back at 33 to 35 (`tools/steps.py`). Kei has three there, which on her longer legs were a lunge of a metre.
   So the owner asked for it: she looks at the audience, her pelvis turns first, her shoulders come after it and less far, and her legs do not cross. She gathers, with her weight on the foot that
   stays, is fastest just past the middle, and recovers softly from the moment that the foot lands which stays: there nothing is Kei's, as all of her stopped at once in it. After that she stood still
-  for more than a second while the other two went on; now she moves her left shoulder up and forward, and as it goes back her hips already lead to the front, into her next step (28.8 to 30.4 s). To
-  sway there from one leg to the other was turned down. Two others were tried and turned down: a walk with one foot before the other, as in the game, which from the front and from behind looked
-  crossed; and ten small steps, all alike, which looked as if she were drawn along.
+  for more than a second while the other two went on; now, as her chest turns, she moves her left shoulder forward and her right one back after it, as at the end of her angry gesture in the game, and
+  as they return her hips already lead to the front, into her next step (29 to 30.7 s). Turned down before that: to sway from one leg to the other, and a shoulder that went up, twice as far and by
+  itself. While she steps her shoulders come after her chest, and her arms swing as they hang. Of the steps two others were tried and turned down: a walk with one foot before the other, as in the
+  game, which from the front and from behind looked crossed; and ten small steps, all alike, which looked as if she were drawn along.
 - **Faces**: each is one that the game made for that very form; which of them comes when is ours, and so is when Lindverne blinks and winks. The words they sing are Kei's. In the game's part the face is the game's.
 - **Hair and clothes swing once through it** and not three times, as it does not go round: they hang still before it begins.
 

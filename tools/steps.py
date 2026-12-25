@@ -17,20 +17,27 @@ from stretches import line_of, turn_of
 # Who; from when until when, in seconds; which way the pelvis looks meanwhile, and which way the feet point, in degrees from the audience towards the left of whoever watches; which foot goes first; and when
 # they land, the first, the third, and the last two of them on the beat or halfway to the next: an even number, so that the other foot is the last. The first is the one on the side she goes to. At the end both are on the ground in the dance, and stand there.
 # Settled: the moment of the dance whose pose she recovers into, and from which it goes on. Whole: her body and arms do so too, and not her hips alone, as where the next move of the dance has begun by then.
-CROSSINGS = {"L": [dict(begins=26.70, ends=28.90, looks=70.0, feet=75.0, first="R", lands=(27.17, 27.45, 27.74, 28.03, 28.32, 28.71), settled=29.20, whole=True),
+# Were the last foot to land sooner the first time it would leave sooner too, and she be far off balance.
+CROSSINGS = {"L": [dict(begins=26.70, ends=28.90, looks=70.0, feet=75.0, first="R", lands=(27.17, 27.45, 27.74, 28.03, 28.32, 28.76), settled=29.20, whole=True),
                    dict(begins=32.80, ends=35.08, looks=-95.0, feet=-110.0, first="L", lands=(33.32, 33.61, 33.90, 34.19, 34.48, 34.86), settled=35.08, whole=False)]}
-# Who stands still in the motion while the other two still perform. She moves her left shoulder up and forward, until the beat (top), and takes it back until the next step of the dance, which goes to the front
-# (back). While it goes back she already sets off: her weight goes onto the leg on her left, and her hips lead to the front, until the dance has her there itself (there). She sinks for it as the other two do.
-IDLES = {"L": [dict(begins=28.80, top=29.306, back=30.0, there=30.40, sinks=29.66)]}
+# Who stands still in the motion while the other two still perform. As her chest turns to her left she moves her left shoulder forward, from one beat to the next (begins, top), and her right one back after it, as in
+# the game at the end of her own angry gesture (Gal_Angry_Start, 0.5 to 1.3 s). By then her hips have gone aside. As the shoulder returns (back) she already sets off: her weight goes onto the leg on her left, and
+# her hips lead to the front, until the dance has her there itself (there). A rest of it goes only after that (gone). She sinks for the step as the other two do.
+IDLES = {"L": [dict(begins=29.306, top=29.691, back=30.30, gone=30.75, there=30.40, sinks=29.66)]}
 WALKS = {"L": ("Sunbringer.Lindverne.form", "MC_Walk_Loop")}
 TAME = 0.25        # how much longer the slow part before the fast one is; at 0 it is as fast on both sides of the middle
 ARRIVES = 0.02     # seconds before the last foot lands that her hips are there
 ONTO = 0.04        # metres that they go over towards the foot that stays, before the first one is lifted
 RECOVERS = {"Bip001": 0.7, "Spine": 0.72, "Spine1": 0.76, "Spine2": 0.8, "Neck": 0.84, "Head": 0.88, "Clavicle": 0.84, "UpperArm": 0.88, "Forearm": 0.94, "Hand": 1.0, "Finger": 1.04}  # seconds until each is at rest
-ASIDE, ONTO_LEFT, SINKS, LEADS = 0.015, 0.03, 0.03, 0.06  # metres that her hips go away from that shoulder, then onto the other leg, down, and to the front
-# With the shoulder: how much later each part is, how many degrees it lifts its outer end (or, in the middle of her, how far it leans to her right), and by how many her left side comes to the front.
-SHOULDER = {"Spine2": (0, 0, 6.0), "Neck": (0.04, -1.0, -3.0), "Head": (0.08, -4.0, -3.0), "L Clavicle": (0.03, 18.0, 17.0), "L UpperArm": (0.1, -5.0, 0), "L Forearm": (0.16, 6.0, 0), "L Hand": (0.22, 8.0, 0),
-            "R UpperArm": (0.12, -5.0, 0), "R Forearm": (0.18, -4.0, 0)}
+ASIDE, ONTO_LEFT, SINKS, LEADS = 0.03, 0.03, 0.03, 0.035  # metres that her hips go away from that shoulder, then onto the other leg, down, and to the front
+HIPS_FIRST = 0.35  # seconds before the shoulder that the hips begin
+STAYS = 0.3        # of its way the shoulder does not come back at once
+# With the shoulder: how much later each part is, by how many degrees its left end goes up, its left side comes to the front, and its lower end does.
+SHOULDER = {"Spine1": (-0.15, 2.0, -3.0, 0), "Neck": (0, 0, 1.5, 0), "Head": (0.05, -3.0, 1.5, 0), "L Clavicle": (0, 2.0, 12.0, 0), "L UpperArm": (0.08, 3.0, -4.0, 9.0), "L Forearm": (0.15, 3.0, 0, 9.0), "L Hand": (0.2, 14.0, 0, 6.0),
+            "R Clavicle": (0.1, 1.0, 8.0, 0), "R UpperArm": (0.17, -3.0, -3.0, -6.0), "R Forearm": (0.24, -3.0, 0, -5.0), "R Hand": (0.29, -10.0, 0, 0)}
+# As she steps her arms hang from her: how often a second they would swing by themselves, how much of that is lost, how much of it is seen, as she holds them, and how much later and how much of it the forearm has.
+HANGS, LOSES, SEEN, FOREARM = 1.1, 0.45, 0.7, (0.07, 0.5)
+TRAILS = 0.045     # seconds by which the shoulders come after the chest as it turns
 HIPS_RECOVER = 0.8  # and until her hips are where she stands, and as high
 TURNS_IN, TURNS_OUT = 0.75, 0.65  # seconds that the pelvis takes to turn to there, and back into the dance
 CHEST = 0.45       # of what the pelvis turns more than in the motion, the chest does; the head keeps to the audience
@@ -164,24 +171,69 @@ def recovers(called, seconds, turns, names):
             turn[at + 1:] = mmd.unit(mmd.both(turn_of(off * left + fast * goes_on), into))
 
 
+def goes_and_stays(seconds, begins, top, back, gone):
+    """From 0 up to 1, sooner than evenly; then most of the way back, and the rest of it slowly."""
+    x = np.clip((seconds - begins) / (top - begins), 0, 1) ** 0.85
+    return eased(x) * (1 - (1 - STAYS) * eased(np.clip((seconds - top) / (back - top), 0, 1) ** 0.85) - STAYS * eased((seconds - back) / (gone - back)))
+
+
+def turned_more(turns, i, above, more):
+    """Turns a bone further, in the world. Above: how what carries it is turned there."""
+    turns[i] = mmd.unit(mmd.both(mmd.back(above), mmd.both(more, mmd.both(above, turns[i]))))
+
+
 def idles(called, seconds, hips, turns, rounds, names, parents):
-    """Has her move her left shoulder where she would stand still, and set off to the front as it goes back. Changes her hips and the turns; rounds: how each bone is turned in the world, before that."""
+    """Has her move her shoulders where she would stand still, and set off to the front as they go back. Changes her hips and the turns; rounds: how each bone is turned in the world, before that."""
     for one in IDLES.get(called, []):
         begins, top, back = one["begins"], one["top"], one["back"]
         # To the front they go faster and faster, in one go: Kei's slow down once more just before the step.
         rate = 1 / (seconds[1] - seconds[0])
-        a, b = int(round((top + 0.05) * rate)), int(round(one["there"] * rate))
+        a, b = int(round((begins + 0.05) * rate)), int(round(one["there"] * rate))
         ahead = hips[:, 2]
         ahead[a:b + 1] = smooth(seconds[[a, b]], ahead[[a, b]], seconds[a:b + 1], ((ahead[a] - ahead[a - 1]) * rate, (ahead[b + 1] - ahead[b]) * rate))
-        hips += np.stack([ASIDE * bump(seconds, begins, top, back) - ONTO_LEFT * bump(seconds, top, back - 0.1, one["there"]),
+        hips += np.stack([ASIDE * bump(seconds, begins - HIPS_FIRST, begins + 0.05, top + 0.1) - ONTO_LEFT * bump(seconds, begins + 0.1, top + 0.2, one["there"]),
                           -SINKS * bump(seconds, one["sinks"] - 0.42, one["sinks"], one["there"] - 0.1),
-                          LEADS * bump(seconds, top + 0.05, back + 0.15, one["there"] + 0.3)], 1)
-        for part, (after, lifts, comes) in SHOULDER.items():
-            i, share = names.index(part), bump(seconds - after, begins, top, back)
-            half = np.radians(-lifts * share) / 2
-            more = mmd.both(yaw(comes * share), np.stack([np.zeros_like(half), np.zeros_like(half), np.sin(half), np.cos(half)], 1))
-            above = rounds[parents[i]]
-            turns[i] = mmd.unit(mmd.both(mmd.back(above), mmd.both(more, mmd.both(above, turns[i]))))
+                          LEADS * bump(seconds, begins + 0.05, top + 0.45, one["there"] + 0.3)], 1)
+        for part, (after, lifts, comes, swings) in SHOULDER.items():
+            i, share = names.index(part), goes_and_stays(seconds - after, begins, top, back, one["gone"])
+            turned_more(turns, i, rounds[parents[i]], turn_of(np.radians(np.outer(share, (-swings, comes, -lifts)))))
+
+
+def answers(pushed, rate):
+    """What hangs from something that is pushed like that, in metres a second squared: how far it swings, in radians. Worked out from one frame to the next."""
+    own, swing, fast, out = 2 * np.pi * HANGS, np.zeros(pushed.shape[1]), np.zeros(pushed.shape[1]), np.zeros_like(pushed)
+    for f, push in enumerate(pushed):
+        fast = fast + (-own * own * swing - 2 * LOSES * own * fast - push * own * own / 9.81) / rate
+        swing = swing + fast / rate
+        out[f] = swing
+    return out
+
+
+def arms_answer(called, seconds, at, turns, rounds, names, parents):
+    """Has her shoulders and arms come after her body as she steps, where the motion holds them still. At: where each bone is in the world, and rounds how it is turned, before that. Changes the turns."""
+    rate = 1 / (seconds[1] - seconds[0])
+    for one in CROSSINGS.get(called, []):
+        if not one["whole"]:
+            continue
+        a, b = int(round((one["begins"] - 0.2) * rate)), int(round((one["settled"] + 0.5) * rate))
+        shows = (eased((seconds - one["begins"] + 0.1) / 0.2) * (1 - eased((seconds - one["settled"]) / 0.45)))[a:b, None]
+
+        def add(name, turn):
+            """As an axis times radians, in the world."""
+            i = names.index(name)
+            more = np.tile([0, 0, 0, 1.0], (len(seconds), 1))
+            more[a:b] = turn_of(turn * shows)
+            turned_more(turns, i, rounds[parents[i]], more)
+        chest = np.radians(heading(rounds[names.index("Spine2")], np.array([0, 0, 0, 1.0])))
+        fast = np.convolve(np.gradient(chest) * rate, np.hanning(9) / np.hanning(9).sum(), "same")[a:b]
+        for x in "LR":
+            add(f"{x} Clavicle", np.stack([np.zeros(b - a), -TRAILS * fast, np.zeros(b - a)], 1))
+            where = at[names.index(f"{x} UpperArm")][a - 6:b + 6][:, [0, 2]]
+            soft = np.stack([np.convolve(np.pad(one_way, 4, "edge"), np.hanning(11)[1:-1] / np.hanning(11).sum(), "valid") for one_way in where.T], 1)
+            swing = SEEN * answers((np.gradient(np.gradient(soft, axis=0), axis=0) * rate * rate)[6:-6], rate)
+            later = np.stack([np.interp(np.arange(b - a) - FOREARM[0] * rate, np.arange(b - a), one_way) for one_way in swing.T], 1) * FOREARM[1]
+            for bone, way in (("UpperArm", swing), ("Forearm", later)):
+                add(f"{x} {bone}", np.stack([-way[:, 1], np.zeros(b - a), way[:, 0]], 1))  # so its end goes along that way, as it hangs
 
 
 def landings(one, begins, ends, points, ending):

@@ -258,6 +258,9 @@ def on_their_feet(called, her, turns, hips, shift, stand, by_the_game, walk):
     steps.recovers(called, np.arange(count) / RATE, turns, names)
     _, rounds = her.world(places, [turns[i] for i in range(len(her.bones))])
     steps.idles(called, np.arange(count) / RATE, hips, turns, rounds, names, parents)
+    places[1] = hips
+    at, rounds = her.world(places, [turns[i] for i in range(len(her.bones))])
+    steps.arms_answer(called, np.arange(count) / RATE, at, turns, rounds, names, parents)
     _, rounds = her.world(places, [turns[i] for i in range(len(her.bones))])
     pelvis = rounds[her.at["Pelvis"]]
     offs = [mmd.turned(pelvis, np.tile(mmd.turned(mmd.back(her.built_turn[her.at["Pelvis"]])[None], (her.built_place[leg[0]] - her.built_place[her.at["Pelvis"]])[None])[0], (count, 1))) for leg in legs]
