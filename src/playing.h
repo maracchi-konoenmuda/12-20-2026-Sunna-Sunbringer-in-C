@@ -134,6 +134,8 @@ float playing_blends(const Playing *playing);
 // She does what they do in a fight, by that clip of hers: it is as far as theirs, or began at a later moment of theirs, and where they stood or beside that, as their data has it. Whoever was there until now goes over into it within so many seconds;
 // or else she is there at once. Her time passes as theirs does (playing_wait), and after each while of it she is to be told where they are by now.
 void playing_go_along(Playing *worn, Playing *playing, const Clip *clip, const Partner *partner, bool was_there, float blend);
+// They are in the middle of the stage at once, face the front and begin that clip, whatever they did and wherever they were driven.
+void playing_dance_in_the_middle(Playing *worn, const Clip *clip);
 // She begins the same clip of her own at the same moment, so far from them (to the right and forwards as they face), and is as at its beginning until they have passed into it.
 void playing_dance_beside(Playing *worn, Playing *playing, const Clip *clip, Vector stands_off);
 bool playing_goes_along_by(const Playing *playing, const Clip *clip);  // whether it is by that one

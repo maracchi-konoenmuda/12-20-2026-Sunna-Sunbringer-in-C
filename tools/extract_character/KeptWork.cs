@@ -32,7 +32,7 @@ static partial class ExtractCharacter
         }
         all.AppendData(File.ReadAllBytes(typeof(ExtractCharacter).Assembly.Location));
         Words(Mark(typeof(AnimeStudio.AnimationClip).Assembly.Location));
-        Words(Mark(Environment.GetEnvironmentVariable("GAME_MAP") ?? throw Wrong("GAME_MAP is not set, so what is kept cannot be told apart")));
+        Words(Bundles.GamesFiles);
         Words(Environment.GetEnvironmentVariable("TOGETHER_DRAFT") ?? "");
         Words($"{to.Name} {clip.Name} {clip.Rest} {clip.Frames} {clip.Rate:R} {clip.Length:R} {clip.Tracks.Count}");
         foreach (var track in clip.Tracks)

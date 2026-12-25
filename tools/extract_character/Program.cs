@@ -42,6 +42,7 @@ static partial class ExtractCharacter
     // The game's bundles, read as they are needed.
     sealed class Bundles
     {
+        public static string GamesFiles { get; private set; }  // the map and each update by name, size and time: whether the game has changed (KeptWork.cs)
         readonly string data;
         readonly Dictionary<string, string> updateOfCab = new(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, string> bundleOfCab = new(StringComparer.OrdinalIgnoreCase);
@@ -54,6 +55,7 @@ static partial class ExtractCharacter
         {
             this.data = data;
             var updates = Path.Combine(data, "Persistent", "Blocks");
+            GamesFiles = string.Join("\n", new[] { map }.Concat(Directory.Exists(updates) ? Directory.GetFiles(updates, "*.blk").Order(StringComparer.Ordinal) : Array.Empty<string>()).Select(file => $"{Path.GetFileName(file)} {Mark(file)}"));
             foreach (var bundle in Directory.Exists(updates) ? Directory.GetFiles(updates, "*.blk") : Array.Empty<string>())
             {
                 var manager = new AssetsManager { Game = GameManager.GetGame("ZZZ"), Silent = true, SkipProcess = true };

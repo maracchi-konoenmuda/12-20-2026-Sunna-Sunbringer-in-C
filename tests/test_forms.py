@@ -169,12 +169,14 @@ class AllThree(Forms):
     ASIDE, BEHIND = 1.25, 0.95  # metres
     TOGETHER = f"0 0 The Middle\n{-ASIDE} {-BEHIND} Left\n{ASIDE} {-BEHIND} Right\n"
 
+    @staticmethod
+    def dancers(rising=((0, 0, 0),)):
+        return {called: character(called=called, bones=[bone("root")], parts=[part("body", *made_up.box((-0.1, 0, -0.1), (0.1, high, 0.1)))],
+                                  clips=[clip("stand", STAND, [track(POSITION, 0, (0, 0, 0))], 301), clip("Her_Together_ReDreamingAngel", DANCE, [track(POSITION, 0, *rising)], 301)])
+                for called, high in (("The Middle", 1.4), ("Left", 1.7), ("Right", 1.7))}
+
     def after(self, script, *options, **more):
-        dancers = {}
-        for called, high in (("The Middle", 1.4), ("Left", 1.7), ("Right", 1.7)):
-            dancers[called] = character(called=called, bones=[bone("root")], parts=[part("body", *made_up.box((-0.1, 0, -0.1), (0.1, high, 0.1)))],
-                                        clips=[clip(name, use, [track(POSITION, 0, (0, 0, 0))], 301) for name, use in (("stand", STAND), ("Her_Together_ReDreamingAngel", DANCE))])
-        return super().after(script, *options, **{"forms": dancers, "outfits": {}, "character": small("Somebody", 1.6), "together": self.TOGETHER, **more})
+        return super().after(script, *options, **{"forms": self.dancers(), "outfits": {}, "character": small("Somebody", 1.6), "together": self.TOGETHER, **more})
 
     def test_they_dance_together_only_if_a_file_says_who_stands_where(self):
         self.assertIn("button All three dance", self.after(""))
@@ -183,6 +185,29 @@ class AllThree(Forms):
                 there = self.after("press F6\nwait 1\n", together=wrong)
                 self.assertNotIn("button All three dance", there)
                 self.assertEqual(there["character"], "Somebody")
+
+    def test_picked_from_the_list_while_they_dance_it_begins_anew_for_all_of_them(self):
+        def seen(script):
+            self.after(f"{script}press Home\nwait 1\npress H\npicture now.png\n", forms=self.dancers(rising=[(0, 0.003 * i, 0) for i in range(301)]))
+            return self.picture("now.png").rows
+        pick, begun = "press L\ntype Together\npress Enter\npress Escape\npress Escape\n", seen("press F6\n")
+        self.assertFalse(seen("press F6\nwait 2\n") == begun)
+        for before in ("wait 2\n", "wait 2\npress 0\nwait 1\n"):
+            with self.subTest(before=before):
+                self.assertTrue(seen(f"press F6\n{before}{pick}") == begun)
+
+    def test_from_wherever_she_was_driven_she_is_in_the_middle_at_once(self):
+        lists = lists_of(test_driving.walker)
+        lists.update(called="The Middle", clips=[*lists["clips"], clip("Her_Together_ReDreamingAngel", DANCE, [track(POSITION, 0, (0, 0, 0))], 301)])
+        forms = {**self.dancers(), "The Middle": character(**lists)}
+        turns = next(i for i in range(1, 4) if self.after("press F5\n" * i, forms=forms, character=self.day)["character"] == "The Middle")
+        for become in ("", "press F5\n" * turns):
+            before = f"{become}hold D\nwait 1.5\n"
+            driven, there, begun = (self.after(script, forms=forms, character=self.day) for script in (before, f"{before}press F6\nwait 0.02\n", "press F6\nwait 0.02\n"))
+            with self.subTest(become=become):
+                self.assertGreater(abs(float(driven["place"].split()[0])), 1)
+                for what in ("clip", "place", "facing", "bone root", "driven"):
+                    self.assertEqual(there[what], begun[what], what)
 
     @staticmethod
     def seen_from(report):

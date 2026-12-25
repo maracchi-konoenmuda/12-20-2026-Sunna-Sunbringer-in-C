@@ -290,9 +290,15 @@ void somebody_change(Somebody *them, Outfit *outfit)
     somebody_show(them);
 }
 
+static const Clip *part_in_it(const Character *character);
+
 void somebody_pick(Somebody *them, const Clip *clip)
 {
     Playing *playing = &them->worn->playing;
+    if (them->performs && clip && clip == part_in_it(playing->character)) {  // the others begin anew with her
+        somebody_perform(them);
+        return;
+    }
     playing_pick(playing, clip);
     for (int i = 0; clip && clip->head->use == CLIP_EXPRESSION && clip_can_be_played(clip) && i < them->with_count; i++)
         playing_wear(&them->with[i]->playing, alike_clip(playing->character, &them->with[i]->character, playing->expression.clip));
@@ -372,8 +378,7 @@ void somebody_perform(Somebody *them)
     if (!clip || !them->dancer_count || strcmp(them->worn->form->name.text, them->dancers[0].form.text))
         return;
     be_alone(them);
-    playing->spot = (Spot){};
-    playing_pick(playing, clip);
+    playing_dance_in_the_middle(playing, clip);
     for (int i = 1; i < them->dancer_count; i++) {
         Outfit *other = somebody_form_named(them, them->dancers[i].form.text);
         playing_dance_beside(playing, &other->playing, part_in_it(&other->character), them->dancers[i].at);

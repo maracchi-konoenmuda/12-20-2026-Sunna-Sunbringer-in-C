@@ -38,10 +38,9 @@ static partial class ExtractCharacter
     const float lies = .016f, lifted = .032f;       // so low the sole is on the ground, and the toes lie on it; from so high on it is as high as in the clip, and they are bent as there
     const float rests = .1f, rises = .35f;          // metres a second: no faster does a foot that is down go up or down
     const int wide = 5;                             // frames over which her hips come down for a foot
-    const float handsMet = .15f, handsApart = .35f;
+    const float handsMet = .15f, handsApart = .35f; // and so for the hands, by how far they are from one another
     const float atFace = .11f, offFace = .24f;      // and in the dance of three for a hand, by how far its finger is from the middle of the eyes
     const float elbowTogether = .26f;               // radians that an elbow goes out for her chest at most in that: further it is seen that the arm is not where it is in the motion
-    // and so for the hands, by how far they are from one another
 
     static string FigureOf(string wanted, Dictionary<(string Kind, string Name), List<string>> index)
     {

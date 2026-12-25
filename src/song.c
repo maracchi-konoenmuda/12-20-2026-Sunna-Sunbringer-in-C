@@ -21,6 +21,7 @@ static struct {
     WAVEHDR header;
     double from;  // where in it that began, in seconds: ahead of what was asked for by as much as the card is late,
     DWORD since;  // and when
+    DWORD refused;  // when there last was nothing to hear it by; 0 for never
     double late;
 } song = {.late = 0.1};
 
@@ -98,6 +99,8 @@ void song_follow(double seconds)
         if (off < kFarOff)
             song.late = fmin(fmax(song.late + behind, 0), kFarOff);
     }
+    if (song.refused && GetTickCount() - song.refused < 1000)
+        return;
     be_still();
     song.from = seconds + song.late;
     size_t from = (size_t)(song.from * song.format.nSamplesPerSec) * song.format.nBlockAlign;
@@ -105,7 +108,7 @@ void song_follow(double seconds)
         return;
     if (waveOutOpen(&song.out, WAVE_MAPPER, &song.format, 0, 0, CALLBACK_NULL)) {
         song.out = nullptr;
-        song.file = nullptr;  // there is nothing to hear it by
+        song.refused = GetTickCount() | 1;  // there is nothing to hear it by: again in a second
         return;
     }
     song.header = (WAVEHDR){.lpData = song.sound + from, .dwBufferLength = song.size - (DWORD)from};

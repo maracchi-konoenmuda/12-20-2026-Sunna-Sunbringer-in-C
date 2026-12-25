@@ -644,7 +644,8 @@ static void come(Playing *worn, Playing *playing, const Clip *by, Spot spot, int
         stand_there(one, one->time, &one->seen);
         swing_show(&one->swing, one->clip, one->swung, one->time, &one->seen);
         swing_let_go(&one->swing, one->clip, &one->seen, one->swung);
-        memcpy(one, worn, offsetof(Playing, character));
+        if (one != worn)
+            memcpy(one, worn, offsetof(Playing, character));
         one->swung->step = worn->swung->step;
         one->picked = one->arrived = one->time;
         one->began = one->time - into;
@@ -723,6 +724,13 @@ void playing_stay_beside(const Playing *worn, Playing *playing)
     Spot spot = playing_began_at(worn);
     for (Playing *one = playing; one; one = outfit_after(one, playing))
         one->along = off(spot, one->stands_off);
+}
+
+void playing_dance_in_the_middle(Playing *worn, const Clip *clip)
+{
+    come(worn, worn, clip, (Spot){}, 0);
+    for (Playing *one = worn; one; one = outfit_after(one, worn))
+        one->held = true;
 }
 
 void playing_dance_beside(Playing *worn, Playing *playing, const Clip *clip, Vector stands_off)

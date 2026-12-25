@@ -3,8 +3,8 @@
 On 2026-12-24 the owner asked that Sunbringer, Lindverne and Campus Lead perform together on one stage, which the game never shows. It has 12 seconds of this dance for Sunna alone. Kei has made
 50 seconds of it for three dancers, for MikuMikuDance, and those 12 are at the end. So the first 38 seconds are Kei's and the rest is the game's clip, as it is.
 
-**Kei's motion is not in this repository, nor is anything made from it, nor the song.** Kei does not allow it to be passed on, or to be used for money or for political, religious or violent things. What
-is here is only how it is carried over. Without those files nobody has this dance, and **F6** does nothing.
+**Kei's motion is not in this repository, nor any movement made from it, nor the song.** Kei does not allow it to be passed on, or to be used for money or for political, religious or violent things. What
+is here is only how it is carried over, with a few seconds and places by which that goes: when Lindverne's eyes shut, and where Kei has the three stand. Without those files nobody has this dance, and **F6** does nothing.
 
 ## What is ours
 
