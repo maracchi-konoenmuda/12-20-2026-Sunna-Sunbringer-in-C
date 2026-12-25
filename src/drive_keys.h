@@ -22,6 +22,7 @@ bool drive_keys_release(DriveKeys *keys, Key key);
 
 void drive_keys_evade(DriveKeys *keys, Key key);  // it was pressed to evade: until it goes up it is held, as in the game, and has them sprint as Shift does
 void drive_keys_attack(DriveKeys *keys, Key key);  // the same of one to attack: held, it asks for more than pressed
+void drive_keys_end_fight(DriveKeys *keys);  // neither is held any more, though it may still be down
 
 // What they ask for: to run, unless told to walk or sprint. Two keys that ask for opposite ways ask for nothing.
 Asked drive_keys_ask(const DriveKeys *keys);

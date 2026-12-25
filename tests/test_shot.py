@@ -31,7 +31,7 @@ class Shot(Fighting):
         she may have run on by 3 cm."""
         for before in ("", "hold D\nwait 1.5\n", "hold S\nwait 0.7\nlet go\nwait 1\n"):
             with self.subTest(before=before):
-                self.do(f"resize 480 360\n{before}report before.txt\npress Q\nwait 0.4\nreport shot.txt\n", character=in_a_shot())
+                self.do(f"resize 480 360\n{before}report before.txt\npress Ultimate\nwait 0.4\nreport shot.txt\n", character=in_a_shot())
                 before_it, shot = self.report("before.txt"), self.report("shot.txt")
                 self.assertEqual((before_it["seen through"], shot["seen through"]), ("the owner's camera", "the game's camera"))
                 (x, z), faces = numbers(before_it["place"]), math.radians(numbers(before_it["facing"].split()[0])[0])
@@ -49,7 +49,7 @@ class Shot(Fighting):
         """At once, and not from inside of her; ahead is then where that camera looks. The game's stands 15 degrees to one side of straight behind her."""
         for before in ("", "drag 200 40\nscroll 8\n", "hold D\nwait 1.5\nlet go\nwait 0.5\n"):
             with self.subTest(before=before):
-                self.do(f"resize 480 360\n{before}press Q\nwait 0.85\nreport shot.txt\nwait 0.06\nreport after.txt\nwait 2\nreport ready.txt\nhold W\nwait 1\nreport goes.txt\n", character=in_a_shot())
+                self.do(f"resize 480 360\n{before}press Ultimate\nwait 0.85\nreport shot.txt\nwait 0.06\nreport after.txt\nwait 2\nreport ready.txt\nhold W\nwait 1\nreport goes.txt\n", character=in_a_shot())
                 shot, after, ready, goes = (self.report(f"{name}.txt") for name in ("shot", "after", "ready", "goes"))
                 self.assertEqual((shot["clip"], shot["seen through"], after["clip"], after["seen through"]), ("begin", "the game's camera", "smash", "the owner's camera"))
                 self.assertEqual((after["camera leans over"], after["height of view"]), ("0.0", "35.0 degrees"))
@@ -63,9 +63,9 @@ class Shot(Fighting):
 
 
     def test_while_it_lasts_the_camera_cannot_be_moved_and_all_else_can_be_done(self):
-        """What is dragged, scrolled or picked by then does nothing afterwards either. Left before its end, the owner has the camera back where it was."""
-        moves = "drag 200 100\ndrag right 0 80\nscroll 5\nscroll right 5\nscroll left 5\npress Home\npress F3\npress Tab\nlook 300 200\npress Tab\nwait 0.1\n"
-        self.do("resize 480 360\ndrag 60 10\nwait 0.1\nreport owner.txt\npress Q\nwait 0.2\nreport one.txt\nwait 0.1\n" + "press Q\n" + moves + "report two.txt\npress H\npress 9\nwait 0.1\nreport left.txt\n",
+        """How the mouse is moved, and what is dragged, scrolled or picked by then, does nothing afterwards either. Left before its end, the owner has the camera back where it was."""
+        moves = "scroll 5\npress Home\npress F3\nlook 300 200\nlook away\ndrag 200 100\ndrag right 0 80\nscroll right 5\nscroll left 5\nwait 0.1\n"
+        self.do("resize 480 360\ndrag 60 10\nwait 0.1\nreport owner.txt\npress Ultimate\nwait 0.2\nreport one.txt\nwait 0.1\n" + "press Ultimate\n" + moves + "report two.txt\npress H\npress Town\nwait 0.1\nreport left.txt\n",
                 character=in_a_shot())
         owner, one, two, left = (self.report(f"{name}.txt") for name in ("owner", "one", "two", "left"))
         self.assertEqual((one["seen through"], two["seen through"], left["seen through"]), ("the game's camera", "the game's camera", "the owner's camera"))
@@ -77,7 +77,7 @@ class Shot(Fighting):
     def test_the_game_may_leave_off_before_her_clip_is_over(self):
         """From that frame on the owner has the camera, and until then it sees as much as before."""
         ends = [camera((2, 1, 1), yaw=-117, view=20 if frame < 5 else 0) for frame in range(10)]
-        self.do("press Q\nwait 0.47\nreport shot.txt\nwait 0.08\nreport after.txt\n", character=in_a_shot(ends))
+        self.do("press Ultimate\nwait 0.47\nreport shot.txt\nwait 0.08\nreport after.txt\n", character=in_a_shot(ends))
         shot, after = self.report("shot.txt"), self.report("after.txt")
         self.assertEqual((shot["clip"], shot["seen through"], shot["height of view"]), ("begin", "the game's camera", "20.0 degrees"))
         self.assertEqual((after["clip"], after["seen through"], after["height of view"]), ("begin", "the owner's camera", "35.0 degrees"))
@@ -91,8 +91,8 @@ class Shot(Fighting):
         """Where it was, and it goes on from there; and there is ground again, which hides what is still under it. Looked back at it is the shot."""
         what = ("clip", "seen through", "camera", "camera looks at", "height of view")
         two = {"character": in_a_shot(clips=changing("Night", True)), "forms": {"Night": night(by_clip=True)[0]}, "effects": Effects().file()}
-        self.do("resize 480 360\npress H\ndrag 60 10\nwait 0.1\nreport owner.txt\npress Q\n" + "wait 0.05\n" * 8 + "report shot.txt\npress F5\nreport comes.txt\n" +
-                "wait 0.05\n" * 7 + "picture amid.png\n" + "wait 0.05\n" * 20 + "report there.txt\npicture there.png\npress Space\n" + "press Comma\n" * 27 + "report back.txt\n", **two)
+        self.do("resize 480 360\npress H\ndrag 60 10\nwait 0.1\nreport owner.txt\npress Ultimate\n" + "wait 0.05\n" * 8 + "report shot.txt\npress Form\nreport comes.txt\n" +
+                "wait 0.05\n" * 7 + "picture amid.png\n" + "wait 0.05\n" * 20 + "report there.txt\npicture there.png\npress Pause\n" + "press Comma\n" * 27 + "report back.txt\n", **two)
         owner, shot, comes, there, back = (self.report(f"{name}.txt") for name in ("owner", "shot", "comes", "there", "back"))
         self.assertEqual((shot["seen through"], comes["seen through"], there["seen through"]), ("the game's camera", "the owner's camera", "the owner's camera"))
         self.assertEqual((comes["character"], "leaving" in comes, there["character"], "leaving" in there), ("Night", True, "Night", False))
@@ -107,15 +107,15 @@ class Shot(Fighting):
     def test_paused_slowed_down_stepped_and_looked_back_at_it_is_the_same_shot(self):
         """Long after it as well, and the owner's camera is where it was when they go on."""
         what = ("clip", "moment", "place", "seen through", "camera", "camera looks at", "camera leans over", "height of view")
-        self.do("press Q\n" + "wait 0.02\n" * 20 + "report live.txt\npicture live.png\n" + "wait 0.02\n" * 100 + "report later.txt\npress Space\n" + "press Comma\n" * 100 +
+        self.do("press Ultimate\n" + "wait 0.02\n" * 20 + "report live.txt\npicture live.png\n" + "wait 0.02\n" * 100 + "report later.txt\npress Pause\n" + "press Comma\n" * 100 +
                 "report back.txt\npicture back.png\npress End\nreport on.txt\n", character=in_a_shot(), effects=Effects().file())
         live, later, back, on = (self.report(f"{name}.txt") for name in ("live", "later", "back", "on"))
         self.assertEqual((live["seen through"], later["seen through"]), ("the game's camera", "the owner's camera"))
         self.assertEqual({name: back[name] for name in what}, {name: live[name] for name in what})
         self.assertEqual({name: on[name] for name in what}, {name: later[name] for name in what})
         slow = "press Minus\n" * 2  # a quarter as fast
-        self.do(f"press Q\nwait 0.4\nreport whole.txt\n", character=in_a_shot())
-        self.do(f"{slow}press Q\nwait 1.6\nreport slow.txt\nwait 0.4\npress Space\nreport paused.txt\nwait 1\nreport still.txt\n" + "press Comma\npress Period\nreport stepped.txt\n" +
+        self.do(f"press Ultimate\nwait 0.4\nreport whole.txt\n", character=in_a_shot())
+        self.do(f"{slow}press Ultimate\nwait 1.6\nreport slow.txt\nwait 0.4\npress Pause\nreport paused.txt\nwait 1\nreport still.txt\n" + "press Comma\npress Period\nreport stepped.txt\n" +
                 "press Period\nreport further.txt\n", character=in_a_shot())
         whole, slow, paused, still, stepped, further = (self.report(f"{name}.txt") for name in ("whole", "slow", "paused", "still", "stepped", "further"))
         self.assertLess(math.dist(numbers(slow["camera"]), numbers(whole["camera"])), 0.02)
@@ -125,7 +125,7 @@ class Shot(Fighting):
 
     def test_stepped_out_of_it_the_owner_looks_at_her_from_behind_too(self):
         film = "".join(f"press Period\nreport {i}.txt\n" for i in range(20))
-        self.do(f"press Q\nwait 0.8\npress Space\n{film}", character=in_a_shot())
+        self.do(f"press Ultimate\nwait 0.8\npress Pause\n{film}", character=in_a_shot())
         reports = [self.report(f"{i}.txt") for i in range(20)]
         first = next(report for report in reports if report["clip"] == "smash")
         self.assertEqual(first["seen through"], "the owner's camera")
@@ -134,7 +134,7 @@ class Shot(Fighting):
 
     def test_looked_back_at_slowly_it_goes_evenly(self):
         """Between two moments that were seen it is between them, as she is."""
-        self.do("press Q\n" + "wait 0.04\n" * 20 + "press Space\n" + "press Comma\n" * 12 + "press Minus\n" * 2 + "press Space\n" +
+        self.do("press Ultimate\n" + "wait 0.04\n" * 20 + "press Pause\n" + "press Comma\n" * 12 + "press Minus\n" * 2 + "press Pause\n" +
                 "".join(f"wait 0.016\nreport {i}.txt\n" for i in range(24)), character=in_a_shot())
         heights = [numbers(self.report(f"{i}.txt")["camera"])[1] for i in range(24)]
         for before, after in zip(heights, heights[1:]):
@@ -150,7 +150,7 @@ def in_bands():
 
 
 class InThePicture(Fighting):
-    def seen(self, keys, size="320 240", before="", press="Q", **more):
+    def seen(self, keys, size="320 240", before="", press="Ultimate", **more):
         self.do(f"resize {size}\n{before}press {press}\nwait 0.2\npicture seen.png\n", character=in_a_shot(keys), **{"effects": Effects().file(), **more})
         return self.picture("seen.png")
 
@@ -174,7 +174,7 @@ class InThePicture(Fighting):
         """Only for as long as the game has it dark the stage is gone."""
         lit = self.seen([camera((0, 3, 4), yaw=180, pitch=-20, dark=int(frame < 5)) for frame in range(10)], before="", stage=in_bands())
         self.assertEqual(lit.pixel(3, 120)[2], 0)
-        self.do("resize 320 240\npress Q\nwait 0.7\npicture seen.png\nreport seen.txt\n", character=in_a_shot([camera((0, 3, 4), yaw=180, pitch=-20, dark=int(frame < 5)) for frame in range(10)]),
+        self.do("resize 320 240\npress Ultimate\nwait 0.7\npicture seen.png\nreport seen.txt\n", character=in_a_shot([camera((0, 3, 4), yaw=180, pitch=-20, dark=int(frame < 5)) for frame in range(10)]),
                 effects=Effects().file(), stage=in_bands())
         self.assertEqual(self.report("seen.txt")["seen through"], "the game's camera")
         red, green, blue = self.picture("seen.png").pixel(3, 236)

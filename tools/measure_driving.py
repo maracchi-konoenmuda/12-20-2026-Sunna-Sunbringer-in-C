@@ -613,7 +613,7 @@ class Watched:
 def row_of_keys(number, keys=120):
     """A script that presses keys as fast as fingers go and in no order, the same for the same number."""
     lot = random.Random(number)
-    script, held = "press H\npress Tab\n", set()
+    script, held = "press H\n", set()
 
     def have(wanted):
         nonlocal script, held
@@ -627,7 +627,7 @@ def row_of_keys(number, keys=120):
         way = lot.choice(["W", "A", "S", "D", "WA", "WD", "SA", "SD", "W", "S", "", ""])
         have({*way, *lot.choice([[], [], ["Shift"], ["Ctrl"]])})
         if lot.random() < 0.2:
-            script += f"look {lot.randrange(-3600, 3600)} 0\n"
+            script += f"drag {lot.randrange(-3600, 3600) // 5} 0\n"  # by up to half way round
         script += f"watch {lot.choice([0.05, 0.1, 0.2, 0.3, 0.5, 0.8, 1.2, 2.5]) * lot.uniform(0.7, 1.3):.3f} watched.txt\n"
     have(set())
     return script + "watch 5 watched.txt\nreport end.txt\n"
@@ -698,7 +698,7 @@ def legs_alone(data, numbers=None):
     legs = [number[bone] for side in data.legs for bone in side]
     head = struct.pack("<12I28f", len(driven), len(data.crossings) // CROSSING, len(data.ways_out) // WAY_OUT, len(data.partners) // PARTNER, *legs, *(numbers or data.numbers))
     speck = [made_up.part("speck", *made_up.box((-0.001, 0, -0.001), (0.001, 0.002, 0.001)))]
-    return made_up.character("Legs", bones=bones, parts=speck, clips=clips, driving=head + b"".join(driven) + data.crossings + data.ways_out + data.partners)
+    return made_up.character("Legs", bones=bones, parts=speck, clips=clips, driving=head + b"".join(driven) + data.crossings + data.ways_out + data.partners + made_up.NO_ENERGY)
 
 
 def put(folder, character):

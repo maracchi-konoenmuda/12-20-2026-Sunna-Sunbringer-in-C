@@ -17,6 +17,7 @@ static_assert(sizeof(Felt) == 12 && sizeof(ClothHead) == 96 && sizeof(ClothPoint
 static_assert(sizeof(DrivingHead) == 160 && sizeof(Partner) == 216 && sizeof(WayOut) == 128 && sizeof(DrivenHead) == 84 && sizeof(Crossing) == 48);
 
 enum { LARGEST_TEXTURE = 16384 };
+static const float kMostEnergy = 100000;
 static const float kFarthest = 1000;  // metres; also the most that anything is scaled by
 static const uint32_t kMostPlayed = 100000;  // poses of a clip played before they may leave it
 static const float kLongestBlend = 10;       // seconds over which one clip is mixed into another
@@ -654,6 +655,25 @@ static bool check_crossings(const Character *character, Reason *why)
     return good || refuse(why, "driven by it, they would go from clip to clip without end.");
 }
 
+static bool read_energy(Character *character, Reader *reader)
+{
+    const EnergyHead *head = character->energy = take(reader, 1, sizeof *head, "what their special attacks cost");
+    if (!head)
+        return false;
+    bool has = head->most > 0;
+    if (!good_words(head->called.text, NAME_SIZE) || head->changes > MOST_ENERGY_CHANGES || !within(&head->most, 5, kMostEnergy) || head->most < 0 || head->a_second < 0 || head->needs < 0 ||
+        head->at_first < 0 || head->again_after < 0 || (!has && head->changes) || (has && !*head->called.text))
+        return refuse(reader->why, "what their special attacks cost makes no sense.");
+    if (!(character->energy_changes = take(reader, head->changes, sizeof *character->energy_changes, "what their special attacks cost")))
+        return false;
+    for (uint32_t i = 0; i < head->changes; i++) {
+        const EnergyChange *change = &character->energy_changes[i];
+        if (change->driven >= character->driving->clips || !within(&change->seconds, 3, kMostEnergy) || change->seconds < 0 || change->opens_for < 0)
+            return refuse(reader->why, "change %u of what their special attacks cost is never.", i);
+    }
+    return true;
+}
+
 static bool read_driving(Character *character, Reader *reader)
 {
     const DrivingHead *head = character->driving = take(reader, 1, sizeof *head, "how they are driven");
@@ -675,7 +695,8 @@ static bool read_driving(Character *character, Reader *reader)
         if (crossing->from >= head->clips || crossing->to >= head->clips + head->ways_out || crossing->first > crossing->last ||
             crossing->last >= character->driven[crossing->from].head->poses || crossing->played > kMostPlayed || !crossing->when ||
             crossing->when >= WISH_STAND_HOLDING * 2 || crossing->pressed > PRESS_ALL || crossing->pressed & (crossing->pressed - 1) || crossing->exits > 1 || (crossing->exits && crossing->first != crossing->last) ||
-            crossing->only > ONLY_ALL || ((crossing->pressed || crossing->exits) && crossing->only) ||
+            crossing->only > ONLY_ALL || ((crossing->pressed || crossing->exits) && crossing->only & ~ONLY_WHO_WAS_BEFORE) ||
+            (crossing->only & ONLY_WHO_WAS_BEFORE && (!crossing->pressed || crossing->to < head->clips)) ||
             !within(&crossing->start, 2, kFarthest) || !(crossing->blend >= 0 && crossing->blend <= kLongestBlend) || crossing->from < before->from)
             return refuse(reader->why, "crossing %u leads nowhere.", i);
     }
@@ -693,6 +714,8 @@ static bool read_driving(Character *character, Reader *reader)
             !(partner->begins >= 0 && partner->begins <= partner->from) || !within(&partner->aside, 2, kFarthest))
             return refuse(reader->why, "partner %u is nobody, or is never there.", i);
     }
+    if (!read_energy(character, reader))
+        return false;
     return check_crossings(character, reader->why);
 }
 

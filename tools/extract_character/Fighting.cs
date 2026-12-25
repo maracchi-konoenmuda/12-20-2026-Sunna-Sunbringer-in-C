@@ -13,7 +13,7 @@ static partial class ExtractCharacter
 
     // What a key of the viewer (Press in src/character.h) says to the controller: the trigger it pulls, and what else is then so, or 1. In the game one
     // button does several of these, and its code decides which by how things stand: the special attack is the first EX special once they have the energy,
-    // and the second for a while after the first. The viewer has neither energy nor enemies, so each has a key, and what it takes is so.
+    // and the second for a while after the first. That is up to the viewer (Energy.cs, src/energy.h). It has no enemies, so what comes of those has a key, and what it takes is so.
     // Leads: wherever its trigger leads to an attack, it leads to that one instead, from its beginning. By the number of the form (formsInFights), 0 for who has none.
     sealed record PressedKey(int Press, string Pulls, string[] Also = null, Dictionary<int, string> Leads = null)
     {
@@ -31,19 +31,19 @@ static partial class ExtractCharacter
         new(32, "Trigger_PressAttackA", new[] { "Trigger_PerfectEvade" }, new() { [0] = "Attack_Counter", [1] = "Attack_Counter_01", [2] = "P2_Attack_Counter_01" }),  // in the game out of an evade at the last moment alone
         new(64, "Trigger_PressExQTE", new[] { "Bool_CanUseExQTE" }),
         new(128, "Trigger_PressExQTE", new[] { "Bool_CanUseExQTE" }, new() { [0] = "SwitchIn_Attack", [1] = "SwitchIn_Attack_P1", [2] = "SwitchIn_Attack" }),  // in the game only as she comes in for a comrade
-        // The third form meets a blow: 1 is a light one, 2 a heavy one. There is no enemy here, so the key stands for the blow, and with Shift for the heavy one.
+        // The third form meets a blow: 1 is a light one, 2 a heavy one. There is no enemy here, so a key stands for each.
         new(32, "Trigger_Hit", new[] { "Int_P3ParryLevel" }) { OfThird = true },
         new(256, "Trigger_Hit", new[] { "Int_P3ParryLevel" }) { OfThird = true, Number = ("Int_P3ParryLevel", 2) },
     };
 
     // After she has met one, the assist follow-up. She has it in the controller of her own by which she is a comrade (Attack_ParryAid_L and _H, the same clips as here), from which frame on it says;
-    // and there the form who was there before comes in for her, whichever that was. The viewer has no comrade: so the key to attack brings the one, and the special attack the other.
+    // and there the form who was there before comes in for her, whichever that was, by the key to attack or by that for the special attack, whatever that would be. The way leads to either, and the viewer
+    // takes the one to her who was there before (ONLY_WHO_WAS_BEFORE in src/character.h).
     // A light blow is met in two clips here and in one there: that is as long as the first and the part of the second that is played.
-    static readonly (string State, int First, int Press, string Into)[] followUps =
-    {
-        ("P3_Parry_L", 10, 1, "Attack_AssaultAid"), ("P3_Parry_L", 10, 4, "P2_Attack_AssaultAid"), ("P3_Parry_L_End", 0, 1, "Attack_AssaultAid"), ("P3_Parry_L_End", 0, 4, "P2_Attack_AssaultAid"),
-        ("P3_Parry_H", 30, 1, "Attack_AssaultAid"), ("P3_Parry_H", 30, 4, "P2_Attack_AssaultAid"),
-    };
+    const int WhoWasBefore = 4;
+    static readonly (string State, int First)[] followUps = { ("P3_Parry_L", 10), ("P3_Parry_L_End", 0), ("P3_Parry_H", 30) };
+    static readonly string[] followUpStates = { "Attack_AssaultAid", "P2_Attack_AssaultAid" };
+    static readonly int[] followUpKeys = { 1, 4, 8, 16 };
 
     // What the controller asks in a fight and neither a key nor anything else in the viewer brings about: hits, comrades, a target that is near, the key for the special attack
     // that is held, and what a player earns for them. That Sunbringer's held attack takes points that only blows which land bring in is left out (Ask in Driving.cs); Sunna has no such attack.

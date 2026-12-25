@@ -59,10 +59,10 @@ class PauseAndSpeed(Time):
         for options in ((), ("--window",)):
             with self.subTest(options=options):
                 left = self.after("press 1\nwait 0.35\n", *options)
-                paused = self.after("press 1\nwait 0.35\npress Space\nwait 5\n", *options)
+                paused = self.after("press 1\nwait 0.35\npress Pause\nwait 5\n", *options)
                 self.assertEqual(self.her(paused), self.her(left))
                 self.assertEqual((paused["time"], paused["their time"], paused["seen"]), ("5.350 s", "0.350000 s", "paused, live"))
-                on = self.after("press 1\nwait 0.35\npress Space\nwait 5\npress Space\nwait 0.2\n", *options)
+                on = self.after("press 1\nwait 0.35\npress Pause\nwait 5\npress Pause\nwait 0.2\n", *options)
                 self.assertEqual(self.her(on), self.her(self.after("press 1\nwait 0.35\nwait 0.2\n", *options)))
                 self.assertEqual(on["seen"], "live")
 
@@ -83,7 +83,7 @@ class PauseAndSpeed(Time):
 
     def test_neither_lets_go_of_a_mood_that_is_held(self):
         for options in ((), ("--window",)):
-            held = self.after("hold 3\nwait 1\npress Minus\npress Space\nwait 1\npress Space\nwait 4\n", *options)
+            held = self.after("hold 3\nwait 1\npress Minus\npress Pause\nwait 1\npress Pause\nwait 4\n", *options)
             self.assertEqual(held["clip"], "glad, loop")
 
 
@@ -101,10 +101,10 @@ class LookingBack(Time):
     def test_what_is_seen_again_is_just_what_was_seen_played_either_way(self):
         """Her bones, what swings on her, her face and her clip, in all 40 pictures."""
         back = "press Backspace\n" + "".join(f"report back {i}.txt\nwait 0.02\n" for i in reversed(range(40)))
-        ahead = "press Comma\n" * 39 + "press Space\n" + "".join(f"report ahead {i}.txt\nwait 0.02\n" for i in range(40))
+        ahead = "press Comma\n" * 39 + "press Pause\n" + "".join(f"report ahead {i}.txt\nwait 0.02\n" for i in range(40))
         # Right after one of them she is asked for something else, which is not seen before the next.
         lived = self.lived().replace("report live 29.txt\n", "report live 29.txt\npress 3\n")
-        self.after(lived + back + "press End\npress Space\n" + ahead)
+        self.after(lived + back + "press End\npress Pause\n" + ahead)
         live = self.told("live")
         self.assertGreater(len({report["bone bell"] for report in live}), 35)
         self.assertGreater(len({report["shape body eyes"] for report in live}), 3)
@@ -127,10 +127,10 @@ class LookingBack(Time):
             self.assertEqual(self.told("step", 6), [live[i] for i in (39, 38, 37, 36, 37, 38)])
 
     def test_one_picture_on_from_the_last_goes_on_by_a_sixtieth_and_stays_there(self):
-        on = self.after(DONE + "wait 0.2\npress Space\npress Period\npress Period\nwait 3\n")
+        on = self.after(DONE + "wait 0.2\npress Pause\npress Period\npress Period\nwait 3\n")
         self.assertEqual((on["their time"], on["seen"]), ("0.333332 s", "paused, live"))
         self.assertEqual(self.her(on), self.her(self.after(DONE + "wait 0.233332\n")))
-        back = self.after(DONE + "wait 0.2\npress Space\npress Period\npress Period\npress Comma\npress Comma\n")
+        back = self.after(DONE + "wait 0.2\npress Pause\npress Period\npress Period\npress Comma\npress Comma\n")
         self.assertEqual(self.her(back), self.her(self.after(DONE + "wait 0.2\n")))
 
     def test_before_the_first_picture_there_is_none(self):
@@ -138,25 +138,25 @@ class LookingBack(Time):
 
     def test_slowed_it_is_seen_between_two_pictures_and_paused_just_as_it_was(self):
         slow = self.lived() + "press Minus\npress Minus\npress Backspace\nwait 0.02\n"  # a quarter of the way back to the last but one
-        seen = [self.at(self.after(slow + more)) for more in ("", "press Space\n")]
+        seen = [self.at(self.after(slow + more)) for more in ("", "press Pause\n")]
         before, last = (self.at(self.told("live")[i]) for i in (38, 39))
         for x, was, will in zip(seen[0], before, last):
             self.assertAlmostEqual(x, was + (will - was) * 0.75, delta=0.00011)
         self.assertEqual(seen[1], last)
 
     def test_it_ends_at_either_end_and_goes_on_from_there(self):
-        end = self.after(self.lived() + "press Comma\npress Comma\npress Space\nwait 1\n")
+        end = self.after(self.lived() + "press Comma\npress Comma\npress Pause\nwait 1\n")
         self.assertEqual((end["their time"], end["seen"]), ("0.900000 s", "paused, live"))
         begin = self.after(self.lived() + "press Backspace\nwait 9\n")
         self.assertEqual((begin["their time"], begin["seen"]), ("0.000000 s", "paused, looking back"))
         again = self.after(self.lived() + "press Backspace\nwait 9\npress Backspace\nwait 0.1\n")
         self.assertEqual((again["their time"], again["seen"]), ("0.800000 s", "backwards, looking back"))
-        paused = self.after(self.lived() + "press Backspace\nwait 0.1\npress Space\nwait 1\n")
+        paused = self.after(self.lived() + "press Backspace\nwait 0.1\npress Pause\nwait 1\n")
         self.assertEqual((paused["their time"], paused["seen"]), ("0.800000 s", "paused, looking back"))
 
     def test_live_again_she_goes_on_from_where_she_was_left(self):
         """As if nobody had looked back: also what swings on her, though half a minute went by."""
-        looked = "press Backspace\nwait 0.31\npress Space\nwait 30\npress Comma\n"
+        looked = "press Backspace\nwait 0.31\npress Pause\nwait 30\npress Comma\n"
         for back in ("press End\n", "press 1\n"):
             with self.subTest(back=back):
                 pictures = "".join(f"wait 0.02\nreport after {i}.txt\n" for i in range(20))
@@ -177,7 +177,7 @@ class LookingBack(Time):
     def test_she_looks_where_she_looked_then_wherever_the_camera_is_now(self):
         """The camera goes round her while she looks at it. Looked back at from elsewhere, also for long, she does not look there; nor paused."""
         lived = "press G\n" + "".join(f"drag 8 -2\nwait 0.02\nreport live {i}.txt\n" for i in range(40))
-        away = "press Space\ndrag -400 60\nwait 2\nreport paused.txt\n"
+        away = "press Pause\ndrag -400 60\nwait 2\nreport paused.txt\n"
         back = "press Backspace\n" + "".join(f"report back {i}.txt\nwait 0.02\n" for i in reversed(range(40)))
         for options in ((), ("--window",)):
             self.after(lived + away + back + "drag 300 0\npress End\nreport again.txt\nwait 3\n", *options, who=test_gaze.somebody())
@@ -235,10 +235,10 @@ class TheBar(Time):
     def test_each_button_does_what_its_key_does(self):
         bar = self.bar(self.shown(""))
         lived = DONE + "wait 0.02\n" * 20
-        for part, key, before in (("pause", "Space", ""), ("pause", "Space", "press Space\n"), ("pause", "Space", "press Backspace\nwait 0.1\n"),
+        for part, key, before in (("pause", "Space", ""), ("pause", "Space", "press Pause\n"), ("pause", "Space", "press Backspace\nwait 0.1\n"),
                                   ("backwards", "Backspace", ""), ("backwards", "Backspace", "press Backspace\nwait 0.1\n"),
-                                  ("one back", "Comma", "press Space\n"), ("one on", "Period", "press Comma\npress Comma\n"),
-                                  ("one on", "Period", "press Space\n"), ("speed", "Minus", ""), ("speed", "Minus", "press Minus\n"),
+                                  ("one back", "Comma", "press Pause\n"), ("one on", "Period", "press Comma\npress Comma\n"),
+                                  ("one on", "Period", "press Pause\n"), ("speed", "Minus", ""), ("speed", "Minus", "press Minus\n"),
                                   ("live", "End", "press Comma\n")):
             for options in ((), ("--window",)):
                 with self.subTest(part=part, before=before, options=options):
@@ -274,7 +274,7 @@ class TheBar(Time):
 
     def test_what_is_so_is_seen_on_it(self):
         self.assertEqual({part for part, (_, on) in self.bar(self.shown("wait 1\n")).items() if on}, {"live"})
-        for script, on in (("press Space\n", {"pause"}), ("press Backspace\nwait 0.01\n", {"backwards"}), ("press Minus\n", {"speed", "live"})):
+        for script, on in (("press Pause\n", {"pause"}), ("press Backspace\nwait 0.01\n", {"backwards"}), ("press Minus\n", {"speed", "live"})):
             self.assertEqual({part for part, (_, lit) in self.bar(self.shown("wait 0.5\nwait 0.5\n" + script)).items() if lit}, on)
         left, top, right, bottom = self.bar(self.shown("wait 1\n"))["all"][0]
         self.run_viewer("wait 0.5\nwait 0.5\npicture live.png\npress Comma\npicture back.png\npress Comma\npicture begin.png\n", buttons=True)
@@ -332,7 +332,7 @@ class TheBar(Time):
 
 class HowFarBack(Time):
     def test_it_reaches_back_over_two_minutes(self):
-        now = self.after("press 1\n" + "wait 0.5\n" * 400 + "press Space\n")
+        now = self.after("press 1\n" + "wait 0.5\n" * 400 + "press Pause\n")
         self.assertTrue(now["recorded"].startswith("80.000000 to 200.000000 s, 241 pictures, "), now["recorded"])
         first = self.after("press 1\n" + "wait 0.5\n" * 400 + "press Backspace\nwait 500\n")
         self.assertEqual(self.her(first), self.her(self.after("press 1\n" + "wait 0.5\n" * 160)))
@@ -342,7 +342,7 @@ class HowFarBack(Time):
         bones = [bone("hip"), *(bone(f"bone {i}", 0) for i in range(3999))]
         who = character(bones=bones, parts=[part("body", *box((-0.1, -0.1, -0.1), (0.1, 0.1, 0.1)))],
                         clips=[clip("stand", STAND, [track(POSITION, 0, (0, 0, 0), (0, 9, 0))], 2, rate=0.01)])
-        now = self.after("wait 0.01\n" * 2000 + "report live.txt\n" + "wait 0.01\n" * 700 + "press Space\n" + "press Comma\n" * 700, who=who)
+        now = self.after("wait 0.01\n" * 2000 + "report live.txt\n" + "wait 0.01\n" * 700 + "press Pause\n" + "press Comma\n" * 700, who=who)
         first, last = (float(x) for x in now["recorded"].split(" s, ")[0].split(" to "))
         taken = int(now["recorded"].split(", ")[-1].split()[0])
         self.assertEqual(last, 27)

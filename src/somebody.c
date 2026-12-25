@@ -106,6 +106,29 @@ static void open_ways_out(Somebody *them)
     }
 }
 
+// Some ways out are only to her who was there before them. If nobody was, it is as if the first of the others had been.
+static void know_who_was_before(Somebody *them)
+{
+    const Outfit *outfit = them->worn;
+    const Form *before = them->before;
+    for (int i = 0; !before && i < them->form_count; i++)
+        if (&them->forms[i] != outfit->form && outfit_can_be_worn(them->forms[i].outfits))
+            before = &them->forms[i];
+    uint32_t which = 0;
+    for (uint32_t k = 0; before && k < outfit->character.driving->ways_out; k++)
+        which |= (uint32_t)!strcmp(outfit->character.ways_out[k].form.text, before->name.text) << k;
+    playing_came_after(&them->worn->playing, which);
+}
+
+// They are another form from now on.
+static void come_as(Somebody *them, Outfit *outfit)
+{
+    if (outfit->form != them->worn->form)
+        them->before = them->worn->form;
+    them->worn = outfit;
+    know_who_was_before(them);
+}
+
 // A time in the song, in seconds and before that end; -1 if it is none.
 static int64_t song_time(double seconds, int64_t end) { return seconds >= 0 && seconds * 1e6 < (double)end ? llround(seconds * 1e6) : -1; }
 
@@ -297,7 +320,7 @@ void somebody_wear(Somebody *them, Outfit *outfit)
         be_alone(them);
     } else if (outfit != them->worn)
         playing_dress(&them->worn->playing, &outfit->playing);
-    them->worn = outfit;
+    come_as(them, outfit);
     for (int i = 0; i < them->with_count && !them->leaves; i++) {
         Outfit *alike = dressed_alike(them, them->with[i]->form);
         if (alike != them->with[i])
@@ -317,7 +340,7 @@ void somebody_change(Somebody *them, Outfit *outfit)
     be_alone(them);
     them->with[them->with_count++] = was;
     them->leaves = true;
-    them->worn = outfit;
+    come_as(them, outfit);
     somebody_show(them);
 }
 
@@ -658,7 +681,7 @@ static void turn_into(Somebody *them, const WayOut *out)
     playing_turn_into(&was->playing, &other->playing);
     if (them->leaves)
         be_alone(them);
-    them->worn = other;
+    come_as(them, other);
     go_together(them, was, blend);
 }
 

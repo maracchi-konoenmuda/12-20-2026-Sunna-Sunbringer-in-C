@@ -16,15 +16,15 @@ BEGIN = {"Attack_Normal_01": [(14, 0.8), (15, (62 - 15) / 60 + 1.5)], "Attack_No
          "Attack_Normal_03": [(22, 3.2), (23, 3.7), (36, 2.915)], "Attack_Normal_04": [(44, 0.8), (47, 4.02)], "Attack_Rush": [(4, 1.3), (18, 0.8), (19, 6)],
          "Evade_Back": [(0, 1.9)], "Evade_Front": [(3, 1.9)], "Attack_Special_01": [(23, 3.2)], "Attack_ExSpecial_01": [(12, 2.915), (12, 3.2)],
          "Attack_ExSpecial_02": [(1, 2.915), (24, 0.85), (27, 6.02), (74, 2.23), (77, 3.12)], "Attack_Counter": [(7, 0.7), (12, 6), (21, 0.7), (38, 0.7), (41, 6)]}
-SCRIPTS = {"Attack_Normal_01": "press F\n", "Attack_Normal_02": "press F\nwait 0.6\npress F\n", "Attack_Normal_03": "press F\nwait 0.6\npress F\nwait 0.6\npress F\n",
-           "Attack_Normal_04": "press F\nwait 0.6\npress F\nwait 0.6\npress F\nwait 0.8\npress F\n", "Attack_Rush": "press X\nwait 0.3\npress F\n",
-           "Evade_Back": "press X\n", "Evade_Front": "hold W\npress X\nlet go W\n", **{clip: f"press {key}\n" for key, clip in fighting.SPECIAL.items()}}
+SCRIPTS = {"Attack_Normal_01": "press Attack\n", "Attack_Normal_02": "press Attack\nwait 0.6\npress Attack\n", "Attack_Normal_03": "press Attack\nwait 0.6\npress Attack\nwait 0.6\npress Attack\n",
+           "Attack_Normal_04": "press Attack\nwait 0.6\npress Attack\nwait 0.6\npress Attack\nwait 0.8\npress Attack\n", "Attack_Rush": "press Evade\nwait 0.3\npress Attack\n",
+           "Evade_Back": "press Evade\n", "Evade_Front": "hold W\npress Evade\nlet go W\n", **{clip: f"press {key}\n" for key, clip in fighting.SPECIAL.items()}}
 # Those of her cat: by which script it does what, and in that clip of the cat's at which frame each begins and which bone of the cat's it hangs on, or
 # none if it is where the cat stands.
 TAIL, CHEST, EYES = "Skn_Elf_Tail_02", "Ctr_Elf_Body_03", "Skn_Elf_Eye_B_01"
-CATS = {"Special_01": ("press E\n", [(23, TAIL), (31, None), (75, None)]), "ExSpecial_01": ("press Z\n", [(12, TAIL), (59, None), (107, CHEST)]),
-        "ExSpecial_02": ("press K\n", [(26, TAIL), (84, None), (86, None), (86, EYES), (142, None)]),
-        "SwitchIn": ("resize 480 360\npress L\ntype SwitchIn_Attack\npress Down\npress Down\npress Enter\npress Escape\npress Escape\nwait 0.4\npress F\nwait 0.9\n", [(0, CHEST), (18, CHEST)])}
+CATS = {"Special_01": ("press Special\n", [(23, TAIL), (31, None), (75, None)]), "ExSpecial_01": ("press ExSpecial\n", [(12, TAIL), (59, None), (107, CHEST)]),
+        "ExSpecial_02": ("press SecondExSpecial\n", [(26, TAIL), (84, None), (86, None), (86, EYES), (142, None)]),
+        "SwitchIn": ("resize 480 360\npress L\ntype SwitchIn_Attack\npress Down\npress Down\npress Enter\npress Escape\npress Escape\nwait 0.4\npress Attack\nwait 0.9\n", [(0, CHEST), (18, CHEST)])}
 
 
 @unittest.skipUnless(HERS.exists() and FILE.exists(), "there is no game data here")
@@ -80,7 +80,7 @@ class HerEffects(Seen):
         """Half a second into each, and again once all is long over."""
         for key, clip in fighting.SPECIAL.items():
             now = f"wait 1.003\npress {key}\n" + f"wait {FRAME}\n" * 30
-            back = now + f"wait {FRAME}\n" * 240 + "press Space\n" + "press Comma\n" * 240
+            back = now + f"wait {FRAME}\n" * 240 + "press Pause\n" + "press Comma\n" * 240
             seen = []
             for name, script in (("live", now), ("back", back), ("off", f"{now}press N\n")):
                 (report,) = self.film(f"{script}resize 320 240\npicture {name}.png\n", FRAME)
@@ -97,8 +97,8 @@ class HerEffects(Seen):
         for then in ("wait 2.1\n", "wait 1.6\npress 1\nwait 1\n"):
             with self.subTest(then=then):
                 pictures = []
-                for hidden in ("", "press C\n"):
-                    self.film(f"resize 640 360\npress B\n{hidden}wait 1\npress K\n{then}press H\npicture seen.png\n", FRAME)
+                for hidden in ("", "press Cat\n"):
+                    self.film(f"resize 640 360\npress B\n{hidden}wait 1\npress SecondExSpecial\n{then}press H\npicture seen.png\n", FRAME)
                     pictures.append(self.picture("seen.png"))
                 with_it, without = pictures
                 differ = sum(max(abs(a - b) for a, b in zip(one[x:x + 3], other[x:x + 3])) > 40 for one, other in zip(with_it.rows, without.rows) for x in range(0, len(one), 3))
@@ -111,7 +111,7 @@ class HerEffects(Seen):
                 self.assertEqual(self.effects_of(report), {})
 
     def test_all_that_the_file_has_can_be_drawn_and_what_is_left_out_is_named(self):
-        (report,) = self.film("press F\nwait 0.3\npicture seen.png\n", 0.05, 0.05)
+        (report,) = self.film("press Attack\nwait 0.3\npicture seen.png\n", 0.05, 0.05)
         self.assertEqual(report["effects"], "on")
         self.assertNotIn("card", report)
         left_out = [says for name, says in report.items() if name.startswith("left out")]

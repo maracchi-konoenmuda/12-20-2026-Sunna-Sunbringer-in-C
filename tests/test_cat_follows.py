@@ -19,8 +19,8 @@ WAYS = [way(LEAP, AT, AFTER, at=1), way(POUNCE, AT, AFTER, at=1.5), way(AFTER, A
         way(WALK, STANDS, IDLE, blend=0.25), way(RUN, STANDS, IDLE, blend=0.25)]
 CALLS = [call("shoot", LEAP, at=2, unseen_from=1, ahead=0.8, into=0.2), call("throw", POUNCE, at=3, unseen_from=2, right=0.5, ahead=1.2, into=0.3)]
 MOVES = ("Jog", "Evade_Front", "Evade_Back")
-CALLED = "press E\nwait 1.2\n"  # its leap is over: since then it idles 2.4 m ahead of her
-WITH_HER = "press E\nwait 3.2\n"  # and since 2.7 s it stands at her side, back in its idle clip
+CALLED = "press Special\nwait 1.2\n"  # its leap is over: since then it idles 2.4 m ahead of her
+WITH_HER = "press Special\nwait 3.2\n"  # and since 2.7 s it stands at her side, back in its idle clip
 
 
 def one_that_follows(walks=1, runs=3):
@@ -60,23 +60,23 @@ class Follows(WithACat):
 class AfterAnAttack(Follows):
     def test_it_waits_a_second_and_then_comes_in_at_her_side(self):
         """The leap ends 0.8 s after it came, at 1.0 s. By its controller it idles there until 2.0 s, and then comes in 1 m to her left and 1 m behind her."""
-        waits = self.after("press E\nwait 1.89\n")
+        waits = self.after("press Special\nwait 1.89\n")
         self.assertEqual((waits["cat"], waits["cat's state"]), ("there", "After"))
         self.assert_near(self.seen_by_her(waits), (0, 2.4))
-        self.assertEqual(self.after("press E\nwait 1.95\n")["cat"], "fading, 0.50 of it is seen")
-        there = self.after("press E\nwait 2.01\n")
+        self.assertEqual(self.after("press Special\nwait 1.95\n")["cat"], "fading, 0.50 of it is seen")
+        there = self.after("press Special\nwait 2.01\n")
         self.assertEqual((there["cat"], there["cat's state"], there["cat's clip"]), ("there", "Back", "coming in"))
         self.assert_near(self.seen_by_her(there), (-1, -1))
-        self.assertEqual(self.after("press E\nwait 2.6\n")["cat's state"], "Idle")
+        self.assertEqual(self.after("press Special\nwait 2.6\n")["cat's state"], "Idle")
 
     def test_that_is_her_side_wherever_she_has_got_to(self):
-        report = self.after("press E\nwait 1.1\nhold D\nwait 0.95\n")
+        report = self.after("press Special\nwait 1.1\nhold D\nwait 0.95\n")
         self.assertGreater(math.hypot(*self.place(report)), 0.5)
         x, z = self.seen_by_her(report)
         self.assert_near((x, z), (-1, -1.1), 0.12)
 
     def test_from_one_place_to_the_other_it_goes_at_once_also_in_slow_motion(self):
-        self.after("press E\nwait 1.8\n" + "wait 0.04\n" * 10 + "press Backspace\n" + "".join(f"wait 0.01\nreport {i}.txt\n" for i in range(38)))
+        self.after("press Special\nwait 1.8\n" + "wait 0.04\n" * 10 + "press Backspace\n" + "".join(f"wait 0.01\nreport {i}.txt\n" for i in range(38)))
         for i in range(38):
             place = self.seen_by_her(self.report(f"{i}.txt"))
             self.assertLess(min(math.dist(place, at) for at in ((0, 2.4), (-1, -1))), 0.001, (i, place))
@@ -85,7 +85,7 @@ class AfterAnAttack(Follows):
     def test_once_her_fight_is_over_it_does_not_come_to_her_any_more(self):
         """At 2.0 s it would be at her side at once, and fades for the 0.1 s before. If the fight is over at 1.95 s, it goes on fading from there, where it is."""
         for ends, moments in ((1.8, (0.05, 0.15, 0.25, 0.45)), (1.95, (0.02, 0.06, 0.15, 0.24))):
-            script = f"press E\nwait {ends}\npress 9\n"
+            script = f"press Special\nwait {ends}\npress Town\n"
             whole = self.after(script)
             seen = 1 if whole["cat"] == "there" else float(whole["cat"].split()[1])
             self.assertAlmostEqual(seen, 1 if ends < 1.9 else 0.5, delta=0.01)
@@ -101,7 +101,7 @@ class AfterAnAttack(Follows):
         far = {"speeds": (1, 1.2), "follows": {"too_far": 4}}
         reports = self.film(WITH_HER + "hold W\n", 12, step=1 / 30, **far)
         comes = next(i for i, report in enumerate(reports) if report["cat's state"] == "AtOnce")
-        over = self.film(WITH_HER + "hold W\n" + f"wait {1 / 30:.6f}\n" * (comes - 3) + "press 9\n", 0.35, step=0.05, **far)
+        over = self.film(WITH_HER + "hold W\n" + f"wait {1 / 30:.6f}\n" * (comes - 3) + "press Town\n", 0.35, step=0.05, **far)
         self.assertNotIn("AtOnce", {report["cat's state"] for report in over})
         self.assertEqual({report["cat"].split(",")[0] for report in over[1:]}, {"fading"})
 
@@ -149,7 +149,7 @@ class AsSheMoves(Follows):
 
     def test_an_attack_is_no_going_along(self):
         """In the game only some states of hers count as moving."""
-        reports = self.film(WITH_HER + "press F\n", 1, follows=STAYS_BESIDE)
+        reports = self.film(WITH_HER + "press Attack\n", 1, follows=STAYS_BESIDE)
         self.assertEqual({report["cat's state"] for report in reports}, {"Idle"})
 
 
@@ -229,11 +229,11 @@ class AboutHer(Follows):
 
     def test_it_begins_half_a_second_after_it_came_near(self):
         """It is with her at 2.0 s, and may leave that clip at 2.5 s. She stands: so it goes for a place as soon as it has been in its idle clip for as long as that is mixed."""
-        reports = self.film("press E\nwait 2\n", 2)
+        reports = self.film("press Special\nwait 2\n", 2)
         idles, walks = (next(i for i, report in enumerate(reports) if report["cat's state"] == state) / 60 for state in ("Idle", "Walk"))
         self.assertAlmostEqual(idles, 0.5, delta=0.03)
         self.assertLess(walks - idles, 1.6)
-        slow = self.film("press E\nwait 2\n", 2, follows=STAYS_BEHIND)
+        slow = self.film("press Special\nwait 2\n", 2, follows=STAYS_BEHIND)
         self.assertEqual({report["cat's state"] for report in slow}, {"Back", "Idle"})
 
 
@@ -268,7 +268,7 @@ class FromClipToClip(Follows):
             self.assertAlmostEqual(speeds[i], wanted, delta=0.12)
 
 
-KEYS = "WASD" + "...." + "FXX8EZ"  # to go one way or another, to stand, and to do something else
+KEYS = [*"WASD....", "Attack", "Evade", "Evade", "Counter", "Special", "ExSpecial"]  # to go one way or another, to stand, and to do something else
 
 
 def pressed(number, count, waits=(0.03, 0.1, 0.2, 0.4, 0.8, 1.5)):
@@ -276,7 +276,7 @@ def pressed(number, count, waits=(0.03, 0.1, 0.2, 0.4, 0.8, 1.5)):
     lots, held, found = random.Random(number), "", []
     for _ in range(count):
         key, lasts = lots.choice(KEYS), round(1000 * lots.choice(waits)) + lots.randrange(8)
-        if key in "WASD.":
+        if len(key) == 1:
             goes = "" if key == "." else held[-1:].replace(key, "") + key  # one or two of them at a time
             does = "".join(f"let go {other}\n" for other in held if other not in goes) + "".join(f"hold {other}\n" for other in goes if other not in held)
             held = goes
@@ -312,7 +312,7 @@ class WithKeysPressedFast(Follows):
 class InTime(Follows):
     def test_it_does_the_same_at_any_rate_of_pictures(self):
         """Also with a time that no step of hers and none of its own fits into."""
-        keys = [("press E\n", 3500), ("hold W\n", 2000), ("let go W\n", 700), ("hold A\n", 1300), ("press X\n", 900), ("let go A\n", 4000)]
+        keys = [("press Special\n", 3500), ("hold W\n", 2000), ("let go W\n", 700), ("hold A\n", 1300), ("press Evade\n", 900), ("let go A\n", 4000)]
         for count in (2, 4, 6):
             self.does_the_same(keys[:count])
 
@@ -336,8 +336,8 @@ class InTime(Follows):
         self.assertEqual({name: value for name, value in first.items() if name.startswith("cat")}, {name: value for name, value in second.items() if name.startswith("cat")})
 
     def test_looked_back_at_it_is_where_it_was(self):
-        film = WITH_HER + "".join(({0: "hold W\n", 60: "let go W\nhold S\n", 120: "press X\n", 150: "let go\n"}.get(i, "")) + f"wait {0.017 + i % 3 / 100}\nreport was {i}.txt\n" for i in range(260))
-        back = "press Space\n" + "".join(f"press Comma\nreport back {i}.txt\n" for i in reversed(range(259)))
+        film = WITH_HER + "".join(({0: "hold W\n", 60: "let go W\nhold S\n", 120: "press Evade\n", 150: "let go\n"}.get(i, "")) + f"wait {0.017 + i % 3 / 100}\nreport was {i}.txt\n" for i in range(260))
+        back = "press Pause\n" + "".join(f"press Comma\nreport back {i}.txt\n" for i in reversed(range(259)))
         self.after(film + back + "press End\nwait 0.1\n")
         states = set()
         for i in range(259):
@@ -360,19 +360,19 @@ class InTime(Follows):
 
     def test_hidden_and_shown_again_it_is_with_her(self):
         script = "hold W\nwait 4\nlet go W\nwait 3\n"
-        never, hidden = self.after(WITH_HER + script), self.after(WITH_HER + "press C\n" + script + "press C\n")
+        never, hidden = self.after(WITH_HER + script), self.after(WITH_HER + "press Cat\n" + script + "press Cat\n")
         self.assertEqual((hidden["cat"], hidden["cat's place"], hidden["cat's state"]), ("there", never["cat's place"], never["cat's state"]))
         self.assertLess(self.apart(hidden), 5)
 
     def test_called_again_on_its_way_it_is_there_at_once(self):
-        report = self.after(WITH_HER + "hold W\nwait 2\npress E\nwait 0.21\n")
+        report = self.after(WITH_HER + "hold W\nwait 2\npress Special\nwait 0.21\n")
         self.assertEqual((report["cat"], report["cat's state"]), ("there", "Leap"))
         self.assertAlmostEqual(self.apart(report), 0.8, delta=0.05)
 
     def test_as_the_fight_ends_it_fades_where_it_is(self):
-        fading = self.after(WITH_HER + "hold W\nwait 3\npress 9\nwait 0.25\n")
+        fading = self.after(WITH_HER + "hold W\nwait 3\npress Town\nwait 0.25\n")
         self.assertRegex(fading["cat"], "^fading, 0.5")
-        self.assertEqual(self.after(WITH_HER + "hold W\nwait 3\npress 9\nwait 0.6\n")["cat"], "not there")
+        self.assertEqual(self.after(WITH_HER + "hold W\nwait 3\npress Town\nwait 0.6\n")["cat"], "not there")
 
 
 class WhatCannotBeUsed(Follows):
@@ -382,7 +382,7 @@ class WhatCannotBeUsed(Follows):
                            ({**good, "states": [*STATES, ("More", 77)]}, "what it does makes no sense"), ({**good, "states": STATES[:3]}, "makes no sense"), ({**good, "body": 9}, "no such bone"),
                            ({**good, "ways": [way(IDLE, 9, RUN)]}, "how its clips follow"), ({**good, "ways": [way(IDLE, RUNS, RUN, into=70)]}, "how its clips follow")):
             ways = wrong.pop("ways", WAYS)
-            report = self.after("press E\n", cat=cat(one_that_follows(), CALLS, ways, **wrong))
+            report = self.after("press Special\n", cat=cat(one_that_follows(), CALLS, ways, **wrong))
             self.assertRegex(report["cat"], "^refused: ")
             self.assertIn(why, report["cat"])
 
@@ -400,7 +400,7 @@ class HerOwnCatFollows(HiddenRun):
         return [self.report(f"{i}.txt") for i in range(count)]
 
     def test_after_each_of_her_attacks_it_comes_back_to_her_side_and_stays_about_her(self):
-        for key in "EZK":
+        for key in ("Special", "ExSpecial", "SecondExSpecial"):
             reports = self.film(f"press {key}\n", 12, 1 / 60)
             back = next(i for i, report in enumerate(reports) if report.get("cat's state") == "SwitchIn")
             side, ahead = self.seen_by_her(reports[back])
@@ -413,14 +413,14 @@ class HerOwnCatFollows(HiddenRun):
 
     def test_a_day_minimised_passes_at_once(self):
         before = time.perf_counter()
-        report = self.after("press E\nwait 5\nwait 86400\n")
+        report = self.after("press Special\nwait 5\nwait 86400\n")
         self.assertLess(time.perf_counter() - before, 10)
         self.assertEqual(report["cat"], "there")
         self.assertTrue(0.6 < self.apart(report) < 4, self.apart(report))
 
     def test_it_catches_up_once_she_stands_again(self):
         """In a fight she runs at 7.4 m a second, and the cat at 6: so it falls behind her a little as long as she runs."""
-        reports = self.film("press E\nwait 5\nhold W\nwait 4\nlet go W\n", 5)
+        reports = self.film("press Special\nwait 5\nhold W\nwait 4\nlet go W\n", 5)
         self.assertTrue(4 < self.apart(reports[0]) < 12, self.apart(reports[0]))
         self.assertIn("Run", {report["cat's state"] for report in reports})
         self.assertLess(self.apart(reports[-1]), 4)

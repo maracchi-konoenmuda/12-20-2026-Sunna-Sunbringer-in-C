@@ -46,6 +46,7 @@ typedef struct DrivingState {
     Vector carried;   // how fast their hips go meanwhile, as they turn about a foot, in metres to the second
     float turning;    // how fast they come round by what is asked, in radians to the second
     uint32_t pressed;  // the key that was pressed last and waits to be answered (Press); 0 for none
+    uint32_t special;  // which special attack PRESS_WHICHEVER_SPECIAL is as things stand; 0 for the plain one
     uint32_t answers;  // the one that led them into the clip they are in; 0 if none did
     float attack_held;  // seconds since the key to attack was kept down
     float mashes;       // for so many seconds more it counts as pressed just now, if above 0
@@ -70,7 +71,8 @@ typedef struct DrivingState {
 typedef struct Driving {
     Character character;  // a copy; what it points to is the character's own
     struct Gait *gaits;   // what is known of each driven clip
-    uint32_t open;        // of each way out a bit, if she to whom it leads is there: whoever drives them says so
+    uint32_t open;        // of each way out a bit, if she to whom it leads is there: whoever drives them says so,
+    uint32_t came_after;  // and which lead to her who was there before them
     Pose now, before, here, there, leaving;  // to work with
 } Driving;
 
@@ -83,8 +85,13 @@ bool driving_can(const Character *character);           // whether they can be d
 // clip if it is one they are driven by, as in a fight; or else by the first.
 void driving_begin(Driving *driving, const Clip *clip, Spot spot, const Pose *now, const Pose *near, float apart, DrivingState *state);
 const Clip *driving_stands_by(const Driving *driving, const Clip *clip);  // which of the two that is
+const Clip *driving_stands_in_fight(const Driving *driving);  // null if they have no clip for it
 
-// Goes on where somebody else was driven, by clips of their own, and as was asked of them: at that pace, and as far into a stride as they were. False if they
+// By which crossing they who are asked to go do so as in a fight from now on: at the same pace, and as far into a stride. The game's controller has none for that, as nobody comes
+// into a fight there on their feet; so how long it takes is ours. False if they do not go, or there is no such clip.
+bool driving_goes_into_fight(const Driving *driving, const DrivingState *state, Crossing *crossing);
+
+// Goes on where somebody else was driven, by clips of their own, those of a fight if the other was in one, and as was asked of them: at that pace, and as far into a stride as they were. False if they
 // were not to go on, or there is no clip for it: then nobody is driven.
 bool driving_go_on(Driving *driving, const Driving *others, const DrivingState *was, DrivingState *state);
 
@@ -98,6 +105,7 @@ void driving_ask(DrivingState *state, Asked asked);
 // A key was pressed that asks for this. As a trigger of the game's controller it waits until a clip can be left for it; but only the last
 // one pressed does.
 void driving_press(DrivingState *state, Press press);
+void driving_say_special(DrivingState *state, Press press);  // which PRESS_WHICHEVER_SPECIAL is from now on, also if it waits already
 bool driving_answers(const Character *character, Press press);  // whether they can do it at all
 
 // In how many seconds they are to go over into another clip, as things are now, and by which crossing. Whoever lets something swing on them lets go

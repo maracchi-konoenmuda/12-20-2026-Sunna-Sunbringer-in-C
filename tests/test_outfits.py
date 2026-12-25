@@ -264,7 +264,7 @@ class Changing(Outfits):
         the file of the other outfit has, as nothing of the default outfit is on that bone: that is how Sunna's shoulders are."""
         two = of_two_boxes()
         for script, hand, bag in (("press V\npress 1\nwait 3.1\n", 0.9, 0.7), ("press 1\nwait 3.1\npress V\n", 0.9, 0.7), ("press V\nwait 3\n", 0.5, 0.5)):
-            report = self.after(script + "press Space\n", two)
+            report = self.after(script + "press Pause\n", two)
             seconds = float(report["moment"].split()[0])
             share = 1 - abs(seconds - 0.1) / 0.1 if report["clip"] == "dance" else 0
             self.assertAlmostEqual(self.at(report, "hand")[1], 0.5 + 0.4 * share, delta=0.001)
@@ -282,7 +282,7 @@ class Changing(Outfits):
     def test_a_clip_that_an_outfit_has_instead_goes_by_its_own_length(self):
         """It goes round by itself, in whichever outfit it was picked; and what follows it does so in both."""
         who = with_a_longer_wave()
-        pick = "press L\ntype wave\npress Enter\npress Escape\npress Escape\nwait 0.35\nwait 0.95\npress Space\n"
+        pick = "press L\ntype wave\npress Enter\npress Escape\npress Escape\nwait 0.35\nwait 0.95\npress Pause\n"
         for script, outfit, length, high in ((pick, "Default", 0.4, 0.4), (pick + "press V\n", "Blue", 0.6, 0.6), ("press V\n" + pick, "Blue", 0.6, 0.6)):
             with self.subTest(script=script):
                 report = self.after(script, who)
@@ -758,9 +758,9 @@ class LookingBack(Outfits):
     def test_what_is_seen_again_is_just_what_was_seen_in_the_outfit_she_wore(self):
         """Played backwards, forwards, and picture by picture both ways: bones, swing, face, clip, and what the buttons say."""
         script = self.lived() + "press Backspace\n" + "".join(f"report back {i}.txt\nwait 0.02\n" for i in reversed(range(40)))
-        script += "press End\npress Space\n" + "".join(f"report step back {i}.txt\npress Comma\n" for i in reversed(range(40)))
+        script += "press End\npress Pause\n" + "".join(f"report step back {i}.txt\npress Comma\n" for i in reversed(range(40)))
         script += "".join(f"press Period\nreport step on {i}.txt\n" for i in range(40))
-        script += "press Comma\n" * 39 + "press Space\n" + "".join(f"report ahead {i}.txt\nwait 0.02\n" for i in range(40))
+        script += "press Comma\n" * 39 + "press Pause\n" + "".join(f"report ahead {i}.txt\nwait 0.02\n" for i in range(40))
         for options in ((), ("--window",)):
             self.seen(script, *options)
             live = self.told("live")
@@ -775,7 +775,7 @@ class LookingBack(Outfits):
         script = "resize 1280 720\npress L\nclick 640 300\n" + self.lived(12, (3, 7))
         for i in range(12):
             script = script.replace(f"report live {i}.txt\n", f"picture live {i}.png\n")
-        now = self.seen(script + "press Space\n" + "".join(f"picture again {i}.png\npress Comma\n" for i in reversed(range(12))))
+        now = self.seen(script + "press Pause\n" + "".join(f"picture again {i}.png\npress Comma\n" for i in reversed(range(12))))
         bar = int(now["replay bar all"].split(", ")[0].split()[1])
         self.assertTrue(400 < bar < 720 and now["list"].startswith("open"), (bar, now["list"]))
         live, again = ([self.picture(f"{name} {i}.png").rows[:bar] for i in range(12)] for name in ("live", "again"))
@@ -789,8 +789,8 @@ class LookingBack(Outfits):
         as near as the camera may come without being in her, from ahead and from her side."""
         for view in ("press F2\nwait 3\n", "press F2\nwait 3\nscroll 60\n", "press F2\nwait 3\ndrag 160 0\nwait 3\nscroll 60\n"):
             with self.subTest(view=view):
-                then = self.seen(self.lived(14, ()) + "press Space\n" + view)
-                back = self.seen(self.lived(26, (13,)) + "press Space\n" + "press Comma\n" * 12 + view)
+                then = self.seen(self.lived(14, ()) + "press Pause\n" + view)
+                back = self.seen(self.lived(26, (13,)) + "press Pause\n" + "press Comma\n" * 12 + view)
                 self.assertEqual((back["outfit"], back["bone hip"]), ("Default", then["bone hip"]))
                 self.assertNotEqual(self.report("live 25.txt")["bone hip"], then["bone hip"])
                 for what in ("camera", "camera looks at"):
@@ -801,7 +801,7 @@ class LookingBack(Outfits):
         """At a tenth of her pace, four times between any two pictures. Before a change she stays as she was seen last, and then is as she was seen
         after it; elsewhere she is in between."""
         for way, first, step in (("Space", 13, 1), ("Backspace", 18, -1)):
-            script = self.lived(20, (15,)) + "press Minus\n" * 3 + "press Space\n" + "press Comma\n" * (19 - first) + f"press {way}\n"
+            script = self.lived(20, (15,)) + "press Minus\n" * 3 + "press Pause\n" + "press Comma\n" * (19 - first) + f"press {way}\n"
             self.seen(script + "".join(f"wait 0.05\nreport slow {i}.txt\n" for i in range(20)))
             live, slow = self.told("live", 20), self.told("slow", 20)
             for i, report in enumerate(slow):
@@ -817,7 +817,7 @@ class LookingBack(Outfits):
 
     def test_live_again_she_goes_on_in_the_outfit_she_was_left_in(self):
         """As if nobody had looked back at another: also what swings on her, though half a minute went by."""
-        looked = "press Backspace\nwait 0.21\nreport back.txt\npress Space\nwait 30\npress Comma\n"
+        looked = "press Backspace\nwait 0.21\nreport back.txt\npress Pause\nwait 30\npress Comma\n"
         after = "".join(f"wait 0.02\nreport after {i}.txt\n" for i in range(20))
         for back in ("press End\n", "press 1\n", "press R\n", "press 0\n"):
             with self.subTest(back=back):
@@ -842,7 +842,7 @@ class LookingBack(Outfits):
             self.assertEqual((then["bone bell"], then["moment"]), (last["bone bell"], last["moment"]))
 
     def test_paused_at_the_very_moment_of_a_change_she_is_seen_in_the_new_outfit_and_before_it_in_the_old(self):
-        now = self.seen("press 1\nwait 0.3\nreport old.txt\npress V\nreport new.txt\npress Space\nreport paused.txt\nwait 1\npress Comma\n")
+        now = self.seen("press 1\nwait 0.3\nreport old.txt\npress V\nreport new.txt\npress Pause\nreport paused.txt\nwait 1\npress Comma\n")
         old, new, paused = (self.report(f"{name}.txt") for name in ("old", "new", "paused"))
         self.assertEqual((paused["outfit"], paused["seen"], now["outfit"], now["seen"]), ("Blue", "paused, live", "Default", "paused, looking back"))
         for there, then in ((paused, new), (now, old)):
@@ -868,7 +868,7 @@ class LookingBack(Outfits):
             with self.subTest(often=often, count=count):
                 look = count - 600
                 script = "".join("wait 0.01\n" + ("report live.txt\n" if i == look else "") + ("press V\n" if i % often == 0 else "") for i in range(1, count + 1))
-                now = self.after(script + "report last.txt\npress Space\n" + "press Comma\n" * 600, (large, small))
+                now = self.after(script + "report last.txt\npress Pause\n" + "press Comma\n" * 600, (large, small))
                 taken = int(self.report("last.txt")["recorded"].split(", ")[-1].split()[0])
                 self.assertTrue(250e6 < taken <= 256 * 1024 * 1024, taken)
                 live = self.report("live.txt")
@@ -876,7 +876,7 @@ class LookingBack(Outfits):
 
     def test_whoever_changes_it_while_she_is_looked_back_at_has_her_live_again(self):
         who = dressed(test_playing.actor)
-        for back in ("press Space\n", "press Comma\npress Comma\n", "press Backspace\nwait 0.3\n"):
+        for back in ("press Pause\n", "press Comma\npress Comma\n", "press Backspace\nwait 0.3\n"):
             report = self.after("press 1\n" + "wait 0.1\n" * 10 + back + "press V\nreport then.txt\nwait 0.1\n", who)
             then = self.report("then.txt")
             self.assertEqual((then["seen"], then["their time"], then["outfit"]), ("live", "1.000000 s", "Blue"))

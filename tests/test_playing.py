@@ -189,7 +189,7 @@ class Moods(Playing):
     def test_held_it_goes_on_whatever_other_key_is_pressed_until_its_own_goes_up(self):
         for key in self.OTHER_KEYS:
             with self.subTest(key=key):
-                more = "wait 1\npress Space\n" if key == "Space" else ""
+                more = "wait 1\npress Pause\n" if key == "Space" else ""
                 held = f"hold 3\nwait 1\npress {key}\n{more}wait 5\n"
                 self.assertEqual(self.after(held)["clip"], "glad, loop")
                 self.assertEqual(self.after(held + "let go 3\nwait 0.1\n")["clip"], "glad, end")

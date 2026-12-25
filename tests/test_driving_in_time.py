@@ -18,14 +18,14 @@ class DrivingInTime(Driving):
     def test_looked_back_at_she_is_where_she_was_with_her_marks_as_they_were(self):
         for before in (3, 10, 60, 80):  # setting off while the marks come, on her way, stopping, and as they go
             script = "wait 0.02\nhold D\n" + "".join("let go D\n" * (i == 50) + PICTURES + f"report {i}.txt\n" * (i == before) for i in range(200))
-            now = self.after(script + "press Space\n" + "press Comma\n" * (199 - before))
+            now = self.after(script + "press Pause\n" + "press Comma\n" * (199 - before))
             then = self.report(f"{before}.txt")
             self.assertEqual(now["seen"], "paused, looking back")
             self.same(then, now)
             self.assertGreater(float(then["marks on the ground"]), 0)
 
     def test_the_camera_and_the_ring_go_back_to_her(self):
-        script = "hold D\n" + PICTURES * 100 + "let go D\n" + PICTURES * 120 + "press Space\n" + "press Comma\n" * 150 + PICTURES * 50 + "picture then.png\n"
+        script = "hold D\n" + PICTURES * 100 + "let go D\n" + PICTURES * 120 + "press Pause\n" + "press Comma\n" * 150 + PICTURES * 50 + "picture then.png\n"
         then = self.after(script)
         self.assertLess(math.dist(self.looks_at(then), self.place(then)), 0.002)
         self.assertGreater(math.dist(self.place(then), self.place(self.after(script + "press End\n"))), 1)
@@ -36,7 +36,7 @@ class DrivingInTime(Driving):
     def test_the_marks_are_seen_again_though_she_has_stopped(self):
         script = "drag 0 170\nscroll -3\nhold D\n" + PICTURES * 100 + "let go D\n" + PICTURES * 120
         for back, seen in ((0, False), (150, True)):
-            self.after(script + "press Space\n" + "press Comma\n" * back + "wait 1\npicture now.png\n")
+            self.after(script + "press Pause\n" + "press Comma\n" * back + "wait 1\npicture now.png\n")
             picture = self.picture("now.png")
             marks = sum(picture.pixel(x, y)[0] < 205 and picture.pixel(x, y)[1] < 182 for y in range(250, 355) for x in range(480))
             self.assertEqual(marks > 15, seen, marks)
@@ -44,10 +44,10 @@ class DrivingInTime(Driving):
     def test_going_live_she_is_driven_on_without_a_jump(self):
         driving = "hold D\n" + PICTURES * 75
         left = self.after(driving)
-        live = self.after(driving + "press Space\n" + "press Comma\n" * 40 + "wait 3\npress End\n")
+        live = self.after(driving + "press Pause\n" + "press Comma\n" * 40 + "wait 3\npress End\n")
         self.same(left, live)
         self.assertEqual((live["seen"], live["driven"]), ("live", "yes"))
-        on = self.after(driving + "press Space\n" + "press Comma\n" * 40 + "wait 3\npress End\n" + PICTURES)
+        on = self.after(driving + "press Pause\n" + "press Comma\n" * 40 + "wait 3\npress End\n" + PICTURES)
         self.assertAlmostEqual(math.dist(self.place(left), self.place(on)), 4 * 0.02, delta=0.002)
         self.assertEqual(self.place(on), self.place(self.after(driving + PICTURES)))
 
@@ -60,7 +60,7 @@ class DrivingInTime(Driving):
         self.assertAlmostEqual(math.dist(self.place(slow), self.place(further)), 2, delta=0.02)  # in a second
 
     def test_paused_she_stays_though_the_key_is_held(self):
-        driving = "hold D\n" + PICTURES * 75 + "press Space\n"
+        driving = "hold D\n" + PICTURES * 75 + "press Pause\n"
         paused, later = self.after(driving), self.after(driving + "wait 2\n")
         self.same(paused, later)
         self.assertEqual(later["seen"], "paused, live")
@@ -74,16 +74,16 @@ class DrivingInTime(Driving):
             with self.subTest(change=change):
                 driving = "press Tab\nhold D\n" + PICTURES * 75
                 live = self.after(driving + change + "wait 0.016666\n" * steps)
-                stepped = self.after(driving + "press Space\nwait 1\n" + change + "press Period\n" * steps)
+                stepped = self.after(driving + "press Pause\nwait 1\n" + change + "press Period\n" * steps)
                 self.assertEqual(stepped["seen"], "paused, live")
                 self.same(live, stepped)
 
     def test_a_key_for_driving_goes_live(self):
-        for paused in ("press Space\nwait 1\n", "press Space\n" + "press Comma\n" * 20):
+        for paused in ("press Pause\nwait 1\n", "press Pause\n" + "press Comma\n" * 20):
             script = PICTURES * 40 + paused + "hold D\nwait 1.5\n"
             report = self.after(script)
             self.assertEqual((report["seen"], report["clip"], report["driven"]), ("live", "run", "yes"))
-        self.assertEqual(self.after(PICTURES * 40 + "press Space\nhold Shift\nwait 1\n")["seen"], "paused, live")
+        self.assertEqual(self.after(PICTURES * 40 + "press Pause\nhold Shift\nwait 1\n")["seen"], "paused, live")
 
 
 if __name__ == "__main__":

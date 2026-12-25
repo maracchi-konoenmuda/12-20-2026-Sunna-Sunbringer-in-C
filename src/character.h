@@ -15,7 +15,7 @@
 //     Felt
 //     cloths: ClothHead, ClothPoint..., ClothBody..., ClothSpring..., ClothSway...
 //     GazeSettings
-//     DrivingHead, driven clips: DrivenHead, its marks, and tracks as a clip has them, Crossing..., WayOut..., Partner...
+//     DrivingHead, driven clips: DrivenHead, its marks, and tracks as a clip has them, Crossing..., WayOut..., Partner..., and if there are driven clips EnergyHead, EnergyChange...
 // The character's own file, whose name ends in .character, has the default outfit. Each other one has a file beside it that ends in .outfit
 // (NAME.OUTFIT.outfit) and is of use only together with that: a clip which is in both holds only the tracks that are not in the
 // default outfit's. Whoever loads it has the whole of it again, as if all lay in one file. Such a clip may be of another length than the default outfit's, if that
@@ -29,8 +29,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { CHARACTER_VERSION = 25, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
-enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256, MOST_WAYS_OUT = 32, MOST_PARTNERS = 256 };
+enum { CHARACTER_VERSION = 26, NAME_SIZE = 64, WORDS_SIZE = 128, NO_BONE = UINT32_MAX };
+enum { MOST_BONES = 4096, MOST_TEXTURES = 1024, MOST_MATERIALS = 1024, MOST_PARTS = 1024, MOST_SHAPES = 4096, MOST_CLIPS = 4096, MOST_CLOTHS = 1024, MOST_DRIVEN = 256, MOST_WAYS_OUT = 32, MOST_PARTNERS = 256, MOST_ENERGY_CHANGES = 1024 };
 enum { NO_MATERIAL = UINT32_MAX, SHADES_FACE = UINT32_MAX - 1 };
 
 // How a texture's bytes are to be read, by the numbers Direct3D has for it (DXGI_FORMAT). What is AS_SEEN is sRGB, not light.
@@ -432,15 +432,17 @@ typedef enum Press {
     PRESS_COUNTER = 32,
     PRESS_ULTIMATE = 64,
     PRESS_CHAIN_ATTACK = 128,
-    PRESS_HEAVY_BLOW = 256,  // that they meet: by the key of the counter, with Shift
-    PRESS_ALL = 511,
+    PRESS_HEAVY_BLOW = 256,  // that they meet: by a key of its own
+    PRESS_ALL = 511,           // that a crossing can be for
+    PRESS_WHICHEVER_SPECIAL = 512,  // of the three the second EX special attack if it is open to them, or else the first if there is enough for it, or else the special attack (energy.h)
 } Press;
 
-// What else has to be so for a crossing that takes no press, or for how one is pressed.
+// What else has to be so for a crossing: that takes no press but for the last.
 typedef enum Only {
     ONLY_HOLDING_ATTACK = 1,  // the key to attack is kept down
     ONLY_NOT_MASHING = 2,     // it was not pressed just now: who presses it again and again stays in the clip for longer
-    ONLY_ALL = 3,
+    ONLY_WHO_WAS_BEFORE = 4,  // it leads to the form who was there before them, by a key that is pressed
+    ONLY_ALL = 7,
 } Only;
 
 // A place where one of the driven clips can be left for another. They stand by the clip they leave, and by the pose they leave it at.
@@ -475,6 +477,25 @@ typedef struct Partner {
     float aside, ahead; // metres, to the right and forwards as they faced
 } Partner;
 
+// What their special attacks cost (energy.h).
+typedef struct EnergyHead {
+    Name called;       // as the game calls it
+    uint32_t changes;
+    uint32_t open_for;  // by which bit the second EX special attack is open to them
+    float most, a_second;  // how much there can be, and how much comes back in a fight. All of it is 0 for who has none
+    float needs;       // from so much on the key brings the first EX special attack
+    float at_first, again_after;  // what they have at once as a fight begins, and after how many seconds again
+} EnergyHead;
+
+// So many seconds into one of the driven clips.
+typedef struct EnergyChange {
+    uint32_t driven;
+    uint32_t opens, shuts;  // the second EX special attack, for whom these bits are
+    float seconds;
+    float by;          // so much they earn, or it takes, if below 0
+    float opens_for;   // seconds; 0 for as long as it takes
+} EnergyChange;
+
 // A character in one of their outfits.
 typedef struct Character {
     void *file;  // all that is pointed to below lies in it, or in that of the default outfit
@@ -497,6 +518,8 @@ typedef struct Character {
     const Crossing *crossings;
     const WayOut *ways_out;
     const Partner *partners;
+    const EnergyHead *energy;  // null for who is not driven
+    const EnergyChange *energy_changes;
     bool *put_away;    // of each bone, whether a clip of a fight puts away by it what is seen in one alone
     bool *of_cat;      // and whether only the cat in their own model hangs on it,
     bool *of_weapons;  // or only what is seen in a fight alone

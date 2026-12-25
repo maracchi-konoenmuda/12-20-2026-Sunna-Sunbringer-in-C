@@ -10,7 +10,7 @@ NO_MATERIAL = 0xFFFFFFFF
 NO_BONE = 0xFFFFFFFF
 SHADES_FACE = 0xFFFFFFFE  # instead of a material: what the shadow of the hair on the face has the form of
 HEAD = struct.Struct("<8sIII")  # what it is, version, length, checksum of all that follows
-VERSION = 25
+VERSION = 26
 
 STAND, DANCE, MOOD, EXPRESSION, OTHER = 1, 2, 3, 4, 5  # what a clip is for
 POSITION, ROTATION, SCALE, SHAPE, WAY, TURN, BLINK, SEEN, CAMERA = range(9)  # what a track moves, or says of a part or of the camera
@@ -194,7 +194,7 @@ def crossing(of_driven, at, when, to, start=0, last=None, played=0, exits=0, by=
     """Where one driven clip can be left for another, for those wishes: from that pose to the last, once so many poses were played; only as
     that pose is passed, if it exits. They go so many seconds into the other, and so many more for each second they were into the one, over
     a blend of so many seconds. If a key is to be pressed for it, that is the bit of what it asks for;
-    and 1 for only while the key to attack is kept down, 2 for only while it is not pressed again and again."""
+    and 1 for only while the key to attack is kept down, 2 for only while it is not pressed again and again, 4 for only into the form who was there before."""
     return struct.pack("<9I3f", of_driven, at, at if last is None else last, played, when, pressed, to, exits, only, start, by, blend)
 
 
@@ -209,14 +209,24 @@ def partner(of_driven, form, clip, until, since=0, begins=0, aside=0, ahead=0):
     return struct.pack("<I", of_driven) + name(form) + name(clip, 128) + struct.pack("<5f", since, until, begins, aside, ahead)
 
 
+NO_ENERGY = bytes(64 + 8 + 20)
+
+
+def energy(changes, most=100, a_second=10, needs=40, at_first=20, again_after=30, open_for=1, called="Zeal"):
+    """What her special attacks cost: how much there can be, comes back in a second, is needed for the first EX special attack, and is there at once as a fight begins, and after how many
+    seconds again. And what changes it: in which driven clip, how many seconds into it, by how much, whom it opens the second EX special attack to or shuts it, and for how many seconds."""
+    return name(called) + struct.pack("<2I5f", len(changes), open_for, most, a_second, needs, at_first, again_after) + b"".join(
+        struct.pack("<3I3f", driven, opens, shuts, seconds, by, opens_for) for driven, seconds, by, opens, shuts, opens_for in changes)
+
+
 NOT_DRIVEN = bytes(160)
 
 
 def driving(legs, clips, crossings, quickly=(12,) * 4, at_most=(8,) * 4, astray=0.05, left_behind=0.15, left_far=0.16, step_takes=0.16, lets_go=0.06,
-            lowest_ball=-1, lowest_ankle=-1, ways_out=(), partners=(), body=(0.22, 0.8, 0.05, 0.09, 0.004, 0.04, 0.06, 0.05, 0.015, 0.1, 0.3, math.radians(135), math.radians(60))):
+            lowest_ball=-1, lowest_ankle=-1, ways_out=(), partners=(), energy=NO_ENERGY, body=(0.22, 0.8, 0.05, 0.09, 0.004, 0.04, 0.06, 0.05, 0.015, 0.1, 0.3, math.radians(135), math.radians(60))):
     """How somebody is driven: the bones of both legs, four each, the clips and where one can be left for another."""
     return struct.pack("<12I28f", len(clips), len(crossings), len(ways_out), len(partners), *legs[0], *legs[1], *quickly, *at_most, astray, left_behind, left_far, step_takes,
-                       lets_go, *body, lowest_ball, lowest_ankle) + b"".join([*clips, *crossings, *ways_out, *partners])
+                       lets_go, *body, lowest_ball, lowest_ankle) + b"".join([*clips, *crossings, *ways_out, *partners, energy])
 
 
 def gaze(neck, head, eyes, neck_share=0.3, head_share=0.3, eyes_share=0.075, clamps=(0.5, 0.5, 0.5)):
