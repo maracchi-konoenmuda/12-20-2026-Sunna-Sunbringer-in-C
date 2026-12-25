@@ -252,7 +252,7 @@ static partial class ExtractCharacter
     }
 
     // How each piece of her long hair is turned, as seen from its parent, at each frame of the dance. All else is given, her cape as well.
-    static Quaternion[][] HairOnHer(List<Hanging> all, Figure figure, int[] parents, (Vector3[] At, Quaternion[] Round, Vector3[] Size)[] frames, int count, float rate)
+    static Quaternion[][] HairOnHer(List<Hanging> all, Figure figure, int[] parents, (Vector3[] At, Quaternion[] Round, Vector3[] Size)[] frames, int count, float rate, bool once = false)
     {
         foreach (var h in all)
         {
@@ -287,7 +287,7 @@ static partial class ExtractCharacter
         var points = PointsOf(all, skin, places);
         KeptOff Off(List<Hanging> hair, OfLock[] of, float off) => new(hair, skin, sizes, of, surfaces, off);
         var given = frames.Select(f => (f.At, f.Round)).ToArray();
-        var turns = Following(all, new(), given, count, rate, Off(all, Spread(points, places), follows[all[0].Kind].Off));
+        var turns = Following(all, new(), given, count, rate, Off(all, Spread(points, places), follows[all[0].Kind].Off), once);
         return MovedOff(all, turns, given, count, hair => Off(hair, points, hairOffAtLast));
     }
 

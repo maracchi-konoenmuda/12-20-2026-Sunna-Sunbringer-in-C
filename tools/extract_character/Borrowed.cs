@@ -70,7 +70,8 @@ static partial class ExtractCharacter
             {
                 Name = dance.Name, Rest = dance.Rest, Plain = $"{called}'s dance (chosen, the game has none for her)", Group = dance.Group, Button = $"{called}'s dance", Use = Dance, Order = dance.Order,
                 Frames = dance.Frames, Rate = dance.Rate, Length = dance.Length, GoesRound = dance.GoesRound,
-                Made = (_, on, own) => Carried(dance, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangs, bundles),
+                Made = (_, on, own) => CarriedOrKept(dance, on, hangs, null, () =>
+                    Carried(dance, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangs, bundles)),
             });
             if (TogetherOf(wanted, other) is { } together)
             {
@@ -79,7 +80,8 @@ static partial class ExtractCharacter
                 {
                     Name = $"{figure.Name}_{Together}", Rest = Together, Plain = "ReDreaming Angel, together (Kei's motion)", Group = dance.Group, Order = dance.Order,
                     Frames = together.Frames - stillBefore - stillAfter, Rate = together.Rate, Length = (together.Frames - stillBefore - stillAfter - 1) / together.Rate,
-                    Made = (_, on, own) => OfTheDance(Carried(together, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangsThen, bundles, FreeHands(together)), together.Frames),
+                    Made = (_, on, own) => OfTheDance(CarriedOrKept(together, on, hangsThen, FreeHands(together), () =>
+                        Carried(together, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangsThen, bundles, FreeHands(together))), together.Frames),
                 });
             }
         }
@@ -368,7 +370,7 @@ static partial class ExtractCharacter
             }).ToArray();
             var led = LedByLegs(alone.Where(h => follows[h.Kind].Lies == Lies.Tight).Select(h => h.Bone).ToList(), ownClips, to, toParents, legs.Select(x => x[0]).ToArray(), frames.Select(f => legs.Select(x => f.Turn[x[0]]).ToArray()).ToArray(), round);
             foreach (var h in alone) h.Led = led.GetValueOrDefault(h.Bone);
-            var turns = Following(alone, spots.Where(s => alone.Contains(s.Of)).ToList(), body, round, clip.Rate);
+            var turns = Following(alone, spots.Where(s => alone.Contains(s.Of)).ToList(), body, round, clip.Rate, once: free != null);
             for (int k = 0; k < alone.Count; k++) hangs[ownNames[alone[k].Bone]] = new(PlacesOf(alone[k], alone, turns), turns.Select(t => t[k]).ToArray(), alone[k].Led?.Size);
         }
         // Her long hair lies on all of that.
@@ -384,7 +386,7 @@ static partial class ExtractCharacter
                 she.Follow();
                 return ((Vector3[])she.At.Clone(), (Quaternion[])she.Round.Clone(), she.Size);
             }).ToArray();
-            var turns = HairOnHer(hair, to, toParents, all, round, clip.Rate);
+            var turns = HairOnHer(hair, to, toParents, all, round, clip.Rate, free != null);
             for (int k = 0; k < hair.Count; k++) hangs[ownNames[hair[k].Bone]] = new(PlacesOf(hair[k], hair, turns), turns.Select(t => t[k]).ToArray(), null);
         }
 

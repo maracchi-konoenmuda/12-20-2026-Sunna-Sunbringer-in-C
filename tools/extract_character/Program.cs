@@ -662,6 +662,7 @@ static partial class ExtractCharacter
     {
         var own = Take(FigureOf(wanted, index), wanted, called, path, bundles, index);
         var all = FormsOf(own, bundles, index).Prepend(own).ToList();
+        if (!string.IsNullOrEmpty(only)) return null;  // what was wanted is kept by now
         foreach (var one in all)
         {
             Replace(one.Path, one.Body);
@@ -729,6 +730,8 @@ static partial class ExtractCharacter
                 return 0;
             }
             var forms = Extract(given[0], given[1], given[2], bundles, index);
+            if (forms == null) return 0;
+            if (Environment.GetEnvironmentVariable("EXTRACT_EFFECTS") == "0") return 0;  // they do not hang on any dance: those that are there stay
             return ExtractEffects(given[0], given[1], given[2], forms, bundles) | ExtractStage(given[0], given[1], given[2], bundles, index);
         }
         catch (Exception e)

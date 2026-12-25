@@ -322,7 +322,7 @@ static partial class ExtractCharacter
 
     // How each of those bones is turned, as seen from its parent, at each frame of a clip that goes round. The figure's other bones are given: where on the stage, and how turned.
     // After so many frames as "count" says the clip is where it began; there can be another frame behind that, which is never seen.
-    static Quaternion[][] Following(List<Hanging> all, List<Spot> spots, (Vector3[] At, Quaternion[] Round)[] frames, int count, float rate, KeptOff off = null)
+    static Quaternion[][] Following(List<Hanging> all, List<Spot> spots, (Vector3[] At, Quaternion[] Round)[] frames, int count, float rate, KeptOff off = null, bool once = false)
     {
         int steps = off == null ? stepsAFrame : stepsOnHer;
         float step = 1 / (rate * steps);
@@ -349,6 +349,8 @@ static partial class ExtractCharacter
         }
         Straighten(all, first, turned, true);
 
+        // What does not go round, and begins with standing still, has come to rest by the time it moves: once is enough (Together.cs).
+        int rounds = once ? 1 : ExtractCharacter.rounds;
         var written = new Quaternion[rounds][][];
         for (int r = 0; r < rounds; r++)
         {
@@ -408,7 +410,7 @@ static partial class ExtractCharacter
         }
 
         // The last round ends where it began: that is how the one before it ended.
-        var (last, before) = (written[^1], written[^2]);
+        var (last, before) = (written[^1], written[Math.Max(rounds - 2, 0)]);
         int over = off == null ? joined : joinedOnHer;
         for (int f = count - over; f <= count; f++)
             last[f] = last[f].Zip(before[f], (a, b) => Mixed(a, b, 1 - Fading(f, count - over, count))).ToArray();
