@@ -75,6 +75,11 @@ class Moves:
         return self.first + frame / self.rate
 
 
+def weight_of(at):
+    """Where on the floor her center of mass is over, in each frame."""
+    return sum(share * (at[a] * (1 - along) + at[b] * along) for a, b, share, along in PARTS)[:, [0, 2]] / sum(share for _, _, share, _ in PARTS)
+
+
 def faults(moves, stands):
     """All that are found, one after another: what it is, in which part, at which second, how bad, in which measure; and out of how many. Stands: how she stands in the game, for how high her feet are then."""
     at, rate, found, looked = moves.at, moves.rate, [], collections.Counter()
@@ -135,7 +140,7 @@ def faults(moves, stands):
         for a, b in runs(np.convolve(sudden > SNAPS, np.ones(5), "same") > 0):
             add("snaps", name, a + sudden[a:b].argmax(), sudden[a:b].max(), "m/s")
 
-    weight = sum(share * (at[a] * (1 - along) + at[b] * along) for a, b, share, along in PARTS)[:, flat] / sum(share for _, _, share, _ in PARTS)
+    weight = weight_of(at)
     before = round(rate / 3)
     for x in "LR":
         sole = {side: (ball[side] + at[f"{side} Foot"])[:, flat] / 2 for side in "LR"}
