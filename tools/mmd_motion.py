@@ -119,6 +119,8 @@ class Motion:
         rounds, gone = {}, {}
         for bone, on in HANGS_ON.items():
             place, turn = self.own(bone, seconds)
+            if bone[1:] == "肩C":  # a shoulder can be raised by the bone before it without the arm: this one takes that back
+                turn = both(turn, back(self.own(bone[0] + "肩P", seconds)[1]))
             place, turn = place * half, turn * [-1, 1, -1, 1]
             rounds[bone] = turn if on is None else unit(both(rounds[on], turn))
             gone[bone] = place if on is None else gone[on] + turned(rounds[on], place)

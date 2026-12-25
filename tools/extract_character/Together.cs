@@ -48,4 +48,7 @@ static partial class ExtractCharacter
         }
         return clip;
     }
+
+    // While it is Kei's motion, and not the game's clip that comes into it: how much of it that is, from 0 to 1, at each frame. The same moments are in tools/trio_dance.py.
+    static float[] FreeHands(Clip clip) => Enumerable.Range(0, clip.Frames).Select(f => f / clip.Rate).Select(at => 1 - (1 - Fading(at, 37.88f, 38.38f)) * Fading(at, 48, 48.5f)).ToArray();
 }

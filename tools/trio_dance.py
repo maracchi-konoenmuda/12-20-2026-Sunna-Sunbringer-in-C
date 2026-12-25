@@ -4,7 +4,6 @@
 
 The motion is Kei's, and is not in this repository: it may not be passed on, nor may what is made of it. It was made on the game's own figure of Sunna, so each bone of the body turns as the bone of
 hers does that lies there. What is ours:
-  - Kei's poses lean a little otherwise than the animators' do where both have the same dance. That is taken out of the body and the arms, by no more than a few degrees (HABIT).
   - Hands and forearms go more smoothly from one pose to the next; the poses themselves, and the moment of each, stay.
   - From 38.13 s on the game's own clip is played, as that is what Kei's dance goes over into, and at 48 s Kei's last pose is taken.
   - What rounds knees, elbows and shoulders goes along as in her own clips.
@@ -34,11 +33,15 @@ LARGER = {"C": 1.0, "L": 1.146, "R": 1.246}  # than Sunna, by their legs: their 
 APART = 1.0           # metres from hips to hips
 OWN_FROM, OWN_UNTIL = 38.13, 48.0  # seconds: from when until when the game's own clip is played
 GOES_OVER = 0.5       # seconds that it takes to get into it, and out of it
-CALM = 0.10           # seconds over which a hand is calmed on its way
+CALM = 0.035          # seconds over which a hand is calmed on its way
 LAST = 50.1
 DANCE = "MainCity_Stand_Dancing01_Loop"
-# Degrees about the axes of the world that Kei's idle, which is that dance made after it, is off from it all the time (x: forwards, y: to her left, z: to her right side).
-HABIT = {"Pelvis": (-5, 0, 0), "Spine": (-5, 0, 0), "Neck": (-7, 0, 0), "Head": (-9, 0, 0)}
+# Degrees about the axes of the world by which a bone is to be turned all the time (x: forwards, y: to her left, z: to her right side). Kei's idle, which is that dance made after it, has head and
+# hips 5 to 9 degrees further forwards than the animators; taken out, she looked over those who watch, which she does not in Kei's own video. So nothing is.
+HABIT = {}
+# Degrees by which the arms of the model that the motion was made on are built higher than those of the game's figure; all else of it is built the same. Found by laying the arms over a video of that
+# model, and by the dance that both have: each by itself gives 9 to 12.
+ARMS_HIGHER = 11.7
 BY = {"Pelvis": "下半身", "Spine": "上半身", "Spine1": "上半身", "Spine2": "上半身2", "Neck": "首", "Head": "頭"}
 for _x, _e in (("L", "左"), ("R", "右")):
     BY |= {f"{_x} Clavicle": _e + "肩", f"{_x} UpperArm": _e + "腕捩", f"{_x} Forearm": _e + "ひじ", f"{_x} Hand": _e + "手首", f"{_x} Thigh": _e + "足", f"{_x} Calf": _e + "ひざ",
@@ -121,7 +124,10 @@ def calmed(turns, seconds):
 def body_of(motion, her, seconds, lift):
     """How each bone of her body is turned in the world by that motion, and where her hips are."""
     rounds, gone = motion.at(seconds)
-    turns = {bone: mmd.unit(mmd.both(rounds[by], her.built_turn[her.at[bone]])) for bone, by in BY.items()}
+    turns = {}
+    for bone, by in BY.items():
+        higher = about(0, 0, 0 if not any(part in bone for part in ("UpperArm", "Forearm", "Hand", "Finger")) else -ARMS_HIGHER if bone.startswith("L ") else ARMS_HIGHER)
+        turns[bone] = mmd.unit(mmd.both(rounds[by], mmd.both(higher, her.built_turn[her.at[bone]])))
     for bone, habit in HABIT.items():
         if habit != (0, 0, 0):  # as she faces then
             facing = line_of(rounds["下半身"]) * [0, 1, 0]

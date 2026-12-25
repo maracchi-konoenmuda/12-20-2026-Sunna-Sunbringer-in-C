@@ -457,19 +457,30 @@ static partial class ExtractCharacter
 
     // The hands of the one who dances flick over within a quarter of a second, under long sleeves. On bare arms with a wristband that looks as if the wrist went round: so what is wide of it is
     // made narrower and all of it a little slower. A hand stays where it is; only how it is turned about the forearm is changed. The bones lie along x.
-    static void CalmWrist(Quaternion[][] turns, int count, Quaternion built, int hand, int upper, int lower)
+    // In the dance of three it is otherwise: there a hand opens up towards who looks on, which it has to turn far for. Free says from 0 to 1 how much that is so at a frame; null for never.
+    const float freely = 90, freelyMost = 125, freelyEvened = .7f;
+    static void CalmWrist(Quaternion[][] turns, int count, Quaternion built, int hand, int upper, int lower, float[] free = null)
     {
         static float About(Quaternion q) => 2 * MathF.Atan2(q.X, q.W) * 180 / MathF.PI;
         static float Near(float angle) => angle - 360 * MathF.Round(angle / 360);
         static Quaternion By(float degrees) => new(MathF.Sin(degrees * MathF.PI / 360), 0, 0, MathF.Cos(degrees * MathF.PI / 360));
         var was = turns.Select(t => Near(About(t[hand]) - About(built))).ToArray();
-        var narrow = was.Select(x => widest * MathF.Tanh(x / widest)).ToArray();
+        for (int f = 1; f < was.Length && free != null; f++) was[f] = was[f - 1] + Near(was[f] - was[f - 1]);  // on the same way round as a frame ago
+        static float Freely(float x) => MathF.Abs(x) < freely ? x : MathF.Sign(x) * (freely + (freelyMost - freely) * MathF.Tanh((MathF.Abs(x) - freely) / (freelyMost - freely)));
+        float wholeRounds = free == null ? 0 : 360 * MathF.Round(was.Average() / 360);
+        var narrow = was.Select((x, f) =>
+        {
+            float tight = widest * MathF.Tanh((x - wholeRounds) / widest);
+            return free == null ? tight : tight + (Freely(x - wholeRounds) - tight) * free[f];
+        }).ToArray();
+        for (int f = 0; f < was.Length; f++) was[f] -= wholeRounds;
         for (int f = 0; f < turns.Length; f++)
         {
             float sum = 0, all = 0;
             for (int k = -(int)(3 * evened); k <= 3 * evened; k++)
             {
-                float weight = MathF.Exp(-k * k / (2 * evened * evened));
+                float over = free == null ? evened : evened + (freelyEvened - evened) * free[Math.Min(f, free.Length - 1)];
+                float weight = MathF.Exp(-k * k / (2 * over * over));
                 sum += weight * narrow[((Math.Min(f, count) + k) % count + count) % count];
                 all += weight;
             }
