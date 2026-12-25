@@ -22,6 +22,7 @@ import struct
 import sys
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 
 import footwork
 import steps
@@ -42,6 +43,7 @@ LARGER = {"C": 1.0, "L": 1.146, "R": 1.246}  # than Sunna, by their legs: their 
 APART = 1.15          # metres from hips to hips
 OWN_FROM, OWN_UNTIL = 38.13, 48.0  # seconds: from when until when the game's own clip is played
 GOES_OVER = 0.5       # seconds that it takes to get into it, and out of it
+SNAPS = 12             # degrees that a knee may go the other way from one frame to the next: as much as in the game's dance
 EYES_GO = 0.66        # of how far Kei turns the eyes: by that they go as far as the game's do in the dance that both have
 CALM = 0.035          # seconds over which a hand is calmed on its way
 LAST = 50.1
@@ -270,7 +272,9 @@ def on_their_feet(called, her, turns, hips, shift, stand, by_the_game, walk):
     print(f"   her hips come down by up to {(before - hips)[deep, 1] * 100:.1f} cm for a leg to reach, at {deep / RATE:.2f} s; by over 3 cm in {np.mean((before - hips)[:, 1] > .03):.1%} of the frames: " + ", ".join(f"{a / RATE:.1f}-{b / RATE:.1f}" for a, b in footwork.runs((before - hips)[:, 1] > .03)))
     for k, (thigh, calf, foot, toe) in enumerate(legs):
         kept = feet[k]
-        upper, lower = bent_leg(her, rounds[thigh], hips + offs[k], ankles[k], calf, foot)
+        ankle, nearer = unsnapped(hips + offs[k], ankles[k], *(np.linalg.norm(her.bones[bone][2][:3]) for bone in (calf, foot)))
+        print(f"   {'left' if k == 0 else 'right'} knee: {len(footwork.runs(nearer > 0.001))} times her foot goes more softly, by up to {nearer.max() * 100:.1f} cm, at {nearer.argmax() / RATE:.2f} s")
+        upper, lower = bent_leg(her, rounds[thigh], hips + offs[k], ankle, calf, foot)
         turns[thigh] = mmd.unit(mmd.both(mmd.back(pelvis), upper))
         turns[calf] = mmd.unit(mmd.both(mmd.back(upper), lower))
         turns[foot] = mmd.unit(mmd.both(mmd.back(lower), kept))
@@ -352,6 +356,37 @@ def within_reach(hips, offs, ankles, long):
         widest = np.max([np.roll(np.pad(short, 8), k)[8:-8] for k in range(-6, 7)], 0)
         hips = hips - np.stack([np.zeros(len(hips)), np.convolve(np.pad(widest, 6, "edge"), ease, "valid"), np.zeros(len(hips))], 1)
     return hips
+
+
+def knee(far, upper, lower):
+    """By how many degrees it is bent where hip and ankle are so far apart."""
+    return np.degrees(np.pi - np.arccos(np.clip((upper ** 2 + lower ** 2 - far ** 2) / (2 * upper * lower), -1, 1)))
+
+
+def snapped(bend):
+    """By how many degrees more than before a knee goes the other way from one frame to the next, where it was nearly straight between them."""
+    return np.r_[0, np.maximum(np.diff(bend, 2), 0), 0]
+
+
+def unsnapped(hip, ankle, upper, lower):
+    """Where a leg is stretched and drawn in again within one frame the foot goes there more softly: for a few frames the ankle is a little nearer to the hip. Only as much as brings it down to what the game's dance has."""
+    way = ankle - hip
+    far = np.minimum(np.linalg.norm(way, axis=1), (upper + lower) * 0.9995)
+    now, frames = far.copy(), np.arange(len(far))
+    for _ in range(4):
+        found = footwork.runs(np.convolve(snapped(knee(now, upper, lower)) > SNAPS, np.ones(3), "same") > 0)
+        for a, b in found:
+            at = a + int(snapped(knee(now, upper, lower))[a:b].argmax())
+            rows = slice(max(at - 20, 0), at + 21)
+            shows = np.clip((9 - np.abs(frames[rows] - at)) / 6, 0, 1)
+            for wide in (0.6, 0.8, 1.0, 1.3, 1.6, 2.0, 2.5, 3.0):
+                softer = now[rows] - shows * np.maximum(now[rows] - gaussian_filter1d(now[rows], wide, mode="nearest"), 0)
+                if snapped(knee(softer, upper, lower))[at - rows.start - 3:at - rows.start + 4].max() <= SNAPS:
+                    break
+            now[rows] = softer
+        if not found:
+            break
+    return ankle + way / np.linalg.norm(way, axis=1, keepdims=True) * (now - far)[:, None], far - now
 
 
 def bent_leg(her, thigh, begins, ends, calf, foot):

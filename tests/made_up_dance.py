@@ -84,13 +84,14 @@ def figure(large=1.0, bip="Bip001", arms_as_they_stand=70, clips=("MainCity_Idle
                              clips=[made_up.clip(called, use, tracks, frames, rate=60) for called in clips for kind, (use, tracks, frames) in kinds.items() if f"_{kind}" in called])
 
 
-def motion(late=0.0, crosses=False):
+def motion(late=0.0, crosses=False, kicks=False):
     """As long as Kei's. They step from side to side, wave, nod and look aside, with a key each half second; between two of them everything is on its way. Who crosses goes a metre to the side within 26.5 and
-    29 s, then towards the audience, and back within 32.5 and 34.5."""
+    29 s, then towards the audience, and back within 32.5 and 34.5. Who kicks has a foot go out as far as the leg reaches at 10.25 s, and at once back again."""
     keys, soft = [], bytes((64, 64, 64, 64, 0, 0, 0, 0, 127 - 64, 127 - 64, 127 - 64, 127 - 64, 127, 127, 127, 127)) * 4
+    even = bytes((20,) * 8 + (107,) * 8) * 4
 
-    def key(called, frame, place=(0, 0, 0), turn=(0, 0, 0, 1)):
-        keys.append(called.encode("cp932").ljust(15, b"\0") + struct.pack("<I7f", frame, *place, *turn) + soft)
+    def key(called, frame, place=(0, 0, 0), turn=(0, 0, 0, 1), goes=soft):
+        keys.append(called.encode("cp932").ljust(15, b"\0") + struct.pack("<I7f", frame, *place, *turn) + goes)
     for n in range(102):
         frame, side = n * 15, (n // 2 % 2) * 2 - 1
         there, back = min(max((n - 53) / 5, 0), 1) * crosses, min(max((n - 65) / 4, 0), 1) * crosses
@@ -106,5 +107,8 @@ def motion(late=0.0, crosses=False):
         key("左腕", frame, turn=about("z", 30 + 25 * (-1) ** n))
         key("右腕", frame, turn=about("z", -30 + 25 * (-1) ** n))
         key("左ひじ", frame, turn=about("y", 20 + 15 * side))
+    if kicks:
+        for frame, out in ((301, 0), (308, 1), (315, 0)):
+            key("左足ＩＫ", frame, (-0.6 + late, 1.0, -7 * out), goes=even)
     mouth = [("あ".encode("cp932").ljust(15, b"\0") + struct.pack("<If", n * 9, n % 2 * 0.8)) for n in range(168)]
     return b"Vocaloid Motion Data 0002".ljust(50, b"\0") + struct.pack("<I", len(keys)) + b"".join(keys) + struct.pack("<I", len(mouth)) + b"".join(mouth)

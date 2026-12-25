@@ -16,6 +16,7 @@ from hidden_run import ROOT
 sys.path.insert(0, str(ROOT / "tools"))
 import mmd_motion as mmd  # noqa: E402
 import steps  # noqa: E402
+import trio_dance  # noqa: E402
 
 BEGINS = 48.111        # seconds: where in the song the first frame is
 RATE = 60
@@ -72,7 +73,7 @@ class TheDance(unittest.TestCase):
         (folder / "Sunna.character").write_bytes(made_up_dance.figure())
         for who, file, bip in (("C", "Sunbringer.Campus-Lead.form", "Bip003"), ("L", "Sunbringer.Lindverne.form", "Bip002"), ("R", "Sunbringer.character", "Bip001")):
             (folder / file).write_bytes(made_up_dance.figure(LARGER[who], bip, {"C": 80, "L": 60, "R": 45}[who], ("Her_MC_Idle_Loop", "Her_MC_Walk_Loop"), {"C": "Cpl_", "L": "Wis_", "R": ""}[who]))
-            (folder / f"{who}.vmd").write_bytes(made_up_dance.motion({"C": 0, "L": 0.05, "R": -0.05}[who], who == "L"))
+            (folder / f"{who}.vmd").write_bytes(made_up_dance.motion({"C": 0, "L": 0.05, "R": -0.05}[who], who == "L", who == "C"))
         done = subprocess.run([sys.executable, ROOT / "tools/trio_dance.py", *(folder / f"{who}.vmd" for who in "CLR"), folder / "Sunna.character", folder / "made"],
                               capture_output=True, text=True, encoding="utf-8", env=dict(os.environ, PYTHONIOENCODING="utf-8"))
         if done.returncode:
@@ -213,6 +214,28 @@ class TheDance(unittest.TestCase):
         self.assertGreater(swing[120:, 0].max(), 0.01, "past where it hangs still")
         self.assertLess(np.abs(swing[-1]).max(), 0.002, "and it comes to rest")
         self.assertEqual(np.abs(swing[:, 1]).max(), 0)
+
+    def test_a_knee_does_not_snap_straight_and_back(self):
+        """A leg of 0.68 m that is stretched to all but 1 mm within one frame and drawn in again, and one that is as straight and stays so."""
+        frames = np.abs(np.arange(121) - 60)
+        hip = np.zeros((121, 3))
+        lands = np.stack([0 * frames, -np.maximum(0.679 - 0.015 * frames, 0.5), 0 * frames], 1)
+        knee = lambda ankle: trio_dance.knee(np.linalg.norm(ankle, axis=1), 0.33, 0.35)
+        self.assertGreater(np.diff(knee(lands), 2).max(), 30)
+        softly, nearer = trio_dance.unsnapped(hip, lands, 0.33, 0.35)
+        self.assertLessEqual(np.diff(knee(softly), 2).max(), 12.01)
+        self.assertLess(nearer.max(), 0.015)
+        self.assertEqual(np.abs(softly - lands)[frames > 9].max(), 0, "and only then")
+        stands = np.tile([0, -0.679, 0], (121, 1))
+        self.assertEqual(np.abs(trio_dance.unsnapped(hip, stands, 0.33, 0.35)[0] - stands).max(), 0)
+
+    def test_no_knee_of_the_three_snaps_where_they_dance_by_the_motion(self):
+        """One of them kicks at 10.25 s."""
+        for one in self.dance.values():
+            for x in SIDES:
+                turn = one.turn[f"Bip001 {x} Calf"][:round(37 * RATE)]
+                bend = np.degrees(2 * np.arctan2(np.linalg.norm(turn[:, :3], axis=1), np.abs(turn[:, 3])))
+                self.assertLess(np.diff(bend, 2).max(), 12.5)
 
     def test_both_her_feet_are_down_until_her_hips_are_nearly_there(self):
         """Or she is far off balance as she closes them."""
