@@ -152,17 +152,21 @@ enum { HAIR_SHADE_CELLS = 1024 };  // of hair_shade from side to side: each is h
 enum { POINTS_IN_PIXEL = 4 };  // at which each pixel is drawn, so that edges are smooth
 
 // Before her, above, on her right, as seen from the camera; set by eye, beside the trailer. It goes round her with the camera, so that
-// whichever way she faces, what is seen of her is lit alike.
+// whichever way she faces, what is seen of her is lit alike. As the camera goes over the top, from kSteep on, it comes straight from above meanwhile:
+// so it does not leap to the other side.
 static const Vector kToLight = {0.470f, 0.470f, 0.747f};
+static const float kSteep = 0.08f;  // how far over the ground it is from there, for each metre: that is at some 85 degrees
 
 // Where the light comes from on the stage, for who looks from there; or where it is, if it stays on the stage.
 static Vector light_seen_from(const Sight *sight, bool on_stage)
 {
     if (on_stage)
         return kToLight;
-    float round = atan2f(sight->position.x - sight->target.x, sight->position.z - sight->target.z);
-    float c = cosf(round), s = sinf(round);
-    return (Vector){kToLight.x * c + kToLight.z * s, kToLight.y, kToLight.z * c - kToLight.x * s};
+    Vector from = normalized(from_to(sight->target, sight->position));
+    float round = atan2f(from.x, from.z), aside = fminf(hypotf(from.x, from.z) / kSteep, 1);
+    float c = cosf(round) * aside, s = sinf(round) * aside;
+    Vector light = {kToLight.x * c + kToLight.z * s, kToLight.y, kToLight.z * c - kToLight.x * s};
+    return aside < 1 ? normalized(light) : light;
 }
 
 // A picture of how far away she is, for her shadows.

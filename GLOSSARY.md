@@ -72,7 +72,7 @@ The space around the characters.
 _Avoid_: Scene, background, level
 
 **View**:
-What one key brings the camera to: the whole body, the upper body, the face or the back.
+What one key brings the camera to: the whole body, the upper body, the face or the back. Another key resets the camera: it brings it back to where it was at the start.
 _Avoid_: Camera preset
 
 **Shot**:

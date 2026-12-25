@@ -492,12 +492,13 @@ static void lay_floor(EffectsCard *card, const Canvas *canvas, const Frame *fram
     if (sight->position.y <= kFloor || frame->bare)
         return;
     ID3D11DeviceContext *context = canvas->context;
-    Vector ahead = eye_of(sight).ahead, up = eye_of(sight).up;
-    float h = (float)canvas->height, n = canvas->nearest, f = canvas->furthest, high = tanf(sight->height_of_view / 2);
-    // At so much of one over the metres ahead the depth is f / (f - n) less n * f / (f - n) of it. The way through a pixel goes down by ahead.y and,
-    // from the middle to the upper edge, by high * up.y; to the side it does not, as a camera that leans over is the game's, for which there is no floor.
+    Eye eye = eye_of(sight);
+    float w = (float)canvas->width, h = (float)canvas->height, n = canvas->nearest, f = canvas->furthest, high = tanf(sight->height_of_view / 2);
+    // At so much of one over the metres ahead the depth is f / (f - n) less n * f / (f - n) of it. The way through a pixel goes down by ahead.y,
+    // from the middle to the upper edge by high * up.y, and to the right one, if the camera leans over, by as much of right.y as that is further.
     float falls = n * f / (f - n) / (sight->position.y - kFloor);
-    Whole depth = {{0, -2 / h * high * up.y * falls}, f / (f - n) + (ahead.y + high * up.y) * falls, 0};
+    float to_right = high * eye.right.y, to_top = high * eye.up.y;  // for half a height of the picture
+    Whole depth = {{2 / h * to_right * falls, -2 / h * to_top * falls}, f / (f - n) + (eye.ahead.y + to_top - w / h * to_right) * falls, 0};
     ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource *)card->whole, 0, nullptr, &depth, 0, 0);
     D3D11_VIEWPORT view = {0, 0, (float)canvas->width, h, 0, 1};
     ID3D11DeviceContext_RSSetViewports(context, 1, &view);

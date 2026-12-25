@@ -36,7 +36,7 @@ void outside_moved(Outside *outside) { outside->known = false; }
 
 static void find_places(Outside *outside, const Pose *pose)
 {
-    Vector *next = outside->places;
+    Vector *next = outside->places, all = {};
     for (uint32_t i = 0; i < outside->character->part_count; i++) {
         const Part *part = &outside->character->parts[i];
         if (!part_is_seen(part, 0) || !pose_has_size(pose, part))
@@ -47,8 +47,9 @@ static void find_places(Outside *outside, const Pose *pose)
             vertices = outside->shifted;
         }
         for (uint32_t k = 0; k < part->head->vertices; k++)
-            *next++ = pose_point(pose, part, &vertices[k]);
+            all = sum(all, *next++ = pose_point(pose, part, &vertices[k]));
     }
+    outside->middle = scaled(all, 1 / fmaxf((float)(next - outside->places), 1));
     outside->known = true;
 }
 
@@ -83,10 +84,9 @@ static float needed_for(const Ray *ray, Vector a, Vector b, Vector c, float so_f
     return needed_for(ray, ca, bc, c, so_far);
 }
 
-float outside_distance(Outside *outside, const Pose *pose, Vector point, Vector way, float wanted)
+// How far that way from the point all of them ends, if that is more than so far.
+static float far_end(const Outside *outside, const Pose *pose, Vector point, Vector way, float so_far)
 {
-    if (!outside->known)
-        find_places(outside, pose);
     Ray ray = {point, way};
     const Vector *places = outside->places;
     for (uint32_t i = 0; i < outside->character->part_count; i++) {
@@ -97,9 +97,21 @@ float outside_distance(Outside *outside, const Pose *pose, Vector point, Vector 
             const Section *section = &part->sections[k];
             const uint32_t *corner = &part->indices[section->first];
             for (uint32_t n = 0; section_is_seen(part, section, 0) && n + 2 < section->count; n += 3)
-                wanted = needed_for(&ray, places[corner[n]], places[corner[n + 1]], places[corner[n + 2]], wanted);
+                so_far = needed_for(&ray, places[corner[n]], places[corner[n + 1]], places[corner[n + 2]], so_far);
         }
         places += part->head->vertices;
     }
-    return wanted;
+    return so_far;
+}
+
+float outside_distance(Outside *outside, const Pose *pose, Vector point, Vector way, float wanted)
+{
+    if (!outside->known)
+        find_places(outside, pose);
+    if (along(from_to(point, outside->middle), way) > wanted) {
+        float near_end = -far_end(outside, pose, point, scaled(way, -1), -wanted);
+        if (near_end > 0)  // or else the point is in the midst of them, and there it cannot stay
+            return near_end;
+    }
+    return far_end(outside, pose, point, way, wanted);
 }

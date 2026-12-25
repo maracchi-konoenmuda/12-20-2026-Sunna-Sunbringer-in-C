@@ -21,6 +21,7 @@ enum {
     KEY_F11,
     KEY_F12,
     KEY_END,
+    KEY_HOME,
     KEY_SHIFT,
     KEY_CONTROL,
     KEY_TAB,

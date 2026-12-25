@@ -641,4 +641,6 @@ void somebody_show(Somebody *them)
         them->cat_seen = them->cat.now;
     }
     outside_moved(&them->shown->outside);
+    for (int i = 0; i < them->beside_count; i++)
+        outside_moved(&them->beside[i]->outside);
 }

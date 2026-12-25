@@ -104,6 +104,20 @@ class FromLitToShadowed(DrawnLook):
         self.assertEqual(len({cloth, skin, hair}), 3, (cloth, skin, hair))
 
 
+class OverTheTop(DrawnLook):
+    """The light goes round with the camera, as it does for the owner."""
+    light_on_stage = False
+
+    def test_the_light_does_not_leap_to_the_other_side(self):
+        """From 76 degrees above to 104, by steps of 1.5: from each to the next less than a third of the ball becomes much lighter or darker."""
+        self.look("drag 0 94\n" + "".join(f"drag 0 2\npicture {i}.png\n" for i in range(20)), stuffs=[stuff((0.6, 0.6, 0.6), shadow=(0.3, 0.3, 0.3))] * 5)
+        seen = [self.picture(f"{i}.png") for i in range(20)]
+        bright = [[sum(one.pixel(x, y)) for x in range(80, 161, 4) for y in range(80, 161, 4)] for one in seen]
+        others = [sum(abs(a - b) > 60 for a, b in zip(one, other)) / len(one) for one, other in zip(bright, bright[1:])]
+        self.assertLess(max(others), 0.3, others)
+        self.assertNotEqual(bright[0], bright[-1])
+
+
 class EveryValueCounts(DrawnLook):
     """Each value the file has for the drawn look is changed by itself, and has to be seen: an unread one would leave the picture as it was."""
 

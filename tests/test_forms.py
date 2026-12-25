@@ -164,6 +164,41 @@ class Several(Forms):
         self.assertEqual(self.order("press F5", forms={k: forms[k] for k in ("B", "Bad", "C")})[:3], ["C", "B", "Somebody"])
 
 
+class AllThree(Forms):
+    """The dance of three forms: a box each, one in the middle and one behind her to each side (somebody.c)."""
+    ASIDE, BEHIND = 1.25, 0.95  # metres
+
+    def after(self, script, *options, **more):
+        dancers = {}
+        for called, high in (("Campus Lead", 1.4), ("Lindverne", 1.7), ("Sunbringer", 1.7)):
+            dancers[called] = character(called=called, bones=[bone("root")], parts=[part("body", *made_up.box((-0.1, 0, -0.1), (0.1, high, 0.1)))],
+                                        clips=[clip(name, use, [track(POSITION, 0, (0, 0, 0))], 301) for name, use in (("stand", STAND), ("Her_Together_ReDreamingAngel", DANCE))])
+        return super().after(script, *options, **{"forms": dancers, "outfits": {}, "character": small("Somebody", 1.6), **more})
+
+    @staticmethod
+    def seen_from(report):
+        return [report[what] for what in ("camera", "camera looks at", "camera leans over", "view")]
+
+    def test_the_camera_comes_back_to_where_it_takes_in_all_three(self):
+        alone, begun = self.after(""), self.after("press F6\nwait 1\n")
+        self.assertEqual(begun["view"], "whole body")
+        self.assertNotEqual(begun["camera"], alone["camera"])
+        away = "drag 200 300\ndrag right 3000 500\nscroll right -9\nscroll left 5\n"
+        for script in (f"press F6\nwait 1\n{away}press Home\nwait 1\n", f"{away}press F6\nwait 1\npress F3\nwait 1\npress Home\nwait 1\n"):
+            self.assertEqual(self.seen_from(self.after(script)), self.seen_from(begun))
+        self.assertEqual(self.seen_from(self.after(f"press F6\nwait 1\n{away}press 0\nwait 1\npress Home\nwait 1\n")), self.seen_from(alone))
+
+    def test_moved_against_one_of_the_others_the_camera_stays_outside_of_her(self):
+        metres = 2 * (float(self.after("press F6\nwait 1\n")["camera"].split()[2]) + 0.5) * math.tan(0.305) / 700  # for a pixel
+        for side in (-1, 1):
+            with self.subTest(side=side):
+                self.after(f"press F6\nwait 1\ndrag right {round(side * self.ASIDE / metres)} 0\n" + "".join(f"scroll right 1\nreport {i}.txt\n" for i in range(80)))
+                places = [[float(x) for x in self.report(f"{i}.txt")["camera"].split()] for i in range(80)]
+                self.assertAlmostEqual(places[-1][0], side * self.ASIDE, delta=0.05)
+                self.assertGreater(min(z for _, _, z in places), 0.1 + 0.04 - self.BEHIND)
+                self.assertLess(places[-1][2], 0.4 - self.BEHIND, "it could be nearer")
+
+
 class GoingOn(Forms):
     """Whoever comes is where the other was, faces as she did and is as fast."""
 
@@ -452,6 +487,12 @@ class ByAClip(Forms):
         for what in ("camera", "camera looks at"):
             for a, b in zip(end[what].split(), last[what].split()):
                 self.assertAlmostEqual(float(a), float(b), delta=0.01)
+
+    def test_the_camera_comes_back_to_the_start_also_amid_it(self):
+        start = self.after("wait 1\n")
+        end = self.after("press F3\nwait 1\ndrag right 90 50\npress F5\nwait 0.1\npress Home\nwait 0.65\n")
+        for what in ("camera", "camera looks at", "view"):
+            self.assertEqual(end[what], start[what])
 
     def test_a_view_that_is_picked_amid_it_waits_as_well(self):
         """Whoever comes is still under the floor when it is picked. Until the other is gone the camera stays as it is, and then goes over to her."""

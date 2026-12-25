@@ -15,8 +15,8 @@
 #include <stdio.h>
 
 typedef enum Button {
-    BUTTON_LEFT,   // dragged with it, the camera goes round whoever is on the stage
-    BUTTON_RIGHT,  // and with this one it goes up and down
+    BUTTON_LEFT,   // turns the camera: dragged with it, that goes round whoever is on the stage; and the wheel has it lean over
+    BUTTON_RIGHT,  // moves it, without turning: dragged with it, to all sides; and the wheel ahead and back
 } Button;
 
 typedef enum Stage {
@@ -47,7 +47,7 @@ typedef struct Viewer {
     Camera camera;  // as the owner wants it
     const Form *framed;  // whom of their forms its view was made for; null for nobody yet
     Sight sight;    // and as it is: it stays outside of whoever is on the stage,
-    float distance;  // so far from the point it looks at;
+    Camera kept;     // which is this one;
     bool in_shot;       // but the sight is that of the game's own camera (shot.h),
     bool dark;          // and all behind them is dark for it,
     bool shot_is_over;  // which has just left off
@@ -117,6 +117,7 @@ void viewer_look_away(Viewer *viewer);  // the owner has gone to another window:
 // The mouse: moved by so many pixels, right and down, while a button is held; and its wheel, forwards and back.
 void viewer_drag(Viewer *viewer, Button button, float right, float down);
 void viewer_scroll(Viewer *viewer, float notches);
+void viewer_scroll_held(Viewer *viewer, Button button, float notches);  // while that button is held
 void viewer_look(Viewer *viewer, float right, float down);  // it has gone so many of its own counts while it is taken
 
 // Where in their clip whoever is on the stage is now. Sound that is to go with a clip goes by this.

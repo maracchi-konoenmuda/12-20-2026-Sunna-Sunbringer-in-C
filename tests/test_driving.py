@@ -191,6 +191,14 @@ class ByMouse(Driving):
         self.assertAlmostEqual(x * was_x + z * was_z, 0, delta=0.02)
         self.assertGreater(x * was_z - z * was_x, 0)  # in a space whose y is up and which is left-handed, that is to the right
 
+    def test_it_stops_before_the_top(self):
+        """A drag goes over it. But whoever is driven would then come towards the camera by the key that has her go ahead."""
+        report = self.after("press Tab\nlook 0 9000\n")
+        _, up, ahead = (float(x) for x in report["camera"].split())
+        self.assertAlmostEqual(up, 0.8 + 4.2 * math.sin(math.radians(85)), delta=0.002)
+        self.assertGreater(ahead, 0)
+        self.assertEqual(report["camera leans over"], "0.0")
+
     def test_one_key_gives_the_cursor_back(self):
         for key in ("Tab", "Escape"):
             self.assertEqual(self.after(f"press Tab\npress {key}\n")["looking round with the mouse"], "not asked for")

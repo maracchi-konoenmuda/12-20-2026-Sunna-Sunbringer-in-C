@@ -76,6 +76,7 @@ static void add_controls(Viewer *viewer)
     controls_add(controls, "Camera", "Upper body", KEY_F2, DO_SEE_UPPER, nullptr);
     controls_add(controls, "Camera", "Face", KEY_F3, DO_SEE_FACE, nullptr);
     controls_add(controls, "Camera", "Back", KEY_F4, DO_SEE_BACK, nullptr);
+    controls_add(controls, "Camera", "Reset", KEY_HOME, DO_RESET, nullptr);
     controls_add(controls, "Camera", "Save picture", KEY_F12, DO_PICTURE, nullptr);
     if (gaze_is_possible(&viewer->them.worn->character))
         controls_add(controls, nullptr, "Look at camera", 'G', DO_LOOK, nullptr);
@@ -101,6 +102,9 @@ static bool card_is_seen(const Viewer *viewer) { return viewer->time < viewer->c
 static const char *picture_title(const Viewer *viewer) { return viewer->picture_saved ? kSaved : kNotSaved; }
 
 static View view_of(Deed deed) { return VIEW_WHOLE + (View)(deed - DO_SEE_WHOLE); }
+
+// The one the camera has to begin with, and is brought back to.
+static View first_view(const Viewer *viewer) { return somebody_dances_together(&viewer->them) ? VIEW_WHOLE : VIEW_STAGE; }
 
 // What they play in what is seen, as the buttons and the list have it: those are for the outfit they wear, also while another is looked back at.
 static const Clip *as_worn(const Viewer *viewer, const Clip *clip)
@@ -138,6 +142,8 @@ static bool is_on(const Viewer *viewer, const Control *control)
     case DO_SEE_FACE:
     case DO_SEE_BACK:
         return viewer->camera.view == view_of(control->deed) && !viewer->camera.moved;
+    case DO_RESET:
+        return viewer->camera.view == first_view(viewer) && !viewer->camera.moved;
     case DO_PICTURE:
         return viewer->card.title == picture_title(viewer) && card_is_seen(viewer);  // while the owner is told what came of it
     case DO_LIST:
@@ -425,9 +431,10 @@ static Framing framing(const Viewer *viewer, View view)
     bool fights = playing_fights(viewer->them.seen);
     float leap = frames_leap(&shown->frames, &shown->pose);
     if (view == VIEW_STAGE) {
+        Camera first = camera_create();
         Vector at = stands_at(viewer);
-        at.y = camera_create().at.y;
-        return (Framing){.at = at, .rises = fights, .leap = leap};
+        at.y = first.at.y;
+        return (Framing){.at = at, .round = first.round, .above = first.above, .distance = first.distance, .rises = fights, .leap = leap};
     }
     float shape = viewer->height ? (float)viewer->width / (float)viewer->height : 1;
     if (view == VIEW_WHOLE && somebody_dances_together(&viewer->them)) {
@@ -444,23 +451,45 @@ static Framing framing(const Viewer *viewer, View view)
     return now;
 }
 
+// Sees to it that the camera is outside of them in that outfit. False if it is so already.
+static bool keep_outside(Camera *camera, Outfit *outfit)
+{
+    float distance = outside_distance(&outfit->outside, &outfit->pose, camera_target(camera), camera_towards(camera), camera->distance);
+    if (distance == camera->distance)
+        return false;
+    if (distance > camera->distance)
+        camera_keep_away(camera, distance);
+    else
+        camera_make_way(camera, camera->distance - distance);
+    return true;
+}
+
+// Whether the camera is so near to who dances beside them that it may be inside of her.
+static bool is_near(const Camera *camera, const Playing *playing)
+{
+    static const float kReach = 4;  // metres over the ground: more than any wing, and any step out of her place
+    Vector eye = camera_eye(camera);
+    return hypotf(eye.x - playing->spot.x, eye.z - playing->spot.z) < kReach;
+}
+
 // Sees to it that the camera is where it is to be.
 static void look(Viewer *viewer)
 {
+    const Somebody *them = &viewer->them;
     Camera camera = viewer->camera;
     Shot shot;
+    camera_keep_away(&camera, 0);  // they may have sunk down, and it with them
+    bool moves = somebody_is_there(them), dance = moves && somebody_dances_together(them);
     // Further back it may have to be higher above the ground, and there it may have to be still further back.
-    for (int i = 0; somebody_is_there(&viewer->them) && i < 16; i++) {
-        float distance = outside_distance(
-            &viewer->them.shown->outside, &viewer->them.shown->pose, camera_target(&camera), camera_towards(&camera), camera.distance);
-        if (distance <= camera.distance)
-            break;
-        camera_keep_away(&camera, distance);
+    for (int i = 0; moves && i < 16; i++) {
+        moves = keep_outside(&camera, them->shown);
+        for (int k = 0; dance && k < them->beside_count; k++)
+            moves = (is_near(&camera, them->seen_beside[k]) && keep_outside(&camera, them->beside[k])) || moves;
     }
-    viewer->distance = camera.distance;
+    viewer->kept = camera;
     viewer->in_shot = somebody_is_there(&viewer->them) && shot_take(viewer->them.seen, &shot);
     viewer->dark = viewer->in_shot && shot.dark;
-    viewer->sight = viewer->in_shot ? shot.sight : (Sight){camera_eye(&camera), camera_target(&camera), {0, 1, 0}, camera_height_of_view()};
+    viewer->sight = viewer->in_shot ? shot.sight : (Sight){camera_eye(&camera), camera_target(&camera), camera_up(&camera), camera_height_of_view()};
 }
 
 // The owner has turned the camera: ahead is where it looks now.
@@ -703,7 +732,7 @@ static void perform(Viewer *viewer)
 static void pick_view(Viewer *viewer, View view)
 {
     Camera *camera = &viewer->camera;
-    if (somebody_changes(&viewer->them)) {
+    if (view != VIEW_STAGE && somebody_changes(&viewer->them)) {
         camera->view = view;
         camera->moved = false;
         viewer->framed = nullptr;
@@ -762,6 +791,10 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
     case DO_SEE_BACK:
         if (!viewer->in_shot)
             pick_view(viewer, view_of(control->deed));
+        break;
+    case DO_RESET:
+        if (!viewer->in_shot)
+            pick_view(viewer, first_view(viewer));
         break;
     case DO_PICTURE:
         viewer->picture_asked = true;
@@ -1136,7 +1169,8 @@ void viewer_drag(Viewer *viewer, Button button, float right, float down)
         turn_ahead(viewer);
         break;
     case BUTTON_RIGHT:
-        camera_raise(&viewer->camera, down / height);
+        camera_be_at(&viewer->camera, &viewer->kept);
+        camera_shift(&viewer->camera, right / height, down / height);
         break;
     }
     look(viewer);
@@ -1147,7 +1181,7 @@ void viewer_look(Viewer *viewer, float right, float down)
 {
     if (!viewer->takes_mouse || viewer->in_shot)
         return;
-    camera_orbit(&viewer->camera, right * kRoundPerCount, down * kRoundPerCount);
+    camera_look_round(&viewer->camera, right * kRoundPerCount, down * kRoundPerCount);
     turn_ahead(viewer);
     look(viewer);
 }
@@ -1158,11 +1192,28 @@ void viewer_scroll(Viewer *viewer, float notches)
         clip_list_scroll(&viewer->list, notches);
         repaint(viewer);
     } else if (!viewer->in_shot) {
-        viewer->camera.distance = viewer->distance;  // from where it is, not from where it could not come to
+        camera_be_at(&viewer->camera, &viewer->kept);  // from where it is, not from where it could not come to
         camera_come_closer(&viewer->camera, notches);
         look(viewer);
         repaint(viewer);
     }
+}
+
+void viewer_scroll_held(Viewer *viewer, Button button, float notches)
+{
+    if (viewer->in_shot)
+        return;
+    if (button == BUTTON_LEFT) {
+        camera_lean(&viewer->camera, notches);
+        look(viewer);
+    }
+    // Notch by notch, however many come at once: so it comes to a halt before them, and does not leap over them.
+    for (float left = fabsf(notches); button == BUTTON_RIGHT && left > 0; left--) {
+        camera_be_at(&viewer->camera, &viewer->kept);
+        camera_go_ahead(&viewer->camera, copysignf(fminf(left, 1), notches));
+        look(viewer);
+    }
+    repaint(viewer);
 }
 
 static Overlay overlay_of(const Picture *picture, unsigned version, Area area)

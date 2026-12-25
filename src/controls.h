@@ -20,6 +20,7 @@ typedef enum Deed {
     DO_SEE_UPPER,
     DO_SEE_FACE,
     DO_SEE_BACK,
+    DO_RESET,    // brings the camera back to where it was at the start
     DO_PICTURE,  // saves what is seen
     DO_LIST,  // opens the list of clips, or shuts it
     DO_HIDE,  // the buttons, or shows them again
