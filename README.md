@@ -235,6 +235,9 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `get_compiler.ps1` | fetches the compiler |
 | `compile_shader.c` | compiles the shaders while the viewer is built |
 | `run_tests.py` | runs the tests, several at once |
+| `gently.py` | runs a command at low priority on six processors, for while you play |
+| `try_faults.py` | puts faults into copies of the project, and says which of them no test notices |
+| `compare_dance.py` | holds the dance of three of one checkout against that of another, bone by bone |
 | `check_commit.py` | keeps game data out of commits, and has changed limits of tests told |
 | `extract_character.cmd`, `extract_character/` | take a character out of the game, into a data file; print a controller |
 | `compare_with_blender.py` | holds how a character moves against Blender |
