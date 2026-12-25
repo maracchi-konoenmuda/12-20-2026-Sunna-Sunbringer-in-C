@@ -241,6 +241,7 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `compare_dance.py` | holds the dance of three of one checkout against that of another, bone by bone |
 | `motion_faults.py` | looks for faults in how somebody moves in a clip, such as crossed legs, a snapping knee or eyes that never turn, and says at which second |
 | `motion_profiles.py` | learns from the game's clips how each form moves in each situation, and holds a movement of our own against that: too fast, too still, a shoulder alone, off balance; the learnt file stays in `assets` |
+| `over_the_skirt.py` | finds in finished files of the dance of three where a forearm or hand is in a skirt, and how far that arm is to go outwards; `trio_dance.py` takes it in, and the files are made once more |
 | `check_commit.py` | keeps game data out of commits, and has changed limits of tests told |
 | `extract_character.cmd`, `extract_character/` | take a character out of the game, into a data file; print a controller |
 | `compare_with_blender.py` | holds how a character moves against Blender |

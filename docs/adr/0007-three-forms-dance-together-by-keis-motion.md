@@ -19,6 +19,10 @@ is here is only how it is carried over, with a few seconds and places by which t
   itself. While she steps her shoulders come after her chest, and her arms swing as they hang. Of the steps two others were tried and turned down: a walk with one foot before the other, as in the
   game, which from the front and from behind looked crossed; and ten small steps, all alike, which looked as if she were drawn along.
 - **Faces**: each is one that the game made for that very form; which of them comes when is ours, and so is when Lindverne blinks and winks. The words they sing are Kei's. In the game's part the face is the game's.
+- **Arms go outwards for a skirt**, at the shoulder and by 24 degrees at most (`tools/over_the_skirt.py`). Kei's figure wears no such skirt, and forearms and hands went up to 16 cm into those of Lindverne and
+  Campus Lead. Up to 3 cm are left, as in the game's own clips. Hands that are together go the same way. So in some 15% of the frames an arm is not where Kei's is.
+- **A knee does not snap**: where a leg is stretched and drawn in again within one frame, the foot is up to 1.1 cm nearer to the hip for a few frames, so that the knee goes back by 12 degrees a frame at most, as in the
+  game's dance. In Kei's motion it was up to 36.
 - **Hair and clothes swing once through it** and not three times, as it does not go round: they hang still before it begins.
 
 ## What is not right yet

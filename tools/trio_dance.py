@@ -43,6 +43,7 @@ LARGER = {"C": 1.0, "L": 1.146, "R": 1.246}  # than Sunna, by their legs: their 
 APART = 1.15          # metres from hips to hips
 OWN_FROM, OWN_UNTIL = 38.13, 48.0  # seconds: from when until when the game's own clip is played
 GOES_OVER = 0.5       # seconds that it takes to get into it, and out of it
+OVER_THE_SKIRT = "over the skirt.npz"  # where the movement is written, if it is there
 SNAPS = 12             # degrees that a knee may go the other way from one frame to the next: as much as in the game's dance
 EYES_GO = 0.66        # of how far Kei turns the eyes: by that they go as far as the game's do in the dance that both have
 CALM = 0.035          # seconds over which a hand is calmed on its way
@@ -401,6 +402,28 @@ def bent_leg(her, thigh, begins, ends, calf, foot):
     return thigh, mmd.unit(mmd.both(thigh, way))
 
 
+def arms_out(called, her, film, path):
+    """Has the arms go outwards where they would be in her skirt, by what tools/over_the_skirt.py found in files made before. Without that they stay as they are."""
+    if not path.exists():
+        return
+    with np.load(path) as found:
+        lines = {x: found[f"{called} {x}"] for x in "LR" if f"{called} {x}" in found}
+    count = len(film)
+    if any(len(line) != count for line in lines.values()):
+        sys.exit(f"{path} is of another dance: it has {[len(line) for line in lines.values()]} frames, and this one {count}.")
+    for x, line in lines.items():
+        arm = above = her.at[f"{x} UpperArm"]
+        chain = []
+        while above >= 0:
+            chain.append(above)
+            above = her.bones[above][1]
+        round_it = np.tile([0, 0, 0, 1.0], (count, 1))
+        for i in reversed(chain[1:]):
+            round_it = mmd.unit(mmd.both(round_it, film.turns.get(i, np.tile(mmd.unit(her.bones[i][2][3:7]), (count, 1)))))
+        film.turns[arm] = mmd.unit(mmd.both(mmd.back(round_it), mmd.both(stretches.turn_of(line), mmd.both(round_it, film.turns[arm]))))
+        print(f"   {called} {x}: her arm goes outwards for her skirt in {np.mean(np.linalg.norm(line, axis=1) > 0.02):.1%} of the frames, by up to {np.degrees(np.linalg.norm(line, axis=1)).max():.0f} degrees")
+
+
 def alongside(her, films):
     """What rounds her joints, as a matter of how those are bent: found from her own clips. For each such bone, of its place and its turn."""
     groups = {side: [f"{side} {b}" for b in ("Clavicle", "UpperArm", "Forearm", "Hand", "Thigh", "Calf", "Foot")] for side in "LR"}
@@ -528,6 +551,7 @@ def main():
         moved = [i for i in range(len(her.bones)) if i in kei or i in beside or i == 1]
         legs = [[her.at[f"{x} {bone}"] for bone in ("Thigh", "Calf", "Foot", "Toe0")] for x in "LR"]
         film = all_of_it(called, her, stretches.Film({i: spots[i] for i in moved}, {i: final[i] for i in moved}, face), stand_of(called, her, stand, character.parent), follow, legs)
+        arms_out(called, her, film, out / OVER_THE_SKIRT)
         paths[called] = film.places[1][:, [0, 2]] * LARGER[called] + STAGE[called]
         with open(out / f"{called}.motion", "wb") as file:
             file.write(b"MOTION01" + struct.pack("<IfII", len(film), RATE, len(moved), len(face)))
