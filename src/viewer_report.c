@@ -89,6 +89,17 @@ static void report_playing(const Playing *playing, const Moment *now, FILE *out)
     fprintf(out, "expression: %s\n", playing->expression.clip ? playing->expression.clip->head->name.text : "that of the clip");
 }
 
+static void report_song(const Viewer *viewer, FILE *out)
+{
+    const Song *song = &viewer->them.song;
+    int64_t at = somebody_song_at(&viewer->them);
+    if (at >= 0)
+        fprintf(out, "song: %.3f of %.3f s, %s\n", (double)at / 1e6, (double)song->length / 1e6, song->parts[somebody_song_part(&viewer->them, at)].name.text);
+    double heard = viewer_performs_for(viewer);
+    if (heard >= 0)
+        fprintf(out, "song is to be heard from: %.3f s\n", heard);
+}
+
 static void report_area(Area area, FILE *out) { fprintf(out, "%d %d %d %d", area.left, area.top, area.right, area.bottom); }
 
 static void report_words(const char *text, FILE *out)  // on one line
@@ -263,6 +274,7 @@ void viewer_report(const Viewer *viewer, FILE *out)
         Moment now = viewer_moment(viewer);
         report_time(&viewer->them.replay, viewer->them.seen, out);
         report_playing(viewer->them.seen, &now, out);
+        report_song(viewer, out);
         effects_report(&viewer->them.shown->form->effects, out);
         report_after_images(&viewer->them, out);
         report_controls(viewer, out);

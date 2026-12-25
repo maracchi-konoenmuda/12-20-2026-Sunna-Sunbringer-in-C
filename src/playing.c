@@ -445,10 +445,10 @@ static float facing_now(Playing *playing)
     return playing->spot.turned + playing->now.turn;
 }
 
-// How they stand: in combat as in a fight, if they have a clip for that.
+// How they stand: in combat as in a fight, if they have a clip for that; but not while they perform to a song.
 static const Clip *stand_of(const Playing *playing)
 {
-    const Clip *stand = playing->in_combat ? driving_stands_in_fight(&playing->driving) : nullptr;
+    const Clip *stand = playing->in_combat && !playing->to_song ? driving_stands_in_fight(&playing->driving) : nullptr;
     return stand ? stand : clip_find(playing->character, CLIP_STAND, 0);
 }
 
@@ -526,8 +526,10 @@ static void set_off(Playing *playing, float facing)  // in this outfit, from how
 static void begin_driving(Playing *playing, Asked asked, Press press)
 {
     float facing = facing_now(playing);
-    for (Playing *one = playing; one; one = outfit_after(one, playing))
+    for (Playing *one = playing; one; one = outfit_after(one, playing)) {
+        one->to_song = false;
         set_off(one, facing);
+    }
     driving_ask(playing->drives, asked);
     driving_say_special(playing->drives, energy_asks(playing->character, &playing->energy));
     driving_press(playing->drives, press);
@@ -605,8 +607,10 @@ void playing_stand(Playing *playing)
 
 void playing_begin_fight(Playing *playing)
 {
-    for (Playing *one = playing; one; one = outfit_after(one, playing))
+    for (Playing *one = playing; one; one = outfit_after(one, playing)) {
         one->in_combat = true;
+        one->to_song = false;
+    }
     energy_begin(playing->character, &playing->energy);
     const Clip *stand = stand_of(playing);
     if (!stand || !stand->head->fights || playing_fights(playing))
@@ -697,7 +701,7 @@ static void come(Playing *worn, Playing *playing, const Clip *by, Spot spot, int
         one->swung->step = worn->swung->step;
         one->picked = one->arrived = one->time;
         one->began = one->time - into;
-        one->held = one->leaves = one->cut_short = one->goes_along = false;
+        one->held = one->leaves = one->cut_short = one->goes_along = one->to_song = false;
         one->down[0] = one->down[1] = true;
         one->entered.count = 0;  // whatever state she is driven in, she came into it just now
         one->spot = spot;
@@ -780,24 +784,34 @@ void playing_stay_beside(const Playing *worn, Playing *playing)
         one->along = off(spot, one->stands_off);
 }
 
-void playing_dance_in_the_middle(Playing *worn, const Clip *clip)
+void playing_dance_in_the_middle(Playing *worn, const Clip *clip, int64_t into)
 {
-    come(worn, worn, clip, (Spot){}, 0);
+    come(worn, worn, clip, (Spot){}, into);
     for (Playing *one = worn; one; one = outfit_after(one, worn))
-        one->held = true;
+        one->held = !clip->head->goes_round;
 }
 
 void playing_dance_beside(Playing *worn, Playing *playing, const Clip *clip, Vector stands_off)
 {
     Spot spot = off(worn->spot, stands_off);
-    come(worn, playing, clip, spot, 0);
+    come(worn, playing, clip, spot, worn->time - worn->began);
     for (Playing *one = playing; one; one = outfit_after(one, playing)) {
         one->held = one->leaves = one->in_combat = false;  // whoever fights does it without her
         one->goes_along = true;
         one->along = spot;
         one->stands_off = stands_off;
-        one->began = worn->began;
         go_along(one);
+    }
+}
+
+void playing_dance_on(Playing *playing, const Clip *clip, float seconds)
+{
+    for (Playing *one = playing; one; one = outfit_after(one, playing)) {
+        bool goes_along = one->goes_along;
+        begin_in(one, alike_clip(playing->character, one->character, clip), 0, playing->spot.turned, seconds);
+        one->goes_along = goes_along;
+        one->held = !goes_along;
+        one->leaves = false;
     }
 }
 

@@ -127,7 +127,7 @@ void viewer_look(Viewer *viewer, float right, float down);  // it has gone so ma
 // Where in their clip whoever is on the stage is now. Sound that is to go with a clip goes by this.
 Moment viewer_moment(const Viewer *viewer);
 
-// So many seconds of the dance of three are over, and it goes on as fast as it is: its song is to be heard from there. Below 0 while it is not to be.
+// The three perform and time goes on as fast as it is: the song is to be heard from so many seconds on. Below 0 while it is not to be.
 double viewer_performs_for(const Viewer *viewer);
 
 // What came of the picture that was asked for: where it is, or why there is none. The owner sees it on a card for a while.

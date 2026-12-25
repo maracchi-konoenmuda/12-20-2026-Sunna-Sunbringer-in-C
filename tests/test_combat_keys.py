@@ -8,7 +8,7 @@ from made_up import DANCE, POSITION, clip, track
 from made_up_effects import Effects
 from test_driving import ALL, walker
 from test_fighting import HEAVY_BLOW, IDLE, ONE, READY, SMASH, Fighting, fighter
-from test_forms import AllThree, Forms, small
+from test_forms import Dancers, Forms, small
 
 
 class Town(Fighting):
@@ -165,10 +165,10 @@ class ByForm(Forms):
         self.assertEqual((after("Space"), after("C"), after("Tab\npress F5")), (first,) * 3)
 
     def test_all_three_dance_in_combat_too_and_whoever_attacks_does_it_alone(self):
-        """The mouse stays caught meanwhile. Out of combat amid the dance, it goes on, and after it all three stand as every day."""
+        """The mouse stays caught meanwhile, and before and after the dance all three stand as every day. Out of combat amid the dance, it goes on; into combat, it is over."""
         dance = [clip("Her_Together_ReDreamingAngel", DANCE, [track(POSITION, 0, (0, 0, 0))], 11, goes_round=0)]
         forms = {name: fighter(called=name, clips=dance) for name in ("The Middle", "Left", "Right")}
-        where = dict(character=fighter(called="Somebody"), forms=forms, outfits={}, effects=Effects().file(), together=AllThree.TOGETHER)
+        where = dict(character=fighter(called="Somebody"), forms=forms, outfits={}, effects=Effects().file(), together=Dancers.TOGETHER)
 
         def after(script):
             report = self.after(f"press Tab\nwait 1\npress F6\nwait 0.5\n{script}", **where)
@@ -176,9 +176,19 @@ class ByForm(Forms):
 
         self.assertEqual(after(""), ("combat", "asked for", *["Her_Together_ReDreamingAngel"] * 3))
         self.assertEqual(after("press LeftMouse\nwait 0.1\n"), ("combat", "asked for", "strike one", None, None))
-        self.assertEqual(after("wait 2\n"), ("combat", "asked for", "ready", None, None))
+        self.assertEqual(after("wait 2\n"), ("combat", "asked for", *["stand"] * 3))
+        self.assertEqual(after("wait 2\npress Shift\nwait 0.1\n"), ("combat", "asked for", "evade back", None, None))
+        self.assertEqual(after("wait 2\nhold W\nwait 0.5\n"), ("combat", "asked for", "jog", None, None))
+        self.assertEqual(after("press Tab\npress Tab\nwait 1\n"), ("combat", "asked for", "ready", None, None))
         self.assertEqual(after("press Tab\n"), ("town", "not asked for", *["Her_Together_ReDreamingAngel"] * 3))
         self.assertEqual(after("press Tab\nwait 2\n"), ("town", "not asked for", *["stand"] * 3))
+
+        where["together"] += "song 2 9\npart 0.1 Intro\npart 1 Build\npart 4 Chorus\n"
+        for script, clip_, song in (("", "stand", "0.500 of 9.000 s, Intro"), ("wait 2\n", "Her_Together_ReDreamingAngel", "2.500 of 9.000 s, Build"), ("wait 4\n", "stand", "4.500 of 9.000 s, Chorus"),
+                                    ("press F7\npress F7\n", "stand", "4.000 of 9.000 s, Chorus")):
+            with self.subTest(script=script):
+                self.assertEqual(after(script), ("combat", "asked for", *[clip_] * 3))
+                self.assertEqual(self.report("now.txt")["song"], song)
 
 
 class TheCamera(Fighting):

@@ -20,9 +20,11 @@ is in that of the fight alone.
 
 ## In the viewer
 
-**F6** has three forms dance together: whoever is there turns into the one in the middle, and the other two stand beside her until something else is asked for. `NAME.together` says who they are and where they stand, a line
-each: metres to the right, metres forwards, her name, the one in the middle first. The dance is in the file of each as a clip whose name ends in `_Together_ReDreamingAngel`
-([why, and whose it is](adr/0007-three-forms-dance-together-by-keis-motion.md)).
+**F6** has three forms dance together: whoever is there turns into the one in the middle, and the other two are beside her until something else is asked for. `NAME.together` says who they are and where they stand, a line
+each: metres to the right, metres forwards, her name, the one in the middle first.
+After them comes the song, in seconds from its beginning: `song 48.111 190.878731` is where their dance begins in it and how long it is, and `part 43.186423 Build 1` each part from which **F7** can begin it, in their order.
+Before the dance and after it they stand, and go over into it within the last third of a second before it begins. Without a line for the song it is as long as the dance. The dance is in the file of each as a clip whose name ends in `_Together_ReDreamingAngel`
+([why, and whose it is](adr/0007-three-forms-dance-together-by-keis-motion.md); [the whole song](adr/0008-they-dance-the-whole-song-after-a-video.md)).
 
 All forms are loaded as the viewer starts, with their outfits (`Form` and `Outfit` in `src/somebody.h`). The outfits of the form that is there go along together, as ever. **The others stand still and cost no
 time** with a picture: it took 1.08 ms with one form there and with all three. They cost memory, 260 to 280 MB for each in both outfits, and a quarter of a second each as the viewer starts: with all three it

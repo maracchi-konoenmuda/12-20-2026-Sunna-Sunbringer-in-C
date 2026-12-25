@@ -21,6 +21,7 @@ static struct {
     WAVEHDR header;
     double from;  // where in it that began, in seconds: ahead of what was asked for by as much as the card is late,
     DWORD since;  // and when
+    int64_t began;  // and by which beginning of the performance;
     DWORD refused;  // when there last was nothing to hear it by; 0 for never
     double late;
 } song = {.late = 0.1};
@@ -81,7 +82,7 @@ static double is_at(void)
     return song.from + (double)time.u.sample / song.format.nSamplesPerSec;
 }
 
-void song_follow(double seconds)
+void song_follow(double seconds, int64_t began)
 {
     if (seconds < 0) {
         be_still();
@@ -92,7 +93,7 @@ void song_follow(double seconds)
     song.tried = true;
     if (!song.file)
         return;
-    if (song.out) {
+    if (song.out && song.began == began) {
         double behind = seconds - is_at(), off = fabs(behind);
         if (off < kOff || (off < kFarOff && GetTickCount() - song.since < kSettles))
             return;
@@ -113,6 +114,7 @@ void song_follow(double seconds)
     }
     song.header = (WAVEHDR){.lpData = song.sound + from, .dwBufferLength = song.size - (DWORD)from};
     song.since = GetTickCount();
+    song.began = began;
 #ifdef MUTED
     waveOutSetVolume(song.out, 0);
 #endif

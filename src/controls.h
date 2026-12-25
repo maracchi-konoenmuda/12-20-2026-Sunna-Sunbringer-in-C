@@ -18,6 +18,7 @@ typedef enum Deed {
     DO_FORM_BEFORE,
     DO_PAUSE,
     DO_PERFORM,  // all three forms dance together
+    DO_PART,  // the same from the next part of the song, or with Shift from the beginning of this one or the one before
     DO_SEE_WHOLE,  // from here on the views, in the order of View
     DO_SEE_UPPER,
     DO_SEE_FACE,

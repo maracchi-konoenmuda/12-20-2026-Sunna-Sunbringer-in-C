@@ -43,6 +43,28 @@ static void form_label(const Viewer *viewer, char label[NAME_SIZE])
     snprintf(label, NAME_SIZE, "Form: %.*s", NAME_SIZE - 7, viewer->them.shown->form->name.text);
 }
 
+static void choice_of_part(const Viewer *viewer, char name[CHOICE_SIZE]);
+
+// The part of the song that is heard in what is seen; if none is, the one that was begun last.
+static int part_now(const Viewer *viewer)
+{
+    const Song *song = &viewer->them.song;
+    int64_t at = somebody_song_at(&viewer->them);
+    if (at >= 0)
+        return somebody_song_part(&viewer->them, at);
+    char name[CHOICE_SIZE];
+    choice_of_part(viewer, name);
+    for (int i = 0; i < song->part_count; i++)
+        if (!strcmp(song->parts[i].name.text, choices_get(&viewer->choices, name)))
+            return i;
+    return 0;
+}
+
+static void part_label(const Viewer *viewer, char label[NAME_SIZE])
+{
+    snprintf(label, NAME_SIZE, "Part: %.*s", NAME_SIZE - 7, viewer->them.song.parts[part_now(viewer)].name.text);
+}
+
 static bool answers_key(const Character *character, const ActKey *key)
 {
     return driving_answers(character, key->press == PRESS_WHICHEVER_SPECIAL ? PRESS_SPECIAL : key->press);
@@ -133,6 +155,11 @@ static void add_controls(Viewer *viewer)
     }
     if (somebody_in_the_middle(&viewer->them))
         controls_add(controls, nullptr, "All three dance", KEY_F6, DO_PERFORM, nullptr);
+    if (somebody_in_the_middle(&viewer->them) && viewer->them.song.part_count) {
+        char label[NAME_SIZE];
+        part_label(viewer, label);
+        controls_add(controls, nullptr, label, KEY_F7, DO_PART, nullptr);
+    }
     controls_add(controls, nullptr, viewer_has_stage(viewer, STAGE_ULTIMATE) ? "Ultimate stage" : "One stage only", 'B', DO_STAGE, nullptr);
     controls_add(controls, nullptr, "All clips", 'L', DO_LIST, nullptr);
 }
@@ -174,6 +201,7 @@ static bool is_on(const Viewer *viewer, const Control *control)
     case DO_FORM:
         return viewer->them.shown->form != viewer->them.forms;
     case DO_PERFORM:
+    case DO_PART:
         return somebody_dances_together(&viewer->them);
     case DO_STAGE:
         return viewer->stage != STAGE_DREAM_WORLD || (viewer->card.of_stage && card_is_seen(viewer));
@@ -306,7 +334,7 @@ static void name_control(Viewer *viewer, Deed deed, const char *label)
     }
 }
 
-// Their buttons say which outfit and which form is seen.
+// Their buttons say which outfit, which form and which part of the song is seen.
 static void name_what_is_seen(Viewer *viewer)
 {
     char label[NAME_SIZE];
@@ -314,6 +342,8 @@ static void name_what_is_seen(Viewer *viewer)
     name_control(viewer, DO_OUTFIT, label);
     form_label(viewer, label);
     name_control(viewer, DO_FORM, label);
+    part_label(viewer, label);
+    name_control(viewer, DO_PART, label);
 }
 
 // Sees to it that the buttons, the list and the card show what is so.
@@ -351,6 +381,8 @@ static void name_choice(const Viewer *viewer, const char *what, char name[CHOICE
 {
     snprintf(name, CHOICE_SIZE, "%s of %s", what, somebody_name(&viewer->them));
 }
+
+static void choice_of_part(const Viewer *viewer, char name[CHOICE_SIZE]) { name_choice(viewer, "part", name); }
 
 static void choose(Viewer *viewer, const char *what, const char *value)
 {
@@ -797,8 +829,8 @@ static void go_to_next_form(Viewer *viewer, bool back)
 
 static void pick_view(Viewer *viewer, View view);
 
-// All three forms dance together, and the camera takes in all of them.
-static void perform(Viewer *viewer)
+// All three forms dance together, from so many microseconds into the song on.
+static void perform(Viewer *viewer, int64_t from)
 {
     Outfit *middle = somebody_in_the_middle(&viewer->them);
     if (!middle)
@@ -809,10 +841,37 @@ static void perform(Viewer *viewer)
     wear(viewer, middle, somebody_wear);
     if (viewer->them.worn != middle)
         return;
-    somebody_perform(&viewer->them);
+    somebody_perform(&viewer->them, from);
     somebody_show(&viewer->them);
     viewer->framed = viewer->them.worn->form;
-    pick_view(viewer, VIEW_WHOLE);
+}
+
+static void perform_all(Viewer *viewer)
+{
+    perform(viewer, 0);
+    if (somebody_dances_together(&viewer->them))
+        pick_view(viewer, VIEW_WHOLE);  // which takes in all three
+}
+
+// From the next part of the song on; with Shift, by the town keys, from the beginning of this one, or if that has only just begun of the one before. If they do not perform it is the part that was begun last. The camera
+// stays where it is if they performed already.
+static void perform_part(Viewer *viewer)
+{
+    static const int64_t kJustBegun = 2 * 1000000;
+    const Song *song = &viewer->them.song;
+    bool back = viewer->shift && !viewer->in_combat && !drive_keys_ask(&viewer->drive_keys).goes;
+    go_live(viewer);
+    somebody_show(&viewer->them);
+    int64_t at = somebody_song_at(&viewer->them);
+    int part = part_now(viewer), count = song->part_count;
+    if (at >= 0 && !back)
+        part = (part + 1) % count;
+    else if (at >= 0 && at - song->parts[part].from < kJustBegun)
+        part = (part + count - 1) % count;
+    perform(viewer, song->parts[part].from);
+    choose(viewer, "part", song->parts[part].name.text);
+    if (at < 0 && somebody_dances_together(&viewer->them))
+        pick_view(viewer, VIEW_WHOLE);
 }
 
 // While one form leaves and the other comes, it is only chosen: follow_with_camera goes there once the other is gone.
@@ -870,7 +929,7 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         take_hold(viewer, by);
         go_live(viewer);
         viewer->drive_keys.counts = false;
-        playing_stand(&viewer->them.worn->playing);
+        somebody_stand(&viewer->them);
         break;
     case DO_PLAY:
         pick(viewer, control->clip, by);
@@ -892,7 +951,10 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         press_bar(viewer, BAR_PAUSE);
         break;
     case DO_PERFORM:
-        perform(viewer);
+        perform_all(viewer);
+        break;
+    case DO_PART:
+        perform_part(viewer);
         break;
     case DO_STAGE:
         go_to_next_stage(viewer);
@@ -1240,8 +1302,8 @@ Moment viewer_moment(const Viewer *viewer) { return playing_moment(viewer->them.
 double viewer_performs_for(const Viewer *viewer)
 {
     const Somebody *them = &viewer->them;
-    bool goes_on = somebody_is_there(them) && !them->replay.looking && !them->replay.speed && somebody_dances_together(them) && them->seen->time >= them->seen->arrived;
-    return goes_on ? viewer_moment(viewer).seconds : -1;
+    int64_t at = somebody_is_there(them) && !them->replay.looking && !them->replay.speed ? somebody_song_at(them) : -1;
+    return at >= 0 ? (double)at / 1e6 : -1;
 }
 
 void viewer_resize(Viewer *viewer, int width, int height, float scale)

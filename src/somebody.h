@@ -54,6 +54,19 @@ typedef struct Dancer {
     Vector at;
 } Dancer;
 
+enum { MOST_SONG_PARTS = 32 };
+
+// The song they dance to, in microseconds from its beginning on. Its sound is another file (song.h).
+typedef struct Song {
+    int64_t danced_from;  // there their dance begins; before and after it they stand
+    int64_t length;       // if the file says nothing of it, as long as the dance
+    struct SongPart {
+        Name name;
+        int64_t from;
+    } parts[MOST_SONG_PARTS];
+    int part_count;       // of all; from any of them it can be begun
+} Song;
+
 typedef struct Somebody {
     GameData game_data;   // where they come from, or why they do not
     char form_files[MOST_FORMS - 1][LONGEST_FILE];
@@ -61,6 +74,7 @@ typedef struct Somebody {
     int form_count;
     Dancer dancers[1 + MOST_BESIDE];  // the one in the middle first; from the file beside theirs, NAME.together
     int dancer_count;     // 0 if there is none
+    Song song;            // from the same file
     Form *in_turn[MOST_FORMS];  // the same: their own, then the others from the tallest to the smallest, as the game counts its figures' sizes
     Outfit outfits[MOST_WORN];  // of all forms, one after the other
     int outfit_count;
@@ -122,6 +136,7 @@ void somebody_change(Somebody *them, Outfit *outfit);
 // for her that of her clip.
 void somebody_pick(Somebody *them, const Clip *clip);
 void somebody_look(Somebody *them, bool on, Vector at);
+void somebody_stand(Somebody *them);  // the same with playing_stand; if they perform that is over, and the others stand too
 
 // What is seen of them besides what always is (SeenToo), as they do that. The cat in their own model comes and goes with the other: without its
 // file, and while the owner does not want to see it, there is neither.
@@ -130,8 +145,12 @@ uint32_t somebody_seen_too(const Somebody *them, const Playing *playing);
 const Playing *somebody_beside(const Somebody *them, const Outfit *outfit);  // what is seen of a form in that outfit as she is there besides; null if she is not
 // The dance of all three forms together (docs/forms.md): they turn into the one in the middle, in the outfit that is called as theirs, and the other two stand beside her. Null if any of them has not her part of it.
 Outfit *somebody_in_the_middle(Somebody *them);
-void somebody_perform(Somebody *them);  // whoever is in the middle is worn by then
-bool somebody_dances_together(const Somebody *them);  // whether that is so in what is seen
+// They begin it so many microseconds into the song, wherever that is in their dance. Before it and after it they stand; once the song is over they stay so until something else is asked of them.
+// Whoever is in the middle is worn by then.
+void somebody_perform(Somebody *them, int64_t from);
+bool somebody_dances_together(const Somebody *them);  // whether they perform in what is seen, also while they stand before or after the dance
+int64_t somebody_song_at(const Somebody *them);  // how far into the song that is; -1 if they do not perform
+int somebody_song_part(const Somebody *them, int64_t at);  // which part of it that belongs to; the first one also before it begins
 bool somebody_changes(const Somebody *them);  // whether in what is seen one form leaves while another comes
 
 // What there is of the cat in what is seen: its pose if it is there, and is not hidden or for a moment not to be seen; null if nothing is.
