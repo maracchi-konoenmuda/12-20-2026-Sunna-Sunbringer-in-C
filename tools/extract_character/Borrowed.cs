@@ -78,8 +78,8 @@ static partial class ExtractCharacter
                 all.Insert(1, new Clip
                 {
                     Name = $"{figure.Name}_{Together}", Rest = Together, Plain = "ReDreaming Angel, together (Kei's motion)", Group = dance.Group, Order = dance.Order,
-                    Frames = together.Frames, Rate = together.Rate, Length = together.Length,
-                    Made = (_, on, own) => Carried(together, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangsThen, bundles, FreeHands(together)),
+                    Frames = together.Frames - stillBefore - stillAfter, Rate = together.Rate, Length = (together.Frames - stillBefore - stillAfter - 1) / together.Rate,
+                    Made = (_, on, own) => OfTheDance(Carried(together, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangsThen, bundles, FreeHands(together)), together.Frames),
                 });
             }
         }

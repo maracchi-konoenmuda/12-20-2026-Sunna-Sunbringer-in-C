@@ -18,6 +18,7 @@ import sys
 
 import numpy as np
 
+import footwork
 import measure_driving as measured
 import mmd_motion as mmd
 
@@ -28,9 +29,9 @@ STANDS = {"C": (0, 0), "L": (-0.75, -0.74), "R": (0.75, -0.74)}
 # Where they stand on the viewer's stage (kTogether in src/somebody.c), where they would stand for the change of places, and when that is: it begins, takes so long to get there, ends, and so long back.
 STAGE = {"C": (0, 0), "L": (-1.25, -0.95), "R": (1.25, -0.95)}
 AS_THEY_TRADE = {"C": (0, 0), "L": (-0.8, -0.8), "R": (0.9, -0.9)}
-TRADES = 26.4, 1.6, 34.0, 1.5
+TRADES = 25.0, 3.4, 33.0, 3.6
 LARGER = {"C": 1.0, "L": 1.146, "R": 1.246}  # than Sunna, by their legs: their steps are as much larger
-APART = 1.0           # metres from hips to hips
+APART = 1.15          # metres from hips to hips
 OWN_FROM, OWN_UNTIL = 38.13, 48.0  # seconds: from when until when the game's own clip is played
 GOES_OVER = 0.5       # seconds that it takes to get into it, and out of it
 CALM = 0.035          # seconds over which a hand is calmed on its way
@@ -172,6 +173,66 @@ def body_of(motion, her, seconds, lift):
     return turns, hips, np.max(short, axis=0)
 
 
+def on_their_feet(called, her, turns, hips, shift, stand, by_the_game):
+    """Has her stand on her feet (footwork.py), and bends her legs for it. Changes the turns of her legs, and gives where her hips are then."""
+    count = len(hips)
+    places = [np.tile(b[2][:3], (count, 1)) for b in her.bones]
+    places[1] = hips
+    at, rounds = her.world(places, [turns[i] for i in range(len(her.bones))])
+    still, still_rounds = her.world(stand[1], stand[2])
+    legs = [[her.at[f"{x} {bone}"] for bone in ("Thigh", "Calf", "Foot", "Toe0")] for x in "LR"]
+    spots = []  # as she stands, of each foot what of its sole is under the ball and under the heel, as the foot sees it
+    for thigh, calf, foot, toe in legs:
+        ankle, ahead = still[foot][0], (still[toe][0] - still[foot][0]) * [1, 0, 1]
+        under = [still[toe][0] * [1, 0, 1], (ankle - ahead * 0.35) * [1, 0, 1]]
+        spots.append([mmd.turned(mmd.back(still_rounds[foot][0])[None], (spot - ankle)[None])[0] for spot in under])
+    soles = np.stack([[at[leg[2]] + mmd.turned(rounds[leg[2]], np.tile(spot, (count, 1))) for spot in spots[k]] for k, leg in enumerate(legs)])
+    goes_over = (by_the_game > 0.001) & (by_the_game < 0.999)
+    moved, on = footwork.solve(soles, hips, shift, RATE, goes_over)
+    footwork.told(called, soles, moved, on, RATE)
+    hips = hips + moved[2]
+    ankles = [at[leg[2]] + moved[k] for k, leg in enumerate(legs)]
+    pelvis = rounds[her.at["Pelvis"]]
+    offs = [mmd.turned(pelvis, np.tile(mmd.turned(mmd.back(her.built_turn[her.at["Pelvis"]])[None], (her.built_place[leg[0]] - her.built_place[her.at["Pelvis"]])[None])[0], (count, 1))) for leg in legs]
+    long = [np.linalg.norm(her.bones[leg[1]][2][:3]) + np.linalg.norm(her.bones[leg[2]][2][:3]) for leg in legs]
+    before = hips
+    hips = within_reach(hips, offs, ankles, long)
+    deep = np.argsort(hips[:, 1] - before[:, 1])[0]
+    print(f"   her hips come down by up to {(before - hips)[deep, 1] * 100:.1f} cm for a leg to reach, at {deep / RATE:.2f} s; by over 3 cm in {np.mean((before - hips)[:, 1] > .03):.1%} of the frames: " + ", ".join(f"{a / RATE:.1f}-{b / RATE:.1f}" for a, b in footwork.runs((before - hips)[:, 1] > .03)))
+    for k, (thigh, calf, foot, toe) in enumerate(legs):
+        kept = rounds[foot]
+        upper, lower = bent_leg(her, rounds[thigh], hips + offs[k], ankles[k], calf, foot)
+        turns[thigh] = mmd.unit(mmd.both(mmd.back(pelvis), upper))
+        turns[calf] = mmd.unit(mmd.both(mmd.back(upper), lower))
+        turns[foot] = mmd.unit(mmd.both(mmd.back(lower), kept))
+    return hips
+
+
+def within_reach(hips, offs, ankles, long):
+    """Where she stands so wide that a leg does not reach, her hips come down for it, over a few frames."""
+    ease = np.hanning(15)[1:-1] / np.hanning(15).sum()
+    for _ in range(6):
+        short = np.zeros(len(hips))
+        for off, ankle, most in zip(offs, ankles, long):
+            way, most = ankle - hips - off, most * 0.998
+            short = np.maximum(short, -way[:, 1] - np.sqrt(np.maximum(most ** 2 - way[:, 0] ** 2 - way[:, 2] ** 2, 0)))
+        widest = np.max([np.roll(np.pad(short, 8), k)[8:-8] for k in range(-6, 7)], 0)
+        hips = hips - np.stack([np.zeros(len(hips)), np.convolve(np.pad(widest, 6, "edge"), ease, "valid"), np.zeros(len(hips))], 1)
+    return hips
+
+
+def bent_leg(her, thigh, begins, ends, calf, foot):
+    """How thigh and calf are turned so that the ankle comes there. The knee bends about its own axis, and the thigh is turned no further from how it was than that takes."""
+    upper, lower = her.bones[calf][2][:3], her.bones[foot][2][:3]
+    a, b = np.linalg.norm(upper), np.linalg.norm(lower)
+    far = np.minimum(np.linalg.norm(ends - begins, axis=1), (a + b) * 0.9995)
+    bend = np.pi - np.arccos(np.clip((a * a + b * b - far * far) / (2 * a * b), -1, 1))
+    way = np.stack([np.zeros_like(bend), np.zeros_like(bend), np.sin(bend / 2), np.cos(bend / 2)], 1)
+    ankle = upper + mmd.turned(way, np.tile(lower, (len(bend), 1)))
+    thigh = mmd.unit(mmd.both(shortest(mmd.turned(thigh, ankle), ends - begins), thigh))
+    return thigh, mmd.unit(mmd.both(thigh, way))
+
+
 def alongside(her, films):
     """What rounds her joints, as a matter of how those are bent: found from her own clips. For each such bone, of its place and its turn."""
     groups = {side: [f"{side} {b}" for b in ("Clavicle", "UpperArm", "Forearm", "Hand", "Thigh", "Calf", "Foot")] for side in "LR"}
@@ -276,8 +337,10 @@ def main():
         hips = hips - [STANDS[called][0], 0, STANDS[called][1]]
         made[called] = hips, short, kei, final, into, share, motion
     shifts = room({who: one[0][:, [0, 2]] * LARGER[who] for who, one in made.items()})
+    paths = {}
     for called, (hips, short, kei, final, into, share, motion) in made.items():
-        hips = hips + np.insert(shifts[called] / LARGER[called], 1, 0, axis=1)
+        shift = np.insert(shifts[called] / LARGER[called], 1, 0, axis=1)
+        hips = on_their_feet(called, her, final, hips, shift, stand, by_the_game)
         beside = follow(final)
         spots = {i: np.tile(b[2][:3], (len(seconds), 1)) for i, b in enumerate(her.bones)}
         spots[1] = hips
@@ -293,6 +356,7 @@ def main():
         for shape, much in shapes.items():
             if shape.startswith(("Fac_Eye", "Fac_Ebr")):
                 face[shape] = np.clip(face.get(shape, 0) + (much[whole] * (1 - part[:, 0]) + much[whole + 1] * part[:, 0]) * by_the_game, 0, 1)
+        paths[called] = hips[:, [0, 2]] * LARGER[called] + STAGE[called]
         moved = [i for i in range(len(her.bones)) if i in kei or i in beside or i == 1]
         with open(out / f"{called}.motion", "wb") as file:
             file.write(b"MOTION01" + struct.pack("<IfII", len(seconds), RATE, len(moved), len(face)))
@@ -304,6 +368,9 @@ def main():
         ankles = [at[her.at[f"{x} Foot"]][:, 1] for x in "LR"]
         print(f"{called}: {len(seconds)} frames, {len(moved)} bones, {len(face)} shapes; hips {hips[:, 1].min():.3f} to {hips[:, 1].max():.3f} m high, lowest ankle {np.min(ankles):.3f} m (built {her.built_place[her.at['L Foot']][1] + lift:.3f}), a leg too short by {short.max() * 100:.1f} cm at most, "
               f"over 1 cm in {np.mean(short > .01):.1%} of the frames; goes from {hips[:, [0, 2]].min(0).round(2)} to {hips[:, [0, 2]].max(0).round(2)}")
+
+    far = {a + b: np.linalg.norm(paths[a] - paths[b], axis=1) for a, b in ("CL", "CR", "LR")}
+    print("on their feet they are nearest to one another:", ", ".join(f"{pair} {one.min():.2f} m at {one.argmin() / RATE:.1f} s" for pair, one in far.items()))
 
 
 if __name__ == "__main__":
