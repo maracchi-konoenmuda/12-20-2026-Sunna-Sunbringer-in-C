@@ -2,6 +2,7 @@
 // and its picture. What its buttons do is the viewer's business.
 #pragma once
 
+#include "key.h"
 #include "paper.h"
 #include "replay.h"
 
@@ -20,6 +21,7 @@ typedef enum BarPart {
 
 // What of a replay is seen on it.
 typedef struct BarShown {
+    Key pause;  // the key for that, which it names
     bool looking, plays, backwards;
     int speed, ago;  // in hundredths of a second
     int knob;        // pixels along the track
@@ -45,5 +47,5 @@ void replay_bar_lay_out(ReplayBar *bar, int left, int right, int height, float s
 BarPart replay_bar_at(const ReplayBar *bar, int x, int y);
 float replay_bar_share(const ReplayBar *bar, int x);  // how far along the track that pixel is: 0 to 1
 bool replay_bar_is_on(const Replay *replay, BarPart part);  // whether what it does is so now
-void replay_bar_paint(ReplayBar *bar, const Replay *replay);  // anew, if it looks different from before
+void replay_bar_paint(ReplayBar *bar, const Replay *replay, Key pause);  // anew, if it looks different from before
 void replay_bar_report(const ReplayBar *bar, const Replay *replay, FILE *out);

@@ -76,7 +76,7 @@ class Seen(HiddenRun):
 
 class Beginnings(Seen):
     def test_an_effect_begins_at_its_time_of_the_clip_and_not_before(self):
-        for how in ("press F\n", FROM_THE_LIST):
+        for how in ("press Attack\n", FROM_THE_LIST):
             for wait, there in ((0.19, False), (0.21, True), (0.4, True)):
                 with self.subTest(how=how, wait=wait):
                     report, picture = self.after(f"{how}wait {wait}\n", with_sheet())
@@ -94,7 +94,7 @@ class Beginnings(Seen):
                 effects.begin(effects.effect("turned", at, nodes=nodes, moves=moves), "strike one", 0)
                 beside = Effects()
                 beside.begin(beside.effect("there", sheet(beside, (*place, 0), material=beside.material(nearer=0))), "strike one", 0)
-                boxes = [self.after("press F\nwait 0.1\n", one)[1].box_of(is_red) for one in (effects, beside)]
+                boxes = [self.after("press Attack\nwait 0.1\n", one)[1].box_of(is_red) for one in (effects, beside)]
                 middles = [((a + c) / 2, (b + d) / 2) for a, b, c, d in boxes]
                 self.assertLess(math.dist(*middles), 12, boxes)
 
@@ -107,13 +107,13 @@ class Beginnings(Seen):
         effects = with_sheet("strike two", 0.1, seconds=9)
         for when in (0.2, 0.3):
             effects.begin(0, "strike two", when)
-        report, _ = self.after("press X\nwait 0.4\npress F\nwait 0.2\n", effects, character=fighter(late=0.2))
+        report, _ = self.after("press Evade\nwait 0.4\npress Attack\nwait 0.2\n", effects, character=fighter(late=0.2))
         since = float(re.search(r"since (\S+) s", report["state"])[1])
         self.assertPlace([one["began"] for one in self.effects_of(report).values()], [since, since + 0.1])
 
     def test_a_key_pressed_at_any_time_begins_those_of_the_first_moment(self):
         """What they do goes on in steps of 8 ms, and hardly ever is a key pressed at one of them."""
-        for clip, press in (("evade back", "press X\n"), ("strike one", "press F\n")):
+        for clip, press in (("evade back", "press Evade\n"), ("strike one", "press Attack\n")):
             for wait in (1, 1.0001, 1.004, 1.0079, 1.012, 1.0159):
                 with self.subTest(clip=clip, wait=wait):
                     report, picture = self.after(f"wait {wait}\n{press}wait 0.1\n", with_sheet(clip, 0, place=(0.7, 1.2, 0)))
@@ -125,7 +125,7 @@ class Beginnings(Seen):
         """Each time an attack goes over into another, or into itself, its first moment is seen once."""
         effects = with_sheet("strike one", 0, seconds=9)
         effects.begin(0, "strike two", 0)
-        report, _ = self.after("wait 1.003\npress F\nwait 0.401\npress F\nwait 0.403\npress F\nwait 0.402\npress F\nwait 0.1\n", effects)
+        report, _ = self.after("wait 1.003\npress Attack\nwait 0.401\npress Attack\nwait 0.403\npress Attack\nwait 0.402\npress Attack\nwait 0.1\n", effects)
         film = [one["began"] for one in self.effects_of(report).values()]
         self.assertEqual(len(film), 4, film)
         self.assertEqual(sorted(set(film)), film)
@@ -135,13 +135,13 @@ class Beginnings(Seen):
         effects = with_sheet()
         effects.figure = "Another"
         effects.begin(0, "strike one", 0.1)
-        report, _ = self.after("press F\nwait 0.3\n", effects)
+        report, _ = self.after("press Attack\nwait 0.3\n", effects)
         self.assertEqual([one["began"] for one in self.effects_of(report).values()], [0.2])
 
 
 class Endings(Seen):
     def test_it_is_let_go_after_its_seconds_and_fades(self):
-        shown = {wait: self.after(f"press F\nwait {wait}\n", with_sheet(seconds=0.3, goes=0.2)) for wait in (0.49, 0.6, 0.71)}
+        shown = {wait: self.after(f"press Attack\nwait {wait}\n", with_sheet(seconds=0.3, goes=0.2)) for wait in (0.49, 0.6, 0.71)}
         self.assertEqual([[one["shows"] for one in self.effects_of(report).values()] for report, _ in shown.values()], [[1], [0.5], []])
         self.assertEqual([picture.box_of(is_red) is not None for _, picture in shown.values()], [True, False, False])
 
@@ -150,16 +150,16 @@ class Endings(Seen):
         def shows(stays, script):
             report, _ = self.after(script, with_sheet(seconds=5, goes=0.2, begins={"stays": stays}))
             return [one["shows"] for one in self.effects_of(report).values()]
-        evades = "press F\nwait 0.3\npress X\nwait 0.1\n"
+        evades = "press Attack\nwait 0.3\npress Evade\nwait 0.1\n"
         self.assertEqual(shows(["strike one", "strike, end"], evades), [0.48])
         self.assertEqual(shows((), evades), [1])
-        self.assertEqual(shows(["strike one", "strike, end"], "press F\nwait 1.3\n"), [1])
-        self.assertEqual(shows(["strike one"], "press F\nwait 1.3\n"), [])
+        self.assertEqual(shows(["strike one", "strike, end"], "press Attack\nwait 1.3\n"), [1])
+        self.assertEqual(shows(["strike one"], "press Attack\nwait 1.3\n"), [])
 
 
     def test_the_early_end_is_when_they_leave_the_clip_whenever_the_key_is_pressed(self):
         for wait in (0.3, 0.3001, 0.304, 0.3079):
-            report, _ = self.after(f"press F\nwait {wait}\npress X\nwait 0.1\n", with_sheet(seconds=5, goes=0.2, begins={"stays": ["strike one"]}))
+            report, _ = self.after(f"press Attack\nwait {wait}\npress Evade\nwait 0.1\n", with_sheet(seconds=5, goes=0.2, begins={"stays": ["strike one"]}))
             since = float(re.search(r"since (\S+) s", report["state"])[1])
             (one,) = self.effects_of(report).values()
             self.assertAlmostEqual(one["shows"], 1 - (wait + 0.1 - since) / 0.2, delta=0.006, msg=f"{wait}, {since}")
@@ -169,7 +169,7 @@ class Places(Seen):
     def test_it_goes_with_her_or_stays_where_she_was(self):
         """Her first attack takes her 0.6 m ahead."""
         def at(turn="", **of_effect):
-            report, _ = self.after(f"{turn}press F\nwait 0.05\nlet go D\nwait 0.65\n", with_sheet(begins={"from_there": (0, 0.5, 1)}, **of_effect))
+            report, _ = self.after(f"{turn}press Attack\nwait 0.05\nlet go D\nwait 0.65\n", with_sheet(begins={"from_there": (0, 0.5, 1)}, **of_effect))
             place = [float(x) for x in report["place"].split()]
             return self.effects_of(report)[0]["place"], place, float(report["facing"].split()[0])
         place, her, _ = at(with_place=1)
@@ -188,7 +188,7 @@ class Places(Seen):
         """From two metres ahead, at 3 m/s and 2 m/s slower each second, for half a second: 1.25 m."""
         effects = with_sheet(begins={"from_there": (0, 0, 2), "flies": 3, "slows": 2, "flight": 0.5})
         for ago, far in ((0, 0), (0.1, 0.29), (0.5, 1.25), (0.7, 1.25)):
-            report, _ = self.after(f"press F\nwait {0.2 + ago}\n", effects)
+            report, _ = self.after(f"press Attack\nwait {0.2 + ago}\n", effects)
             self.assertPlace(self.effects_of(report)[0]["place"], (0, 0, 2.15 + far), 0.005)
 
 
@@ -215,19 +215,19 @@ def lively(covered=False):
 
 class TheSameEachTime(Seen):
     def test_whatever_the_rate_of_pictures(self):
-        whole = self.bytes_after("press F\nwait 0.48\n", lively())
-        self.assertNotEqual(whole, self.bytes_after("press F\nwait 0.48\n", None))
+        whole = self.bytes_after("press Attack\nwait 0.48\n", lively())
+        self.assertNotEqual(whole, self.bytes_after("press Attack\nwait 0.48\n", None))
         for waits in ([0.04] * 12, [0.016] * 30, [0.006] * 80, [0.0333, 0.0167, 0.1, 0.0071, 0.0329, 0.09, 0.2]):
             with self.subTest(first=waits[0], pictures=len(waits)):
                 self.assertAlmostEqual(sum(waits), 0.48)
                 steps = "".join(f"wait {wait}\npicture on the way.png\n" for wait in waits[:-1])
-                self.assertEqual(self.bytes_after(f"press F\n{steps}wait {waits[-1]}\n", lively()), whole)
+                self.assertEqual(self.bytes_after(f"press Attack\n{steps}wait {waits[-1]}\n", lively()), whole)
 
     def test_looked_back_at_as_live(self):
         """Paused, a picture back, forwards again, backwards, and from the bar: always as it was."""
         waits = [f"wait 0.1\npicture live {i}.png\n" for i in range(6)]
         back = "press Comma\n"
-        self.do(f"resize 320 240\n{FROM_THE_LIST}" + "".join(waits) + "press Space\npicture paused 5.png\nwait 1\npicture paused 5 still.png\n"
+        self.do(f"resize 320 240\n{FROM_THE_LIST}" + "".join(waits) + "press Pause\npicture paused 5.png\nwait 1\npicture paused 5 still.png\n"
                 + back + "picture back 4.png\n" + back * 2 + "picture back 2.png\n" + back + "picture back 1.png\npress Period\npicture on 2.png\n"
                 + "press Period\npicture on 3.png\n" + "press Backspace\nwait 0.1\npicture backwards 2.png\nwait 0.1\npicture backwards 1.png\n",
                 character=fighter(), effects=lively(covered=True).file())
@@ -242,7 +242,7 @@ class TheSameEachTime(Seen):
         effects = lively(covered=True)
         quick = self.bytes_after(f"{FROM_THE_LIST}wait 0.4\n", effects)
         self.assertEqual(self.bytes_after(f"{FROM_THE_LIST}wait 0.3\npress Minus\npress Minus\nwait 0.4\npress Equals\npress Equals\n", effects), quick)
-        self.assertEqual(self.bytes_after(f"{FROM_THE_LIST}wait 0.3\npress Space\npress Comma\nwait 1\npress End\nwait 0.1\n", effects), quick)
+        self.assertEqual(self.bytes_after(f"{FROM_THE_LIST}wait 0.3\npress Pause\npress Comma\nwait 1\npress End\nwait 0.1\n", effects), quick)
 
     def test_by_the_same_script_but_no_two_blows_are_alike(self):
         effects = with_sheet(place=(0.7, 1.2, 0), source={"size": (0.1, 0.9)})
@@ -250,9 +250,9 @@ class TheSameEachTime(Seen):
             _, picture = self.after(script, effects)
             left, _, right, _ = picture.box_of(is_red)
             return right - left
-        again = "press F\nwait 6\npress 0\nwait 3\npress F\nwait 0.3\n"
+        again = "press Attack\nwait 6\npress Town\npress 0\nwait 3\npress Attack\nwait 0.3\n"
         self.assertEqual(width(again), width(again))
-        self.assertNotIn(width("press F\nwait 0.3\n") - width(again), (-1, 0, 1))
+        self.assertNotIn(width("press Attack\nwait 0.3\n") - width(again), (-1, 0, 1))
 
 
 class Drawn(Seen):
@@ -355,7 +355,7 @@ class Drawn(Seen):
 
     def test_nothing_is_seen_that_is_behind_who_looks_on(self):
         """Also if its program has it 0.5 m nearer, and so on their other side."""
-        report, _ = self.after("press F\nwait 0.1\n", None)
+        report, _ = self.after("press Attack\nwait 0.1\n", None)
         eye, at = ([float(x) for x in report[name].split()] for name in ("camera", "camera looks at"))
         ahead = [(b - a) / math.dist(eye, at) for a, b in zip(eye, at)]
         for away, seen in ((1.2, True), (-0.3, False), (-0.6, False)):
@@ -435,31 +435,31 @@ class WornLight(Seen):
         return report.get("worn by Somebody"), box
 
     def test_it_is_seen_in_the_frames_that_the_clip_says_and_as_much_as_it_says(self):
-        self.assertEqual(self.red("press F\nwait 0.2\n"), (None, None))
+        self.assertEqual(self.red("press Attack\nwait 0.2\n"), (None, None))
         for seconds, shows in ((0.65, "0.500"), (0.95, "1.000")):
-            told, box = self.red(f"press F\nwait {seconds}\n")
+            told, box = self.red(f"press Attack\nwait {seconds}\n")
             self.assertEqual(told, f"flag, shows {shows}")
             self.assertIsNotNone(box, seconds)
 
     def test_it_goes_with_the_bone_it_hangs_on(self):
         """In the attack she is taken ahead, and the picture with her; so against the box that hangs there without being light."""
-        _, light = self.red("press F\nwait 0.95\n")
+        _, light = self.red("press Attack\nwait 0.95\n")
         boxed = fighter(parts=[made_up.part("flag", *made_up.box(self.LOW, self.HIGH), joints=[made_up.joint(1)], sections=[(0, 36, 1)])], materials=[made_up.material(0), made_up.material(-1, colour=(1, 0, 0, 1))])
-        _, picture = self.after("press F\nwait 0.95\n", Effects(), character=boxed)
+        _, picture = self.after("press Attack\nwait 0.95\n", Effects(), character=boxed)
         solid = picture.box_of(lambda red, green, blue: red > green + 60 and red > blue + 60)
         for one, other in zip(light, solid):
             self.assertAlmostEqual(one, other, delta=3)
 
     def test_out_of_a_fight_with_the_effects_off_or_in_another_outfit_there_is_none(self):
         self.assertEqual(self.red(""), (None, None))
-        self.assertEqual(self.red("press F\nwait 0.9\npress N\n"), (None, None))
-        self.assertEqual(self.red("press F\nwait 0.9\n", self.effects(outfit="Other")), (None, None))
+        self.assertEqual(self.red("press Attack\nwait 0.9\npress N\n"), (None, None))
+        self.assertEqual(self.red("press Attack\nwait 0.9\n", self.effects(outfit="Other")), (None, None))
 
     def test_looked_back_at_it_is_as_it_was(self):
         """Once the camera, which goes after her by itself, has caught up with her."""
-        self.after("press F\nwait 0.65\npress Space\nwait 3\n", self.effects(), character=self.wearer())
+        self.after("press Attack\nwait 0.65\npress Pause\nwait 3\n", self.effects(), character=self.wearer())
         live = (self.folder / "seen.png").read_bytes()
-        report, _ = self.after("press F\nwait 0.65\n" + "wait 0.1\n" * 3 + "press Space\n" + "press Comma\n" * 3 + "wait 3\n", self.effects(), character=self.wearer())
+        report, _ = self.after("press Attack\nwait 0.65\n" + "wait 0.1\n" * 3 + "press Pause\n" + "press Comma\n" * 3 + "wait 3\n", self.effects(), character=self.wearer())
         self.assertEqual(report["worn by Somebody"], "flag, shows 0.500")
         self.assertEqual((self.folder / "seen.png").read_bytes(), live)
 
@@ -468,7 +468,7 @@ class HeldUp(Seen):
     def test_however_long_the_viewer_was_held_up_it_goes_on_at_once(self):
         """As after a day minimised. What came in the last seconds of that is there, and what is long over is not."""
         effects = with_sheet("ready", 0.3, seconds=1.9)
-        for script in ("press L\ntype ready\npress Enter\n", "press F\n"):
+        for script in ("press L\ntype ready\npress Enter\n", "press Attack\n"):
             with self.subTest(script=script):
                 began = time.monotonic()
                 report, _ = self.after(f"{script}wait 4\nwait 86400\n", effects)
@@ -487,19 +487,19 @@ class TheButton(Seen):
             return self.report("now.txt")
         def button(report):
             return report.get("button Fight - Effects", "none").split(", ", 1)[-1]
-        report = after("press F\nwait 0.3\n")
+        report = after("press Attack\nwait 0.3\n")
         self.assertEqual((button(report), report["effects"], len(self.effects_of(report))), ("key N, on", "on", 1))
-        report = after("press F\nwait 0.3\npress N\n")
+        report = after("press Attack\nwait 0.3\npress N\n")
         self.assertEqual((button(report), report["effects"], len(self.effects_of(report))), ("key N, off", "off", 0))
         self.assertIn("effects of Somebody: off", (self.folder / "kept.txt").read_text(encoding="utf-8").splitlines(), "a choice of her own")
-        report = after("press F\nwait 0.3\n")  # another time
+        report = after("press Attack\nwait 0.3\n")  # another time
         self.assertEqual((button(report), report["effects"], len(self.effects_of(report))), ("key N, off", "off", 0))
-        report = after("press F\nwait 0.3\npress N\n")  # on again they are as if they had been on all along
+        report = after("press Attack\nwait 0.3\npress N\n")  # on again they are as if they had been on all along
         self.assertEqual((button(report), report["effects"], len(self.effects_of(report))), ("key N, on", "on", 1))
         self.assertEqual(button(after("", None)), "none")
 
     def test_without_them_they_look_as_if_there_were_none(self):
-        script = "wait 21\npress F\nwait 0.3\n"  # without any the owner is told so for a while
+        script = "wait 21\npress Attack\nwait 0.3\n"  # without any the owner is told so for a while
         with_none, without = self.after(script, None)[0], self.bytes_after(script, None)
         self.assertNotEqual(self.bytes_after(script, with_sheet()), without)
         for off in (script + "press N\n", "press N\n" + script):
@@ -510,7 +510,7 @@ class TheButton(Seen):
 
 class Faults(Seen):
     def told(self, effects, script="", **more):
-        self.do(f"resize 640 480\npress F\nwait 0.3\n{script}picture seen.png\nreport seen.txt\n",
+        self.do(f"resize 640 480\npress Attack\nwait 0.3\n{script}picture seen.png\nreport seen.txt\n",
                 character=more.pop("character", None) or fighter(), effects=effects)
         report = self.report("seen.txt")
         self.assertEqual((report["character"], report["clip"]), ("Somebody", "strike one"))

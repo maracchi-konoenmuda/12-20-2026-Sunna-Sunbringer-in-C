@@ -31,7 +31,7 @@ class Trails(Seen):
         return effects
 
     def width_after(self, seconds, **more):
-        _, picture = self.after(f"press F\nwait {seconds}\n", self.across(**more))
+        _, picture = self.after(f"press Attack\nwait {seconds}\n", self.across(**more))
         box = picture.box_of(is_red)
         return box and box[2] - box[0]
 
@@ -49,7 +49,7 @@ class Trails(Seen):
             effects = Effects()
             nodes = [bone("root", position=(0, 0, 0)), bone("tip", 0, (-0.8, 1.5, 0))]
             effects.begin(effects.effect("trail", make(effects), nodes=nodes, moves=moves, seconds=3), "strike one", 0)
-            _, picture = self.after("press F\nwait 0.37\n", effects, size="960 720")
+            _, picture = self.after("press Attack\nwait 0.37\n", effects, size="960 720")
             return picture.box_of(is_red)[0]
 
         ends = far_edge(lambda effects: sheet(effects, (0.7, 1.5, 0), RED_LIGHT, material=effects.material(nearer=0), size=0.2))
@@ -65,7 +65,7 @@ class Trails(Seen):
             nodes = [bone("root", position=(0, 0, 0)), bone("tip", 0, (-0.6, 1, 0))]
             moves = [(1, PLACE, 0, [(0, -0.6), (0.2, 0), (0.5, 0), (0.7, 0.6), (5, 0.6)])]
             effects.begin(effects.effect("trail", trail(effects, 1, ribbon=1, **more), nodes=nodes, moves=moves, seconds=3), "strike one", 0)
-            return self.after("press F\nwait 0.72\n", effects, size="480 360")[1].box_of(is_red)
+            return self.after("press Attack\nwait 0.72\n", effects, size="480 360")[1].box_of(is_red)
 
         self.assertEqual(box(ribbon_least=0), box())
 
@@ -77,7 +77,7 @@ class Trails(Seen):
         cover = effects.source(effects.material(own=made_up_effects.ONE, there=made_up_effects.ZERO, nearer=0, queue=2000), tints={"colour": (0, 0, 0, 1)}, size=50, lasts=9)
         band = trail(effects, 1, ribbon=1, wide=0.4, tints={"colour": RED_LIGHT, "ribbon_colour": (0.3, 0, 0, 0.5)})
         effects.begin(effects.effect("trail", cover, band, nodes=nodes, moves=moves, seconds=3), "strike one", 0)
-        _, picture = self.after("press F\nwait 0.4\n", effects, size="480 360")
+        _, picture = self.after("press Attack\nwait 0.4\n", effects, size="480 360")
         reds = [row[x] for row in picture.rows for x in range(0, len(row), 3)]
         once = max(set(reds) - {0}, key=reds.count)
         self.assertTrue(20 < once < 200, once)
@@ -94,14 +94,14 @@ class Trails(Seen):
             return effects.source(stuff, (0, 0), node=node, on_stage=1, a_metre=10, lasts=5, size=0.04, tints={"colour": RED_LIGHT}, **more)
 
         for seconds, many in ((0.2, 8), (0.4, 16), (0.9, 16)):
-            report, picture = self.after(f"press F\nwait {seconds}\n", self.across(specks))
+            report, picture = self.after(f"press Attack\nwait {seconds}\n", self.across(specks))
             (one,) = self.effects_of(report).values()
             self.assertAlmostEqual(one["particles"], many, delta=1)
         left, _, right, _ = picture.box_of(is_red)
         columns = [any(is_red(*row[3 * x:3 * x + 3]) for row in picture.rows) for x in range(left, right + 1)]
         bands = sum(now and not was for was, now in zip([False, *columns], columns))
         self.assertAlmostEqual(bands, many, delta=1)  # each apart from the next
-        (one,) = self.effects_of(self.after("press F\nwait 0.9\n", self.across(specks, seconds=0.2))[0]).values()
+        (one,) = self.effects_of(self.after("press Attack\nwait 0.9\n", self.across(specks, seconds=0.2))[0]).values()
         self.assertAlmostEqual(one["particles"], 8, delta=1)
 
 
@@ -128,30 +128,30 @@ class OfTheCat(WithACat):
 
     def test_it_begins_by_what_the_cat_does_and_where_the_cat_has_that_bone(self):
         effects = self.with_one()
-        self.assertEqual(self.places("press E\nwait 0.39\n", effects), {})
+        self.assertEqual(self.places("press Special\nwait 0.39\n", effects), {})
         for seconds in (0.41, 0.6, 2):
-            ((began, place),) = self.places(f"press E\nwait {seconds}\n", effects).items()
+            ((began, place),) = self.places(f"press Special\nwait {seconds}\n", effects).items()
             self.assertEqual(began, 0.4)
             self.assert_near(place, (0, 1, 1.1))
-        self.assertEqual(self.places("press Z\nwait 0.8\n", effects), {})
+        self.assertEqual(self.places("press ExSpecial\nwait 0.8\n", effects), {})
 
     def test_it_goes_with_the_bone_if_it_is_to(self):
         for seconds, ahead in ((0.41, 1.13), (0.6, 1.8), (2, 2.4)):
-            ((_, place),) = self.places(f"press E\nwait {seconds}\n", self.with_one(with_place=1)).items()
+            ((_, place),) = self.places(f"press Special\nwait {seconds}\n", self.with_one(with_place=1)).items()
             self.assert_near(place, (0, 1, ahead), 0.002)
 
     def test_without_a_bone_it_is_where_the_cat_stands(self):
-        ((_, place),) = self.places("press E\nwait 0.41\n", self.with_one(on_bone="")).items()
+        ((_, place),) = self.places("press Special\nwait 0.41\n", self.with_one(on_bone="")).items()
         self.assert_near(place, (0, 0, 1.1))
 
     def test_it_is_turned_as_the_cat_as_it_began_or_all_the_time(self):
         """She faces another way, so the cat does too: the effect is 0.5 m beside it."""
-        report = self.after("hold D\nwait 1\nlet go D\nwait 0.4\npress E\nwait 0.41\n")
+        report = self.after("hold D\nwait 1\nlet go D\nwait 0.4\npress Special\nwait 0.41\n")
         turned, (x, _, z) = math.radians(float(report["cat's facing"].split()[0])), self.at(report)
         self.assertGreater(abs(turned), 1)
         for on_bone, height in (("middle", 1), ("", 0)):
             effects = self.with_one(on_bone=on_bone, begins={"from_there": (0.5, 0, 0)}, with_place=1, with_turn=1)
-            ((_, place),) = self.places("hold D\nwait 1\nlet go D\nwait 0.4\npress E\nwait 0.41\n", effects).items()
+            ((_, place),) = self.places("hold D\nwait 1\nlet go D\nwait 0.4\npress Special\nwait 0.41\n", effects).items()
             self.assert_near(place, (x + 0.5 * math.cos(turned), height, z - 0.5 * math.sin(turned)), 0.002)
 
     def test_some_are_turned_as_the_bone_and_as_large_as_it_is(self):
@@ -161,7 +161,7 @@ class OfTheCat(WithACat):
             track(POSITION, 0, (0, 1, 0)), track(ROTATION, 0, *[(0, 0, 0, 1)] * 4, *[(0, half, 0, half)] * 7), track(SCALE, 0, *[(1, 1, 1)] * 4, *[(3, 3, 3)] * 7)], 11, goes_round=0)])
         for as_bone, seconds, place in ((0, 0.45, (0.5, 1, 0.8)), (1, 0.45, (0, 1, 0.8 - 1.5))):
             effects = self.with_one(when=0.3, begins={"from_there": (0.5, 0, 0)}, with_place=1, with_turn=1, as_bone=as_bone)
-            ((_, at),) = self.places(f"press E\nwait {seconds}\n", effects, cat=cat(its, [call("shoot", 1, at=2, ahead=0.8, into=0.2)], [leave(1, 1, 0)])).items()
+            ((_, at),) = self.places(f"press Special\nwait {seconds}\n", effects, cat=cat(its, [call("shoot", 1, at=2, ahead=0.8, into=0.2)], [leave(1, 1, 0)])).items()
             self.assert_near(at, place)
 
     def green(self, script, on_stage=0):
@@ -181,31 +181,31 @@ class OfTheCat(WithACat):
 
     def test_what_hangs_on_the_cat_fades_and_goes_with_it_and_what_was_let_go_stays(self):
         """It fades for half a second, whatever has it go. What is in the room ends as that effect does, in two seconds."""
-        whole = self.green("press E\nwait 0.7\n")
+        whole = self.green("press Special\nwait 0.7\n")
         self.assertGreater(whole, 0.6)
-        for go in ("press 0\n", "press 9\n", "press 1\n", "press L\ntype dance\npress Enter\npress Escape\npress Escape\npress H\n"):
+        for go in ("press Town\npress 0\n", "press Town\n", "press Town\npress 1\n", "press L\ntype dance\npress Enter\npress L\npress H\n"):
             with self.subTest(go=go):
-                self.assertAlmostEqual(self.green(f"press E\nwait 0.7\n{go}wait 0.25\n") / whole, 0.5, delta=0.1)
-                self.assertLess(self.green(f"press E\nwait 0.7\n{go}wait 0.6\n"), 0.07)
+                self.assertAlmostEqual(self.green(f"press Special\nwait 0.7\n{go}wait 0.25\n") / whole, 0.5, delta=0.1)
+                self.assertLess(self.green(f"press Special\nwait 0.7\n{go}wait 0.6\n"), 0.07)
                 self.assertEqual(self.report("now.txt")["cat"], "not there")
-                self.assertGreater(self.green(f"press E\nwait 0.7\n{go}wait 0.6\n", on_stage=1), whole * 0.8)
-                self.assertLess(self.green(f"press E\nwait 0.7\n{go}wait 2.6\n", on_stage=1), 0.07)
+                self.assertGreater(self.green(f"press Special\nwait 0.7\n{go}wait 0.6\n", on_stage=1), whole * 0.8)
+                self.assertLess(self.green(f"press Special\nwait 0.7\n{go}wait 2.6\n", on_stage=1), 0.07)
 
     def test_as_the_cat_comes_anew_elsewhere_what_hung_on_it_is_gone(self):
         """At 0.3 s into the next attack."""
         for wait, on_stage, there in ((0.1, 0, True), (0.32, 0, False), (0.32, 1, True)):
-            green = self.green(f"press E\nwait 1.3\npress Z\nwait {wait}\n", on_stage)
+            green = self.green(f"press Special\nwait 1.3\npress ExSpecial\nwait {wait}\n", on_stage)
             self.assertEqual((green > 0.6, green < 0.07), (there, not there), (wait, on_stage, green))
 
     def test_looked_back_at_it_fades_with_the_cat_as_it_did(self):
-        go = "press E\nwait 0.7\npress 0\nwait 0.256\n"
+        go = "press Special\nwait 0.7\npress Town\npress 0\nwait 0.256\n"
         then = self.green(go)
         self.assertTrue(0.3 < then < 0.6, then)
-        self.assertAlmostEqual(self.green(f"{go}picture then.png\n" + "wait 0.05\n" * 20 + "press Space\n" + "press Comma\n" * 20), then, delta=0.01)
+        self.assertAlmostEqual(self.green(f"{go}picture then.png\n" + "wait 0.05\n" * 20 + "press Pause\n" + "press Comma\n" * 20), then, delta=0.01)
 
     def test_what_hangs_on_the_cat_is_left_out_with_it_near_the_camera(self):
         """The cat stands still before the camera, nearer each time, and is all left out in the end; the sheet hangs before it."""
-        begin = "press Z\nwait 0.5\n"
+        begin = "press ExSpecial\nwait 0.5\n"
         eye, at = ([float(x) for x in self.after(begin)[name].split()] for name in ("camera", "camera looks at"))
         ahead = [(b - a) / math.dist(eye, at) for a, b in zip(eye, at)]
         effects = Effects()
@@ -228,12 +228,12 @@ class OfTheCat(WithACat):
         """Also if it goes with it, but on no bone: at 0.3 s into the next attack the cat is at 0.5 m beside her."""
         effects = self.with_one(on_bone="", with_place=1)
         for seconds in (0.29, 0.31, 1):
-            ((began, place),) = self.places(f"press E\nwait 1.3\npress Z\nwait {seconds}\n", effects).items()
+            ((began, place),) = self.places(f"press Special\nwait 1.3\npress ExSpecial\nwait {seconds}\n", effects).items()
             self.assertEqual(began, 0.4)
             self.assert_near(place, (0, 0, 2.4))
 
     def test_gone_it_leaves_them_where_it_was(self):
-        ((_, place),) = self.places("press E\nwait 0.7\npress 0\nwait 1.5\nwait 0.3\n", self.with_one(on_bone="", with_place=1)).items()
+        ((_, place),) = self.places("press Special\nwait 0.7\npress Town\npress 0\nwait 1.5\nwait 0.3\n", self.with_one(on_bone="", with_place=1)).items()
         self.assertEqual(self.report("now.txt")["cat"], "not there")
         self.assertGreater(place[2], 2)
 
@@ -241,14 +241,14 @@ class OfTheCat(WithACat):
         """As after a day minimised. The cat idles by then, which begins one each second: those of the last while are there."""
         effects = self.with_one(clip="idle", when=0.5, seconds=2.5)
         before = time.perf_counter()
-        found = self.places("press E\nwait 1.5\nwait 86400\n", effects)
+        found = self.places("press Special\nwait 1.5\nwait 86400\n", effects)
         self.assertLess(time.perf_counter() - before, 5)
         self.assertEqual(len(found), 3)
 
     def test_the_switch_for_effects_holds_for_them_and_a_hidden_cat_has_none(self):
-        effects, script = self.with_one(), "press E\nwait 0.6\n"
+        effects, script = self.with_one(), "press Special\nwait 0.6\n"
         self.assertEqual(len(self.places(script, effects)), 1)
-        for key in "NC":
+        for key in ("N", "Cat"):
             self.assertEqual(self.places(f"{script}press {key}\n", effects), {}, key)
             self.assertEqual(len(self.places(f"{script}press {key}\nwait 0.1\npress {key}\n", effects)), 1, key)
 
@@ -265,7 +265,7 @@ class OfTheCat(WithACat):
         effects.begin(effects.effect("both", specks, band, seconds=2, with_place=1, with_turn=1), "leap", 0.27, figure="Cat", on_bone="middle")
 
         def after(script):
-            self.after(f"wait 1.003\npress E\n{script}", effects=effects.file())
+            self.after(f"wait 1.003\npress Special\n{script}", effects=effects.file())
             says = {line: says for line, says in self.report("now.txt").items() if line.startswith("cat's effect ")}
             box = self.seen.box_of(is_red)
             return says, (self.folder / "now.png").read_bytes(), box and (box[2] - box[0]) * (box[3] - box[1])
@@ -276,10 +276,10 @@ class OfTheCat(WithACat):
         for waits in ([0.019] * 30, [0.0057] * 100, [0.0333, 0.0167, 0.1, 0.0071, 0.0329, 0.09, 0.29]):
             self.assertAlmostEqual(sum(waits), 0.57)
             self.assertEqual(after("".join(f"wait {wait}\npicture on the way.png\n" for wait in waits)), whole, len(waits))
-        self.assertEqual(after("wait 0.57\npicture then.png\n" + "wait 0.05\n" * 20 + "press Space\n" + "press Comma\n" * 20), whole)
+        self.assertEqual(after("wait 0.57\npicture then.png\n" + "wait 0.05\n" * 20 + "press Pause\n" + "press Comma\n" * 20), whole)
 
     def test_one_that_hangs_on_no_bone_of_the_cat_is_told_and_hers_are_there(self):
-        report = self.after("press E\nwait 0.6\n", effects=self.with_one(on_bone="nowhere").file(), size="900 600")
+        report = self.after("press Special\nwait 0.6\n", effects=self.with_one(on_bone="nowhere").file(), size="900 600")
         self.assertIn("nowhere", report["card"])
         self.assertIn("The cat's effects cannot be shown", report["card"])
         self.assertIn("so it has none", report["card"])
@@ -288,10 +288,10 @@ class OfTheCat(WithACat):
         self.assertRegex(report["cat's effects"], "^cannot be used: .*nowhere")
 
     def test_the_report_says_whether_the_cat_has_any(self):
-        self.assertEqual(self.after("press E\nwait 0.6\n", effects=self.with_one().file())["cat's effects"], "on")
-        self.assertEqual(self.after("press E\nwait 0.6\npress N\n", effects=self.with_one().file())["cat's effects"], "off")
-        self.assertEqual(self.after("press E\nwait 0.6\n", effects=None)["cat's effects"], "none")
-        damaged = self.after("press E\nwait 0.6\n", effects=self.with_one().file()[:-9], size="900 600")
+        self.assertEqual(self.after("press Special\nwait 0.6\n", effects=self.with_one().file())["cat's effects"], "on")
+        self.assertEqual(self.after("press Special\nwait 0.6\npress N\n", effects=self.with_one().file())["cat's effects"], "off")
+        self.assertEqual(self.after("press Special\nwait 0.6\n", effects=None)["cat's effects"], "none")
+        damaged = self.after("press Special\nwait 0.6\n", effects=self.with_one().file()[:-9], size="900 600")
         self.assertRegex(damaged["effects"], "^cannot be used: ")
         self.assertIn("so there are none", damaged["card"])
 

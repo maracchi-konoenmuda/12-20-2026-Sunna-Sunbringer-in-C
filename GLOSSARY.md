@@ -157,9 +157,13 @@ What the game's controller calls a clip together with where it can be left for w
 _Avoid_: Node, mode
 
 **In a fight**:
-How a character stands, goes, attacks and evades by the clips of the controller the game has for that, once they were asked to attack or evade, until something else is picked. There
+How a character stands, goes, attacks and evades by the clips of the controller the game has for that, once combat begins, until it is left or something else is picked. There
 are no enemies.
-_Avoid_: Combat, battle mode
+_Avoid_: Battle mode
+
+**Town keys**, **combat keys**:
+The two sets of keys, of which one is on: with those of town a character is driven, dances and shows moods, and with those of combat, which are the game's own, they are in a fight.
+_Avoid_: Battle keys, fight mode
 
 **Attack**:
 What a character does once, by a key, with a weapon. Several that follow one another by the same key are normal attacks.
@@ -180,6 +184,10 @@ _Avoid_: Charged attack, enhanced attack, Gathering Blades
 **Parry**:
 How Campus Lead meets a blow, a light or a heavy one. There are no enemies, so a key stands for the blow.
 _Avoid_: Block, guard, counter
+
+**Energy**:
+What the first EX special attack costs. Time brings it back in combat, and so do attacks that land. Sunbringer's is called Sharpness, and her forms share it.
+_Avoid_: SP, EP, mana, charge
 
 **Assist follow-up**:
 The attack with which Lindverne or Sunbringer comes in after a parry, in Campus Lead's place.

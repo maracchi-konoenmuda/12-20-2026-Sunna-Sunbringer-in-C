@@ -12,6 +12,7 @@
 #pragma once
 
 #include "driving.h"
+#include "energy.h"
 #include "expression.h"
 #include "gaze.h"
 #include "passage.h"
@@ -46,6 +47,8 @@ typedef struct Playing {
     Entered entered;       // that is this one of them;
     bool cut_short;        // whether how they were is mixed into it, held, as one crossing came before the mixing of another was over;
     const Crossing *turns_into;  // by this one of their crossings they are to leave now, out into another form: null if they are not. Until that is done they stay just before it;
+    bool in_combat;        // they stand as in a fight, whatever they did before (playing_begin_fight)
+    Energy energy;         // what they have for their special attacks, at the last step of SWING_STEP
     bool to_song;          // they perform to the song (somebody_perform), whether they dance just then or stand,
     int64_t song_began;    // and it began at that time of theirs
     float under_way;       // from 0 to 1: it grows while that takes them along the ground, and shrinks again
@@ -104,7 +107,8 @@ bool playing_shows_cat(const Playing *playing);  // the one in their own model, 
 void playing_pick(Playing *playing, const Clip *clip);
 void playing_let_go(Playing *playing);
 void playing_stand(Playing *playing);  // facing the front again; a gesture ends by its own clip first, if it has not yet
-void playing_end_fight(Playing *playing);  // they stand as every day, the way they face; nothing changes out of a fight
+void playing_begin_fight(Playing *playing);  // from now on they stand and go as in a fight, if they have clips for it
+void playing_end_fight(Playing *playing);  // no longer: they stand as every day, the way they face; nothing changes out of a fight
 void playing_wear(Playing *playing, const Clip *expression);  // null for the face of their clip
 
 // Whether they are to look there, the camera, from now on. Off until they are asked, and whenever they cannot.
@@ -127,6 +131,7 @@ void playing_become(Playing *worn, Playing *playing);
 // that state, in all of her outfits, where they are, and is asked what they were.
 const WayOut *playing_turns_into(const Playing *playing);
 void playing_open(Playing *playing, uint32_t which);
+void playing_came_after(Playing *playing, uint32_t which);  // of each way out a bit: these lead to her who was there before them, and count as such
 bool playing_has_ways_out(const Playing *playing);  // any that are open
 void playing_turn_into(Playing *worn, Playing *playing);
 

@@ -18,7 +18,7 @@ from those_here import FOLDER, OWN
 sys.path.insert(0, str(ROOT / "tools"))
 import measure_driving as measured  # noqa: E402
 
-FORMS = {"Sunbringer": "", "Lindverne": "press F5\nwait 5\n", "Campus Lead": "hold Shift\npress F5\nlet go Shift\nwait 1\n"}
+FORMS = {"Sunbringer": "", "Lindverne": "press Form\nwait 5\n", "Campus Lead": "hold Shift\npress Form\nlet go Shift\nwait 1\n"}
 OUTFITS = {"Default": "", "Moonlit": "press V\n"}
 WEAPONS = {"Sunbringer": "Sunbringer_Weapon", "Lindverne": "Lindverne_Weapon", "Campus Lead": "CampusLead_Weapon"}
 # What she goes through as the key is pressed again and again, and at which frame she leaves each.
@@ -77,7 +77,7 @@ class SunbringerFighting(SunbringerFilms):
         for (outfit, wear), (form, become) in itertools.product(OUTFITS.items(), FORMS.items()):
             with self.subTest(outfit=outfit, form=form):
                 combination = COMBINATIONS[form]
-                film = self.film(wear + become, sum(frame or 40 for _, frame in combination) * FRAME, again="F")
+                film = self.film(wear + become, sum(frame or 40 for _, frame in combination) * FRAME, again="Attack")
                 self.assertEqual({(report["character"], report["outfit"]) for report in film}, {(form, outfit)})
                 self.assert_through(film, combination)
                 for run in self.runs(film):
@@ -103,16 +103,16 @@ class SunbringerFighting(SunbringerFilms):
     def test_let_go_an_attack_ends_by_its_own_clip_and_she_stands(self):
         for form, state, over, ends, stands in (("Sunbringer", "P2_Attack_Normal_01", 82, 222, "P2_Idle"), ("Lindverne", "Attack_Normal_01", 96, 220, "Idle")):
             with self.subTest(form=form):
-                self.assert_through(self.film(f"{FORMS[form]}press F\nwait {FRAME}\n", 5.5), [(state, over), (f"{state}_End", ends), (stands, None)])
-        self.assert_through(self.film(f"{FORMS['Campus Lead']}press F\nwait {FRAME}\n", 6.2), [("P3_Attack_Light", 350), ("P3_Idle", None)])
+                self.assert_through(self.film(f"{FORMS[form]}press Attack\nwait {FRAME}\n", 5.5), [(state, over), (f"{state}_End", ends), (stands, None)])
+        self.assert_through(self.film(f"{FORMS['Campus Lead']}press Attack\nwait {FRAME}\n", 6.2), [("P3_Attack_Light", 350), ("P3_Idle", None)])
 
     def test_she_evades_and_goes_on_from_there(self):
         for form, before, expected in (
-                ("Sunbringer", "press X\n", [("P2_Evade_Back_01", None)]), ("Sunbringer", "hold W\npress X\n", [("P2_Evade_Front_01", 21), ("P2_Run_Loop", None)]),
-                ("Sunbringer", "press X\nwait 0.1\npress F\n", [("P2_Evade_Back_01", None), ("P2_Attack_Rush_01", 82), ("P2_Attack_Rush_01_End", None)]),
-                ("Lindverne", "press X\n", [("Evade_Back_01", None)]), ("Lindverne", "hold W\npress X\n", [("Evade_Front_01", 18), ("Run_Loop", None)]),
-                ("Lindverne", "press X\nwait 0.1\npress F\n", [("Evade_Back_01", None), ("Attack_Rush_01", 90), ("Attack_Rush_01_End", None)]),
-                ("Campus Lead", "press X\n", [("P3_Evade_Back", None)]), ("Campus Lead", "hold W\npress X\n", [("P3_Evade_Front", 20), ("P3_Run_Loop", None)])):
+                ("Sunbringer", "press Evade\n", [("P2_Evade_Back_01", None)]), ("Sunbringer", "hold W\npress Evade\n", [("P2_Evade_Front_01", 21), ("P2_Run_Loop", None)]),
+                ("Sunbringer", "press Evade\nwait 0.1\npress Attack\n", [("P2_Evade_Back_01", None), ("P2_Attack_Rush_01", 82), ("P2_Attack_Rush_01_End", None)]),
+                ("Lindverne", "press Evade\n", [("Evade_Back_01", None)]), ("Lindverne", "hold W\npress Evade\n", [("Evade_Front_01", 18), ("Run_Loop", None)]),
+                ("Lindverne", "press Evade\nwait 0.1\npress Attack\n", [("Evade_Back_01", None), ("Attack_Rush_01", 90), ("Attack_Rush_01_End", None)]),
+                ("Campus Lead", "press Evade\n", [("P3_Evade_Back", None)]), ("Campus Lead", "hold W\npress Evade\n", [("P3_Evade_Front", 20), ("P3_Run_Loop", None)])):
             with self.subTest(form=form, keys=before):
                 film = self.film(FORMS[form] + before, 2)
                 found = self.through(film)
@@ -125,22 +125,22 @@ class SunbringerFighting(SunbringerFilms):
         for form, evade, begins in (("Sunbringer", "P2_Evade_Front_01", "Dash_Loop_Start"), ("Lindverne", "Evade_Front_01", "Dash_Loop_Start"), ("Campus Lead", "P3_Evade_Front", "Dash_Loop_Start")):
             for outfit, wear in OUTFITS.items():
                 with self.subTest(form=form, outfit=outfit):
-                    film = self.film(f"{wear}{FORMS[form]}hold W\nhold X\n", 3)
+                    film = self.film(f"{wear}{FORMS[form]}hold W\nhold Evade\n", 3)
                     self.assert_through(film, [(evade, 17), (begins, 71), ("Dash_Loop", None)])
                     self.assertEqual([who for who, _ in itertools.groupby(report["character"] for report in film)], list(dict.fromkeys((form, "Sunbringer"))))
                     self.assertEqual({report["outfit"] for report in film}, {outfit})
                     ahead = [float(report["place"].split()[1]) for report in film]
                     self.assertLess(max(b - a for a, b in itertools.pairwise(ahead)), 0.6)
-        dashing = "hold W\nhold X\nwait 2\n"
-        self.assert_through(self.film(f"{dashing}press F\nwait 0.3\npress F\n", 1), [("Dash_Attack_01", 50), ("P2_Attack_Normal_02", None)])
-        self.assert_through(self.film(f"{dashing}let go X\nlet go W\nwait 0.05\n", 0.5), [("P2_Run_End", None)])
+        dashing = "hold W\nhold Evade\nwait 2\n"
+        self.assert_through(self.film(f"{dashing}press Attack\nwait 0.3\npress Attack\n", 1), [("Dash_Attack_01", 50), ("P2_Attack_Normal_02", None)])
+        self.assert_through(self.film(f"{dashing}let go Evade\nlet go W\nwait 0.05\n", 0.5), [("P2_Run_End", None)])
 
     def test_from_driving_into_an_attack_and_back_nothing_jumps(self):
         """Out of a run it is the rush attack, and as she is asked to go on all the while, she walks out of it from the frame on that the controller says. In no 60th
         of a second does she go further than the attack's clip itself takes her in one: Sunbringer lunges 1.2 m, Lindverne 0.9."""
         for form, attack, goes in (("Sunbringer", "P2_Attack_Rush_01", 58), ("Lindverne", "Attack_Rush_01", 56), ("Campus Lead", "P3_Attack_Light", 80)):
             with self.subTest(form=form):
-                film = self.film(f"{FORMS[form]}hold W\nwait 2\nreport before.txt\npress F\n", 2.5)
+                film = self.film(f"{FORMS[form]}hold W\nwait 2\nreport before.txt\npress Attack\n", 2.5)
                 self.assertEqual(self.through(film)[0][0], attack)
                 self.assertAlmostEqual(self.through(film)[0][1], goes, delta=1)
                 self.assertEqual(film[-1]["driven"], "yes")
@@ -154,8 +154,8 @@ class SunbringerFighting(SunbringerFilms):
     def test_it_is_looked_back_at_as_it_was_and_its_effects_can_be_switched_off(self):
         for form, become in FORMS.items():
             with self.subTest(form=form):
-                now = f"{become}press F\n" + f"wait {FRAME}\n" * 35
-                self.of_her(f"{now}report live.txt\npress N\nreport off.txt\npress N\n" + f"wait {FRAME}\n" * 60 + "press Space\n" + "press Comma\n" * 60 + "report back.txt\n")
+                now = f"{become}press Attack\n" + f"wait {FRAME}\n" * 35
+                self.of_her(f"{now}report live.txt\npress N\nreport off.txt\npress N\n" + f"wait {FRAME}\n" * 60 + "press Pause\n" + "press Comma\n" * 60 + "report back.txt\n")
                 live, off, back = (self.report(f"{name}.txt") for name in ("live", "off", "back"))
                 self.assertTrue(self.effects_of(live))
                 self.assertEqual(self.effects_of(off), {})
@@ -164,7 +164,7 @@ class SunbringerFighting(SunbringerFilms):
                 self.assertEqual({name: at for name, at in back.items() if name.startswith("bone")}, {name: at for name, at in live.items() if name.startswith("bone")})
 
     def test_what_is_left_out_is_named(self):
-        self.of_her("press F\nwait 0.3\nreport now.txt\n")
+        self.of_her("press Attack\nwait 0.3\nreport now.txt\n")
         report = self.report("now.txt")
         left_out = [says for name, says in report.items() if name.startswith("left out")]
         self.assertTrue(left_out)

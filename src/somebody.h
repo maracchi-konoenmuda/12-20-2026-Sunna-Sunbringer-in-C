@@ -80,6 +80,7 @@ typedef struct Somebody {
     int outfit_count;
     Reason left_out;      // which more there are, and why they are not here; empty if there are none
     Outfit *worn;         // now, whatever is looked back at; and by it, which form they are
+    const Form *before;         // who was there before them; null for nobody yet
     Outfit *with[MOST_BESIDE];  // other forms of theirs, who are there as well:
     int with_count;
     bool leaves;          // only one, who is still seen as she leaves;

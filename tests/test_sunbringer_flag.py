@@ -57,31 +57,31 @@ class SunbringerFlag(SunbringerFilms):
         """In both outfits. As she attacks it is gone, and it comes back while the attack settles."""
         for outfit, wear in OUTFITS.items():
             for keys, seconds, states in (
-                    ("", 0.2, {"P2_Idle"}), ("press F\n", 5.5, {"P2_Idle", "P2_Attack_Normal_01_End"}), ("press 8\n", 5.5, {"P2_Attack_Counter_01_End"}), ("hold F\n", 5.5, {"P2_Attack_Normal_Enhance_End"}),
-                    ("press M\n", 5, {"SwitchIn_Attack", "SwitchIn_Attack_End"}), ("press Q\n", 11, {"SwitchIn_Attack_Ex_End"}),
-                    ("hold W\nhold X\n", 3, {"Dash_Loop_Start", "Dash_Loop"}), ("press F\nwait 6\nhold W\nwait 1\nlet go W\n", 4, {"P2_Run_End"}), ("press X\n", 4, {"P2_Evade_Back_01"}),
-                    (f"{FORMS['Lindverne']}press E\n", 4.2, {"P1_SwitchTo_P2"}), (f"{FORMS['Lindverne']}press Z\n", 5, {"Attack_P1_SwitchTo_P2_01_End"}),
-                    (f"{FORMS['Lindverne']}press K\n", 6, {"Attack_P1_SwitchTo_P2_02_End"})):
+                    ("", 0.2, {"P2_Idle"}), ("press Attack\n", 5.5, {"P2_Idle", "P2_Attack_Normal_01_End"}), ("press Counter\n", 5.5, {"P2_Attack_Counter_01_End"}), ("hold Attack\n", 5.5, {"P2_Attack_Normal_Enhance_End"}),
+                    ("press ChainAttack\n", 5, {"SwitchIn_Attack", "SwitchIn_Attack_End"}), ("press Ultimate\n", 11, {"SwitchIn_Attack_Ex_End"}),
+                    ("hold W\nhold Evade\n", 3, {"Dash_Loop_Start", "Dash_Loop"}), ("press Attack\nwait 6\nhold W\nwait 1\nlet go W\n", 4, {"P2_Run_End"}), ("press Evade\n", 4, {"P2_Evade_Back_01"}),
+                    (f"{FORMS['Lindverne']}press Special\n", 4.2, {"P1_SwitchTo_P2"}), (f"{FORMS['Lindverne']}press ExSpecial\n", 5, {"Attack_P1_SwitchTo_P2_01_End"}),
+                    (f"{FORMS['Lindverne']}press SecondExSpecial\n", 6, {"Attack_P1_SwitchTo_P2_02_End"})):
                 with self.subTest(outfit=outfit, keys=keys):
-                    begin = "" if keys else "press F\nwait 6\n"  # out of a fight it is not there
+                    begin = "" if keys else "press Attack\nwait 6\n"  # out of a fight it is not there
                     seen = self.assert_flag(self.film(f"{wear}{begin}{keys}", seconds))
                     self.assertLessEqual(states, seen)
 
     def test_after_each_of_her_attacks_it_comes_back_at_the_frame_of_that_one(self):
         for attacks, state in ((2, "P2_Attack_Normal_02_End"), (3, "P2_Attack_Normal_03_End"), (4, "P2_Attack_Normal_04_End"), (5, "P2_Attack_Rush_01_End")):
             with self.subTest(state=state):
-                film = self.film("press F\nwait 0.6\n" * attacks, 5.5)
+                film = self.film("press Attack\nwait 0.6\n" * attacks, 5.5)
                 self.assertIn(state, {self.state(report) for report in film})
                 self.assertIn(state, self.assert_flag(film))
 
     def test_neither_out_of_a_fight_nor_with_the_effects_off_nor_on_another_form(self):
-        for script in ("", "press F\nwait 6\npress N\n", f"{FORMS['Lindverne']}press F\nwait 6\n", f"{FORMS['Campus Lead']}press F\nwait 7\n"):
+        for script in ("", "press Attack\nwait 6\npress N\n", f"{FORMS['Lindverne']}press Attack\nwait 6\n", f"{FORMS['Campus Lead']}press Attack\nwait 7\n"):
             with self.subTest(script=script):
                 self.assertEqual([self.flag(report) for report in self.film(script, 0.3, 0.1)], [0, 0, 0])
 
     def test_looked_back_at_it_is_as_it_was(self):
-        now = "press F\nwait 6\nhold W\nhold X\nwait 1.5\n"
-        self.of_her(f"{now}report live.txt\n" + f"wait {FRAME}\n" * 30 + "press Space\n" + "press Comma\n" * 30 + "report back.txt\n")
+        now = "press Attack\nwait 6\nhold W\nhold Evade\nwait 1.5\n"
+        self.of_her(f"{now}report live.txt\n" + f"wait {FRAME}\n" * 30 + "press Pause\n" + "press Comma\n" * 30 + "report back.txt\n")
         live, back = self.report("live.txt"), self.report("back.txt")
         self.assertGreater(self.flag(live), 0.7)
         self.assertAlmostEqual(self.flag(back), self.flag(live), delta=0.01)

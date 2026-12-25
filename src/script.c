@@ -1,5 +1,6 @@
 #include "script.h"
 
+#include "act_keys.h"
 #include "saved_picture.h"
 #include "window.h"
 
@@ -11,11 +12,23 @@ enum { SCREEN_WIDTH = 1920, SCREEN_HEIGHT = 1080, LONGEST_LINE = 1024 };
 enum { SMALLEST_SIDE = 64, LARGEST_SIDE = 8192 };  // that a script can ask for, in pixels
 enum { LONGEST_DRAG = 10000, MOST_NOTCHES = 200 };
 
+// What a script may name instead of a key: then it is the key for that, whichever that is. One that only fights have a key for goes into combat first.
+typedef struct Thing {
+    const char *name;
+    Press press;  // or else
+    Deed deed;
+} Thing;
+
+static const Thing kThings[] = {{"Attack", .press = PRESS_ATTACK}, {"Evade", .press = PRESS_EVADE}, {"Special", .press = PRESS_SPECIAL}, {"ExSpecial", .press = PRESS_EX_SPECIAL},
+    {"SecondExSpecial", .press = PRESS_SECOND_EX_SPECIAL}, {"Counter", .press = PRESS_COUNTER}, {"HeavyBlow", .press = PRESS_HEAVY_BLOW}, {"Ultimate", .press = PRESS_ULTIMATE},
+    {"ChainAttack", .press = PRESS_CHAIN_ATTACK}, {"Pause", .deed = DO_PAUSE}, {"Cat", .deed = DO_CAT}, {"Form", .deed = DO_FORM}, {"Combat", .deed = DO_COMBAT}, {"Town", .deed = DO_COMBAT}};
+
 typedef struct Step {
     enum { WAIT, PLAY, PRESS, HOLD, LET_GO, TYPE, SEND, POINT, CLICK, TOUCH, DRAG, SCROLL, LOOK, LOOK_AWAY, RESIZE, FIGURE, HIDE,
         SAVE_PICTURE, SAVE_REPORT, WATCH } kind;
     int64_t microseconds;
     Key key;
+    const Thing *thing;  // or what the key is for
     unsigned code;  // of a key, as Windows has it
     int width, height;
     float scale;
@@ -32,6 +45,21 @@ typedef struct Script {
     Step *steps;
     size_t count;
 } Script;
+
+static const Thing *thing_named(const char *name)
+{
+    for (size_t i = 0; i < sizeof kThings / sizeof *kThings; i++)
+        if (!strcmp(kThings[i].name, name))
+            return &kThings[i];
+    return nullptr;
+}
+
+static bool read_key(const char *name, Step *step)
+{
+    step->key = key_named(name);
+    step->thing = step->key ? nullptr : thing_named(name);
+    return step->key || step->thing;
+}
 
 // Reads one line into a step; false if it is not understood.
 static bool read_step(const char *line, Step *step)
@@ -53,13 +81,12 @@ static bool read_step(const char *line, Step *step)
         step->kind = verb[0] == 'p' ? PRESS : HOLD;
         if (sscanf(rest, "%31s%n", key, &end) != 1 || rest[end])
             return false;
-        step->key = key_named(key);
-        return step->key != KEY_NONE;
+        return read_key(key, step);
     }
     if (!strcmp(verb, "let")) {
         step->kind = LET_GO;
         if (sscanf(rest, "go %31s%n", key, &end) == 1 && !rest[end])
-            return (step->key = key_named(key)) != KEY_NONE;
+            return read_key(key, step);
         return !strcmp(rest, "go");
     }
     if (!strcmp(verb, "look")) {
@@ -382,8 +409,36 @@ static bool watch(Run *run, int64_t microseconds, const char *path)
     return true;
 }
 
+static bool switch_to(Run *run, bool combat) { return run->viewer->in_combat == combat || (hold(run, KEY_TAB) && let_go(run)); }
+
+// The key of that step, which may be none for what nobody can do here. Before it goes down they are brought where it counts.
+static bool find_key(Run *run, const Step *step, Key *key)
+{
+    const Thing *thing = step->thing;
+    *key = step->key;
+    if (!thing)
+        return true;
+    if (thing->press || thing->deed == DO_COMBAT) {
+        if (step->kind != LET_GO && !switch_to(run, strcmp(thing->name, "Town")))
+            return false;
+        *key = act_key_for(thing->press);
+        return true;
+    }
+    *key = viewer_key_to(run->viewer, thing->deed);
+    return true;
+}
+
+static const Press kSpecials = PRESS_SPECIAL | PRESS_EX_SPECIAL | PRESS_SECOND_EX_SPECIAL;
+
 static bool do_step(Run *run, const Step *step)
 {
+    Key key;
+    if (!find_key(run, step, &key))
+        return false;
+    if (step->thing && step->thing->press & kSpecials && step->kind != LET_GO)
+        viewer_ask(run->viewer, step->thing->press);
+    if (step->thing && !key)
+        return true;
     switch (step->kind) {
     case WAIT:
         viewer_wait(run->viewer, step->microseconds);
@@ -391,11 +446,11 @@ static bool do_step(Run *run, const Step *step)
     case PLAY:
         return run->window ? window_play(run->window, step->microseconds) : refuse(run->why, "Only the real window goes by the clock: --window");
     case PRESS:
-        return hold(run, step->key) && let_go(run);
+        return hold(run, key) && let_go(run);
     case HOLD:
-        return hold(run, step->key);
+        return hold(run, key);
     case LET_GO:
-        return step->key ? let_go_of(run, step->key) : let_go(run);
+        return key ? let_go_of(run, key) : let_go(run);
     case LOOK:
         viewer_look(run->viewer, (float)step->right, (float)step->down);
         return true;
