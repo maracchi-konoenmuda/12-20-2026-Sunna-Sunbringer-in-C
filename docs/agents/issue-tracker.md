@@ -4,7 +4,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 ## This repository
 
-- **Name the repository and account each time.** Pass `-R maracchi-konoenmuda/12-20-2026-Sunna-in-C`, and take the token of that account for
+- **Name the repository and account each time.** Pass `-R maracchi-konoenmuda/12-20-2026-Sunna-Sunbringer-in-C`, and take the token of that account for
   the one command: `GH_TOKEN=$(gh auth token --user maracchi-konoenmuda) gh ...`. Do not switch the machine's default account.
 - **Everything here is public.** No local paths, email addresses, game files or pictures made from them in issues or comments.
 - **Titles are plain English** and say what will be different. Refer to an issue by its title, with the number after it.
@@ -18,8 +18,6 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 - **Comment on an issue**: `gh issue comment <number> --body "..."`
 - **Apply / remove labels**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
 - **Close**: `gh issue close <number> --comment "..."`
-
-Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
 ## Pull requests as a triage surface
 

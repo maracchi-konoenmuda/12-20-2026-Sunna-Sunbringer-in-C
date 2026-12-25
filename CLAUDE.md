@@ -24,14 +24,15 @@ Tell the owner of each limit changed and each difference from the game in it.
 
 ## Building and writing files on this machine
 
-Build and test from Git Bash: `cmd //c ".\\build.cmd test"`.
+Build and test from Git Bash: `cmd //c ".\\build.cmd test"`; only what a change touches: `cmd //c ".\\build.cmd test NAME"`.
+While the owner plays a game, start builds and tests through `python tools/gently.py build.cmd test NAME`, one heavy job at a time.
 Create source files with the Write tool, one call per file: a long shell command is refused whole.
 
 ## Agent skills
 
 ### Issue tracker
 
-Issues and specs live as GitHub issues in `maracchi-konoenmuda/12-20-2026-Sunna-in-C`, which is public. See `docs/agents/issue-tracker.md`.
+Issues and specs live as GitHub issues in `maracchi-konoenmuda/12-20-2026-Sunna-Sunbringer-in-C`, which is public. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

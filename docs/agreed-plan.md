@@ -49,7 +49,7 @@ The source for the spec. Words are defined in `GLOSSARY.md`.
 
 ## The public repository
 
-`maracchi-konoenmuda/12-20-2026-Sunna-in-C` stays public and holds our code and tools only. Models, textures, clips, sounds and the song stay on this machine.
+`maracchi-konoenmuda/12-20-2026-Sunna-Sunbringer-in-C` stays public and holds our code and tools only. Models, textures, clips, sounds and the song stay on this machine.
 
 ## How it is tested
 
