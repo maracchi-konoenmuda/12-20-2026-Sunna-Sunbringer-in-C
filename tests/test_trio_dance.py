@@ -165,34 +165,42 @@ class TheDance(unittest.TestCase):
             """How fast it turns as its parent sees it, in degrees a second, from that moment on."""
             turn = one.turn[f"Bip001 {bone}".strip()][lands:stands]
             return np.degrees(2 * np.arccos(np.clip(np.abs(np.sum(turn[1:] * turn[:-1], 1)), 0, 1))) * RATE
-        # Until 28.73 s: then she sways with the others.
-        sways = round(28.73 * RATE) - lands
-        hips = np.linalg.norm(np.diff(one.at["Bip001"][lands:stands], axis=0), axis=1)[:sways] * RATE
+        # Until 28.73 s: soon after it her shoulder moves.
+        rests = round(28.73 * RATE) - lands
+        hips = np.linalg.norm(np.diff(one.at["Bip001"][lands:stands], axis=0), axis=1)[:rests] * RATE
         self.assertLess(np.diff(hips[12:]).max(), 0.01, "slower and slower")
         self.assertLess(hips[-1], 0.25 * hips.max())
         left = []
         for bone in ("", "Spine2", "L UpperArm"):
-            fast = speed(bone)[:sways]
+            fast = speed(bone)[:rests]
             self.assertGreater(fast.max(), 10, bone)
             self.assertLess(fast[-1], 0.6 * fast.max(), f"{bone} is to be slower already")
             self.assertLess(np.abs(np.diff(fast)).max(), 0.35 * fast.max(), f"{bone} is not to stop at once")
             left.append(fast[-1] / fast.max())
         self.assertLess(left[0], left[2], "her pelvis is there before her arms")
 
-    def test_then_she_sways_with_the_others_and_does_not_stand_still(self):
-        """Her weight goes onto the leg on her right and then onto the other, and she sinks at 29.6 s as they do in the motion."""
-        one, begins = self.dance["L"], round(28.73 * RATE)
-        rows = slice(begins, begins + round(4 * 60 / 156 * RATE))
-        hips = one.at["Bip001"][rows]
-        feet = {x: one.at[f"Bip001 {x} Toe0"][rows] for x in SIDES}
-        aside = hips[:, 0] - (feet["L"][:, 0] + feet["R"][:, 0]) / 2
-        self.assertLess(aside.argmax(), aside.argmin())
-        self.assertGreater(np.ptp(aside), 0.05)
-        self.assertGreater(np.ptp(hips[:, 1]), 0.035)
-        for bone in ("Spine2", "Head", "L UpperArm", "R UpperArm"):
-            turn = one.turn[f"Bip001 {bone}"][rows]
-            still = np.degrees(2 * np.arccos(np.clip(np.abs(np.sum(turn[1:] * turn[:-1], 1)), 0, 1))) * RATE < 1
-            self.assertLess(still.mean(), 0.25, bone)
+    def test_then_her_left_shoulder_comes_up_and_goes_back(self):
+        """At its furthest just after the beat at 29.306 s, and back as the next step begins, at 30 s."""
+        one, begins = self.dance["L"], round(28.8 * RATE)
+        rows = slice(begins, round(30.1 * RATE))
+        moves = {x: one.at[f"Bip001 {x} UpperArm"][rows] - one.at["Bip001 Spine2"][rows] for x in SIDES}
+        far = np.linalg.norm(moves["L"] - moves["L"][-1], axis=1)
+        top = far.argmax()
+        self.assertAlmostEqual(28.8 + top / RATE, 29.33, delta=0.08)
+        self.assertGreater(moves["L"][top, 1] - moves["L"][-1, 1], 0.01, "it comes up")
+        self.assertGreater(moves["L"][top, 2] - moves["L"][-1, 2], 0.01, "and forward")
+        self.assertLess(far.max(), 0.09, "it is a subtle one")
+        self.assertGreater(np.ptp(moves["L"][:, 1]), 2 * np.ptp(moves["R"][:, 1]), "it is the left one")
+
+    def test_as_the_shoulder_goes_back_she_is_already_on_her_way_to_the_front(self):
+        one = self.dance["L"]
+        hips = one.at["Bip001"]
+        sets_off, step = (round(s * RATE) for s in (29.4, 30.0))
+        ahead = hips[sets_off:step + 1, 2]
+        self.assertGreater(ahead[-1] - ahead[0], 0.15, "her hips lead: the motion alone has them 0.12 m further here")
+        self.assertGreater(np.diff(ahead).min(), -0.0005, "and never back")
+        feet = {x: one.at[f"Bip001 {x} Toe0"][step, 0] for x in SIDES}
+        self.assertLess(abs(hips[step, 0] - feet["L"]), abs(hips[step, 0] - feet["R"]), "her weight is on the left leg, as the right one steps")
 
     def test_her_weight_is_on_the_foot_that_stays_before_the_first_is_lifted(self):
         for (one, rows, _, _), goes, lands in zip(self.crossings(), "RL", (27.17, 33.32)):

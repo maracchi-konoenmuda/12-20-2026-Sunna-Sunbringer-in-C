@@ -14,8 +14,9 @@ is here is only how it is carried over, with a few seconds and places by which t
 - **Lindverne goes across the stage in six steps**, at 27 to 29 seconds and back at 33 to 35 (`tools/steps.py`). Kei has three there, which on her longer legs were a lunge of a metre.
   So the owner asked for it: she looks at the audience, her pelvis turns first, her shoulders come after it and less far, and her legs do not cross. She gathers, with her weight on the foot that
   stays, is fastest just past the middle, and recovers softly from the moment that the foot lands which stays: there nothing is Kei's, as all of her stopped at once in it. After that she stood still
-  for more than a second while the other two went on; now she sways and sinks with them, on the beat (29 to 30.3 s). Two others were tried and turned down: a walk with one foot before the other, as in
-  the game, which from the front and from behind looked crossed; and ten small steps, all alike, which looked as if she were drawn along.
+  for more than a second while the other two went on; now she moves her left shoulder up and forward, and as it goes back her hips already lead to the front, into her next step (28.8 to 30.4 s). To
+  sway there from one leg to the other was turned down. Two others were tried and turned down: a walk with one foot before the other, as in the game, which from the front and from behind looked
+  crossed; and ten small steps, all alike, which looked as if she were drawn along.
 - **Faces**: each is one that the game made for that very form; which of them comes when is ours, and so is when Lindverne blinks and winks. The words they sing are Kei's. In the game's part the face is the game's.
 - **Hair and clothes swing once through it** and not three times, as it does not go round: they hang still before it begins.
 
