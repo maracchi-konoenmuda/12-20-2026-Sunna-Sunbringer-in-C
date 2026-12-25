@@ -36,6 +36,7 @@ static partial class ExtractCharacter
     const float fromTheSide = .5f;      // of 1: what comes more from the side than that, it does not give way to, or the two sides would be pushed into one another
     const float turnsFree = .025f, turnsFreeUpper = .05f;  // metres for each radian: where the elbow going out gets less than that out of her, it is left as it is; for the upper arm more is asked
     const float elbowAtOnce = .1f, elbowFurthest = .7f;  // radians that the elbow goes out in one try, and in all
+    const float elbowGoesOver = .015f;  // metres: nearer than that to the line from shoulder to hand an elbow goes out less
     const int chestEvened = 5, elbowWide = 4, elbowEvened = 7;  // frames over which that comes and goes
     const int elbowTries = 12, chestTries = 4, chestTriesAtLast = 20, pressTries = 4;
     // A side turns inwards as one piece for an upper arm, by the bone its four bones hang on.
@@ -581,7 +582,10 @@ static partial class ExtractCharacter
         {
             var (shoulder, hand) = (pose.At[arms[a][0]], pose.At[arms[a][2]]);
             var aside = shoulder - pose.At[arms[1 - a][0]];
-            return Unit(hand - shoulder) * (Dot(Cross(hand - shoulder, pose.At[arms[a][1]] - shoulder), aside) < 0 ? -1 : 1);
+            var line = Unit(hand - shoulder);
+            float side = Dot(Cross(line, pose.At[arms[a][1]] - shoulder), Unit(aside));  // metres
+            // Where the elbow goes over from one side of that line to the other it would leap by twice as far as it goes out: in the dance of three it does so less and less towards there.
+            return line * (furthest == elbowFurthest ? side < 0 ? -1 : 1 : MathF.Tanh(side / elbowGoesOver));
         }
         void TurnOut(int f, int a, float far)
         {

@@ -132,6 +132,7 @@ Her forms are taken along: Lindverne into `Sunbringer.Lindverne.form` (235 MB) a
 `Sunbringer.Campus-Lead.Moonlit.outfit` (142 MB), all laid out as the others are. If one of them is missing or damaged, the others can be chosen all the same; without any there is no button for it, and **F5** does nothing.
 For the dance of three, `tools\trio_dance.py` makes a file for each dancer from Kei's motion and Sunna's dance. With the folder of those in the variable `TOGETHER`, `extract_character` gives each form her part;
 `tools\trio_faces.py` then writes their faces, and `Sunbringer.together`, which says who stands where, and where in the song they dance. The song, all of it, is `assets\songs\Together_ReDreamingAngel.wav`; without it they dance to nothing.
+`stretches.txt` beside those files says of what stretches the dance is joined. With `EXTRACT_KEEPS`, `EXTRACT_ONLY` and `EXTRACT_STRETCH` one of these is worked out for one form alone, and kept for when the files are written (`KeptWork.cs`).
 What is in such files is written down in `src\character.h`, and how an outfit is put on in `docs\outfits.md`.
 Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage, and **B** says so on a card;
 if it is damaged, a card says that for a while, with the reason. Only a character whose ultimate has a flat picture behind it in the game can have one, as Sunna's
@@ -253,11 +254,17 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `get_compiler.ps1` | fetches the compiler |
 | `compile_shader.c` | compiles the shaders while the viewer is built |
 | `run_tests.py` | runs the tests, several at once |
+| `gently.py` | runs a command at low priority on six processors, for while you play |
+| `try_faults.py` | puts faults into copies of the project, and says which of them no test notices |
+| `compare_dance.py` | holds the dance of three of one checkout against that of another, bone by bone |
+| `motion_faults.py` | looks for faults in how somebody moves in a clip, such as crossed legs, a snapping knee or eyes that never turn, and says at which second |
+| `motion_profiles.py` | learns from the game's clips how each form moves in each situation, and holds a movement of our own against that: too fast, too still, a shoulder alone, off balance; the learnt file stays in `assets` |
+| `over_the_skirt.py` | finds in finished files of the dance of three where a forearm or hand is in a skirt, and how far that arm is to go outwards; `trio_dance.py` takes it in, and the files are made once more |
 | `check_commit.py` | keeps game data out of commits, and has changed limits of tests told |
 | `extract_character.cmd`, `extract_character/` | take a character out of the game, into a data file; print a controller |
 | `compare_with_blender.py` | holds how a character moves against Blender |
 | `measure_driving.py` | holds the feet of a character who is driven against their own clips; `Sunbringer.Lindverne` names a form |
 | `search_driving.py` | finds the numbers of driving that no clip gives |
-| `trio_dance.py` | makes the parts of three dancers from Kei's motion; `mmd_motion.py` reads such a motion |
-| `footwork.py`, `steps.py` | have their feet stand still where they are down, and Lindverne walk across the stage |
+| `trio_dance.py` | makes the parts of three dancers from Kei's motion; `mmd_motion.py` reads such a motion, `stretches.py` joins what is danced again and has them stand in between |
+| `footwork.py`, `steps.py` | have their feet stand still where they are down, and Lindverne go across the stage in steps with a rhythm |
 | `trio_faces.py` | writes their faces into the finished files, and who stands where |

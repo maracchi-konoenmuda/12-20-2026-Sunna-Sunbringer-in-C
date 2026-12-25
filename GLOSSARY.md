@@ -25,8 +25,11 @@ What the owner calls Sunbringer's own form, to tell it from the character. Code 
 What the owner calls the form Campus Lead. Code and files have Campus Lead.
 
 **The dance of three**:
-ReDreaming Angel as the three forms perform it together, to the whole song: they dance where there is a movement for it, and stand before and after.
+ReDreaming Angel as the three forms perform it together, to the whole song: they dance where there is a movement for it, and stand before, after and in between.
 _Avoid_: Trio, group dance
+
+**Stretch of the dance**:
+Some of the dance of three that is joined to others and worked out by itself, such as Chorus 2: Kei's motion, the game's clip, either of them again, or how they stand between two.
 
 **Part of the song**:
 A stretch of the song with a name, such as Build 1, that begins on a bar. The performance can be begun at each.
@@ -246,3 +249,178 @@ _Avoid_: Streak, tail
 **Bend**:
 Where an effect moves the picture behind it aside, as hot air does.
 _Avoid_: Distortion, refraction
+
+## How somebody moves
+
+For making and judging movement. Where Disney's twelve principles of animation name the same thing, that name is in brackets.
+
+### Whose movement it is
+
+**Our own move**:
+Movement that we made, for the dance of three only, where neither Kei's motion nor the game's clip has it or the owner wants it otherwise. It is held against a motion profile. Clips of the game are never altered for it.
+_Avoid_: Custom animation, generated motion
+
+**Situation**:
+What somebody is doing as they move, such as standing in town, walking, fighting or dancing.
+_Avoid_: Context, state, mode
+
+**Motion profile**:
+How the game's animators move one form in one situation: how far and how fast each part goes, which part leads, and how long she settles.
+_Avoid_: Style, limits
+
+### Poses and time
+
+**Key pose** (pose to pose):
+A pose that tells the story of a move and can be read as a still picture. A move has only the few it needs.
+_Avoid_: Keyframe, stored pose
+
+**Breakdown**:
+The pose between two key poses that decides which way the move travels.
+_Avoid_: Midpoint, average
+
+**Wind-back** (anticipation):
+A small move the opposite way during a tame, before she goes the way she means to. A tame can do without one.
+_Avoid_: Wind-up
+
+**Tame** (anticipation):
+The slow build-up just before a tsume: she almost stops, but never freezes.
+_Avoid_: Hold, pause
+
+**Tsume**:
+A fast stretch of a move, its spacing spread out and its time cut short.
+_Avoid_: Burst, snap
+
+**Ease** (slow in and slow out):
+A stretch in which she speeds up or slows down smoothly: *out of* a key pose as she leaves it, *into* one as she comes to it.
+_Avoid_: Ease in, ease out
+
+**Settle**:
+The last small motion of the whole body as it arrives in a key pose.
+_Avoid_: Recoil, bounce
+
+**Overshoot**:
+How far a part goes past where it ends up, as a share of the way it came.
+_Avoid_: Bounce, settle
+
+**Moving hold**:
+A key pose kept alive by breath, small drift and the eyes.
+_Avoid_: Freeze, idle; "hold" alone
+
+**Pause**:
+A short wait before the next thing begins.
+_Avoid_: Beat, which belongs to music
+
+**Timing**:
+How long a move takes.
+_Avoid_: Speed, spacing
+
+**Spacing** (timing):
+How far a part travels from one frame to the next. With the same timing, it changes how a move feels.
+_Avoid_: Timing
+
+**Game spacing**:
+The even, everyday spacing of the game's own moves, fastest about halfway.
+_Avoid_: Game timing
+
+**Anime spacing**:
+A longer tame and a sharper tsume in the same timing, fastest past the middle.
+_Avoid_: Anime timing
+
+### Parts of the body, one after another
+
+**Lead**:
+The part that is seen to move first, with the rest following. Every move has exactly one.
+_Avoid_: Driver, root
+
+**Overlap** (overlapping action):
+Parts starting and stopping at different times within one move, as an arm still travels when the chest has stopped.
+_Avoid_: Offset
+
+**Drag** (overlapping action):
+A part of the body trailing behind what carries it while she moves. Of hair and clothes that is swing.
+_Avoid_: Lag, delay
+
+**Follow-through** (follow through):
+A part of the body going on after what carries it has stopped. Of hair and clothes that is swing.
+_Avoid_: Secondary action
+
+**Secondary action** (secondary action):
+A small move that supports the main one and never draws the eye away from it, as a shoulder that lifts while she gathers for a step.
+_Avoid_: Follow-through, extra movement
+
+### Weight and shape
+
+**Center of mass** (solid drawing):
+The one point where all the weight can be thought to gather, near the pelvis.
+_Avoid_: Root, pivot
+
+**Base** (solid drawing):
+The floor the feet cover, and all the floor between them. Of somebody standing still the center of mass is above it.
+_Avoid_: Footprint, stance
+
+**Off balance**:
+With the center of mass beyond the base. Nobody can hold it: she goes on moving until a foot or a counter-move catches her.
+_Avoid_: Unstable, falling
+
+**Weight shift**:
+The center of mass moving over what will carry her next. It comes before a foot lifts, and is mostly seen in the pelvis.
+_Avoid_: Lean, sway
+
+**Planted foot**:
+A foot that stays on its spot on the floor until it lifts. It may swivel on its ball, but never slides.
+_Avoid_: Foot lock
+
+**Sink** (squash and stretch):
+Going down into the knees and coming up again. It is all there is of squash and stretch on a body, as bones keep their length.
+_Avoid_: Bob, squash
+
+**Arc** (arcs):
+The curved path a hand, head or hip follows through space.
+_Avoid_: Curve, which is a line in a graph
+
+**Silhouette** (solid drawing):
+The shape of a pose filled in black. If the pose cannot be read from it, the pose is unclear.
+_Avoid_: Outline, which is the line drawn round her
+
+### Turning
+
+**Turn**:
+Any change of the way somebody faces, at any speed.
+_Avoid_: Rotation
+
+**Spin**:
+A turn with a tsume in it, named by how far it goes: a half spin, a full spin.
+_Avoid_: Twirl, whip
+
+**Power**:
+How much push a spin has. With all of it she winds back, comes round fast and goes a little too far; softly she takes the same steps over a longer time, and simply arrives.
+_Avoid_: Strength, speed
+
+### For whoever watches
+
+**Staging** (staging):
+Whether the audience sees at once what matters: who is in front, what covers whom, and where each looks.
+_Avoid_: Stage, which is the space around them; formation
+
+**Exaggeration** (exaggeration):
+How much further than in everyday life a move goes.
+_Avoid_: Power, extreme
+
+**Appeal** (appeal):
+That it is good to look at her. Only the owner judges it.
+_Avoid_: Quality, beauty
+
+### Faults
+
+**Fault**:
+A named thing wrong in a move.
+- **Cardboard**: every part starts and stops together, with no overlap.
+- **Dominoes**: every part starts the same wait after the one before, so that she looks like a machine.
+- **Floating**: a foot lifts before the weight shift. Runs and leaps do not count.
+- **Turntable**: the foot she stands on alone turns under her, as if that turned her.
+- **Underwater**: every move eases out of one key pose and into the next, so that nothing has weight.
+- **Skating**: a planted foot slides.
+- **Pop**: a part jumps in a single frame, as a knee snapping straight.
+- **Statue**: a moving hold with nothing moving in it.
+
+_Avoid_: Unnatural, weird, stiff

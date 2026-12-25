@@ -104,13 +104,9 @@ class Motion:
         if len(frames) == 1:
             return np.tile(places[0], (len(time), 1)), np.tile(turns[0], (len(time), 1))
         u = np.clip((time - frames[after - 1]) / (frames[after] - frames[after - 1]), 0, 1)
-        place, turn = np.empty((len(time), 3)), np.empty((len(time), 4))
-        for which in np.unique(after):
-            rows = after == which
-            curve = keys[frames[which]][2]
-            for axis, corners in enumerate(((0, 4, 8, 12), (1, 5, 9, 13), (17, 6, 10, 14))):
-                place[rows, axis] = places[which - 1, axis] + (places[which, axis] - places[which - 1, axis]) * _eased([curve[c] for c in corners], u[rows])
-            turn[rows] = between(turns[which - 1], turns[which], _eased([curve[c] for c in (18, 7, 11, 15)], u[rows])[:, None])
+        curves, before = np.array([list(keys[f][2]) for f in frames])[after], after - 1
+        place = np.stack([places[before, axis] + (places[after, axis] - places[before, axis]) * _eased(curves[:, corners].T, u) for axis, corners in enumerate(((0, 4, 8, 12), (1, 5, 9, 13), (17, 6, 10, 14)))], 1)
+        turn = between(turns[before], turns[after], _eased(curves[:, (18, 7, 11, 15)].T, u)[:, None])
         return place, turn
 
     def at(self, seconds):

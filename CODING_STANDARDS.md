@@ -11,6 +11,7 @@ makes its test pass whatever happens.
 ## A test is seen to fail
 
 For each criterion, name the fault it stands for, put it in, and see a test fail. A fault that no test notices is a finding.
+`tools/try_faults.py` tries a list of them, each in a copy of its own.
 
 ## What can be seen is checked by looking
 
