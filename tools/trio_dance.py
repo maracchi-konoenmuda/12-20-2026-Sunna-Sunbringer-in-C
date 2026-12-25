@@ -42,6 +42,7 @@ LARGER = {"C": 1.0, "L": 1.146, "R": 1.246}  # than Sunna, by their legs: their 
 APART = 1.15          # metres from hips to hips
 OWN_FROM, OWN_UNTIL = 38.13, 48.0  # seconds: from when until when the game's own clip is played
 GOES_OVER = 0.5       # seconds that it takes to get into it, and out of it
+EYES_GO = 0.66        # of how far Kei turns the eyes: by that they go as far as the game's do in the dance that both have
 CALM = 0.035          # seconds over which a hand is calmed on its way
 LAST = 50.1
 # The song, as the rehearsal video has it, in seconds. Kei begins 75 ms before beat 2 of bar 32, and not on a beat.
@@ -66,7 +67,7 @@ HABIT = {}
 # Degrees by which the arms of the model that the motion was made on are built higher than those of the game's figure; all else of it is built the same. Found by laying the arms over a video of that
 # model, and by the dance that both have: each by itself gives 9 to 12.
 ARMS_HIGHER = 11.7
-BY = {"Pelvis": "下半身", "Spine": "上半身", "Spine1": "上半身", "Spine2": "上半身2", "Neck": "首", "Head": "頭"}
+BY = {"Pelvis": "下半身", "Spine": "上半身", "Spine1": "上半身", "Spine2": "上半身2", "Neck": "首", "Head": "頭", "Skn_L_Eye": "両目", "Skn_R_Eye": "両目"}
 for _x, _e in (("L", "左"), ("R", "右")):
     BY |= {f"{_x} Clavicle": _e + "肩", f"{_x} UpperArm": _e + "腕捩", f"{_x} Forearm": _e + "ひじ", f"{_x} Hand": _e + "手首", f"{_x} Thigh": _e + "足", f"{_x} Calf": _e + "ひざ",
            f"{_x} Foot": _e + "足ＩＫ", f"{_x} Toe0": _e + "足ＩＫ"}
@@ -183,6 +184,7 @@ def calmed(turns, seconds):
 def body_of(motion, her, seconds, lift):
     """How each bone of her body is turned in the world by that motion, and where her hips are."""
     rounds, gone = motion.at(seconds)
+    rounds["両目"] = mmd.between(rounds["頭"], rounds["両目"], EYES_GO)
     turns = {}
     for bone, by in BY.items():
         higher = about(0, 0, 0 if not any(part in bone for part in ("UpperArm", "Forearm", "Hand", "Finger")) else -ARMS_HIGHER if bone.startswith("L ") else ARMS_HIGHER)
@@ -289,6 +291,10 @@ def stand_of(called, her, stand, folder):
     count = len(places[1])
     on_her = {i: turns[there[name]] for name, i in her.at.items() if name in there and name and not name.startswith(("Skn", "Ctr"))}
     on_her[her.at["Bip001"]] = turns[there[""]]
+    for x in "LR":  # an eye goes as far from how it was built
+        eye, theirs = her.at[f"Skn_{x}_Eye"], next(i for name, i in own.at.items() if re.fullmatch(f"Skn_(...?_)?{x}_Eye", name))
+        gone = mmd.both(mmd.unit(turns[theirs]), mmd.back(mmd.unit(own.bones[theirs][2][3:7]))[None])
+        on_her[eye] = mmd.unit(mmd.both(gone, mmd.unit(her.bones[eye][2][3:7])[None]))
     hips = places[there[""]] / LARGER[called]
     at, _ = her.world([np.tile(b[2][:3], (count, 1)) if i != 1 else hips for i, b in enumerate(her.bones)], [on_her[i] if i in on_her else np.tile(mmd.unit(b[2][3:7]), (count, 1)) for i, b in enumerate(her.bones)])
     still, _ = her.world(stand[1], stand[2])

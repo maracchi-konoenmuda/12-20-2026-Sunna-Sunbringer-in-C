@@ -67,8 +67,8 @@ class TheDance(unittest.TestCase):
         cls.folder = folder = pathlib.Path(folder.name)
         (folder / "Sunna.character").write_bytes(made_up_dance.figure())
         for who, file, bip in (("C", "Sunbringer.Campus-Lead.form", "Bip003"), ("L", "Sunbringer.Lindverne.form", "Bip002"), ("R", "Sunbringer.character", "Bip001")):
-            (folder / file).write_bytes(made_up_dance.figure(LARGER[who], bip, {"C": 80, "L": 60, "R": 45}[who], ("Her_MC_Idle_Loop", "Her_MC_Walk_Loop")))
-            (folder / f"{who}.vmd").write_bytes(made_up_dance.motion({"C": 0, "L": 0.05, "R": -0.05}[who]))
+            (folder / file).write_bytes(made_up_dance.figure(LARGER[who], bip, {"C": 80, "L": 60, "R": 45}[who], ("Her_MC_Idle_Loop", "Her_MC_Walk_Loop"), {"C": "Cpl_", "L": "Wis_", "R": ""}[who]))
+            (folder / f"{who}.vmd").write_bytes(made_up_dance.motion({"C": 0, "L": 0.05, "R": -0.05}[who], who == "L"))
         done = subprocess.run([sys.executable, ROOT / "tools/trio_dance.py", *(folder / f"{who}.vmd" for who in "CLR"), folder / "Sunna.character", folder / "made"],
                               capture_output=True, text=True, encoding="utf-8", env=dict(os.environ, PYTHONIOENCODING="utf-8"))
         if done.returncode:
@@ -98,6 +98,40 @@ class TheDance(unittest.TestCase):
             for f in (2400, 2600, 2800):
                 in_clip = (f / RATE - 38.13) * RATE / 739 * np.pi * 2
                 self.assertLess(apart(one.turn["Bip001 R UpperArm"][[f]], np.array([made_up_dance.about("z", 50 * np.sin(6 * in_clip))])), 0.1)
+
+    def test_their_eyes_move_as_in_the_motion_in_the_clip_and_as_each_stands(self):
+        """By the made-up ones: 10 degrees to and fro in the motion, of which two thirds are as much as the game's eyes move, 6 in the clip of the dance, and 3 in those in which they stand."""
+        for one in self.dance.values():
+            for x in SIDES:
+                eye = one.turn[f"Skn_{x}_Eye"]
+                straight = np.array([made_up_dance.about("y", 90)])
+                for (begins, ends), degrees in (((10, 30), 6.6), ((39, 47), 6), ((frame(105) / RATE, frame(140) / RATE), 3)):
+                    self.assertAlmostEqual(float(apart(eye[round(begins * RATE):round(ends * RATE)], straight)), degrees, delta=0.2)
+
+    def test_who_changes_places_walks_there_with_each_foot_on_its_own_side_and_its_toes_ahead(self):
+        one = self.dance["L"]
+        feet = {x: one.at[f"Bip001 {x} Toe0"] for x in SIDES}
+        for begins, ends, landings in ((26.80, 28.72, (("R", 27.17), ("L", 27.55), ("R", 27.94))), (32.90, 34.47, (("L", 33.32), ("R", 33.71)))):
+            a, b = round(begins * RATE), round(ends * RATE)
+            way = (one.at["Bip001"][b] - one.at["Bip001"][a])[[0, 2]]
+            self.assertGreater(np.linalg.norm(way), 0.7)
+            ahead = way / np.linalg.norm(way)
+            left = np.array([-ahead[1], ahead[0]])  # x is to the right of whoever looks along z
+            landed = {x: feet[x][round((when + 0.03) * RATE)][[0, 2]] for x, when in landings}
+            self.assertGreaterEqual((landed["L"] - landed["R"]) @ left, 0, "her legs are crossed")
+            for x, when in landings:
+                f = round((when + 0.03) * RATE)
+                toes = (feet[x][f] - one.at[f"Bip001 {x} Foot"][f])[[0, 2]]
+                off = np.degrees(np.arccos(toes @ ahead / np.linalg.norm(toes)))
+                self.assertLess(off, 50, f"her {x} foot does not point where she goes at {when} s")
+            for x, when in landings[:-1]:  # that foot is lifted as the other one lands
+                f = round((when + 60 / 156) * RATE)
+                heel, ball = one.at[f"Bip001 {x} Foot"][:, 1], feet[x][:, 1]
+                self.assertGreater(heel[f] - heel[f - 12], 0.01, "her heel is to come up before her toes")
+                toes = (feet[x] - one.at[f"Bip001 {x} Foot"])[f - 3:f + 12][:, [0, 2]] @ ahead
+                self.assertLess(toes.min(), 0, "as the foot leaves the ground its toes hang down and back, as in the walk")
+            stride = np.linalg.norm((feet["L"] - feet["R"])[a:b][:, [0, 2]], axis=1).max() * LARGER["L"]
+            self.assertLess(stride, 0.8, "she lunges")
 
     def test_between_them_each_stands_as_she_does_in_the_game(self):
         """By the made-up clips: each has the arms down by degrees of her own."""

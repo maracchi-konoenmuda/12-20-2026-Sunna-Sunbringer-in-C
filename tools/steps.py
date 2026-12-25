@@ -1,7 +1,7 @@
 """More and shorter steps where a dancer crosses the stage in too few (tools/trio_dance.py).
 
 Kei's dancers change places in three steps. On a wider stage, and by somebody larger, those were 1.9 m, with the feet further apart than a leg is long: a lunge. Here they walk: each step ends on a beat of
-the song, the pelvis turns to where they go and the chest half as far, and the ball of a foot stays where it came down. How high a foot is lifted on its way, and how it rolls, is as in the walk that the
+the song, the pelvis turns to where they go and the chest half as far, the toes point there, and the ball of a foot stays where it came down. How high a foot is lifted on its way, and how it rolls, is as in the walk that the
 game made for that very character. That they walk here, and how many steps, is ours.
 """
 
@@ -9,13 +9,16 @@ import numpy as np
 
 import mmd_motion as mmd
 
-# Who; from when until when, in seconds; which way the pelvis looks meanwhile, in degrees from the audience towards their left; and which foot lands when. A foot's last landing is where it stands afterwards.
-CROSSINGS = {"L": [dict(begins=26.80, ends=28.72, looks=62.0, lands=(("R", 27.17), ("L", 27.55), ("R", 27.94), ("L", 28.32), ("R", 28.71)))]}
+# Who; from when until when, in seconds; which way the pelvis looks meanwhile, and which way the feet point, in degrees from the audience towards the left of whoever watches; and which foot lands when. A foot's
+# last landing is where it stands afterwards: so both are to be on the ground at the end. On the way back she goes aside and away from the audience, turned to the side, as in the rehearsal video: Kei has her go backwards there, after one step of 1.05 m.
+CROSSINGS = {"L": [dict(begins=26.80, ends=28.82, looks=62.0, feet=84.0, lands=(("R", 27.17), ("L", 27.55), ("R", 27.94), ("L", 28.32), ("R", 28.71))),
+                   dict(begins=32.90, ends=34.42, looks=-75.0, feet=-100.0, lands=(("L", 33.32), ("R", 33.71), ("L", 34.09), ("R", 34.41)))]}
 WALKS = {"L": ("Sunbringer.Lindverne.form", "MC_Walk_Loop")}
 TURNS_IN, TURNS_OUT = 0.42, 0.45  # seconds that the pelvis takes to turn to there, and back into the dance
 CHEST = 0.45       # of what the pelvis turns more than in the motion, the chest does; the head keeps to the audience
-BETWEEN = 0.07     # metres from one foot's line to the other's
-SOFT = 0.035       # metres that the hips are lower than as they stand tallest: the knees are never quite straight
+BETWEEN = 0.02     # metres from one foot's line to the other's: in the walks that the game made for the three it is one line, to 2 cm
+TOES_IN = 4.0      # degrees that each foot points inwards, as in those
+SOFT = 0.08        # metres that the hips are lower than as they stand tallest: with less a knee is straight for a moment, and snaps as it bends
 SWINGS = 0.98      # of a beat a foot is in the air: hardly do both stand at once, at this pace
 
 
@@ -42,7 +45,7 @@ def look_there(called, rounds, seconds, built):
         more = (one["looks"] - heading(rounds["Pelvis"], built("Pelvis"))) * share
         those = share > 0
         for bone, turn in rounds.items():
-            much = 1 if bone in ("Bip001", "Pelvis") else 0.8 if bone == "Spine" else 0.6 if bone == "Spine1" else 0 if bone == "Head" else 0 if any(w in bone for w in ("Thigh", "Calf", "Foot", "Toe")) else CHEST
+            much = 1 if bone in ("Bip001", "Pelvis") else 0.8 if bone == "Spine" else 0.6 if bone == "Spine1" else 0 if bone == "Head" or "Eye" in bone else 0 if any(w in bone for w in ("Thigh", "Calf", "Foot", "Toe")) else CHEST
             if bone == "Neck":
                 much = CHEST / 2
             if much:
@@ -71,7 +74,7 @@ def rolls(walk):
     for ball, ankle in zip(balls, ankles):
         count = len(ball) - 1  # the last is the first again
         high = ball[:count, 1] - ball[:count, 1].min()
-        down = high < 0.012 * leg / 0.7
+        down = high < 0.01 * leg / 0.7  # no higher: a foot that goes by the other one is only a little above that
         # The longest time in the air, going round.
         best, at = 0, 0
         for f in range(count):
@@ -81,7 +84,7 @@ def rolls(walk):
             if n > best:
                 best, at = n, f
         way = ankle[:count] - ball[:count]
-        pitch = np.arctan2(way[:, 1], np.linalg.norm(way[:, [0, 2]], axis=1))
+        pitch = np.arctan2(way[:, 1], -way[:, 2])  # beyond a right angle the heel is ahead of the ball, as it is when a foot has just left the ground
         pitch = pitch - np.median(pitch[down])
         out.append((np.array([high[(at - 1 + k) % count] for k in range(best + 2)]) / leg, np.roll(pitch, -at), best / count))
     return out
@@ -98,8 +101,7 @@ def walked(called, seconds, hips, ankles, feet, toes, leg, walk):
         balls = [ankles[k] + mmd.turned(feet[k], np.tile(toes[k], (len(seconds), 1))) for k in range(2)]
         goes = (hips[b] - hips[a]) * [1, 0, 1]
         ahead = goes / np.linalg.norm(goes)
-        aside = np.array([ahead[2], 0, -ahead[0]])  # to their left as they go
-        looks = np.degrees(np.arctan2(ahead[0], ahead[2]))
+        aside = np.array([-ahead[2], 0, ahead[0]])  # to their left as they go: x is to the right of whoever looks along z
         # Where each foot comes down: evenly from where they stood to where they end, each on its line. The last landing of a foot is as the dance has it.
         ends = {"L": balls[0][b], "R": balls[1][b]}
         last = {side: max(i for i, (s, _) in enumerate(one["lands"]) if s == side) for side in "LR"}
@@ -128,7 +130,7 @@ def walked(called, seconds, hips, ankles, feet, toes, leg, walk):
             for lands, spot, ending in mine:
                 to, off = int(round(lands * rate)), int(round((lands - beat * SWINGS) * rate))
                 off = max(off, a + 1)
-                then = feet[k][b] if ending else mmd.both(yaw(looks * 0.92 + (8 if side == "L" else -8) - points - own), feet[k][a][None])[0]
+                then = feet[k][b] if ending else mmd.both(yaw(one["feet"] + (TOES_IN if side == "L" else -TOES_IN) - points - own), feet[k][a][None])[0]
                 for g in range(left_off, to + 1):
                     x = np.clip((g - off) / (to - off), 0, 1)
                     s = x * x * x * (10 - 15 * x + 6 * x * x)
