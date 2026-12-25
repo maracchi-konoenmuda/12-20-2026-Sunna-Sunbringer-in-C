@@ -30,6 +30,9 @@ enum {
 // What is to be read of a key: its name, or the letter or digit it is, for which there has to be room.
 const char *key_name(Key key, char letter[2]);
 
+// The same as the owner reads it on a button.
+const char *key_label(Key key, char letter[2]);
+
 Key key_named(const char *name);  // KEY_NONE if there is none of that name
 
 // Whether it writes something, and so belongs to a text while one is being typed.

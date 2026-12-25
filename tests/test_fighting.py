@@ -472,8 +472,8 @@ class WhatSheIsDoing(Fighting):
 class Keys(Fighting):
     def test_each_has_its_button_that_is_lit_as_long_as_it_is_done(self):
         report = self.after("press H\npress Attack\nwait 0.2\n", "1280 720")
-        self.assertRegex(report["button Fight - Attack"], "key LeftMouse, on$")
-        self.assertRegex(report["button Fight - Evade"], "key RightMouse, off$")
+        self.assertRegex(report["button Fight - Attack"], "key Left button, on$")
+        self.assertRegex(report["button Fight - Evade"], "key Right button, off$")
         self.assertRegex(self.after("press Attack\nwait 1.1\n", "1280 720")["button Fight - Attack"], "off$")
         for asked, key, name in (("Special", "E", "Special"), ("ExSpecial", "E", "Special"), ("SecondExSpecial", "E", "Special"), ("Counter", "8", "Counter"), ("Ultimate", "Q", "Ultimate"),
                                  ("ChainAttack", "M", "Chain attack")):

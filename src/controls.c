@@ -38,7 +38,7 @@ static int width_of(const Control *control, float scale, bool without_keys)
 {
     int width = 2 * scaled_to(SIDE, scale) + paper_measure(control->label.text, kLabelSize * scale, SEMIBOLD, 0, ONE_LINE).width;
     if (control->key && !without_keys)
-        width += scaled_to(KEY_GAP, scale) + paper_measure(key_name(control->key, (char[2]){}), kKeySize * scale, REGULAR, 0, ONE_LINE).width;
+        width += scaled_to(KEY_GAP, scale) + paper_measure(key_label(control->key, (char[2]){}), kKeySize * scale, REGULAR, 0, ONE_LINE).width;
     return width;
 }
 
@@ -202,7 +202,7 @@ static void paint_control(const Controls *controls, int number, Paper *paper)
     area.left += scaled_to(SIDE, scale);
     paper_write(paper, area, control->label.text, kLabelSize * scale, SEMIBOLD, control->on ? kOnLetters : kLetters, ONE_LINE);
     if (control->key && !controls->without_keys) {
-        const char *key = key_name(control->key, (char[2]){});
+        const char *key = key_label(control->key, (char[2]){});
         area.right -= scaled_to(SIDE, scale);
         area.left = area.right - paper_measure(key, kKeySize * scale, REGULAR, 0, ONE_LINE).width;
         area.right += scaled_to(2, scale);

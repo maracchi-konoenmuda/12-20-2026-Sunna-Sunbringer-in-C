@@ -22,6 +22,11 @@ Key key_named(const char *name)
     return KEY_NONE;
 }
 
+const char *key_label(Key key, char letter[2])
+{
+    return key == KEY_LEFT_MOUSE ? "Left button" : key == KEY_RIGHT_MOUSE ? "Right button" : key_name(key, letter);
+}
+
 const char *key_name(Key key, char letter[2])
 {
     for (size_t i = 0; i < sizeof kNamedKeys / sizeof *kNamedKeys; i++)

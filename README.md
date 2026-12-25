@@ -69,14 +69,14 @@ mouse is free while combat goes on; a click on the stage catches it again.
 | **F12** | saves a picture of what you see, without the buttons, in the folder `pictures`, and says where it is |
 | **V** | her next outfit; she goes on with what she does, from the same moment. Its button says which one she wears |
 | **B** | the other stage: the plain one, or the background of her ultimate. Sunbringer has the plain one only ([why](#game-data)), and a card says so |
-| **L** | the list of all her clips, with the reason why one cannot be played, and in which outfits a dance is. Type to search it; **Up**, **Down** and **Enter** or a click pick one |
+| **L** | the list of all her clips, with the reason why one cannot be played, and in which outfits a dance is. Type to search it; **Up**, **Down** and **Enter** or a click pick one. In combat the mouse is free as long as the list is open, until you click beside it |
 | **H** | hides the buttons and the list, and shows them again |
 | **Backspace** | play what she did backwards; the key to pause then stops it, and plays it forwards |
 | **,** and **.** | pause, and one picture back or on; on from the last picture is a sixtieth of a second |
 | **-** and **=** | slower and faster: 1, 1/2, 1/4 and 1/10 of her speed |
 | **End** | she is live again, and goes on from where she was left |
 | **F11** | full screen, and back |
-| **Esc** | empties the search, shuts the list, or goes back from full screen |
+| **Esc** | empties the search, shuts the list, or goes back from full screen; in combat it leaves that once the list is shut |
 | **Wheel** | come closer, as near as 5 cm and never into her, or go back; over the list it moves that |
 
 Each key has its button at the left edge. The viewer remembers the stage, the form, the outfit, the expression, the last clip and whether the cat, the effects, the buttons and the list are to

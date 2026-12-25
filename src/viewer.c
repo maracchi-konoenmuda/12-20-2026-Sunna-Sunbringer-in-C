@@ -681,6 +681,20 @@ static void pick(Viewer *viewer, const Clip *clip, Key by)
     choose(viewer, "last clip", clip->head->name.text);
 }
 
+// In combat the mouse is caught, but for as long as the list is to be seen: then it is there to be used in that.
+static void take_mouse_beside_list(Viewer *viewer)
+{
+    if (!viewer->in_combat)
+        return;
+    bool open = viewer->list.area.right;
+    viewer->takes_mouse = !open;
+    if (open) {  // what the mouse held is let go
+        drive_keys_end_fight(&viewer->drive_keys);
+        drive_if_live(viewer);
+        viewer_let_go(viewer);
+    }
+}
+
 static void show_list(Viewer *viewer, bool open)
 {
     if (open)
@@ -688,6 +702,7 @@ static void show_list(Viewer *viewer, bool open)
     clip_list_open(&viewer->list, open);
     viewer->hidden = viewer->hidden && !open;
     lay_out(viewer);
+    take_mouse_beside_list(viewer);
 }
 
 static void say_what_is_wrong_with_the_stage(const Viewer *viewer, Reason *told)
@@ -835,6 +850,7 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
         viewer->hidden = !viewer->hidden;
         viewer->list.typing = false;
         lay_out(viewer);
+        take_mouse_beside_list(viewer);
         break;
     case DO_GO:
         take_hold(viewer, by);
@@ -869,14 +885,14 @@ static void do_deed(Viewer *viewer, const Control *control, Key by)
 
 static void press_escape(Viewer *viewer)
 {
-    if (viewer->in_combat)
-        go_into_combat(viewer, false);
-    else if (viewer->takes_mouse)
+    if (viewer->takes_mouse && !viewer->in_combat)
         viewer->takes_mouse = false;
     else if (viewer_is_typing(viewer) && *viewer->list.search)
         clip_list_search(&viewer->list, "");
     else if (viewer->list.area.right)
         show_list(viewer, false);
+    else if (viewer->in_combat)
+        go_into_combat(viewer, false);
     else
         viewer->full_screen = false;
 }

@@ -434,7 +434,7 @@ typedef enum Press {
     PRESS_CHAIN_ATTACK = 128,
     PRESS_HEAVY_BLOW = 256,  // that they meet: by a key of its own
     PRESS_ALL = 511,           // that a crossing can be for
-    PRESS_WHICHEVER_SPECIAL = 512,  // the first of these three that they can do now, as in the game (energy.h)
+    PRESS_WHICHEVER_SPECIAL = 512,  // of the three the second EX special attack if it is open to them, or else the first if there is enough for it, or else the special attack (energy.h)
 } Press;
 
 // What else has to be so for a crossing: that takes no press but for the last.

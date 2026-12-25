@@ -96,6 +96,46 @@ class Combat(Fighting):
         report = self.after("press Tab\npress LeftMouse\nwait 0.1\n", character=walker())
         self.assertEqual((report["keys"], report["looking round with the mouse"], report["clip"]), ("town", "asked for", "stand"))
 
+    def test_in_the_list_escape_empties_the_search_then_shuts_it_and_only_then_leaves_combat(self):
+        """The mouse is free as long as the list is open, to be used in it, and caught again after that."""
+        script = "press Tab\nwait 1\npress L\ntype dance\n"
+        for keys, state, search, mouse in (("", ("combat", "open, typing"), "dance", "not asked for"), ("press Escape\n", ("combat", "open, typing"), "", "not asked for"),
+                                           ("press Escape\npress Escape\n", ("combat", "shut"), None, "asked for"), ("press Escape\npress Escape\npress Escape\n", ("town", "shut"), None, "not asked for")):
+            with self.subTest(keys=keys):
+                report = self.after(script + keys, "1280 900")
+                self.assertEqual((report["keys"], report["list"]), state)
+                self.assertEqual((report.get("search"), report["looking round with the mouse"]), (search, mouse))
+        self.assertEqual(self.after("press Tab\nwait 1\npress L\npress Escape\npress LeftMouse\nwait 0.1\n", "1280 900")["clip"], "strike one")
+
+    def test_a_click_beside_the_list_catches_the_mouse_and_gives_the_keys_back(self):
+        beside = "press Tab\nwait 1\npress L\ntouch 640 300\nlet go\n"
+        report = self.after(beside + "press Q\nwait 0.1\n", "1280 900")
+        self.assertEqual((report["list"], report["looking round with the mouse"], report["clip"]), ("open", "asked for", "begin"))
+        report = self.after(beside + "press Escape\n", "1280 900")
+        self.assertEqual((report["keys"], report["list"], report["looking round with the mouse"]), ("combat", "shut", "asked for"))
+
+    def test_what_was_held_as_the_list_opens_is_let_go(self):
+        ways = [dict(of_driven=ONE, at=6, last=9, when=ALL, to=SMASH, only=1, blend=0.1)]
+        film = self.film("resize 1280 900\npress Tab\nhold LeftMouse\nwait 0.3\npress L\n", 1, character=fighter(ways=ways))
+        self.assertNotIn("smash", self.in_turn(film))
+
+    def test_hidden_with_its_list_open_the_mouse_is_caught_again(self):
+        report = self.after("press H\npress Tab\nwait 1\npress L\npress Enter\ntouch 640 300\nlet go\npress H\n", "1280 900")
+        self.assertEqual((report["buttons"], report["looking round with the mouse"]), ("hidden", "asked for"))
+
+    def test_after_a_dance_from_the_list_she_is_driven_as_in_a_fight(self):
+        dance = "press Tab\nwait 1\npress L\ntype dance\npress Enter\npress Escape\nwait 0.5\n"
+        self.assertEqual(self.clip_after(dance), "dance")
+        film = self.film(f"resize 1280 900\n{dance}hold W\n", 1)
+        self.assertEqual(self.in_turn(film)[-1], "jog")
+        self.assertFalse({"run", "stand"} & set(self.in_turn(film)), self.in_turn(film))
+        self.assertEqual(self.in_turn(self.film(f"resize 1280 900\n{dance}hold W\nwait 1\nlet go W\n", 1))[-1], "ready")
+
+    def test_the_buttons_name_those_of_the_mouse_in_words(self):
+        report = self.after("press H\npress Tab\n", "1280 900")
+        self.assertRegex(report["button Fight - Attack"], "key Left button, ")
+        self.assertRegex(report["button Fight - Evade"], "key Right button, ")
+
 
 class ByForm(Forms):
     def test_space_brings_the_next_form_and_c_the_one_before_in_combat_alone(self):

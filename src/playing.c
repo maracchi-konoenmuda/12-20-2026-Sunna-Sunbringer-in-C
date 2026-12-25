@@ -512,6 +512,8 @@ int64_t playing_stays_for(const Playing *playing, int64_t most)
 static void set_off(Playing *playing, float facing)  // in this outfit, from how they are now
 {
     const Clip *stand = driving_stands_by(&playing->driving, playing->clip);
+    if (playing->in_combat && !stand->head->fights)
+        stand = stand_of(playing);  // not as every day, whatever they did meanwhile
     float apart = leave_for(playing, stand, facing);
     driving_begin(&playing->driving, stand, playing->spot, &playing->now, &playing->near, apart, playing->drives);
     playing->is_driven = true;

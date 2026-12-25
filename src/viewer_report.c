@@ -117,7 +117,7 @@ static void report_controls(const Viewer *viewer, FILE *out)
         fprintf(out, "button %s%s%s: ", control->group ? control->group : "", control->group ? " - " : "", control->label.text);
         report_area(control->area, out);
         char letter[2];
-        fprintf(out, ", key %s, %s\n", control->key ? key_name(control->key, letter) : "-", control->on ? "on" : "off");
+        fprintf(out, ", key %s, %s\n", control->key ? key_label(control->key, letter) : "-", control->on ? "on" : "off");
     }
     if (*viewer->controls.note.text)
         fprintf(out, "beside the name of %s: %s\n", viewer->controls.noted, viewer->controls.note.text);
