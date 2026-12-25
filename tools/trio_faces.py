@@ -206,8 +206,8 @@ def main():
         for name in (file, outfit):
             (goal / (name + ".new")).replace(goal / name)
         print(f"{called}: {len(FACES[called])} faces written")
-    # Who stands where, the one in the middle first (read_dancers in src/somebody.c). To the viewer's right is +x for them as well.
-    (goal / "Sunbringer.together").write_text("".join(f"{right} {forwards} {called.replace('-', ' ')}\n" for called, (right, forwards) in zip(LETTERS, trio_dance.STAGE.values())), encoding="utf-8", newline="\n")
+    # To the viewer's right is +x for them as well.
+    (goal / "Sunbringer.together").write_text(trio_dance.together([called.replace("-", " ") for called in LETTERS]), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

@@ -106,7 +106,29 @@ static void open_ways_out(Somebody *them)
     }
 }
 
-// A line for each: "RIGHT FORWARDS NAME", the one in the middle first. Without that file, or if anything is wrong with it, nobody dances together.
+// A time in the song, in seconds and before that end; -1 if it is none.
+static int64_t song_time(double seconds, int64_t end) { return seconds >= 0 && seconds * 1e6 < (double)end ? llround(seconds * 1e6) : -1; }
+
+// "song DANCED_FROM LENGTH" or "part FROM NAME", in seconds: the song first, its parts one after the other. False if it is neither.
+static bool read_of_song(const char *line, Song *song)
+{
+    static const int64_t kLongest = 3600 * (int64_t)1000000;
+    double from, length;
+    int name = 0;
+    if (sscanf(line, "song %lf %lf", &from, &length) == 2) {
+        song->length = song_time(length, kLongest);
+        song->danced_from = song_time(from, song->length);
+        return !song->part_count && song->danced_from >= 0;
+    }
+    if (sscanf(line, "part %lf %n", &from, &name) != 1 || !name || !line[name] || strlen(line + name) >= NAME_SIZE || song->part_count == MOST_SONG_PARTS)
+        return false;
+    struct SongPart *part = &song->parts[song->part_count];
+    part->from = song_time(from, song->length);
+    strcpy(part->name.text, line + name);
+    return part->from >= 0 && (!song->part_count++ || part->from > part[-1].from);
+}
+
+// A line for each: "RIGHT FORWARDS NAME", the one in the middle first; and those of the song. Without that file, or if anything is wrong with it, nobody dances together.
 static void read_dancers(Somebody *them)
 {
     const char *character = them->game_data.file, *ending = strrchr(character, '.');
@@ -122,6 +144,10 @@ static void read_dancers(Somebody *them)
         Vector at = {};
         int name = 0;
         line[strcspn(line, "\r\n")] = 0;
+        if (!strncmp(line, "song ", 5) || !strncmp(line, "part ", 5)) {
+            good = read_of_song(line, &them->song);
+            continue;
+        }
         good = count < 1 + MOST_BESIDE && sscanf(line, "%f %f %n", &at.x, &at.z, &name) == 2 && name && line[name] && strlen(line + name) < NAME_SIZE && fabsf(at.x) < 100 && fabsf(at.z) < 100;
         if (good) {
             them->dancers[count].at = at;
@@ -292,13 +318,21 @@ void somebody_change(Somebody *them, Outfit *outfit)
 
 static const Clip *part_in_it(const Character *character);
 
+void somebody_stand(Somebody *them)
+{
+    them->worn->playing.to_song = false;
+    playing_stand(&them->worn->playing);
+}
+
 void somebody_pick(Somebody *them, const Clip *clip)
 {
     Playing *playing = &them->worn->playing;
     if (them->performs && clip && clip == part_in_it(playing->character)) {  // the others begin anew with her
-        somebody_perform(them);
+        somebody_perform(them, them->song.danced_from);
         return;
     }
+    if (clip && clip->head->use != CLIP_EXPRESSION && clip_can_be_played(clip))
+        playing->to_song = false;
     playing_pick(playing, clip);
     for (int i = 0; clip && clip->head->use == CLIP_EXPRESSION && clip_can_be_played(clip) && i < them->with_count; i++)
         playing_wear(&them->with[i]->playing, alike_clip(playing->character, &them->with[i]->character, playing->expression.clip));
@@ -349,6 +383,10 @@ bool somebody_changes(const Somebody *them) { return them->beside_count && !them
 
 // ---- The dance of three ----
 
+static const int64_t kIntoTheDance = 350000;  // microseconds in which they go over from standing into its beginning: as long as the longest passage
+
+static const Clip *stand_of(const Character *character) { return clip_find(character, CLIP_STAND, 0); }
+
 static const Clip *part_in_it(const Character *character)
 {
     static const char kEnds[] = "_Together_ReDreamingAngel";
@@ -365,23 +403,28 @@ Outfit *somebody_in_the_middle(Somebody *them)
 {
     for (int i = 0; i < them->dancer_count; i++) {
         const Outfit *one = somebody_form_named(them, them->dancers[i].form.text);
-        if (!one || !outfit_can_be_worn(one) || !part_in_it(&one->character))
+        if (!one || !outfit_can_be_worn(one) || !part_in_it(&one->character) || !stand_of(&one->character))
             return nullptr;
     }
     return them->dancer_count ? somebody_form_named(them, them->dancers[0].form.text) : nullptr;
 }
 
-void somebody_perform(Somebody *them)
+static int64_t dance_ends(const Somebody *them, const Clip *clip) { return them->song.danced_from + clip_length(clip); }
+
+void somebody_perform(Somebody *them, int64_t from)
 {
     Playing *playing = &them->worn->playing;
     const Clip *clip = part_in_it(playing->character);
     if (!clip || !them->dancer_count || strcmp(them->worn->form->name.text, them->dancers[0].form.text))
         return;
+    bool dances = from >= them->song.danced_from && from < dance_ends(them, clip);
     be_alone(them);
-    playing_dance_in_the_middle(playing, clip);
+    playing_dance_in_the_middle(playing, dances ? clip : stand_of(playing->character), dances ? from - them->song.danced_from : 0);
+    playing->to_song = true;
+    playing->song_began = playing->time - from;
     for (int i = 1; i < them->dancer_count; i++) {
         Outfit *other = somebody_form_named(them, them->dancers[i].form.text);
-        playing_dance_beside(playing, &other->playing, part_in_it(&other->character), them->dancers[i].at);
+        playing_dance_beside(playing, &other->playing, dances ? part_in_it(&other->character) : stand_of(&other->character), them->dancers[i].at);
         them->with[them->with_count++] = other;
     }
     them->performs = true;
@@ -389,7 +432,52 @@ void somebody_perform(Somebody *them)
 
 bool somebody_dances_together(const Somebody *them)
 {
-    return them->beside_count == them->dancer_count - 1 && them->seen->clip && them->seen->clip == part_in_it(them->seen->character);
+    const Playing *seen = them->seen;
+    return seen->to_song && !seen->is_driven && them->beside_count == them->dancer_count - 1 && (stands(seen) || (seen->clip && seen->clip == part_in_it(seen->character)));
+}
+
+int64_t somebody_song_at(const Somebody *them)
+{
+    return somebody_dances_together(them) ? (them->replay.looking ? them->replay.at : them->seen->time) - them->seen->song_began : -1;
+}
+
+int somebody_song_part(const Somebody *them, int64_t at)
+{
+    int part = 0;
+    while (part + 1 < them->song.part_count && them->song.parts[part + 1].from <= at)
+        part++;
+    return part;
+}
+
+// So long may pass until the song has them do something else.
+static int64_t song_due_in(const Somebody *them, int64_t most)
+{
+    const Playing *playing = &them->worn->playing;
+    const Clip *clip = part_in_it(playing->character);
+    if (!playing->to_song || !clip)
+        return most;
+    int64_t dues[] = {them->song.danced_from - kIntoTheDance, dance_ends(them, clip), them->song.length}, at = playing->time - playing->song_began;
+    for (size_t i = 0; i < sizeof dues / sizeof *dues; i++)
+        if (dues[i] > at && dues[i] - at < most)
+            most = dues[i] - at;
+    return most;
+}
+
+// They dance where the song has it, all three from the same moment on; and it comes to its end.
+static void go_by_song(Somebody *them)
+{
+    Playing *playing = &them->worn->playing;
+    const Clip *clip = part_in_it(playing->character);
+    if (!playing->to_song)
+        return;
+    int64_t at = playing->time - playing->song_began, until = them->song.danced_from - at;
+    if (at >= (them->song.length ? them->song.length : dance_ends(them, clip))) {
+        playing->to_song = false;
+    } else if (stands(playing) && until > 0 && until <= kIntoTheDance) {
+        playing_dance_on(playing, clip, (float)until / 1e6f);
+        for (int i = 0; i < them->with_count; i++)
+            playing_dance_on(&them->with[i]->playing, part_in_it(&them->with[i]->character), (float)until / 1e6f);
+    }
 }
 
 // Whether they still are at it: they dance, or have come to stand after it. The other two come to stand with the one in the middle; if anything else is asked of her they are gone.
@@ -502,9 +590,11 @@ static void go_together(Somebody *them, Outfit *was, float blend)
     Playing *playing = &them->worn->playing;
     const Character *character = playing->character;
     uint32_t together = playing->is_driven ? playing->entered.count : 0;
-    if (still_performs(them))
+    if (still_performs(them)) {
+        go_by_song(them);
         return;
-    them->performs = false;
+    }
+    them->performs = playing->to_song = false;
     if (them->leaves && !character->driving->partners)
         return;
     bool goes_on = together && together == them->together && !was;
@@ -577,6 +667,7 @@ void somebody_wait(Somebody *them, int64_t microseconds)
             now = left - kSettled;
         if (playing_has_ways_out(playing) || playing->character->driving->partners)
             now = playing_stays_for(playing, now);  // up to the moment at which one is to be gone
+        now = song_due_in(them, now);
         effects_wait(effects_of(them, them->worn), playing, now);
         wait_together(them, now);
         const WayOut *out = playing_turns_into(playing);
