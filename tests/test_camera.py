@@ -150,6 +150,115 @@ class OneKeyViews(Seen):
             self.assertEqual(self.report_of(f"press F3\nwait 1\n{mouse}\nwait 2\n")["camera"], moved["camera"], f"after {mouse} it goes on")
 
 
+class FreelyMoved(Seen):
+    def where(self, script):
+        report = self.report_of(script)
+        return self.place(report["camera"]), self.place(report["camera looks at"]), report
+
+    def way(self, script):
+        eye, at, _ = self.where(script)
+        far = math.dist(eye, at)
+        return [(b - a) / far for a, b in zip(eye, at)]
+
+    def assert_near(self, found, wanted, delta=0.01):
+        self.assertLess(math.dist(found, wanted), delta, (found, wanted))
+
+    def test_the_wheel_moves_it_ahead_and_back_while_the_right_button_is_held(self):
+        """The way it looks, without turning; and past them, which the wheel alone never does."""
+        for begin in ("", "drag 60 40\n", "drag right 100 0\n", "drag 240 0\ndrag right -60 30\nscroll left 7\n"):
+            eye, _, _ = self.where(begin)
+            way = self.way(begin)
+            for notches in (1, 3, -4):
+                with self.subTest(begin=begin, notches=notches):
+                    moved, _, _ = self.where(f"{begin}scroll right {notches}\n")
+                    far = math.dist(eye, moved)
+                    self.assertGreater(far, 0.3)
+                    self.assert_near(moved, [a + math.copysign(far, notches) * b for a, b in zip(eye, way)])
+                    self.assert_near(self.way(f"{begin}scroll right {notches}\n"), way)
+        past, _, _ = self.where("drag right 200 0\nscroll right 20\n")
+        self.assertLess(past[2], -1)
+
+    def test_what_it_has_come_to_is_what_it_goes_round(self):
+        """Moved ahead to them, a drag has it go round them, and not round a point far behind."""
+        self.assertLess(math.hypot(*self.where("scroll right 6\ndrag 240 0\n")[0][::2]), 2.2)
+
+    def test_it_goes_over_the_top_and_down_on_the_other_side(self):
+        heights = [self.where(f"drag 0 {down}\n") for down in (114, 170, 174, 340)]  # to 61 degrees above, 89, 91 and 174
+        self.assertAlmostEqual(heights[1][0][1], 5, delta=0.02)
+        self.assertLess(heights[1][0][2] * heights[2][0][2], 0.02)
+        self.assertLess(heights[3][0][2], -3)
+        self.assertEqual([one[2]["camera leans over"] for one in (heights[0], heights[3])], ["0.0", "180.0"])
+        round_, _, _ = self.where("press F3\nwait 1\ndrag right 0 200\nscroll 8\ndrag 0 360\ndrag 0 360\n")  # it is far from the ground
+        self.assert_near(round_, self.where("press F3\nwait 1\ndrag right 0 200\nscroll 8\n")[0], 0.02)
+
+    def test_the_wheel_leans_it_over_while_the_left_button_is_held(self):
+        eye, at, _ = self.where("")
+        for notches, wanted in ((3, 15), (-6, -30), (40, -160), (72, 0)):
+            moved, looks, report = self.where(f"scroll left {notches}\n")
+            self.assertEqual((moved, looks), (eye, at))
+            self.assertAlmostEqual(float(report["camera leans over"]), wanted, delta=0.1)
+        upright = self.see(somebody(), "", SIZE).box_of(lambda *c: c in COLOURS)
+        lying = self.see(somebody(), "scroll left 18\n", SIZE).box_of(lambda *c: c in COLOURS)
+        self.assertAlmostEqual(lying[2] - lying[0], upright[3] - upright[1], delta=6)
+
+    def test_leaning_over_or_upside_down_what_is_seen_still_goes_with_the_mouse(self):
+        for begin in ("scroll left 18\n", "scroll left -9\n", "scroll left 36\n", "drag 0 330\n"):
+            for right, down in ((25, 0), (0, 25)):
+                with self.subTest(begin=begin, right=right, down=down):
+                    middles = []
+                    for script in (begin, f"{begin}drag right {right} {down}\n"):
+                        left, top, right_, bottom = self.see(somebody(), script, SIZE).box_of(lambda *c: c in COLOURS)
+                        middles.append(((left + right_) / 2, (top + bottom) / 2))
+                    self.assert_near([b - a for a, b in zip(*middles)], (right, down), 5)
+        # Upside down, what is near still goes to the right: so the camera goes to the left in it, which is the way it goes the right way up.
+        self.assertGreater(self.where("drag 0 330\ndrag 40 0\n")[0][0], 0.5)
+        # Lying on her side, it is by a drag down or up that she is gone round.
+        self.assert_near(self.where("scroll left 18\ndrag 0 60\n")[0], self.where("drag -60 0\n")[0])
+        self.assert_near(self.where("scroll left 18\ndrag 60 0\n")[0], self.where("drag 0 60\n")[0])
+
+    def test_it_stays_above_the_ground_without_turning(self):
+        for begin in ("drag 0 60\n", "drag 0 -5\n", "drag 0 300\n"):
+            for move in ("drag right 0 -3000\n", "scroll right 200\n", "scroll right -200\n", "drag right 0 -100\nscroll right 30\ndrag right 50 -300\n"):
+                with self.subTest(begin=begin, move=move):
+                    eye, at, _ = self.where(begin + move)
+                    self.assertGreaterEqual(eye[1], 0.049)
+                    self.assertGreaterEqual(at[1], 0)
+                    self.assert_near(self.way(begin + move), self.way(begin), 0.02)
+
+    def test_it_can_go_far_but_not_out_of_the_world(self):
+        for move in ("drag right 9000 0\n", "scroll right -200\n", "drag 0 -20\ndrag right 500 0\nscroll right 200\n", "drag right 0 9000\n"):
+            eye, _, _ = self.where(move)
+            self.assertTrue(20 < math.hypot(*eye) < 45, (move, eye))
+
+    def test_it_goes_along_with_them_so_far_beside(self):
+        begin = "drag right 60 30\nscroll right 2\nscroll left 3\n"
+        before, _, _ = self.where(begin)
+        after, _, report = self.where(begin + "press 1\nwait 2\npress 0\nwait 2\n")
+        self.assert_near(after, before)
+        self.assertEqual(report["camera leans over"], "15.0")
+
+    def test_one_key_brings_it_back_to_where_it_was_at_the_start(self):
+        """From wherever it is, whatever view was picked before, and gliding."""
+        self.report_of("wait 1\npicture start.png\n")
+        start, first = self.report_of(""), self.picture("start.png").rows
+        for away in ("", "press F3\nwait 1\n", "press F4\nwait 0.2\n", "drag 0 330\nscroll left 7\n", "scroll 200\ndrag 90 0\n",
+                     "drag right 9000 9000\nscroll left -20\nscroll right -200\ndrag 130 77\n", "scroll right 200\ndrag right 400 0\nscroll right 30\ndrag 200 0\n"):
+            with self.subTest(away=away):
+                self.report_of(f"{away}report away.txt\npress Home\nreport 0.txt\nwait 0.3\nreport 1.txt\nwait 0.7\npicture back.png\n")
+                reached = self.report("seen.txt")
+                self.assertEqual([reached[k] for k in ("camera", "camera looks at", "camera leans over", "view")],
+                                 [start[k] for k in ("camera", "camera looks at", "camera leans over", "view")])
+                self.assertTrue(self.picture("back.png").rows == first, "it is another picture")
+                if "scroll left" in away and "330" not in away:
+                    leans = [abs(float(self.report(f"{name}.txt")["camera leans over"])) for name in ("0", "1")]
+                    self.assertGreater(leans[0], leans[1])
+                    self.assertGreater(leans[1], 1, "it is upright at once")
+                if away:
+                    places = [self.place(self.report(f"{name}.txt")["camera"]) for name in ("away", "0", "1", "seen")]
+                    self.assert_near(places[0], places[1], 0.15)
+                    self.assertGreater(math.dist(places[2], places[3]), 0.01, "it is there at once")
+
+
 class OutsideOfHer(Seen):
     """However near the wheel brings the camera. Her parts are boxes, and the report says where each of them is."""
 
@@ -177,6 +286,29 @@ class OutsideOfHer(Seen):
                 distance = self.distance(self.report(name))
                 self.assertGreater(distance, self.NEAREST)
                 self.assertLess(distance, 0.3, "it could be nearer")
+
+    def test_moved_against_them_from_every_side_it_never_comes_inside_nor_leaps(self):
+        """Ahead, aside past them, and turned while they are close behind it: by small steps, as the mouse has it."""
+        ways = {"ahead": ["scroll right 1"] * 45, "aside": ["scroll right 15"] + ["drag right 12 0"] * 60, "over them": ["scroll right 15"] + ["drag right 0 12"] * 40,
+                "beside": ["drag right 45 0"] + ["scroll right 1"] * 45, "behind them": ["drag right 70 0"] + ["scroll right 1"] * 33 + ["drag right -6 0"] * 50 + ["drag 12 0"] * 30,
+                "turned": ["drag right 70 0"] + ["scroll right 1"] * 20 + ["drag 12 0"] * 60, "back": ["drag 240 0", "drag right 0 40", "scroll right -1"] * 8}
+        for way, moves in ways.items():
+            for round_ in (0, 70, 200) if way != "behind them" else (0,):
+                with self.subTest(way=way, round=round_):
+                    self.report_of(f"drag {round_} 0\nreport 0.txt\n" + "".join(f"{move}\nreport {i + 1}.txt\n" for i, move in enumerate(moves)))
+                    reports = [self.report(f"{i}.txt") for i in range(len(moves) + 1)]
+                    self.assertGreater(min(self.distance(report) for report in reports), self.NEAREST)
+                    places = [self.place(report["camera"]) for report in reports]
+                    if way == "behind them":
+                        self.assertLess(max(z for _, _, z in places[60:80]), -0.1)
+                        self.assertLess(min(self.distance(report) for report in reports[60:80]), 0.8)
+                    if way != "back":
+                        self.assertLess(max(math.dist(a, b) for a, b in zip(places[2:], places[3:])), 0.5)
+
+    def test_however_far_the_wheel_is_turned_at_once_it_halts_before_them(self):
+        z = [self.place(self.report_of(script)["camera"])[2] for script in ("scroll right 30\n", "scroll right 1\n" * 30)]
+        self.assertEqual(z[0], z[1])
+        self.assertTrue(0.13 < z[0] < 0.6, z)
 
     def test_from_nearest_the_face_is_seen_and_not_what_is_behind_it(self):
         seen = self.see(somebody(), "press F3\nwait 1\nscroll 200\n", SIZE)

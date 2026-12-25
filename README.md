@@ -45,6 +45,7 @@ Double-click `Open Sunna.cmd` or `Open Sunbringer.cmd` in the project's folder f
 | **Tab** | the mouse looks round, as in a game; its left button then attacks and its right one evades. **Tab** or **Esc** gives the cursor back |
 | **0** | she stands again where she is, facing the front, and no longer as in a fight; a mood ends by its own clip first |
 | **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves. Driven, she keeps her way until you press anew or turn the camera |
+| **Home** | the camera glides back to where it was at the start, from wherever it is and however it is turned: before the stage, or while all three dance to where it sees all of them |
 | **F12** | saves a picture of what you see, without the buttons, in the folder `pictures`, and says where it is |
 | **V** | her next outfit; she goes on with what she does, from the same moment. Its button says which one she wears |
 | **F5** | her next form: from Sunbringer to Lindverne, to Campus Lead, and to Sunbringer again. With **Shift**, also with a click on its button, it goes the other way round; but not while **Shift** has her sprint. Between Sunbringer and Lindverne the game has clips for it, in which one leaves while the other comes. Into Campus Lead and out of her it has none: she is there at once, as anybody is who is driven, or if you press again meanwhile. Its button says who is there; Sunna has one form only ([how](docs/forms.md)) |
@@ -58,9 +59,13 @@ Double-click `Open Sunna.cmd` or `Open Sunbringer.cmd` in the project's folder f
 | **End** | she is live again, and goes on from where she was left |
 | **F11** | full screen, and back |
 | **Esc** | empties the search, shuts the list, or goes back from full screen |
-| **Drag** with the left button | go round her, and look from above or below |
-| **Drag** with the right button | raise or lower the camera |
+| **Drag** with the left button | go round her, and look from above or below; also over the top and down on her other side, upside down |
+| **Drag** with the right button | move the camera sideways, up and down without turning it: what is under the mouse comes along |
 | **Wheel** | come closer, as near as 5 cm and never into her, or go back; over the list it moves that |
+| **Wheel** with the right button held | move the camera itself ahead, the way it looks, or back: past her too, but never through her |
+| **Wheel** with the left button held | lean the camera over to its right, or back and to its left |
+
+The left button turns the camera and the right one moves it. Where you have moved it to, it goes along with her, so far beside; it stays above the ground and within some 40 m of her.
 
 Each key has its button at the left edge. The viewer remembers the stage, the form, the outfit, the expression, the last clip and whether the cat, the effects, the buttons and the list are to
 be seen, in `%LOCALAPPDATA%\Sunna in C\choices.txt`, for each character by themselves: what you choose in one room changes nothing in the other. A clip that goes somewhere, such as a run, is played where she stands; to have her get

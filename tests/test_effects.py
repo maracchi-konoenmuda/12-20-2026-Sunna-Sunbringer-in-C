@@ -383,10 +383,10 @@ class Drawn(Seen):
             self.assertEqual(is_red(*picture.pixel(160, 120)), seen, ahead)
 
     def test_the_floor_hides_what_is_below_it_and_smoke_fades_out_above_it(self):
-        for stage, press in ((None, ""), (made_up.stage(made_up.texture(bytes((230, 230, 230, 255)) * 4, 2, 2)), "press B\n")):
+        for stage, press in ((None, ""), (None, "scroll left 18\n"), (None, "scroll left -9\n"), (made_up.stage(made_up.texture(bytes((230, 230, 230, 255)) * 4, 2, 2)), "press B\n")):
             for high, function, seen in ((0.1, "flat_ps", True), (-0.1, "flat_ps", False), (0.1, "far_from_all_ps", False), (1.6, "far_from_all_ps", True),
                                          (0.1, "far_by_its_place_ps", False), (1.6, "far_by_its_place_ps", True)):
-                with self.subTest(high=high, function=function, stage=bool(stage)):
+                with self.subTest(high=high, function=function, press=press):
                     effects = Effects()
                     effects.begin(effects.effect("low", sheet(effects, (0.7, high, 0), material=effects.material(function), size=0.1)), "strike one", 0)
                     picture = self.after(f"{press}{FROM_THE_LIST}wait 0.2\n", effects, stage=stage)[1]

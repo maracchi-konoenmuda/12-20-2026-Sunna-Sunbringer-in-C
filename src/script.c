@@ -21,6 +21,7 @@ typedef struct Step {
     float scale;
     int x, y;
     Button button;
+    bool held;  // that button, while the wheel is turned
     int right, down;
     float notches;
     Vector place;  // of a figure
@@ -99,6 +100,12 @@ static bool read_step(const char *line, Step *step)
     }
     if (!strcmp(verb, "scroll")) {
         step->kind = SCROLL;
+        int left = 0, right = 0;
+        sscanf(rest, "left %n", &left);
+        sscanf(rest, "right %n", &right);
+        step->held = left || right;
+        step->button = right ? BUTTON_RIGHT : BUTTON_LEFT;
+        rest += left + right;
         return sscanf(rest, "%f%n", &step->notches, &end) == 1 && !rest[end] && fabsf(step->notches) <= MOST_NOTCHES;
     }
     if (!strcmp(verb, "resize")) {
@@ -416,8 +423,11 @@ static bool do_step(Run *run, const Step *step)
         return true;
     case SCROLL:
         if (run->window)
-            return window_scroll(run->window, step->notches);
-        viewer_scroll(run->viewer, step->notches);
+            return step->held ? window_scroll_held(run->window, step->button, step->notches) : window_scroll(run->window, step->notches);
+        if (step->held)
+            viewer_scroll_held(run->viewer, step->button, step->notches);
+        else
+            viewer_scroll(run->viewer, step->notches);
         return true;
     case RESIZE:
         return resize(run, step->width, step->height, step->scale);

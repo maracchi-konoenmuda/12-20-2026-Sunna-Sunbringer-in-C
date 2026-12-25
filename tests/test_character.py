@@ -249,15 +249,21 @@ class Camera(OnStage):
         self.see(self.plates(), "scroll 2\nscroll -2\n")
         self.assertEqual(self.report("seen.txt")["camera"], "0.000 1.093 4.190")
 
-    def test_the_right_button_raises_and_lowers_it_without_turning(self):
-        for pixels in (50, -50):
+    def test_the_right_button_moves_it_aside_and_up_and_down_without_turning(self):
+        """Along its own axes: looking down by 4 degrees, up is a little ahead. What is seen goes with the mouse."""
+        before = self.box_of(self.see(self.plates()), RED)
+        for aside, pixels in ((30, 50), (-40, -50)):
             with self.subTest(pixels=pixels):
-                self.see(self.plates(), f"drag right 30 {pixels}\n")
+                after = self.box_of(self.see(self.plates(), f"drag right {aside} {pixels}\n"), RED)
                 report = self.report("seen.txt")
                 eye, target = ([float(x) for x in report[name].split()] for name in ("camera", "camera looks at"))
-                self.assertAlmostEqual(eye[1] - 1.093, pixels * 2.645 / 240, delta=0.005)
-                self.assertAlmostEqual(eye[1] - target[1], 0.293, delta=0.002)
-                self.assertEqual((eye[0], eye[2]), (0, 4.19))
+                metres = 2.645 / 240
+                for found, wanted in zip(eye, (aside * metres, 1.093 + pixels * metres * 0.9976, 4.19 - pixels * metres * 0.0698)):
+                    self.assertAlmostEqual(found, wanted, delta=0.005)
+                for found, wanted in zip(eye, target):
+                    self.assertAlmostEqual(found - wanted, (0, 0.293, 4.19)[eye.index(found)], delta=0.002)
+                for side, moved in ((0, aside), (2, aside), (1, pixels), (3, pixels)):
+                    self.assertAlmostEqual(after[side] - before[side], moved, delta=6)  # the plate is 0.3 m nearer than the point looked at
 
     def test_it_stays_above_the_ground_and_at_a_distance(self):
         for script in ("drag 0 -5000\n", "drag right 0 -5000\ndrag 0 -5000\n", "drag 0 -5000\ndrag right 0 -5000\n",
@@ -278,7 +284,7 @@ class Camera(OnStage):
         self.assertEqual(len(places), 1, places)
 
     def test_the_mouse_does_the_same_in_the_real_window(self):
-        script = "resize 640 480\ndrag 100 40\nscroll 3\ndrag right -10 60\nscroll -1\npicture {0}.png\nreport {0}.txt\n"
+        script = "resize 640 480\ndrag 100 40\nscroll 3\ndrag right -10 60\nscroll -1\nscroll right 2\nscroll left -3\npicture {0}.png\nreport {0}.txt\n"
         self.do(script.format("without"), character=self.plates())
         done = self.run_viewer(script.format("with"), "--window", character=self.plates())
         self.assertEqual((done.returncode, done.stderr), (0, ""))
@@ -287,7 +293,7 @@ class Camera(OnStage):
         self.assertEqual(*((self.folder / f"{name}.png").read_bytes() for name in ("with", "without")))
 
     def test_what_a_script_cannot_ask_of_the_mouse(self):
-        for wrong in ("drag", "drag 1", "drag left 1 1", "drag 1 1 1", "drag 99999 0", "scroll", "scroll nan", "scroll 1e9", "scroll up"):
+        for wrong in ("drag", "drag 1", "drag left 1 1", "drag 1 1 1", "drag 99999 0", "scroll", "scroll right", "scroll up 1", "scroll nan", "scroll 1e9", "scroll up"):
             with self.subTest(wrong=wrong):
                 done = self.run_viewer(f"{wrong}\n")
                 self.assertEqual(done.returncode, 1)
