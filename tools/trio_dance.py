@@ -263,6 +263,7 @@ def on_their_feet(called, her, turns, hips, shift, stand, by_the_game, walk):
     steps.idles(called, np.arange(count) / RATE, hips, turns, rounds, names, parents)
     places[1] = hips
     at, rounds = her.world(places, [turns[i] for i in range(len(her.bones))])
+    steps.arcs(called, np.arange(count) / RATE, at, turns, rounds, names, parents)
     steps.arms_answer(called, np.arange(count) / RATE, at, turns, rounds, names, parents)
     _, rounds = her.world(places, [turns[i] for i in range(len(her.bones))])
     pelvis = rounds[her.at["Pelvis"]]

@@ -9,7 +9,10 @@ and her hands last; Kei's keys had all of them go on evenly, and stop at one mom
 cross. How a foot rolls is as in the walk that the game made for that very character. All of that is ours, as the owner asked for it.
 """
 
+import re
+
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 
 import mmd_motion as mmd
 from stretches import line_of, turn_of
@@ -24,6 +27,9 @@ CROSSINGS = {"L": [dict(begins=26.70, ends=28.90, looks=70.0, feet=75.0, first="
 # the game at the end of her own angry gesture (Gal_Angry_Start, 0.5 to 1.3 s). By then her hips have gone aside. As the shoulder returns (back) she already sets off: her weight goes onto the leg on her left, and
 # her hips lead to the front, until the dance has her there itself (there). A rest of it goes only after that (gone). She sinks for the step as the other two do.
 IDLES = {"L": [dict(begins=29.306, top=29.691, back=30.30, gone=30.75, there=30.40, sinks=29.66)]}
+# Whose arm hangs still in the motion, for as long as this, and then flies up at once. From since on she swings it back a little, as she still steps (apex), and out of that it goes into its arc, slowly at first; that is where
+# the motion has it at until. What little the motion has between the apex and leaves is over by goes. Her hand hangs as it did at hangs, and bends as the motion has it only on the way up.
+ARCS = {"L": [dict(arm="R", since=33.62, apex=34.08, goes=34.36, leaves=34.57, until=34.92, hangs=33.52)]}
 WALKS = {"L": ("Sunbringer.Lindverne.form", "MC_Walk_Loop")}
 TAME = 0.25        # how much longer the slow part before the fast one is; at 0 it is as fast on both sides of the middle
 ARRIVES = 0.02     # seconds before the last foot lands that her hips are there
@@ -38,6 +44,9 @@ SHOULDER = {"Spine1": (-0.15, 2.0, -3.0, 0), "Neck": (0, 0, 1.5, 0), "Head": (0.
 # As she steps her arms hang from her: how often a second they would swing by themselves, how much of that is lost, how much of it is seen, as she holds them, and how much later and how much of it the forearm has.
 HANGS, LOSES, SEEN, FOREARM = 1.1, 0.45, 0.7, (0.07, 0.5)
 TRAILS = 0.045     # seconds by which the shoulders come after the chest as it turns
+THROUGH = 0.75     # how fast the motion goes by as the arc begins in it, where at 1 it goes as it was made: at 0 her arm would stop there
+SOFTENED = 0.06    # seconds over which that beginning is spread, each way
+SWINGS_BACK = {"UpperArm": (0, 14.0), "Forearm": (0.05, 8.0), "Hand": (0.1, 10.0)}  # how much later than her arm, and how many degrees back
 HIPS_RECOVER = 0.8  # and until her hips are where she stands, and as high
 TURNS_IN, TURNS_OUT = 0.75, 0.65  # seconds that the pelvis takes to turn to there, and back into the dance
 CHEST = 0.45       # of what the pelvis turns more than in the motion, the chest does; the head keeps to the audience
@@ -197,6 +206,40 @@ def idles(called, seconds, hips, turns, rounds, names, parents):
         for part, (after, lifts, comes, swings) in SHOULDER.items():
             i, share = names.index(part), goes_and_stays(seconds - after, begins, top, back, one["gone"])
             turned_more(turns, i, rounds[parents[i]], turn_of(np.radians(np.outer(share, (-swings, comes, -lifts)))))
+
+
+def arcs(called, seconds, at, turns, rounds, names, parents):
+    """Has an arm swing into its arc where in the motion it hangs still before that. At: where each bone is in the world, and rounds how it is turned, before that. Changes the turns."""
+    rate = 1 / (seconds[1] - seconds[0])
+    for one in ARCS.get(called, []):
+        a, goes, b = (int(round(one[x] * rate)) for x in ("apex", "goes", "until"))
+        # Which moment of the motion is seen when.
+        when = seconds.copy()
+        when[a:goes + 1] = smooth(seconds[[a, goes]], np.array([seconds[a], one["leaves"]]), seconds[a:goes + 1], (1, THROUGH))
+        when[goes:b + 1] = smooth(seconds[[goes, b]], np.array([one["leaves"], seconds[b]]), seconds[goes:b + 1], (THROUGH, 1))
+        those = np.arange(a, b + 1)
+        whole = np.clip((when[those] * rate).astype(int), 0, len(seconds) - 2)
+        part = (when[those] * rate - whole)[:, None]
+        hangs = int(round(one["hangs"] * rate))
+        for i, name in enumerate(names):
+            if not re.match(f"{one['arm']} (Clavicle|UpperArm|Forearm|Hand|Finger)", name):
+                continue
+            turn = turns[i].copy()
+            turns[i][those] = mmd.between(turn[whole], turn[whole + 1], part)
+            # The motion flies up from one frame to the next: softened on both sides of that.
+            near = np.arange(a, b + 1)
+            soft = np.stack([gaussian_filter1d(way, SOFTENED * rate) for way in (turns[i] * np.where(turns[i] @ turns[i][goes] < 0, -1, 1)[:, None])[a - 30:b + 31].T], 1)[30:-30]
+            turns[i][near] = mmd.between(turns[i][near], mmd.unit(soft), bump(seconds[near], one["apex"], one["goes"] + 0.05, one["until"] - 0.12)[:, None])
+            if name.endswith("Hand"):
+                rows = np.arange(hangs, b + 1)
+                share = eased((seconds[rows] - one["hangs"]) / 0.15) * (1 - eased((seconds[rows] - one["apex"] - 0.2) / (one["until"] - one["apex"] - 0.15)))
+                turns[i][rows] = mmd.between(turns[i][rows], np.tile(turn[hangs], (len(rows), 1)), share[:, None])
+        right = (at[names.index("R UpperArm")] - at[names.index("L UpperArm")]) * [1, 0, 1]
+        right /= np.linalg.norm(right, axis=1, keepdims=True)
+        for part_of_her, (after, back) in SWINGS_BACK.items():
+            i = names.index(f"{one['arm']} {part_of_her}")
+            much = np.radians(back) * bump(seconds - after, one["since"], one["apex"], one["apex"] + 0.5)
+            turned_more(turns, i, rounds[parents[i]], turn_of(right * much[:, None]))
 
 
 def answers(pushed, rate):

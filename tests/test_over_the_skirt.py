@@ -2,6 +2,7 @@
 
 import math
 import pathlib
+import struct
 import sys
 import tempfile
 import unittest
@@ -56,11 +57,11 @@ class OverTheSkirt(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = pathlib.Path(folder.name)
 
-    def found(self, **how):
+    def found(self, *more, **how):
         """What the tool says, and of each arm by how many degrees and how it is to be turned."""
         file = self.folder / "Sunbringer.Lindverne.form"
         file.write_bytes(skirted(**how))
-        done = tool("over_the_skirt.py", self.folder / "arms.npz", CLIP, file)
+        done = tool("over_the_skirt.py", self.folder / "arms.npz", CLIP, *more, file)
         self.assertEqual(done.returncode, 0, done.stderr)
         with np.load(self.folder / "arms.npz") as arms:
             return done.stdout, {x: np.degrees(arms[f"L {x}"]) for x in "LR"}
@@ -80,6 +81,17 @@ class OverTheSkirt(unittest.TestCase):
     def test_an_arm_that_is_a_little_in_it_as_in_the_game_is_left(self):
         _, turned = self.found(left=57)
         self.assertEqual(np.abs(turned["L"]).max(), 0)
+
+    def test_an_arm_is_taken_from_a_newer_movement(self):
+        """In the file it goes into the skirt, and in the movement it stays out at the side; and the other way round."""
+        for in_file, in_movement in ((70, 0), (0, 70)):
+            with self.subTest(in_file=in_file):
+                frames = np.arange(FRAMES)
+                down = in_movement * np.sin(np.pi * frames / (FRAMES - 1)) ** 2
+                keys = np.concatenate([np.zeros((FRAMES, 3)), [about("z", one) for one in down]], 1).astype("<f4")
+                (self.folder / "L.motion").write_bytes(b"MOTION01" + struct.pack("<IfII", FRAMES, RATE, 1, 0) + b"Bip001 L UpperArm".ljust(64, b"\0") + keys.tobytes())
+                _, turned = self.found("--by", self.folder, left=in_file)
+                self.assertEqual(np.linalg.norm(turned["L"], axis=1).max() > 5, in_movement == 70)
 
     def test_hands_that_are_together_stay_together(self):
         """One of them is hardly too deep, and goes along all the same."""

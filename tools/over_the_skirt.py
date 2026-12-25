@@ -1,9 +1,10 @@
 """Finds where a forearm or a hand is in a skirt in the dance of three, and how far that arm has to go outwards for it, from files that are finished already.
 
-    python tools/over_the_skirt.py ARMS CLIP FILE...
+    python tools/over_the_skirt.py ARMS CLIP [--by FOLDER] FILE...
     python tools/over_the_skirt.py "build/trio/over the skirt.npz" Together_ReDreamingAngel assets/characters/Sunbringer.Lindverne.form
 
 ARMS is read by tools/trio_dance.py if it lies where that writes the movement: with it the movement is made once more, and the files from that. An outfit is given behind its default one, as FILE+OUTFIT.
+FOLDER has newer movements than the files are made from, written by trio_dance.py without ARMS: then the arms are taken from there, and only the skirts from the files.
 
 Kei's figure wears no such skirt: forearms and hands went up to 14 cm into Lindverne's, where in the clips that the game has for her it is 3 at most. How deep a point is, is by how much nearer it is to the
 middle of her than the skirt at that height and on that side. An arm is turned at its shoulder alone, straight away from her, no more than it takes, and that comes and goes over some frames.
@@ -40,7 +41,7 @@ class Skin:
         if outfit:
             self.figure.data = measured.Data(outfit, self.figure.data)
             self.figure.bones = [(name.replace("Bip001 ", ""), parent, np.array(built)) for name, parent, built in self.figure.data.bones]
-        data, arms, cloth = self.figure.data, [], []
+        data, arms, cloth, self.taken = self.figure.data, [], [], {}
         names = np.array([bone[0] for bone in data.bones])
         for shown, count, joints, at in data.parts:
             if not shown:
@@ -61,8 +62,21 @@ class Skin:
         self.shoulders, self.hands = ([next(i for i, name in enumerate(names) if re.match(rf"Bip\d+ {x} {bone}$", name)) for x in "LR"] for bone in ("UpperArm", "Hand"))
         self.left = np.array([re.search("[ _]L[ _]", name) is not None for name in self.arms[3]])
 
+    def take(self, path):
+        """Has the arms of a movement that trio_dance.py wrote."""
+        raw = pathlib.Path(path).read_bytes()
+        count, _, bones, _ = struct.unpack_from("<IfII", raw, 8)
+        own = {re.sub(r"^Bip\d+ ", "", bone[0]): i for i, bone in enumerate(self.figure.data.bones) if bone[0].startswith("Bip")}
+        for k in range(bones):
+            at = 24 + k * (64 + 28 * count)
+            name = re.sub(r"^Bip\d+ ", "", raw[at:at + 64].split(b"\0")[0].decode())
+            if re.match("[LR] (Clavicle|UpperArm|Forearm|Hand|Finger)", name) and name in own:
+                self.taken[own[name]] = np.frombuffer(raw, "<f4", 7 * count, at + 64).reshape(count, 7)[:, 3:].astype(float)
+
     def keys(self, clip, moves, bone, numbers, still):
         """What a clip has for a bone, in each frame or once for all. What an outfit does not have otherwise is with the default one."""
+        if moves == 1 and bone in self.taken:
+            return self.taken[bone]
         data, own = self.figure.data, clip
         at, keys = own["tracks"].get((moves, bone), (0, 0))
         if not keys and clip.get("default"):
@@ -138,8 +152,10 @@ def evened(lines):
 
 def outwards(given):
     """For a file and some frames of a clip: how deep each arm is in the skirt, how it is to be turned, as an axis times radians in the world, and how deep it is then."""
-    path, outfit, clip, first, last = given
+    path, outfit, by, clip, first, last = given
     skin = Skin(path, outfit)
+    if by:
+        skin.take(by)
     bones = skin.moved(clip)
     last = min(last, len(bones[skin.pelvis]))
     rows = slice(max(first - 30, 0), min(last + 30, len(bones[skin.pelvis])))
@@ -171,12 +187,18 @@ def outwards(given):
     return [(before[k][own], lines[k][own], most[k][own]) for k in (0, 1)]
 
 
+def who(path):
+    return WHO.get(pathlib.Path(path).name.split(".")[1], "R")
+
+
 def main():
     if len(sys.argv) < 4:
         sys.exit(__doc__)
-    out, clip, files = sys.argv[1], sys.argv[2], [one.split("+") for one in sys.argv[3:]]
+    out, clip, *files = sys.argv[1:]
+    by = pathlib.Path(files[1]) if files[0] == "--by" else None
+    files = [one.split("+") for one in files[2 if by else 0:]]
     frames = {one[0]: next(c["frames"] for c in measured.Data(one[0]).clips if c["name"].endswith(clip) and c["frames"]) for one in files}
-    parts = [(one[0], one[1] if len(one) > 1 else None, clip, first, first + 600) for one in files for first in range(0, frames[one[0]], 600)]
+    parts = [(one[0], one[1] if len(one) > 1 else None, by and by / f"{who(one[0])}.motion", clip, first, first + 600) for one in files for first in range(0, frames[one[0]], 600)]
     turns = {}
     with ProcessPoolExecutor(min(len(parts), 6)) as those:
         done = dict(zip(parts, those.map(outwards, parts)))
@@ -186,7 +208,7 @@ def main():
             before, line, after = (np.concatenate([part[k][n] for part in mine]) for n in range(3))
             print(f"{pathlib.Path(one[-1]).name} {x}: in the skirt by over 3 cm in {np.mean(before > 0.03):.1%} of the frames, {before.max() * 100:.1f} cm at most; turned outwards by up to {np.degrees(np.linalg.norm(line, axis=1)).max():.0f} degrees, "
                   f"{np.mean(after > 0.03):.1%} and {after.max() * 100:.1f} cm, at frame {after.argmax()}")
-            called = f"{WHO.get(pathlib.Path(one[0]).name.split('.')[1], 'R')} {x}"
+            called = f"{who(one[0])} {x}"
             had = turns.get(called, np.zeros_like(line))
             turns[called] = np.where((np.linalg.norm(line, axis=1) > np.linalg.norm(had, axis=1))[:, None], line, had)
     ease = np.hanning(9)[1:-1] / np.hanning(9).sum()  # from what one outfit asks for to what the other does

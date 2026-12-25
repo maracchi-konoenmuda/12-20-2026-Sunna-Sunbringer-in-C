@@ -16,6 +16,7 @@ from hidden_run import ROOT
 sys.path.insert(0, str(ROOT / "tools"))
 import mmd_motion as mmd  # noqa: E402
 import steps  # noqa: E402
+import stretches  # noqa: E402
 import trio_dance  # noqa: E402
 
 BEGINS = 48.111        # seconds: where in the song the first frame is
@@ -214,6 +215,38 @@ class TheDance(unittest.TestCase):
         self.assertGreater(swing[120:, 0].max(), 0.01, "past where it hangs still")
         self.assertLess(np.abs(swing[-1]).max(), 0.002, "and it comes to rest")
         self.assertEqual(np.abs(swing[:, 1]).max(), 0)
+
+    def test_an_arm_that_hangs_still_swings_back_and_out_of_that_into_its_arc(self):
+        """An arm made up that hangs still until 34.6 s, and is up within 0.3 s, as in the motion; and a hand that is bent all the time but at first."""
+        count, rate = 36 * RATE, RATE
+        seconds = np.arange(count) / rate
+        names = ["Spine2", "L UpperArm", "R Clavicle", "R UpperArm", "R Forearm", "R Hand"]
+        parents, none = [-1, 0, 0, 2, 3, 4], np.tile([0, 0, 0, 1.0], (count, 1))
+        up = 140 * np.clip((seconds - 34.6) / 0.3, 0, 1)  # from hanging down, over the front
+        bent = 70 * np.clip((seconds - 33.55) / 0.2, 0, 1)
+
+        def world(turns):
+            """How far in front of her shoulder the hand is, and how high; and how far the hand is bent."""
+            arm = mmd.both(turns[2], mmd.both(turns[3], turns[4]))
+            way = mmd.turned(mmd.both(turns[2], turns[3]), np.tile([0, -0.2, 0], (count, 1))) + mmd.turned(arm, np.tile([0, -0.2, 0], (count, 1)))
+            return way[:, 2], way[:, 1], np.degrees(2 * np.arccos(np.clip(np.abs(turns[5][:, 3]), 0, 1)))
+        turns = {i: none.copy() for i in range(6)}
+        turns[3] = stretches.turn_of(np.radians(np.outer(-up, [1, 0, 0])))
+        turns[5] = stretches.turn_of(np.radians(np.outer(bent, [1, 0, 0])))
+        was = world(turns)
+        at = [np.zeros((count, 3)), np.tile([-0.1, 0, 0], (count, 1)), np.zeros((count, 3)), np.tile([0.1, 0, 0], (count, 1)), None, None]
+        steps.arcs("L", seconds, at, turns, [none] * 6, names, parents)
+        ahead, high, hand = world(turns)
+        frame = lambda second: round(second * rate)
+        self.assertLess(ahead[frame(34.08)], -0.05, "back first")
+        self.assertEqual(np.abs(ahead[frame(33.0)]) + np.abs(ahead[frame(33.5)]), 0)
+        fast = np.hypot(np.gradient(ahead), np.gradient(high)) * rate
+        self.assertGreater(fast[frame(34.2):frame(34.85)].min(), 0.25, "and no pause on the way")
+        leaps = [np.abs(np.diff(one))[:frame(34.8)].max() for one in (fast, np.hypot(np.gradient(was[0]), np.gradient(was[1])) * rate)]
+        self.assertLess(leaps[0], 0.35 * leaps[1], "it does not fly up at once")
+        for now, then in zip((ahead, high, hand), was):
+            self.assertLess(np.abs(now - then)[frame(34.95):].max(), 1e-6, "it is there when it was")
+        self.assertLess(hand[frame(33.75):frame(34.3)].max(), 20, "her hand hangs")
 
     def test_a_knee_does_not_snap_straight_and_back(self):
         """A leg of 0.68 m that is stretched to all but 1 mm within one frame and drawn in again, and one that is as straight and stays so."""
