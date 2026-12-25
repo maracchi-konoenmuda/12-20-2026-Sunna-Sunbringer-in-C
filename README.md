@@ -239,6 +239,7 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `gently.py` | runs a command at low priority on six processors, for while you play |
 | `try_faults.py` | puts faults into copies of the project, and says which of them no test notices |
 | `compare_dance.py` | holds the dance of three of one checkout against that of another, bone by bone |
+| `motion_faults.py` | looks for faults in how somebody moves in a clip, such as crossed legs, a snapping knee or eyes that never turn, and says at which second |
 | `check_commit.py` | keeps game data out of commits, and has changed limits of tests told |
 | `extract_character.cmd`, `extract_character/` | take a character out of the game, into a data file; print a controller |
 | `compare_with_blender.py` | holds how a character moves against Blender |
