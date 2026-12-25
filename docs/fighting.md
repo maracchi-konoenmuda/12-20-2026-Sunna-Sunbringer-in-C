@@ -19,7 +19,7 @@ What the controller asks and nothing in the viewer brings about, such as a comra
 The game has a set of keys for town and one for a fight, and so has the viewer (`add_town_controls` and `add_combat_controls` in `src/viewer.c`); the buttons at the left edge show the one that is on. As combat begins the mouse is caught,
 and she stands as in a fight; if she runs, she runs on, over 0.2 s into her stride of a fight. That number is ours: in the game nobody goes into a fight on their feet.
 
-In combat dances, moods and faces have no key, as the game's keys need the letters; the list of all clips has them. **Space** and **C**, the game's keys for the next and the previous agent of the team, bring the next form and
+In combat dances, moods and faces have no key, as the game's keys need the letters; the list of all clips has them. Only **F6**, the dance of three (`docs/forms.md`), is no key of the game's and is there as well. **Space** and **C**, the game's keys for the next and the previous agent of the team, bring the next form and
 the one before. So pause is on **P** there, and Sunna's cat on **T**.
 
 ## Which special attack, and when the counter

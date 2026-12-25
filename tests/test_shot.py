@@ -63,8 +63,8 @@ class Shot(Fighting):
 
 
     def test_while_it_lasts_the_camera_cannot_be_moved_and_all_else_can_be_done(self):
-        """How the mouse is moved, what is scrolled or picked by then does nothing afterwards either. Left before its end, the owner has the camera back where it was."""
-        moves = "scroll 5\npress F3\nlook 300 200\nwait 0.1\n"
+        """How the mouse is moved, and what is dragged, scrolled or picked by then, does nothing afterwards either. Left before its end, the owner has the camera back where it was."""
+        moves = "scroll 5\npress Home\npress F3\nlook 300 200\nlook away\ndrag 200 100\ndrag right 0 80\nscroll right 5\nscroll left 5\nwait 0.1\n"
         self.do("resize 480 360\ndrag 60 10\nwait 0.1\nreport owner.txt\npress Ultimate\nwait 0.2\nreport one.txt\nwait 0.1\n" + "press Ultimate\n" + moves + "report two.txt\npress H\npress Town\nwait 0.1\nreport left.txt\n",
                 character=in_a_shot())
         owner, one, two, left = (self.report(f"{name}.txt") for name in ("owner", "one", "two", "left"))

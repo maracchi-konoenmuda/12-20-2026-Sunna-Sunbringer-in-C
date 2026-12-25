@@ -39,8 +39,12 @@ She has two sets of keys, as in the game: one of **town**, and one of **combat**
 | **C** | Sunna's cat: hidden, and shown again |
 | **Space** | pause, and go on |
 | **Tab** | combat begins: she stands as in a fight, and the mouse is caught |
-| **Drag** with the left button | go round her, and look from above or below |
-| **Drag** with the right button | raise or lower the camera |
+| **Drag** with the left button | go round her, and look from above or below; also over the top and down on her other side, upside down |
+| **Drag** with the right button | move the camera sideways, up and down without turning it: what is under the mouse comes along |
+| **Wheel** with the right button held | move the camera itself ahead, the way it looks, or back: past her too, but never through her |
+| **Wheel** with the left button held | lean the camera over to its right, or back and to its left |
+
+The left button turns the camera and the right one moves it. Where you have moved it to, it goes along with her, so far beside; it stays above the ground and within some 40 m of her.
 
 | In combat | |
 |---|---|
@@ -66,8 +70,10 @@ mouse is free while combat goes on; a click on the stage catches it again.
 | **G** | she looks at the camera, whatever she does; again, and she no longer does. Off whenever the viewer starts |
 | **N** | the effects of her attacks and evades, and of Sunna's cat: off, and on again |
 | **F1** to **F4** | the camera glides to her whole body, her upper body, her face or her back, and stays with that while she moves. Driven, she keeps her way until you press anew or turn the camera |
+| **Home** | the camera glides back to where it was at the start, from wherever it is and however it is turned: before the stage, or while all three dance to where it sees all of them |
 | **F12** | saves a picture of what you see, without the buttons, in the folder `pictures`, and says where it is |
 | **V** | her next outfit; she goes on with what she does, from the same moment. Its button says which one she wears |
+| **F6** | Sunbringer, Lindverne and Campus Lead dance ReDreaming Angel together, with the song ([what is whose](docs/adr/0007-three-forms-dance-together-by-keis-motion.md)). Without the files for that, which are not in this repository, there is no button for it and the key does nothing. In combat the mouse stays caught meanwhile, and the other two are gone once she fights or stands as in a fight |
 | **B** | the other stage: the plain one, or the background of her ultimate. Sunbringer has the plain one only ([why](#game-data)), and a card says so |
 | **L** | the list of all her clips, with the reason why one cannot be played, and in which outfits a dance is. Type to search it; **Up**, **Down** and **Enter** or a click pick one. In combat the mouse is free as long as the list is open, until you click beside it |
 | **H** | hides the buttons and the list, and shows them again |
@@ -123,6 +129,8 @@ Beside it goes a file for each other outfit: `Sunna.Cuteness.outfit` (29 MB), `S
 always made together. If one is missing or damaged, the others can be worn all the same.
 Her forms are taken along: Lindverne into `Sunbringer.Lindverne.form` (235 MB) and `Sunbringer.Lindverne.Moonlit.outfit` (52 MB), Campus Lead into `Sunbringer.Campus-Lead.form` (147 MB) and
 `Sunbringer.Campus-Lead.Moonlit.outfit` (142 MB), all laid out as the others are. If one of them is missing or damaged, the others can be chosen all the same; without any there is no button for it, and **F5** does nothing.
+For the dance of three, `tools\trio_dance.py` makes a file for each dancer from Kei's motion and Sunna's dance. With the folder of those in the variable `TOGETHER`, `extract_character` gives each form her part;
+`tools\trio_faces.py` then writes their faces, and `Sunbringer.together`, which says who stands where. The song is `assets\songs\Together_ReDreamingAngel.wav`; without it they dance to nothing.
 What is in such files is written down in `src\character.h`, and how an outfit is put on in `docs\outfits.md`.
 Beside it, it writes `assets\stages\Sunna.stage` (26 MB), the background of her ultimate (`src\backdrop.h`). Without that file there is only the plain stage, and **B** says so on a card;
 if it is damaged, a card says that for a while, with the reason. Only a character whose ultimate has a flat picture behind it in the game can have one, as Sunna's
@@ -196,6 +204,7 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `main.c` | the command line |
 | `viewer.c` | what the owner asked for, and what comes of it; `viewer_report.c` writes it down for a script |
 | `somebody.c` | all that belongs to one character who is on the stage, in each of their [forms](docs/forms.md) and [outfits](docs/outfits.md) |
+| `song.c` | the song of the dance of three, kept in time with it |
 | `alike.c` | which clip of one outfit is which of another |
 | `window.c`, `script.c` | the two that run the viewer: the window, and a script without one |
 | `drawing.h` | the one interface to the graphics card; `drawing_d3d11.c` and the `.hlsl` files are it for Direct3D 11 |
@@ -248,3 +257,6 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `compare_with_blender.py` | holds how a character moves against Blender |
 | `measure_driving.py` | holds the feet of a character who is driven against their own clips; `Sunbringer.Lindverne` names a form |
 | `search_driving.py` | finds the numbers of driving that no clip gives |
+| `trio_dance.py` | makes the parts of three dancers from Kei's motion; `mmd_motion.py` reads such a motion |
+| `footwork.py`, `steps.py` | have their feet stand still where they are down, and Lindverne walk across the stage |
+| `trio_faces.py` | writes their faces into the finished files, and who stands where |

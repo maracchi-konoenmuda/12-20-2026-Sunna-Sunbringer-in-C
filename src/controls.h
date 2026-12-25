@@ -17,10 +17,12 @@ typedef enum Deed {
     DO_FORM,  // the next form they have; by the town keys, with Shift the one before
     DO_FORM_BEFORE,
     DO_PAUSE,
+    DO_PERFORM,  // all three forms dance together
     DO_SEE_WHOLE,  // from here on the views, in the order of View
     DO_SEE_UPPER,
     DO_SEE_FACE,
     DO_SEE_BACK,
+    DO_RESET,    // brings the camera back to where it was at the start
     DO_PICTURE,  // saves what is seen
     DO_LIST,  // opens the list of clips, or shuts it
     DO_HIDE,  // the buttons, or shows them again

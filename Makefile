@@ -6,7 +6,7 @@ SHELL := cmd.exe
 
 CC := x86_64-w64-mingw32-clang
 CFLAGS := -std=c23 -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000006 -O2 -g -Wall -Wextra -Wpedantic -Wshadow -Wvla -Wimplicit-fallthrough -Werror
-LIBS := -ld3d11 -ldxgi -ldxguid -luuid -lole32 -lwindowscodecs -lgdi32 -luser32 -lshell32
+LIBS := -ld3d11 -ldxgi -ldxguid -luuid -lole32 -lwindowscodecs -lgdi32 -luser32 -lshell32 -lwinmm
 
 OUT := build/objects
 OBJECTS := $(patsubst src/%.c,$(OUT)/%.o,$(wildcard src/*.c))

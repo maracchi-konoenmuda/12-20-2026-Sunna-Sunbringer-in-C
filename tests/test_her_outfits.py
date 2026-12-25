@@ -117,6 +117,11 @@ class OutfitFile:
         return found
 
 
+def without_whose(name):
+    """What a clip is called without whose it is: the game's have _Ani_ there, and the dance of three forms (tools/trio_dance.py) has not."""
+    return re.split("_Ani_|_(?=Together_)", name)[1]
+
+
 @unittest.skipUnless(any(FOLDER.glob("Sunna.*.outfit")), "there is no game data here")
 class HerOutfits(HiddenRun):
     # Of her outfits: how many clips it has that are played instead of the default one's, in how many no clip moves what only it has, and how many bones that
@@ -147,9 +152,9 @@ class HerOutfits(HiddenRun):
     ALIKE = STRINGS_ALIKE = 0.0005  # metres that anything may be off that has hung on her all along or not, and a string at her chest
     COMPARED = 250, 200  # so many bones and loose ends are compared as one outfit is held against itself, and so many bones as two are held against one another
     HOLDS = ""  # a clip in which something is to be seen of her that is not there in the others
-    # In Sunna's dance her chest gives way to her arms, and her elbows to that, as much as the clothes of each outfit ask for (docs/adr/0006): those bones alone may be elsewhere in another outfit.
+    # In Sunna's dance her elbows go out of her chest's way as much as the clothes of each outfit ask for (docs/adr/0006): the bones of her arms, and of her chest, alone may be elsewhere in another outfit.
     WORKED_OUT = {}
-    BY_ITS_CLOTHES = {"MainCity_Stand_Dancing01_Loop": "_Chest_Cj_0[1-4]$| (UpperArm|Forearm|Hand)$|_(UpArm|ForeArm)_Twist0[1-3]$|_Elbow0[12]$|_Forearm$"}
+    BY_ITS_CLOTHES = dict.fromkeys(("MainCity_Stand_Dancing01_Loop", "Together_ReDreamingAngel"), "_Chest$|_Chest_Cj_0[1-4]$| (UpperArm|Forearm|Hand)$|_(UpArm|ForeArm)_Twist0[1-3]$|_Elbow0[12]$|_Forearm$")
     OF_ITS_OWN = "UI_Skill", "UI_StoD", "UI_DtoS", "UI_EtoS", "Idle_AFK"  # some in which Tea Break moves her body in its own way
 
     def each(self, script, folder="."):
@@ -258,16 +263,16 @@ class HerOutfits(HiddenRun):
         instead, left_out, all_left_out = {}, {}, {}
         for outfit in self.each("{change}press L\ntype _\nreport list.txt\n"):
             clips = [(row, name) for row, _, name, why in rows() if not why]
-            instead[outfit] = {name.split("_Ani_")[1] for _, _, name, why in rows() if "played instead" in why}
+            instead[outfit] = {without_whose(name) for _, _, name, why in rows() if "played instead" in why}
             own = self.file_of(outfit).own_clips()
-            moved = {name.split("_Ani_")[1]: bones for name, (bones, _) in own.items() if bones}
+            moved = {without_whose(name): bones for name, (bones, _) in own.items() if bones}
             for what, those in self.WORKED_OUT.items():
                 self.assertEqual({bone for bone in moved.pop(what) if not re.search(those, bone)}, set())
             self.assertEqual(instead[outfit], set(moved))
             about = {int(k[10:]): v for k, v in self.report("list.txt").items() if k.startswith("about row ")}
             all_left_out[outfit] = sum(leaves for _, leaves in own.values())
             left_out[outfit] = {name for row, _, name, why in rows() if f"what only {outfit}" in about.get(row, "") or f"In {outfit} nothing" in about.get(row, "")}
-            self.assertEqual([name.split("_Ani_")[1] for _, name in clips if name not in in_default], self.ALONE.get(outfit, []))
+            self.assertEqual([without_whose(name) for _, name in clips if name not in in_default], self.ALONE.get(outfit, []))
             if outfit in self.NOT_COMPARED:
                 self.assertEqual((len(instead[outfit]), all_left_out[outfit]), self.NOT_COMPARED[outfit][:2])
             self.assertEqual(len(left_out[outfit]), all_left_out[outfit])
@@ -290,7 +295,7 @@ class HerOutfits(HiddenRun):
                     self.assertEqual([default[k] for k in ("clip", "expression", "facing")], [worn[k] for k in ("clip", "expression", "facing")])
                     if name not in in_default:
                         self.assertEqual(worn["clip"], name)
-                    what = name.split("_Ani_")[1]
+                    what = without_whose(name)
                     there, own = self.places(worn), what in instead[outfit]
                     moments = [report["moment"].split(" of ") for report in (default, worn)]
                     self.assertEqual(moments[0][0], moments[1][0])
@@ -463,7 +468,7 @@ class HerOutfits(HiddenRun):
 
         def lived(character, seed):
             chance, count = random.Random(seed), 1 + len(list(FOLDER.glob(f"{character.stem}.*.outfit")))
-            clips = [name.split("_Ani_")[1] for name in OutfitFile(character).own_clips()]
+            clips = [without_whose(name) for name in OutfitFile(character).own_clips()]
             wishes = [(picked(chance.choice(clips)) if chance.random() < 0.4 else chance.choice(keys), chance.choice((0.004, 0.03, 0.1, 0.2, 0.3, 1.1, 2.3, 17)))
                       for _ in range(chance.randint(1, 12))]
             at_the_end, all_the_time = (
@@ -521,7 +526,7 @@ class SunbringersOutfits(HerOutfits):
     WORKED_OUT = {dance: f"{those}|_[BLR]_Hair_D_" for dance, those in HerOutfits.BY_ITS_CLOTHES.items()}  # her long hair too: it lies on her clothes, and on a cape in one of them
     SPECIALS = COUNTER_CHAIN_ULTIMATE
     FIGHT_LASTS = 0.25, 0.6, 0.6, 0.8, 2.5, 4, 0.3, 0.4
-    NOT_COMPARED = {"Moonlit": (2, 27, 53, 1325)}  # in the dance 24 of them those of her chest and elbows, and 29 her long hair
+    NOT_COMPARED = {"Moonlit": (2, 27, 55, 1382)}  # in the dance 26 of them those of her chest and elbows, and 29 her long hair
     NOT_THERE = {"Moonlit": 104}
     OF_ITS_OWN_PARTS = {"Moonlit": 4}
     SEEN_IN_ALL = {"Sunbringer_Body_3", "Sunbringer_Eyebrow", "Sunbringer_Face", "Sunbringer_Hair", "Sunbringer_HairShadow"}
@@ -545,8 +550,8 @@ class LindvernesOutfits(HerOutfits):
     WORKED_OUT = HerOutfits.BY_ITS_CLOTHES
     SPECIALS = COUNTER_CHAIN_ULTIMATE
     FIGHT_LASTS = 0.35, 0.5, 0.6, 1.1, 2.7, 5, 0.3, 0.4
-    # In the dance two of them what holds her hair, and 24 those of her chest and elbows. The two clips by which her face with eyes shut comes and goes are faces as the others: 113 each.
-    NOT_COMPARED = {"Moonlit": (0, 120, 113, 3257)}
+    # In the dance two of them what holds her hair, and 26 those of her chest and elbows. The two clips by which her face with eyes shut comes and goes are faces as the others: 113 each.
+    NOT_COMPARED = {"Moonlit": (0, 121, 113, 3287)}
     MOOD = "press 3\n"
     CLIPS, PARTS, BONES = 130, 5, 130  # there are 160 clips and six parts; and in her still faces and poses all of her hair swings: 113 bones
     ENDS = "Ctr_Wis_L_String_C_06", "Ctr_Wis_R_String_C_06"
@@ -573,7 +578,8 @@ class CampusLeadsOutfits(HerOutfits):
     default outfit's, and in which her weapon is not seen."""
     WHO = "Campus-Lead"
     FIGHTS, SPECIALS = False, ()
-    NOT_COMPARED = {"Moonlit": (1, 103, 60, 1481)}  # two of them her hairpins in the dance
+    WORKED_OUT = {"Together_ReDreamingAngel": HerOutfits.BY_ITS_CLOTHES["Together_ReDreamingAngel"]}  # not Sunna's dance: in that her arms are the same in both
+    NOT_COMPARED = {"Moonlit": (1, 104, 60, 1501)}  # two of them her hairpins in the dance
     MOOD = "press 3\n"
     CLIPS, PARTS, BONES = 115, 5, 110  # there are 122 clips and seven parts; and in her still faces and poses all of her hair and skirt swing: 60 bones
     NOT_THERE = {"Moonlit": 11}  # her wristbands and her collar

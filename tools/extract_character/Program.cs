@@ -42,6 +42,7 @@ static partial class ExtractCharacter
     // The game's bundles, read as they are needed.
     sealed class Bundles
     {
+        public static string GamesFiles { get; private set; }  // the map and each update by name, size and time: whether the game has changed (KeptWork.cs)
         readonly string data;
         readonly Dictionary<string, string> updateOfCab = new(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, string> bundleOfCab = new(StringComparer.OrdinalIgnoreCase);
@@ -54,6 +55,7 @@ static partial class ExtractCharacter
         {
             this.data = data;
             var updates = Path.Combine(data, "Persistent", "Blocks");
+            GamesFiles = string.Join("\n", new[] { map }.Concat(Directory.Exists(updates) ? Directory.GetFiles(updates, "*.blk").Order(StringComparer.Ordinal) : Array.Empty<string>()).Select(file => $"{Path.GetFileName(file)} {Mark(file)}"));
             foreach (var bundle in Directory.Exists(updates) ? Directory.GetFiles(updates, "*.blk") : Array.Empty<string>())
             {
                 var manager = new AssetsManager { Game = GameManager.GetGame("ZZZ"), Silent = true, SkipProcess = true };
@@ -662,6 +664,7 @@ static partial class ExtractCharacter
     {
         var own = Take(FigureOf(wanted, index), wanted, called, path, bundles, index);
         var all = FormsOf(own, bundles, index).Prepend(own).ToList();
+        if (!string.IsNullOrEmpty(only)) return null;  // what was wanted is kept by now
         foreach (var one in all)
         {
             Replace(one.Path, one.Body);
@@ -729,6 +732,8 @@ static partial class ExtractCharacter
                 return 0;
             }
             var forms = Extract(given[0], given[1], given[2], bundles, index);
+            if (forms == null) return 0;
+            if (Environment.GetEnvironmentVariable("EXTRACT_EFFECTS") == "0") return 0;  // they do not hang on any dance: those that are there stay
             return ExtractEffects(given[0], given[1], given[2], forms, bundles) | ExtractStage(given[0], given[1], given[2], bundles, index);
         }
         catch (Exception e)

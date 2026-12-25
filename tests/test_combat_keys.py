@@ -4,10 +4,11 @@ are for."""
 import unittest
 
 import made_up
+from made_up import DANCE, POSITION, clip, track
 from made_up_effects import Effects
 from test_driving import ALL, walker
 from test_fighting import HEAVY_BLOW, IDLE, ONE, READY, SMASH, Fighting, fighter
-from test_forms import Forms, small
+from test_forms import AllThree, Forms, small
 
 
 class Town(Fighting):
@@ -162,6 +163,44 @@ class ByForm(Forms):
         first = after("G")
         self.assertEqual((after("Tab\npress Space"), after("Tab\npress C")), ("Night", "Dawn"))
         self.assertEqual((after("Space"), after("C"), after("Tab\npress F5")), (first,) * 3)
+
+    def test_all_three_dance_in_combat_too_and_whoever_attacks_does_it_alone(self):
+        """The mouse stays caught meanwhile. Out of combat amid the dance, it goes on, and after it all three stand as every day."""
+        dance = [clip("Her_Together_ReDreamingAngel", DANCE, [track(POSITION, 0, (0, 0, 0))], 11, goes_round=0)]
+        forms = {name: fighter(called=name, clips=dance) for name in ("The Middle", "Left", "Right")}
+        where = dict(character=fighter(called="Somebody"), forms=forms, outfits={}, effects=Effects().file(), together=AllThree.TOGETHER)
+
+        def after(script):
+            report = self.after(f"press Tab\nwait 1\npress F6\nwait 0.5\n{script}", **where)
+            return report["keys"], report["looking round with the mouse"], report["clip"], report.get("beside 1 plays"), report.get("beside 2 plays")
+
+        self.assertEqual(after(""), ("combat", "asked for", *["Her_Together_ReDreamingAngel"] * 3))
+        self.assertEqual(after("press LeftMouse\nwait 0.1\n"), ("combat", "asked for", "strike one", None, None))
+        self.assertEqual(after("wait 2\n"), ("combat", "asked for", "ready", None, None))
+        self.assertEqual(after("press Tab\n"), ("town", "not asked for", *["Her_Together_ReDreamingAngel"] * 3))
+        self.assertEqual(after("press Tab\nwait 2\n"), ("town", "not asked for", *["stand"] * 3))
+
+
+class TheCamera(Fighting):
+    def seen_from(self, script):
+        report = self.after(script)
+        return [report[what] for what in ("camera", "camera looks at", "camera leans over", "view")]
+
+    def test_one_key_brings_it_back_in_combat_too(self):
+        start = self.seen_from("press Tab\nwait 1\n")
+        for away in ("look 900 300\nscroll 4\n", "press Tab\ndrag 60 250\ndrag right 200 50\nscroll left 4\npress Tab\n"):
+            self.assertNotEqual(self.seen_from(f"press Tab\nwait 1\n{away}"), start)
+            self.assertEqual(self.seen_from(f"press Tab\nwait 1\n{away}press Home\nwait 1\n"), start)
+
+    def test_in_the_window_the_wheel_with_a_button_held_only_comes_closer_while_the_mouse_is_caught(self):
+        """The left button attacks and the right one evades: neither leans the camera over or moves it aside."""
+        for button, clip_ in (("left", "strike one"), ("right", "evade back")):
+            with self.subTest(button=button):
+                script = f"resize 640 480\npress Tab\nwait 1\nscroll {button} 3\nwait 0.05\nreport now.txt\n"
+                done = self.run_viewer(script, "--window", character=fighter(), effects=Effects().file())
+                self.assertEqual((done.returncode, done.stderr), (0, ""))
+                report = self.report("now.txt")
+                self.assertEqual((report["clip"], report["camera leans over"]), (clip_, "0.0"))
 
 
 
