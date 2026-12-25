@@ -113,7 +113,7 @@ static void draw(Window *window, bool by_clock)
     if (by_clock)
         count_picture(window);
     if (!window->by_script)
-        song_follow(viewer_performs_for(window->viewer));
+        song_follow(viewer_performs_for(window->viewer), window->viewer->them.worn->playing.song_began);
     const Reason *why = nullptr;
     int refused = drawing_refused(window->drawing, &why);
     viewer_tell_of_refused(window->viewer, refused, why);
@@ -467,7 +467,7 @@ bool window_run(Viewer *viewer, bool on_processor, Reason *why)
                 MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
         }
     bool good = !window->failed;
-    song_follow(-1);
+    song_follow(-1, 0);
     window_close(window);
     return good;
 }

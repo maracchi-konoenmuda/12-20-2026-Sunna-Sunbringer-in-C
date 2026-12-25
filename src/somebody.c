@@ -128,6 +128,8 @@ static bool read_of_song(const char *line, Song *song)
     return part->from >= 0 && (!song->part_count++ || part->from > part[-1].from);
 }
 
+static const Clip *dance_of(const Character *character);
+
 // A line for each: "RIGHT FORWARDS NAME", the one in the middle first; and those of the song. Without that file, or if anything is wrong with it, nobody dances together.
 static void read_dancers(Somebody *them)
 {
@@ -156,6 +158,9 @@ static void read_dancers(Somebody *them)
     }
     fclose(from);
     them->dancer_count = good ? count : 0;
+    const Outfit *middle = somebody_in_the_middle(them);
+    if (middle && !them->song.length)
+        them->song.length = clip_length(dance_of(&middle->character));
 }
 
 bool somebody_create(const char *assets, const char *character, Somebody *them)
@@ -316,8 +321,6 @@ void somebody_change(Somebody *them, Outfit *outfit)
     somebody_show(them);
 }
 
-static const Clip *part_in_it(const Character *character);
-
 void somebody_stand(Somebody *them)
 {
     them->worn->playing.to_song = false;
@@ -327,7 +330,7 @@ void somebody_stand(Somebody *them)
 void somebody_pick(Somebody *them, const Clip *clip)
 {
     Playing *playing = &them->worn->playing;
-    if (them->performs && clip && clip == part_in_it(playing->character)) {  // the others begin anew with her
+    if (them->performs && clip && clip == dance_of(playing->character)) {  // the others begin anew with her
         somebody_perform(them, them->song.danced_from);
         return;
     }
@@ -387,7 +390,7 @@ static const int64_t kIntoTheDance = 350000;  // microseconds in which they go o
 
 static const Clip *stand_of(const Character *character) { return clip_find(character, CLIP_STAND, 0); }
 
-static const Clip *part_in_it(const Character *character)
+static const Clip *dance_of(const Character *character)
 {
     static const char kEnds[] = "_Together_ReDreamingAngel";
     for (uint32_t i = 0; i < character->clip_count; i++) {
@@ -403,7 +406,7 @@ Outfit *somebody_in_the_middle(Somebody *them)
 {
     for (int i = 0; i < them->dancer_count; i++) {
         const Outfit *one = somebody_form_named(them, them->dancers[i].form.text);
-        if (!one || !outfit_can_be_worn(one) || !part_in_it(&one->character) || !stand_of(&one->character))
+        if (!one || !outfit_can_be_worn(one) || !dance_of(&one->character) || !stand_of(&one->character))
             return nullptr;
     }
     return them->dancer_count ? somebody_form_named(them, them->dancers[0].form.text) : nullptr;
@@ -414,7 +417,7 @@ static int64_t dance_ends(const Somebody *them, const Clip *clip) { return them-
 void somebody_perform(Somebody *them, int64_t from)
 {
     Playing *playing = &them->worn->playing;
-    const Clip *clip = part_in_it(playing->character);
+    const Clip *clip = dance_of(playing->character);
     if (!clip || !them->dancer_count || strcmp(them->worn->form->name.text, them->dancers[0].form.text))
         return;
     bool dances = from >= them->song.danced_from && from < dance_ends(them, clip);
@@ -424,7 +427,7 @@ void somebody_perform(Somebody *them, int64_t from)
     playing->song_began = playing->time - from;
     for (int i = 1; i < them->dancer_count; i++) {
         Outfit *other = somebody_form_named(them, them->dancers[i].form.text);
-        playing_dance_beside(playing, &other->playing, dances ? part_in_it(&other->character) : stand_of(&other->character), them->dancers[i].at);
+        playing_dance_beside(playing, &other->playing, dances ? dance_of(&other->character) : stand_of(&other->character), them->dancers[i].at);
         them->with[them->with_count++] = other;
     }
     them->performs = true;
@@ -433,7 +436,7 @@ void somebody_perform(Somebody *them, int64_t from)
 bool somebody_dances_together(const Somebody *them)
 {
     const Playing *seen = them->seen;
-    return seen->to_song && !seen->is_driven && them->beside_count == them->dancer_count - 1 && (stands(seen) || (seen->clip && seen->clip == part_in_it(seen->character)));
+    return seen->to_song && !seen->is_driven && them->beside_count == them->dancer_count - 1 && (stands(seen) || (seen->clip && seen->clip == dance_of(seen->character)));
 }
 
 int64_t somebody_song_at(const Somebody *them)
@@ -453,7 +456,7 @@ int somebody_song_part(const Somebody *them, int64_t at)
 static int64_t song_due_in(const Somebody *them, int64_t most)
 {
     const Playing *playing = &them->worn->playing;
-    const Clip *clip = part_in_it(playing->character);
+    const Clip *clip = dance_of(playing->character);
     if (!playing->to_song || !clip)
         return most;
     int64_t dues[] = {them->song.danced_from - kIntoTheDance, dance_ends(them, clip), them->song.length}, at = playing->time - playing->song_began;
@@ -467,16 +470,16 @@ static int64_t song_due_in(const Somebody *them, int64_t most)
 static void go_by_song(Somebody *them)
 {
     Playing *playing = &them->worn->playing;
-    const Clip *clip = part_in_it(playing->character);
+    const Clip *clip = dance_of(playing->character);
     if (!playing->to_song)
         return;
     int64_t at = playing->time - playing->song_began, until = them->song.danced_from - at;
-    if (at >= (them->song.length ? them->song.length : dance_ends(them, clip))) {
+    if (at >= them->song.length) {
         playing->to_song = false;
     } else if (stands(playing) && until > 0 && until <= kIntoTheDance) {
         playing_dance_on(playing, clip, (float)until / 1e6f);
         for (int i = 0; i < them->with_count; i++)
-            playing_dance_on(&them->with[i]->playing, part_in_it(&them->with[i]->character), (float)until / 1e6f);
+            playing_dance_on(&them->with[i]->playing, dance_of(&them->with[i]->character), (float)until / 1e6f);
     }
 }
 
@@ -484,7 +487,7 @@ static void go_by_song(Somebody *them)
 static bool still_performs(Somebody *them)
 {
     const Playing *playing = &them->worn->playing;
-    if (!them->performs || playing->is_driven || !(stands(playing) || playing->clip == part_in_it(playing->character)))
+    if (!them->performs || playing->is_driven || !(stands(playing) || playing->clip == dance_of(playing->character)))
         return false;
     for (int i = 0; stands(playing) && i < them->with_count; i++)
         if (!stands(&them->with[i]->playing))

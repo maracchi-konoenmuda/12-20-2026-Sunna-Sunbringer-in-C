@@ -91,7 +91,7 @@ static void report_song(const Viewer *viewer, FILE *out)
         fprintf(out, "song: %.3f of %.3f s, %s\n", (double)at / 1e6, (double)song->length / 1e6, song->parts[somebody_song_part(&viewer->them, at)].name.text);
     double heard = viewer_performs_for(viewer);
     if (heard >= 0)
-        fprintf(out, "song is heard from: %.3f s\n", heard);
+        fprintf(out, "song is to be heard from: %.3f s\n", heard);
 }
 
 static void report_area(Area area, FILE *out) { fprintf(out, "%d %d %d %d", area.left, area.top, area.right, area.bottom); }

@@ -258,6 +258,9 @@ class ToTheSong(Dancers):
         self.assertEqual([one.get("song") for one in there], ["2.600 of 12.000 s, Build", "3.000 of 12.000 s, Build", "7.990 of 12.000 s, Chorus", "8.000 of 12.000 s, Chorus", "11.900 of 12.000 s, Ending", None, None])
         self.assertEqual(there[1]["moment"].split()[0], "0.0000")
         self.assertEqual(there[2]["moment"].split()[0], "4.9900")
+        at_once = self.after("press F6\nwait 9.5\n")  # however long the viewer was held up, all three stand since the same moment
+        self.assertEqual([value.split()[0] for name, value in at_once.items() if name.endswith(" is at")], [at_once["moment"].split()[0]] * 2)
+        self.assertGreater(float(at_once["moment"].split()[0]), 1)
 
     def test_every_frame_of_it_is_as_it_is_without_the_song(self):
         for at in (0, 0.05, 1.234, 4.9):
@@ -267,6 +270,7 @@ class ToTheSong(Dancers):
                     there = self.after(script)
                     self.assertEqual(self.bodies(there), self.bodies(alone), begins)
                     self.assertEqual(there["moment"], alone["moment"], begins)
+        self.assertEqual(self.after("press F6\nwait 2\n", together=self.TOGETHER)["song"], "2.000 of 5.000 s, ")
 
     def test_the_key_begins_it_at_the_next_part_and_with_shift_at_this_or_the_one_before(self):
         def song(script):
@@ -302,7 +306,7 @@ class ToTheSong(Dancers):
 
     def test_the_song_is_heard_from_there_and_is_still_while_time_is_not_as_fast_as_it_is(self):
         def heard(script):
-            return self.after("press F6\nwait 4.5\n" + script).get("song is heard from")
+            return self.after("press F6\nwait 4.5\n" + script).get("song is to be heard from")
         self.assertEqual(heard(""), "4.500 s")
         self.assertEqual(heard("press F7\n"), "10.000 s")
         for still in ("press Minus\n", "press Space\n", "press Comma\n", "press 0\n", "wait 9\n"):

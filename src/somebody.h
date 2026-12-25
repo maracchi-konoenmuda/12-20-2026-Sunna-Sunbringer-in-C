@@ -59,7 +59,7 @@ enum { MOST_SONG_PARTS = 32 };
 // The song they dance to, in microseconds from its beginning on. Its sound is another file (song.h).
 typedef struct Song {
     int64_t danced_from;  // there their dance begins; before and after it they stand
-    int64_t length;       // 0 if nothing is known of it: then it is as long as the dance
+    int64_t length;       // if the file says nothing of it, as long as the dance
     struct SongPart {
         Name name;
         int64_t from;
