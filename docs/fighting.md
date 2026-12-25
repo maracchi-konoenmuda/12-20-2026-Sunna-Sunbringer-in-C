@@ -34,7 +34,9 @@ One key, **E**, does all three special attacks as in the game, and what she has 
 
 The counter is in the game the button of the normal attack, right after an enemy's blow was evaded at the last moment. Here it is **8**, wherever a normal attack can begin.
 
-**Her energy** stands over the buttons of the fight, and the button of **E** says what it would bring. Sunbringer's is called Sharpness in the game, and her forms share it. The numbers are the game's (`Energy.cs` says from which table or setting each is):
+**Her energy** stands over the buttons of the fight, and the button of **E** says what it would bring. Sunbringer's is called Sharpness in the game, and her forms share it. The numbers are the game's (`Energy.cs` says from which table or setting each is).
+The tables give their columns no names: which of them hold the most there can be, what comes back in a second and what an attack earns was concluded by comparing all characters. The costs and the 60 are in settings that have names.
+One number is written into `Energy.cs` by hand, as it was read from the setting `EnhanceControl`: frame 46, at which the held attack opens the second EX special attack.
 
 | | Sunna | Sunbringer and her forms |
 |---|---|---|
@@ -66,7 +68,7 @@ form that is there.
 hers. An evade backwards of Lindverne's that is held becomes a run of Campus Lead's, and one of Campus Lead's becomes Sunbringer's rush attack. Such a crossing names a *way out*: the form and its state (`WayOut` in
 `src/character.h`). The other form is there at once, where the first had got to, in the same outfit.
 
-Held is **Shift** or the right mouse button. In combat **Shift** both evades and, kept down, asks for a sprint, as in the game.
+Held is **Shift** or the right mouse button. No fight has a sprint, so kept down **Shift** leads nowhere but where a held evade does.
 
 ### The key to attack held, and pressed again and again
 
@@ -90,6 +92,7 @@ In the game a blow that hits her has her parry it, and Sunbringer strikes back. 
 **After it the assist follow-up**, from frame 10 of the light parry on and from frame 30 of the heavy one: the key to attack, or **E**, has whoever was there before Campus Lead come in for it: Lindverne
 (`Attack_AssaultAid`, `Attack_AssaultAid_Explode`) or Sunbringer (`P2_Attack_AssaultAid`). In the controller of a fight nothing leads there out of these parries. It is in Campus Lead's own, by which she is a comrade: there the same clips (`Attack_ParryAid_L`, `Attack_ParryAid_H`) lead into it by the key of
 the special attack, or by that to attack if the player has set it so, and whoever was there before comes in (`followUps` in `Fighting.cs`).
+If nobody was there before Campus Lead, as when the viewer starts with her, the first of the other forms comes in. That is ours: in the game somebody always was.
 
 **Moonlit** has clips of its own for all that Sunbringer does by these keys but the evade out of the dash. For Lindverne and Campus Lead the game has none, so theirs are the default outfit's.
 
@@ -179,11 +182,11 @@ at which she is, which key it answers, and which one waits. Two attacks of the s
 
 ## What differs from the game
 
-- Her controllers of town and of a fight know nothing of one another. In town a key does here what it does in the state of a fight that is most like the one
-  she is in (`MostLike` in `Fighting.cs`): standing, setting off, walking, running or turning back. She is back in her everyday self once a clip, a dance or a mood is picked, or combat is left.
+- Her controllers of town and of a fight know nothing of one another. Here **Tab** has her go over from one into the other. Should she still be in a state of every day when a key of combat goes down, that does what it does in the
+  state of a fight that is most like it (`MostLike` in `Fighting.cs`). A clip, a dance or a mood picked from the list in combat is played as it is; driven after it, she is as in a fight again.
 - Where she attacks: in the game that is up to its code, and to the enemies. Here it is straight ahead, or the way the keys ask for in the first 0.3 s of each attack.
 - In the game each trigger waits by itself, so that an attack and an evade can wait at once. Here only the last key pressed does.
-- The 60 that she has as combat begins is in the game only for a team that fits her. What she has without one was not found; without the 60 it would be nothing.
+- The 60 that Sunna has as combat begins is in the game only for a team that fits her; there is no team here, so it is as if there were one. Sunbringer's asks for none. What either has besides, before that, was not found; here it is nothing.
 - The game's table says what an attack earns in all, not how much with each hit. Here each hit earns the same share. All count as landed, and nothing else that earns energy in the game is there: no enemy, no team, no discs or engines.
 - The game's usual camera shakes, comes closer, goes back and sees more or less in most attacks, above all in the ultimate, the chain attack and the second EX special attack. Here only the shots
   are as the game has them: those of the ultimates, and the one with which Lindverne's second EX special attack begins. In Sunna's the game also changes colours and glow, darkens the edges, blurs what is far off, and has lamps that light her: none of that is built, nor what it does so in the others (docs/effects.md).
@@ -222,4 +225,4 @@ at which she is, which key it answers, and which one waits. Two attacks of the s
 | How she comes into a fight, and what she does after she has stood for long | The game's code calls for them as a fight begins and once nothing was asked for a while, not a key. Their clips are in the list of all clips |
 | Being hit, thrown down and getting up | There is nobody to do it |
 
-The controller has no sprint in a fight, and no way from the run back to the walk but by stopping. So **Shift** only evades there, and **Ctrl** only as she sets off.
+The controller has no sprint in a fight, and no way from the run back to the walk but by stopping. So **Shift** evades there and has nobody sprint; kept down it is an evade that is held (above), and **Ctrl** only as she sets off.

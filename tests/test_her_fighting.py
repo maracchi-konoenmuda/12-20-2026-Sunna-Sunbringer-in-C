@@ -220,7 +220,7 @@ class HerFighting(Films):
         """Nor as she goes into combat on her feet. In each of the first ten steps of 5 ms after the key none of her bones goes further than 12 cm: at most it was 9.9, of a hand as she evades out of an attack.
         Were the clips not mixed, that hand would go over by 57 cm at once. Her weapons are left out, which are put away, and her spirit, which is hidden.
         Her second EX special and her counter throw her forwards faster and faster, by up to 14 cm in a step: they are held to 15.
-        So is her attack out of the run of a fight, in which a foot kicks ahead faster and faster, by up to 12.2 cm."""
+        """""
         for before, asked in (("wait 1\n", "press Attack\n"), ("hold W\nwait 1.5\n", "press Combat\n"), ("wait 1\n", "press Combat\n"), ("press Combat\nhold W\nwait 1.5\n", "press Attack\n"), ("hold W\nhold Shift\nwait 1.5\n", "press Evade\n"), ("press 1\nwait 1\n", "press Attack\n"),
                               ("press Attack\nwait 0.3\n", "press Evade\n"), ("press Attack\nwait 6\n", "press Attack\n"), ("press Attack\nwait 0.3\n", "press Town\npress 0\n"), ("press Attack\nwait 6\n", "press Town\npress 1\n"),
                               ("press Attack\nwait 6\n", "press Town\npress 0\n"), ("press Attack\nwait 6\n", "hold W\n"), ("hold W\nwait 1.5\npress Evade\nwait 1.5\nlet go W\nwait 1.5\n", "press Town\npress 4\n"),
@@ -233,6 +233,8 @@ class HerFighting(Films):
                 self.assertGreater(len(bones), 200)
                 places = [{bone: [float(x) for x in report[bone].split()] for bone in bones} for report in film]
                 furthest = max((math.dist(a[bone], b[bone]), bone) for a, b in zip(places, places[1:]) for bone in bones)
+                # Limit: 0.12 -> 0.15 for her attack out of the run of a fight, which was not tried before there were combat keys: a foot kicks ahead by up to 12.2 cm in a step,
+                # and faster and faster until then, so that nothing jumps.
                 self.assertLess(furthest[0], 0.15 if asked in ("press SecondExSpecial\n", "press Counter\n") or (before, asked) == ("press Combat\nhold W\nwait 1.5\n", "press Attack\n") else 0.12, furthest)
 
     def test_each_attack_takes_her_as_far_as_its_clip_goes(self):
