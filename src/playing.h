@@ -46,6 +46,8 @@ typedef struct Playing {
     Entered entered;       // that is this one of them;
     bool cut_short;        // whether how they were is mixed into it, held, as one crossing came before the mixing of another was over;
     const Crossing *turns_into;  // by this one of their crossings they are to leave now, out into another form: null if they are not. Until that is done they stay just before it;
+    bool to_song;          // they perform to the song (somebody_perform), whether they dance just then or stand,
+    int64_t song_began;    // and it began at that time of theirs
     float under_way;       // from 0 to 1: it grows while that takes them along the ground, and shrinks again
 
     // What each outfit has of its own.
@@ -134,10 +136,12 @@ float playing_blends(const Playing *playing);
 // She does what they do in a fight, by that clip of hers: it is as far as theirs, or began at a later moment of theirs, and where they stood or beside that, as their data has it. Whoever was there until now goes over into it within so many seconds;
 // or else she is there at once. Her time passes as theirs does (playing_wait), and after each while of it she is to be told where they are by now.
 void playing_go_along(Playing *worn, Playing *playing, const Clip *clip, const Partner *partner, bool was_there, float blend);
-// They are in the middle of the stage at once, face the front and begin that clip, whatever they did and wherever they were driven.
-void playing_dance_in_the_middle(Playing *worn, const Clip *clip);
-// She begins the same clip of her own at the same moment, so far from them (to the right and forwards as they face), and is as at its beginning until they have passed into it.
+// They are in the middle of the stage at once, face the front and are so many microseconds into that clip, whatever they did and wherever they were driven.
+void playing_dance_in_the_middle(Playing *worn, const Clip *clip, int64_t into);
+// She is as far into the same clip of her own, so far from them (to the right and forwards as they face).
 void playing_dance_beside(Playing *worn, Playing *playing, const Clip *clip, Vector stands_off);
+// Whoever was put there by one of these two, and stands, goes over into the beginning of that clip within so many seconds.
+void playing_dance_on(Playing *playing, const Clip *clip, float seconds);
 bool playing_goes_along_by(const Playing *playing, const Clip *clip);  // whether it is by that one
 void playing_stay_beside(const Playing *worn, Playing *playing);
 

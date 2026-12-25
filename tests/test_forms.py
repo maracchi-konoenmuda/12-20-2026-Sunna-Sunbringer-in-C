@@ -164,20 +164,26 @@ class Several(Forms):
         self.assertEqual(self.order("press F5", forms={k: forms[k] for k in ("B", "Bad", "C")})[:3], ["C", "B", "Somebody"])
 
 
-class AllThree(Forms):
-    """The dance of three forms: a box each, one in the middle and one behind her to each side."""
+class Dancers(Forms):
+    """Three forms who have the dance of three: a box each, one in the middle and one behind her to each side."""
     ASIDE, BEHIND = 1.25, 0.95  # metres
     TOGETHER = f"0 0 The Middle\n{-ASIDE} {-BEHIND} Left\n{ASIDE} {-BEHIND} Right\n"
 
     @staticmethod
-    def dancers(rising=((0, 0, 0),)):
+    def dancers(rising=((0, 0, 0),), rate=10, goes_round=1):
         return {called: character(called=called, bones=[bone("root")], parts=[part("body", *made_up.box((-0.1, 0, -0.1), (0.1, high, 0.1)))],
-                                  clips=[clip("stand", STAND, [track(POSITION, 0, (0, 0, 0))], 301), clip("Her_Together_ReDreamingAngel", DANCE, [track(POSITION, 0, *rising)], 301)])
+                                  clips=[clip("stand", STAND, [track(POSITION, 0, (0, 0, 0))], 301), clip("Her_Together_ReDreamingAngel", DANCE, [track(POSITION, 0, *rising)], 301, rate=rate, goes_round=goes_round)])
                 for called, high in (("The Middle", 1.4), ("Left", 1.7), ("Right", 1.7))}
 
     def after(self, script, *options, **more):
         return super().after(script, *options, **{"forms": self.dancers(), "outfits": {}, "character": small("Somebody", 1.6), "together": self.TOGETHER, **more})
 
+    @staticmethod
+    def seen_from(report):
+        return [report[what] for what in ("camera", "camera looks at", "camera leans over", "view")]
+
+
+class AllThree(Dancers):
     def test_they_dance_together_only_if_a_file_says_who_stands_where(self):
         self.assertIn("button All three dance", self.after(""))
         for wrong in (None, "", "0 0\n", "0 The Middle\n", self.TOGETHER + "x", self.TOGETHER.replace("Left", "Nobody"), self.TOGETHER.replace("1.25", "nan"), self.TOGETHER * 9, f"0 0 {'x' * 500}\n"):
@@ -209,10 +215,6 @@ class AllThree(Forms):
                 for what in ("clip", "place", "facing", "bone root", "driven"):
                     self.assertEqual(there[what], begun[what], what)
 
-    @staticmethod
-    def seen_from(report):
-        return [report[what] for what in ("camera", "camera looks at", "camera leans over", "view")]
-
     def test_the_camera_comes_back_to_where_it_takes_in_all_three(self):
         alone, begun = self.after(""), self.after("press F6\nwait 1\n")
         self.assertEqual(begun["view"], "whole body")
@@ -231,6 +233,117 @@ class AllThree(Forms):
                 self.assertAlmostEqual(places[-1][0], side * self.ASIDE, delta=0.05)
                 self.assertGreater(min(z for _, _, z in places), 0.1 + 0.04 - self.BEHIND)
                 self.assertLess(places[-1][2], 0.4 - self.BEHIND, "it could be nearer")
+
+
+class ToTheSong(Dancers):
+    """The same dance where it belongs in the whole song: 5 seconds from the third on, of 12. Before and after it they stand."""
+    SONG = Dancers.TOGETHER + "song 3 12\npart 0.1 Intro\npart 2 Build\npart 4 Chorus\npart 10 Ending\n"
+    RISES = [(0, 0.003 * i, 0) for i in range(301)]
+
+    def after(self, script, *options, **more):
+        return super().after(script, *options, **{"forms": self.dancers(self.RISES, rate=60, goes_round=0), "together": self.SONG, **more})
+
+    def bodies(self, report):
+        """The bone of each of the three."""
+        return [value for name, value in report.items() if name.endswith("bone root")]
+
+    def clips(self, report):
+        return [value for name, value in report.items() if name == "clip" or name.endswith(" plays")]
+
+    def test_the_dance_begins_and_ends_for_all_three_where_it_lies_in_the_song(self):
+        dance, stand = ["Her_Together_ReDreamingAngel"] * 3, ["stand"] * 3
+        self.after("press F6\n" + "".join(f"wait {wait}\nreport {i}.txt\n" for i, wait in enumerate((2.6, 0.4, 4.99, 0.01, 3.9, 0.11, 1))))
+        there = [self.report(f"{i}.txt") for i in range(7)]
+        self.assertEqual([self.clips(one) for one in there], [stand, dance, dance, stand, stand, stand, stand])
+        self.assertEqual([one.get("song") for one in there], ["2.600 of 12.000 s, Build", "3.000 of 12.000 s, Build", "7.990 of 12.000 s, Chorus", "8.000 of 12.000 s, Chorus", "11.900 of 12.000 s, Ending", None, None])
+        self.assertEqual(there[1]["moment"].split()[0], "0.0000")
+        self.assertEqual(there[2]["moment"].split()[0], "4.9900")
+        at_once = self.after("press F6\nwait 9.5\n")  # however long the viewer was held up, all three stand since the same moment
+        self.assertEqual([value.split()[0] for name, value in at_once.items() if name.endswith(" is at")], [at_once["moment"].split()[0]] * 2)
+        self.assertGreater(float(at_once["moment"].split()[0]), 1)
+
+    def test_every_frame_of_it_is_as_it_is_without_the_song(self):
+        for at in (0, 0.05, 1.234, 4.9):
+            with self.subTest(at=at):
+                alone = self.after(f"press F6\nwait {at}\n", together=self.TOGETHER)
+                for begins, script in (("song", f"press F6\nwait {3 + at:.3f}\n"), ("a part", f"press F7\npress F7\nwait {1 + at:.3f}\n")):
+                    there = self.after(script)
+                    self.assertEqual(self.bodies(there), self.bodies(alone), begins)
+                    self.assertEqual(there["moment"], alone["moment"], begins)
+        self.assertEqual(self.after("press F6\nwait 2\n", together=self.TOGETHER)["song"], "2.000 of 5.000 s, ")
+
+    def test_the_key_begins_it_at_the_next_part_and_with_shift_at_this_or_the_one_before(self):
+        def song(script):
+            return self.after(script).get("song")
+        self.assertEqual(song("press F7\n"), "0.100 of 12.000 s, Intro")
+        self.assertEqual(song("press F7\n" * 3), "4.000 of 12.000 s, Chorus")
+        self.assertEqual(song("press F7\n" * 5), "0.100 of 12.000 s, Intro")
+        self.assertEqual(song("press F6\nwait 5\npress F7\n"), "10.000 of 12.000 s, Ending")
+        self.assertEqual(song("press F6\nwait 6.5\nhold Shift\npress F7\n"), "4.000 of 12.000 s, Chorus")
+        self.assertEqual(song("press F6\nwait 5\nhold Shift\npress F7\n"), "2.000 of 12.000 s, Build")
+        self.assertEqual(song("press F7\npress F7\npress 0\nwait 1\npress F7\n"), "2.000 of 12.000 s, Build", "the one that was tried last")
+
+    def test_begun_in_its_midst_the_dance_is_there_at_once_and_all_three_are_as_far(self):
+        there = self.after("press F7\npress F7\npress F7\nwait 0.5\n")
+        self.assertEqual(there["moment"].split()[0], "1.5000")
+        self.assertEqual([value for name, value in there.items() if name.endswith(" is at")], ["1.5000 s"] * 2)
+
+    def test_they_go_into_it_without_a_leap(self):
+        off = [(0.2, 0, 0)] * 301
+        self.after("press F6\nwait 2.5\n" + "".join(f"wait 0.02\nreport {i}.txt\n" for i in range(30)), forms=self.dancers(off, rate=60, goes_round=0))
+        ways = [[float(body.split()[0]) for body in self.bodies(self.report(f"{i}.txt"))] for i in range(30)]
+        self.assertAlmostEqual(ways[-1][0] - ways[0][0], 0.2, places=3)
+        self.assertLess(max(abs(b - a) for one, other in zip(ways, ways[1:]) for a, b in zip(one, other)), 0.03)
+
+    def test_stopped_anywhere_the_song_is_over_too(self):
+        for at in (1, 2.8, 5, 9):
+            for stop in ("press 0\n", "press L\ntype stand\npress Enter\n", "press F5\n"):
+                with self.subTest(at=at, stop=stop):
+                    for later in ("", "wait 4\n"):
+                        there = self.after(f"press F6\nwait {at}\n{stop}{later}")
+                        self.assertNotIn("song", there)
+                    self.assertEqual(there["clip"], "stand")
+
+    def test_an_outfit_in_which_one_of_them_cannot_dance_ends_it(self):
+        forms = self.dancers(self.RISES, rate=60, goes_round=0)
+
+        def blue(called, why=""):
+            """That one in the outfit Blue, for which it may be said why they cannot dance in it."""
+            clips = [clip("stand", STAND, [], 301), clip("Her_Together_ReDreamingAngel", DANCE, [], 301, rate=60, goes_round=0, why=why)]
+            return character(called=called, bones=[bone("root")], parts=[part("body", *made_up.box((-0.1, 0, -0.1), (0.1, 1.5, 0.1)))], clips=clips, outfit="Blue", over=(forms[called], [[0], [-1], [], [0, 1]]))
+        for cannot in (None, *forms):
+            for changes in ("press F6\nwait 1\npress V\nwait 1.8\n", "press F6\nwait 2.8\npress V\nwait 0.01\n"):
+                with self.subTest(cannot=cannot, changes=changes):
+                    outfits = {f"{called}.Blue": blue(called, "It is not to be." if called == cannot else "") for called in forms}
+                    there = self.after(changes + "report then.txt\nwait 1\n", forms=forms, outfits=outfits)
+                    self.assertEqual(there["outfit"], "Blue")
+                    self.assertEqual(self.clips(there), ["Her_Together_ReDreamingAngel"] * 3 if cannot is None else ["stand"])
+                    self.assertEqual("song" in there, cannot is None)
+
+    def test_the_song_is_heard_from_there_and_is_still_while_time_is_not_as_fast_as_it_is(self):
+        def heard(script):
+            return self.after("press F6\nwait 4.5\n" + script).get("song is to be heard from")
+        self.assertEqual(heard(""), "4.500 s")
+        self.assertEqual(heard("press F7\n"), "10.000 s")
+        for still in ("press Minus\n", "press Space\n", "press Comma\n", "press 0\n", "wait 9\n"):
+            self.assertIsNone(heard(still), still)
+        self.assertEqual(heard("press Minus\nwait 1\npress Equals\n"), "5.000 s")
+
+    def test_slowed_paused_and_looked_back_at_it_goes_on_from_where_it_was(self):
+        self.assertEqual(self.after("press F6\nwait 2\npress -\nwait 2\n".replace("-", "Minus"))["song"], "3.000 of 12.000 s, Build")
+        self.assertEqual(self.after("press F6\nwait 4.5\npress Space\nwait 3\npress End\nwait 1\n")["song"], "5.500 of 12.000 s, Chorus")
+        self.assertEqual(self.after("press F6\n" + "wait 0.5\n" * 9 + "press Comma\npress Comma\n")["song"], "3.500 of 12.000 s, Build")
+
+    def test_the_camera_takes_in_all_three_from_the_first_and_stays_where_it_is_moved_to(self):
+        self.assertEqual(self.seen_from(self.after("press F6\nwait 1\n")), self.seen_from(self.after("press F6\nwait 5\n")))
+        moved = "press F6\nwait 1\ndrag 200 100\nwait 1\n"
+        self.assertEqual(self.seen_from(self.after(moved)), self.seen_from(self.after(moved + "press F7\nwait 3\npress F7\nwait 1\n")))
+
+    def test_what_is_wrong_with_the_song_leaves_nobody_dancing(self):
+        for wrong in ("song 3\n", "song 12 3\n", "song -1 12\n", "song nan 12\n", "part 1 Intro\n", "song 3 12\npart 2 B\npart 1 A\n", "song 3 12\npart 13 A\n", "song 3 12\npart 1\n", "song 3 12\n" + "part 1 A\n" * 99):
+            with self.subTest(wrong=wrong):
+                self.assertNotIn("button All three dance", self.after("", together=self.TOGETHER + wrong))
+        self.assertNotIn("Part: ", " ".join(self.after("", together=self.TOGETHER)))
 
 
 class GoingOn(Forms):

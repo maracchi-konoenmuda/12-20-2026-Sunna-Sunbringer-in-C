@@ -37,6 +37,12 @@ OWN_FROM, OWN_UNTIL = 38.13, 48.0  # seconds: from when until when the game's ow
 GOES_OVER = 0.5       # seconds that it takes to get into it, and out of it
 CALM = 0.035          # seconds over which a hand is calmed on its way
 LAST = 50.1
+# The song, as the rehearsal video has it, in seconds. Kei begins 75 ms before beat 2 of bar 32, and not on a beat.
+BAR_ONE, BAR, BARS = 0.1095, 4 * 60 / 156, 124
+BEGINS = 48.111
+# The parts of the song from which the performance can be begun, by the bar with which each begins.
+PARTS = {"Intro": 1, "Verse 1": 9, "Verse 1, second half": 17, "Pre-chorus 1": 25, "Build 1": 29, "Chorus 1": 33, "Post-chorus 1": 49, "Drop 1": 57, "Verse 2": 65, "Verse 2, second half": 73,
+         "Pre-chorus 2": 81, "Build 2": 85, "Break": 88, "Chorus 2": 93, "Post-chorus 2": 105, "Drop 2": 113, "Ending": 121}
 DANCE = "MainCity_Stand_Dancing01_Loop"
 # Degrees about the axes of the world by which a bone is to be turned all the time (x: forwards, y: to her left, z: to her right side). Kei's idle, which is that dance made after it, has head and
 # hips 5 to 9 degrees further forwards than the animators; taken out, she looked over those who watch, which she does not in Kei's own video. So nothing is.
@@ -55,6 +61,18 @@ MOUTH = {"あ": {"Fac_Mth_AaTalk": 1}, "い": {"Fac_Mth_Ii": 1}, "う": {"Fac_Mt
          "口横狭め": {"Fac_Mth_L_In": 1, "Fac_Mth_R_In": 1}, "口上": {"Fac_Mth_Up": 1}}
 EYES = {"まばたき": {"Fac_Eye_Close": 1}, "笑い": {"Fac_Eye_Close": 1, "Fac_Eye_LowlidUp": 0.5}, "ウィンク右": {"Fac_Eye_R_Wink": 1}, "ウィンク２右": {"Fac_Eye_R_Wink": 1}, "ウィンク": {"Fac_Eye_L_Wink": 1},
         "じと目": {"Fac_Eye_HalfClose": 1}, "困る": {"Fac_Ebr_L_Sad": 1, "Fac_Ebr_R_Sad": 1}, "にこり": {"Fac_Ebr_L_Relax": 1, "Fac_Ebr_R_Relax": 1}}
+
+
+def bar(number):
+    """When it begins in the song. The bars are counted from 1."""
+    return BAR_ONE + BAR * (number - 1)
+
+
+def together(names):
+    """What the viewer is told of the performance (read_dancers in src/somebody.c): who stands where, the one in the middle first, where in the song they dance, and its parts."""
+    lines = [f"{right} {forwards} {name}" for name, (right, forwards) in zip(names, STAGE.values())]
+    lines += [f"song {BEGINS} {bar(BARS + 1):.6f}"] + [f"part {bar(number):.6f} {name}" for name, number in PARTS.items()]
+    return "".join(line + "\n" for line in lines)
 
 
 class Figure:

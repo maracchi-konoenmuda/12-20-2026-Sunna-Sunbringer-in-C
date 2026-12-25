@@ -649,7 +649,7 @@ static void come(Playing *worn, Playing *playing, const Clip *by, Spot spot, int
         one->swung->step = worn->swung->step;
         one->picked = one->arrived = one->time;
         one->began = one->time - into;
-        one->held = one->leaves = one->cut_short = one->goes_along = false;
+        one->held = one->leaves = one->cut_short = one->goes_along = one->to_song = false;
         one->down[0] = one->down[1] = true;
         one->entered.count = 0;  // whatever state she is driven in, she came into it just now
         one->spot = spot;
@@ -726,24 +726,34 @@ void playing_stay_beside(const Playing *worn, Playing *playing)
         one->along = off(spot, one->stands_off);
 }
 
-void playing_dance_in_the_middle(Playing *worn, const Clip *clip)
+void playing_dance_in_the_middle(Playing *worn, const Clip *clip, int64_t into)
 {
-    come(worn, worn, clip, (Spot){}, 0);
+    come(worn, worn, clip, (Spot){}, into);
     for (Playing *one = worn; one; one = outfit_after(one, worn))
-        one->held = true;
+        one->held = !clip->head->goes_round;
 }
 
 void playing_dance_beside(Playing *worn, Playing *playing, const Clip *clip, Vector stands_off)
 {
     Spot spot = off(worn->spot, stands_off);
-    come(worn, playing, clip, spot, 0);
+    come(worn, playing, clip, spot, worn->time - worn->began);
     for (Playing *one = playing; one; one = outfit_after(one, playing)) {
         one->held = one->leaves = false;
         one->goes_along = true;
         one->along = spot;
         one->stands_off = stands_off;
-        one->began = worn->began;
         go_along(one);
+    }
+}
+
+void playing_dance_on(Playing *playing, const Clip *clip, float seconds)
+{
+    for (Playing *one = playing; one; one = outfit_after(one, playing)) {
+        bool goes_along = one->goes_along;
+        begin_in(one, alike_clip(playing->character, one->character, clip), 0, playing->spot.turned, seconds);
+        one->goes_along = goes_along;
+        one->held = !goes_along;
+        one->leaves = false;
     }
 }
 
