@@ -9,6 +9,7 @@ FILE is a character or a form in its default outfit, CLIP the end of the clip's 
     toes elsewhere   going somewhere, she stands on a foot that points away from there
     slides           a foot that is down goes on
     snaps            a joint changes its speed within one moment, as a knee that was straight does
+    arm leaps        an upper arm turns in a single moment, and not in those beside it: also about itself, with its elbow where it was
     turns on a foot  a foot turns while it alone carries her
     weight is late   a foot is lifted before her weight has gone towards the other one
     dead eyes        her eyes never turn
@@ -33,6 +34,7 @@ DOWN = 0.005          # metres: no higher over where it is as she stands is the 
 SLIDES = 0.02         # metres that it goes on
 SNAPS = 2.3           # metres a second within a sixtieth of a second
 TURNS = 30            # degrees
+LEAPS, BESIDE = 8, 3  # degrees within a sixtieth of a second, and how many times as far as in the moments beside that
 TOWARDS, CARRIED = 0.005, 0.85  # metres that her weight comes nearer to the other foot before one is lifted, or so much of it is there already
 GOES, AT_ONCE = 0.45, 0.35      # metres a second and seconds: so fast for so long she is going somewhere
 ELSEWHERE = 60        # degrees between a foot and her way
@@ -140,6 +142,13 @@ def faults(moves, stands):
         for a, b in runs(np.convolve(sudden > SNAPS, np.ones(5), "same") > 0):
             add("snaps", name, a + sudden[a:b].argmax(), sudden[a:b].max(), "m/s")
 
+    for x in "LR":
+        arm = moves.own[f"{x} UpperArm"]
+        far = np.r_[0, mmd.far_apart(arm[1:], arm[:-1]), 0] * rate / 60
+        for f in range(1, len(far) - 1):
+            if far[f] > LEAPS and far[f] > BESIDE * max(far[f - 1], far[f + 1]):
+                add("arm leaps", f"{x} UpperArm", f, far[f], "degrees")
+
     weight = weight_of(at)
     before = round(rate / 3)
     for x in "LR":
@@ -171,7 +180,7 @@ def said_of(path, clip, *part):
         sys.exit(f"{path} has no clip whose name ends with {clip if stand else 'Idle_Loop'}.")
     found, looked = faults(Moves(figure, clip, *part), Moves(figure, stand))
     lines = []
-    for kind in ("legs cross", "toes elsewhere", "dead eyes", "snaps", "slides", "turns on a foot", "weight is late"):
+    for kind in ("legs cross", "toes elsewhere", "dead eyes", "snaps", "arm leaps", "slides", "turns on a foot", "weight is late"):
         those = sorted((one for one in found if one[0] == kind), key=lambda one: one[2])
         lines.append(f"{kind}: {len(those) or 'none'}" + (f" of {looked[kind]}" if looked[kind] else ""))
         lines += [f"    {second:7.2f} s  {part_of_her:10}  {much:.{0 if much >= 10 else 1}f} {measure}" for _, part_of_her, second, much, measure in those]

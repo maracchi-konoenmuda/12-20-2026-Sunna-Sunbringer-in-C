@@ -18,7 +18,7 @@ import motion_faults  # noqa: E402
 
 RATE, BEAT, STRIDE = 60, 30, 0.45  # frames a second; frames and metres from one landing to the next
 FRAMES = 12 * BEAT + 1
-KINDS = "legs cross", "toes elsewhere", "dead eyes", "snaps", "slides", "turns on a foot", "weight is late"
+KINDS = "legs cross", "toes elsewhere", "dead eyes", "snaps", "arm leaps", "slides", "turns on a foot", "weight is late"
 
 
 def seen_by(turn, way):
@@ -32,7 +32,7 @@ def soft(share):
     return share ** 3 * (10 - 15 * share + 6 * share ** 2)
 
 
-def walker(aside=0.01, toes=0.0, eyes=8.0, late=False, slides=0.0, snaps=False, turns=0.0):
+def walker(aside=0.01, toes=0.0, eyes=8.0, late=False, slides=0.0, snaps=False, turns=0.0, leaps=0.0):
     """Goes ahead, along z, for ten beats, with a foot down at each. Aside: how far each foot is on its own side. Toes: degrees that they point away from there."""
     at = {one[0]: i for i, one in enumerate(made_up_dance.bones())}
     tracks, legs = [], {"L": (-1, 0), "R": (1, 1)}
@@ -60,6 +60,7 @@ def walker(aside=0.01, toes=0.0, eyes=8.0, late=False, slides=0.0, snaps=False, 
         back = (-DOWN[0], -DOWN[1], -DOWN[2], DOWN[3])
         tracks += [made_up.track(made_up.POSITION, at[f"Bip001 {x} Foot"], *(seen_by(DOWN, a) for a in ankles)), made_up.track(made_up.ROTATION, at[f"Bip001 {x} Foot"], *(both(back, q) for q in turned)),
                    made_up.track(made_up.ROTATION, at[f"Skn_{x}_Eye"], *(both(about("y", eyes * soft(f / 60)), about("y", 90)) for f in range(FRAMES)))]
+    tracks.append(made_up.track(made_up.ROTATION, at["Bip001 L UpperArm"], *(both(about("z", 60 + f / 20), about("x", leaps * (f >= 5 * BEAT))) for f in range(FRAMES))))  # about itself
     ends = [made_up.track(made_up.POSITION, at["Bip001"], (0, 0.77, 0))]
     for x, (side, _) in legs.items():
         ends.append(made_up.track(made_up.POSITION, at[f"Bip001 {x} Foot"], seen_by(DOWN, (0, 0.1 - (0.77 - 0.03 - 0.33), -0.1))))
@@ -88,7 +89,7 @@ class MotionFaults(unittest.TestCase):
         self.assertEqual({kind for kind, those in self.found().items() if those}, set())
 
     def test_each_fault_is_found_and_by_its_own_name(self):
-        for kind, fault in (("legs cross", dict(aside=-0.05)), ("toes elsewhere", dict(toes=100.0)), ("dead eyes", dict(eyes=0.0)), ("snaps", dict(snaps=True)), ("slides", dict(slides=0.06)),
+        for kind, fault in (("legs cross", dict(aside=-0.05)), ("toes elsewhere", dict(toes=100.0)), ("dead eyes", dict(eyes=0.0)), ("snaps", dict(snaps=True)), ("arm leaps", dict(leaps=25.0)), ("slides", dict(slides=0.06)),
                             ("turns on a foot", dict(turns=55.0)), ("weight is late", dict(late=True))):
             with self.subTest(kind):
                 self.assertTrue(self.found(**fault)[kind])
