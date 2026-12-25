@@ -6,6 +6,7 @@ FROM_FOLDER has what tools/extract_character.cmd made, and stays as it is; TO_FO
 
 Each face is one that the game made for that very character: brows, eyes and the corners of the mouth are of their own clips. How one passes into the next goes as their own happy mood comes. The words
 they sing are Kei's. Which face comes when is ours (FACES), and when they blink or smile with their eyes shut (SHUTS). From 38 s on the dance is the game's, and so is its face.
+What is danced again has the same face again, and while they stand they have the one with which each stands in the game.
 """
 
 import pathlib
@@ -28,6 +29,7 @@ CORNERS = tuple(f"Fac_Mth_{side}_{way}" for side in "LR" for way in ("Up", "Down
 GAME = 37.88, 38.38      # seconds: there the game's own dance comes into Kei's, as in tools/trio_dance.py
 SINGING_LEAVES = 0.6     # of the corners of the mouth while a word has it wide open
 COMES = 0.45             # seconds that one face takes to become the next
+STANDS = "MC_Idle_Loop"
 
 # From which second on who has which of their own faces, and how much of it. These are put together of two that they have:
 #     laugh   the happy one with the laughing mouth of StreetChasePose, a scene of the story in which Lindverne laughs and winks
@@ -90,8 +92,26 @@ class Faces:
 
 
 def faces_of(called, faces, motion):
+    """Of the whole dance: of the first 50 seconds, what comes again of them, and how she stands in between."""
     dance = next(clip for name, clip in faces.clips.items() if name.endswith(NAME))
-    frames, rate = dance["frames"], dance["rate"]
+    own, stand = faces.keys(dance), faces.called(STANDS)[:-1]
+    score = trio_dance.score()
+    if sum(count for _, _, count, _ in score) != dance["frames"]:
+        sys.exit("The dance in the file is not of the stretches that tools/trio_dance.py joins now.")
+    first = first_faces(called, faces, motion, own[:score[0][2]], dance["rate"])
+    whole = np.concatenate([stand[np.arange(count) % len(stand)] if begins is None else first[begins:begins + count] for _, _, count, begins in score])
+    for (_, at, count, begins) in score:
+        if begins is None:  # from the face before into that one, and into the next one's
+            goes = ways(count, COMES, dance["rate"])[:, None]
+            rows = slice(at, at + count)
+            whole[rows] = whole[at - 1] * (1 - goes) + whole[rows] * goes
+            whole[rows] = whole[at + count] * (1 - goes[::-1]) + whole[rows] * goes[::-1]
+    return whole
+
+
+def first_faces(called, faces, motion, own, rate):
+    """Of the first 50 seconds. Own: the face that the dance has in the file so far."""
+    frames = len(own)
     seconds = np.arange(frames) / rate
     at = {name: i for i, name in enumerate(faces.shapes)}
     eyes = np.array([name.startswith("Fac_Eye") for name in faces.shapes])
@@ -158,7 +178,6 @@ def faces_of(called, faces, motion):
             now[:, those] += (keys[:, those] - now[:, those]) * share[:, None]
 
     # The game's own part, as it is. And whose eyes stay as they are.
-    own = faces.keys(dance)
     if called not in SHUTS:
         now[:, eyes] = own[:, eyes]
     x = np.clip((seconds - GAME[0]) / (GAME[1] - GAME[0]), 0, 1)

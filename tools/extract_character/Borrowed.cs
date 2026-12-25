@@ -69,18 +69,20 @@ static partial class ExtractCharacter
             {
                 Name = dance.Name, Rest = dance.Rest, Plain = $"{called}'s dance (chosen, the game has none for her)", Group = dance.Group, Button = $"{called}'s dance", Use = Dance, Order = dance.Order,
                 Frames = dance.Frames, Rate = dance.Rate, Length = dance.Length, GoesRound = dance.GoesRound,
-                Made = (_, on, own) => CarriedOrKept(dance, on, hangs, null, () =>
+                Made = (_, on, own) => !string.IsNullOrEmpty(onlyStretch) ? new() : CarriedOrKept(dance, on, hangs, null, () =>
                     Carried(dance, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangs, bundles)),
             });
-            if (TogetherOf(wanted, other) is { } together)
+            if (TogetherOf(wanted, other) is { } stretches)
             {
-                var hangsThen = new Dictionary<string, Led>();
+                var (frames, rate) = (stretches.Sum(x => x.Count), stretches[0].Clip.Rate);
                 all.Insert(1, new Clip
                 {
                     Name = $"{figure.Name}_{Together}", Rest = Together, Plain = "ReDreaming Angel, together (Kei's motion)", Group = dance.Group, Order = dance.Order,
-                    Frames = together.Frames - stillBefore - stillAfter, Rate = together.Rate, Length = (together.Frames - stillBefore - stillAfter - 1) / together.Rate,
-                    Made = (_, on, own) => OfTheDance(CarriedOrKept(together, on, hangsThen, FreeHands(together), () =>
-                        Carried(together, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, hangsThen, bundles, FreeHands(together))), together.Frames),
+                    Frames = frames, Rate = rate, Length = (frames - 1) / rate,
+                    Made = (_, on, own) => Joined(stretches.Select(one => (one, string.IsNullOrEmpty(onlyStretch) || one.Name == onlyStretch
+                        ? OfTheDance(CarriedOrKept(one.Clip, on, one.Hangs, one.Free, () =>
+                            Carried(one.Clip, stands, other, own, on, mark, mood == null ? null : LidsOf(mood, all, on.Movable), takenOff, moved, one.Hangs, bundles, one.Free)), one.Clip.Frames)
+                        : new())).ToList()),
                 });
             }
         }

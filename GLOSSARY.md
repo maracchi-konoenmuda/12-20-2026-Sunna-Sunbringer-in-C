@@ -25,8 +25,11 @@ What the owner calls Sunbringer's own form, to tell it from the character. Code 
 What the owner calls the form Campus Lead. Code and files have Campus Lead.
 
 **The dance of three**:
-ReDreaming Angel as the three forms perform it together, to the whole song: they dance where there is a movement for it, and stand before and after.
+ReDreaming Angel as the three forms perform it together, to the whole song: they dance where there is a movement for it, and stand before, after and in between.
 _Avoid_: Trio, group dance
+
+**Stretch of the dance**:
+Some of the dance of three that is joined to others and worked out by itself, such as Chorus 2: Kei's motion, the game's clip, either of them again, or how they stand between two.
 
 **Part of the song**:
 A stretch of the song with a name, such as Build 1, that begins on a bar. The performance can be begun at each.

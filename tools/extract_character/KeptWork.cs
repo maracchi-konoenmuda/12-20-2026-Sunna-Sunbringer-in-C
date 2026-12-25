@@ -2,6 +2,7 @@
 // changed: this program itself, the game's data, the dance, and what already hangs on her. So it is the same to the last bit, or it is worked out anew.
 //     EXTRACT_KEEPS   the folder for it. Without it nothing is kept and nothing is taken.
 //     EXTRACT_ONLY    of whom alone the dances are worked out, such as Lindverne. Then no file is written but those that are kept: so several can be worked out side by side, each by a run of its own.
+//     EXTRACT_STRETCH which stretch alone of the dance of three is worked out, by its name in stretches.txt, such as Chorus 2 (Together.cs). It is given only with EXTRACT_ONLY.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,7 +14,7 @@ using System.Text;
 
 static partial class ExtractCharacter
 {
-    static readonly string keeps = Environment.GetEnvironmentVariable("EXTRACT_KEEPS"), only = Environment.GetEnvironmentVariable("EXTRACT_ONLY");
+    static readonly string keeps = Environment.GetEnvironmentVariable("EXTRACT_KEEPS"), only = Environment.GetEnvironmentVariable("EXTRACT_ONLY"), onlyStretch = Environment.GetEnvironmentVariable("EXTRACT_STRETCH");
 
     // Of a file that is not read whole, as it has gigabytes.
     static string Mark(string path) => new FileInfo(path) is { Exists: true } file ? $"{file.Length} {file.LastWriteTimeUtc.Ticks}" : throw Wrong($"{path} is not there, so what is kept cannot be told apart");

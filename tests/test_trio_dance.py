@@ -1,0 +1,169 @@
+"""The dance of three as the files say that tools/trio_dance.py writes: made of a made-up figure and a made-up motion."""
+
+import os
+import pathlib
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import numpy as np
+
+import made_up_dance
+from hidden_run import ROOT
+
+BEGINS = 48.111        # seconds: where in the song the first frame is
+RATE = 60
+AGAIN = 56 * 4 * 60 / 156  # seconds: 56 bars of four beats, 156 a minute
+LATER = 5169           # frames: that many
+CHORUS_2 = 143.96, 158.57  # from the third beat of bar 94 to the first of bar 104
+DROP_2 = 172.417, 184.36    # from the first beat of bar 113 until its last pose
+LARGER = {"C": 1.0, "L": 1.146, "R": 1.246}  # than the figure: metres on the stage are so many times those in the file
+SIDES = "LR"
+
+
+def frame(seconds):
+    return round((seconds - BEGINS) * RATE)
+
+
+class Movement:
+    """What one of the files says, and where each bone is in the world by that."""
+
+    def __init__(self, path):
+        data = path.read_bytes()
+        assert data[:8] == b"MOTION01"
+        self.frames, self.rate, bones, shapes = struct.unpack_from("<IfII", data, 8)
+        at, self.place, self.turn, self.shapes = 24, {}, {}, {}
+        for _ in range(bones):
+            called = data[at:at + 64].rstrip(b"\0").decode()
+            keys = np.frombuffer(data, "<f4", 7 * self.frames, at + 64).reshape(self.frames, 7)
+            self.place[called], self.turn[called] = keys[:, :3], keys[:, 3:]
+            at += 64 + 28 * self.frames
+        for _ in range(shapes):
+            self.shapes[data[at:at + 64].rstrip(b"\0").decode()] = np.frombuffer(data, "<f4", self.frames, at + 64)
+            at += 64 + 4 * self.frames
+        assert at == len(data)
+        self.at, self.round = {}, {}
+        for called, parent, place, turn in made_up_dance.bones():
+            place, turn = self.place.get(called, np.array([place])).astype(float), self.turn.get(called, np.array([turn])).astype(float)
+            if parent:
+                w, v = self.round[parent][:, 3:], self.round[parent][:, :3]
+                place = self.at[parent] + place + 2 * np.cross(v, np.cross(v, place) + w * place)
+                turn = np.stack(made_up_dance.both(self.round[parent].T, turn.T), 1)
+            self.at[called], self.round[called] = place, turn
+
+
+def apart(a, b):
+    """The most degrees between two rows of turns."""
+    return np.degrees(2 * np.arccos(np.clip(np.abs(np.sum(a * b, -1)), 0, 1))).max()
+
+
+class TheDance(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        folder = tempfile.TemporaryDirectory(prefix="sunna dance ")
+        cls.addClassCleanup(folder.cleanup)
+        cls.folder = folder = pathlib.Path(folder.name)
+        (folder / "Sunna.character").write_bytes(made_up_dance.figure())
+        for who, file, bip in (("C", "Sunbringer.Campus-Lead.form", "Bip003"), ("L", "Sunbringer.Lindverne.form", "Bip002"), ("R", "Sunbringer.character", "Bip001")):
+            (folder / file).write_bytes(made_up_dance.figure(LARGER[who], bip, {"C": 80, "L": 60, "R": 45}[who], ("Her_MC_Idle_Loop", "Her_MC_Walk_Loop")))
+            (folder / f"{who}.vmd").write_bytes(made_up_dance.motion({"C": 0, "L": 0.05, "R": -0.05}[who]))
+        done = subprocess.run([sys.executable, ROOT / "tools/trio_dance.py", *(folder / f"{who}.vmd" for who in "CLR"), folder / "Sunna.character", folder / "made"],
+                              capture_output=True, text=True, encoding="utf-8", env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+        if done.returncode:
+            raise AssertionError(done.stderr)
+        cls.dance = {who: Movement(folder / f"made/{who}.motion") for who in "CLR"}
+
+    def test_what_comes_again_is_the_same_56_bars_later_but_for_where_they_stand(self):
+        self.assertAlmostEqual(LATER / RATE, AGAIN, delta=0.5 / RATE)
+        for one in self.dance.values():
+            for begins, ends in (CHORUS_2, DROP_2):
+                again = np.arange(frame(begins) + 1, frame(ends))
+                first = again - LATER
+                for called, turn in one.turn.items():
+                    self.assertLess(np.abs(turn[again] - turn[first]).max(), 1e-6, called)
+                for called, much in one.shapes.items():
+                    self.assertLess(np.abs(much[again] - much[first]).max(), 1e-6, called)
+                for called, place in one.place.items():
+                    way = place[again] - place[first]
+                    self.assertLess(np.abs(way - (way[0] if called == "Bip001" else 0)).max(), 1e-6, called)
+                    self.assertAlmostEqual(float(way[0, 1]), 0, places=6)
+
+    def test_the_first_time_it_is_the_motion_and_then_the_games_own_clip(self):
+        """By what the made-up ones are: a head that nods by 8 degrees each half second, and an arm that swings by 50 in the clip, which begins at 38.13 s."""
+        for one in self.dance.values():
+            for second, degrees in ((10, 8), (10.5, -8), (30, 8)):
+                self.assertLess(apart(one.turn["Bip001 Head"][[round(second * RATE)]], np.array([made_up_dance.about("x", -degrees)])), 0.01)
+            for f in (2400, 2600, 2800):
+                in_clip = (f / RATE - 38.13) * RATE / 739 * np.pi * 2
+                self.assertLess(apart(one.turn["Bip001 R UpperArm"][[f]], np.array([made_up_dance.about("z", 50 * np.sin(6 * in_clip))])), 0.1)
+
+    def test_between_them_each_stands_as_she_does_in_the_game(self):
+        """By the made-up clips: each has the arms down by degrees of her own."""
+        for who, degrees in (("C", 80), ("L", 60), ("R", 45)):
+            one = self.dance[who]
+            for begins, ends in ((101, 142), (161.2, 171)):
+                stands = slice(frame(begins), frame(ends))
+                for x, side in (("L", 1), ("R", -1)):
+                    self.assertLess(apart(one.turn[f"Bip001 {x} UpperArm"][stands], np.array([made_up_dance.about("z", side * degrees)])), 0.1)
+                    for what in one.at[f"Bip001 {x} Foot"], one.round[f"Bip001 {x} Foot"]:
+                        self.assertLess(np.ptp(what[stands], axis=0).max(), 0.001)
+                    self.assertAlmostEqual(float(one.at[f"Bip001 {x} Toe0"][stands][0, 1]), 0.01, delta=0.02)
+                self.assertGreater(apart(one.turn["Bip001 Head"][stands], one.turn["Bip001 Head"][[stands.start]]), 4, "she is not to be frozen")
+
+    def test_nothing_leaps_where_they_come_to_stand_and_dance_again(self):
+        """At no bone does the speed change much more from frame to frame than where they dance."""
+        for one in self.dance.values():
+            for called, at in one.at.items():
+                if len(at) == 1:
+                    continue  # the root, which nothing moves
+                sudden = np.linalg.norm(np.diff(at, 2, axis=0), axis=1)  # of the frames i to i + 2
+                most = max(1.25 * sudden[:frame(98.1)].max(), 0.003)
+                for join in (98.21, *CHORUS_2, DROP_2[0]):
+                    self.assertLess(sudden[frame(join) - 5:frame(join) + 4].max(), most, f"{called} at {join} s")
+                self.assertLess(sudden[frame(98.3):frame(143.8)].max(), most, called)
+
+    def test_for_the_second_drop_they_stand_further_back_as_in_the_video(self):
+        for who, back in (("C", 0.73), ("L", 0.41), ("R", 0.70)):
+            hips = self.dance[who].at["Bip001"]
+            for begins, metres, near in ((CHORUS_2[0], 0, 0.1), (DROP_2[0], back, 0.02)):
+                f = frame(begins) + 1
+                way = (hips[f] - hips[f - LATER]) * LARGER[who]
+                self.assertAlmostEqual(float(-way[2]), metres, delta=near)
+                self.assertAlmostEqual(float(way[0]), 0, delta=0.1)
+
+    def test_they_get_there_in_steps(self):
+        """While one foot goes the other is on the floor and stays where it is; and no knee bends the wrong way."""
+        for one in self.dance.values():
+            for begins, ends in ((98.3, 143.4), (158.9, 171.9)):
+                rows = slice(frame(begins), frame(ends))
+                ways = []
+                for x in SIDES:
+                    ball, ankle = one.at[f"Bip001 {x} Toe0"][rows], one.at[f"Bip001 {x} Foot"][rows]
+                    ways.append(np.maximum(*(np.linalg.norm(np.diff(it, axis=0), axis=1) for it in (ball, ankle))) * RATE)
+                    self.assertGreater(ball[:, 1].min(), -0.005)
+                    self.assertLess(np.abs(np.degrees(2 * np.arcsin(one.turn[f"Bip001 {x} Calf"][rows][:, :2]))).max(), 0.1)
+                    self.assertGreater((one.turn[f"Bip001 {x} Calf"][rows][:, 2] * one.turn[f"Bip001 {x} Calf"][rows][:, 3]).min(), -1e-6)
+                self.assertLess(np.minimum(*ways).max(), 0.02, "both feet go at once")
+                self.assertLess(np.max(ways), 2.5)
+
+    def test_they_do_not_run_into_one_another(self):
+        stage = {"C": (0, 0), "L": (-1.0, -0.85), "R": (1.0, -0.85)}
+        there = {who: one.at["Bip001"][:, [0, 2]] * LARGER[who] + stage[who] for who, one in self.dance.items()}
+        for a, b in ("CL", "CR", "LR"):
+            far = np.linalg.norm(there[a] - there[b], axis=1)
+            self.assertGreater(far[frame(98.3):].min(), 0.8)
+
+    def test_it_says_of_what_stretches_it_is_joined(self):
+        """tools/extract_character works out each by itself."""
+        lines = [line.split(" ", 3) for line in (self.folder / "made/stretches.txt").read_text(encoding="utf-8").splitlines()]
+        there = [(what, int(first), int(count), name) for what, first, count, name in lines if what != "game"]
+        self.assertEqual([(what, name) for what, _, _, name in there],
+                         [("dances", "Chorus 1 to drop 1"), ("stands", "Before chorus 2"), ("dances", "Chorus 2"), ("stands", "Before drop 2"), ("dances", "Drop 2")])
+        self.assertEqual([first for _, first, _, _ in there], [0, 3007, frame(CHORUS_2[0]), frame(CHORUS_2[1]) + 1, frame(DROP_2[0])])
+        self.assertEqual(sum(there[-1][1:3]), self.dance["C"].frames)
+
+
+if __name__ == "__main__":
+    unittest.main()

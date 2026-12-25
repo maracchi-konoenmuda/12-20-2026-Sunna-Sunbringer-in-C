@@ -24,6 +24,7 @@ is in that of the fight alone.
 each: metres to the right, metres forwards, her name, the one in the middle first.
 After them comes the song, in seconds from its beginning: `song 48.111 190.878731` is where their dance begins in it and how long it is, and `part 43.186423 Build 1` each part from which **F7** can begin it, in their order.
 Before the dance and after it they stand, and go over into it within the last third of a second before it begins. Without a line for the song it is as long as the dance. The dance is in the file of each as a clip whose name ends in `_Together_ReDreamingAngel`
+Where it has gaps they stand in it, too: for the viewer it is one clip from its first movement to its last
 ([why, and whose it is](adr/0007-three-forms-dance-together-by-keis-motion.md); [the whole song](adr/0008-they-dance-the-whole-song-after-a-video.md)).
 
 All forms are loaded as the viewer starts, with their outfits (`Form` and `Outfit` in `src/somebody.h`). The outfits of the form that is there go along together, as ever. **The others stand still and cost no

@@ -18,7 +18,18 @@ last, or they would drift from the beat.
 **F6** begins with the song, though they only stand for its first 48 seconds until the pieces before that are there: the owner hears the whole, and **F7** begins at any part of it. Where the dance lies in the
 song is in the file beside theirs and not in the viewer, as it begins earlier with each piece that is put in front.
 
+## What comes again
+
+Two parts are danced again 56 bars later: from about 144 to 158.6 s, and drop 1 as drop 2. `tools/trio_dance.py` takes them frame by frame from the finished 50 seconds and joins all of it into one
+movement file (`tools/stretches.py`). What is finished stays as it is; only what is new gives way at a join, in place and in speed. Until the pieces between are made, each form stands there by her own clip of the game.
+
+- **Drop 2 begins further back**: by 0.73 m (Campus Lead), 0.41 m (Lindverne) and 0.70 m (Sunbringer), as the dancers do in the video. They go there in steps. In chorus 2 the dancers stand where they stood before,
+  as far as that can be measured, to some 10 cm.
+- **Drop 2 ends otherwise than in the video.** From about 182.4 s the dancers raise their hands and take one another's, without a turn. Kei's motion and the game's clip both turn round once there, as the video does only
+  after drop 1. That turn is danced to its end, at 184.4 s, until the ending is made (#84).
+- **Each stretch is worked out by itself for each form** (`Together.cs`), and kept. She begins it with her hair hanging still, as she stood before it.
+
 ## Considered
 
 - **To begin with the first bar that is danced**, as with the 50 seconds alone: then the song would begin at another place with each new piece.
-- **Standing as a part of the movement file**: it would be worked out anew for each form with every change, and they can stand by the game's own clip.
+- **Standing as a part of the movement file** before the dance and after it: the viewer has the game's own clip for that. Between two parts it is in the file, as nothing is to leap where they meet.
