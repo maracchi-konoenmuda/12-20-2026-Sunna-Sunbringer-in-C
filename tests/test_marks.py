@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 
 import numpy as np
 
@@ -168,6 +169,18 @@ class Pages(InAFolder):
         self.assertEqual(json.loads(self.ask("/marks")[1]), {HER: {BEAT: there}})
         self.ask("/do", about | {"do": "take back", "joint": "L Hand"})
         self.assertNotIn("L Hand", self.again().of(HER, BEAT)["joints"])
+
+    def test_a_second_page_on_the_same_marks_is_refused(self):
+        with self.assertRaises(OSError):
+            mark_joints.serve(self.server, self.server.server_port).server_close()
+
+    def test_it_says_so_if_the_file_cannot_be_written(self):
+        def full(_):
+            raise OSError("the disk is full")
+        with unittest.mock.patch.object(marks.Marks, "save", full):
+            status, answer = self.ask("/do", {"who": HER, "beat": BEAT, "do": "set", "joint": "L Hand", "at": [1, 2]})
+        self.assertEqual(status, 500)
+        self.assertIn(b"NOT kept", answer)
 
     def test_it_refuses_what_it_cannot_do(self):
         about = {"who": HER, "beat": BEAT, "do": "set", "at": [1, 2]}

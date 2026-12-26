@@ -175,10 +175,15 @@ def serve(desk, port=PORT):
                 self.say(200, desk.do(json.loads(said)))
             except (Wrong, ValueError) as wrong:
                 self.say(400, str(wrong))
+            except OSError as wrong:
+                self.say(500, f"NOT kept, the file of the marks cannot be written: {wrong}")
 
         def log_message(self, *_):
             pass
-    return http.server.ThreadingHTTPServer(("127.0.0.1", port), Answers)
+
+    class Alone(http.server.ThreadingHTTPServer):
+        allow_reuse_address = False  # or Windows lets a second one answer at the same address, and each would write over what the other has kept
+    return Alone(("127.0.0.1", port), Answers)
 
 
 PAGE = r"""<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Joints on the beats</title><style>
@@ -205,7 +210,9 @@ const called=j=>{const[a,b]=j.split(" ");return b?a+" "+NAMES[b]:j};
 let about,marks,at=0,who,joint,mirrored=false,scale=1,x0=0,y0=0,drag=null;
 const beat=()=>about.beats[at].name,there=(w=who)=>(marks[w]||{})[beat()]||{},side=(w=who,m=mirrored)=>there(w)[m?"mirror":"joints"]||{};
 const word=t=>{$("word").textContent=t||""};
-async function act(more){const b=more.beat||beat(),w=who,r=await fetch("/do",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({who:w,beat:b,mirrored,...more})}),a=await r.json();
+async function act(more){const b=more.beat||beat(),w=who;let r,a;
+ try{r=await fetch("/do",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({who:w,beat:b,mirrored,...more})});a=await r.json()}
+ catch{word("NOT kept: the program behind this page does not answer. Start it again and load the page anew.");return false}
  if(!r.ok){word(a);return false}word("");const to=more.do=="follow"?about.beats[at+1].name:b;(marks[w]=marks[w]||{})[to]=a;show();return true}
 function show(){const one=about.beats[at];$("when").textContent=`Bar ${+one.name.slice(0,3)}, beat ${one.name[4]} \u00b7 ${one.second.toFixed(2)} s \u00b7 ${one.part}`;
  for(const b of $("dancers").children)b.className=b.value==who?"on":"";$("mirror").className=mirrored?"on":"";
@@ -228,7 +235,7 @@ c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);if(e.button){drag={pan:[e.c
  for(const[j,o]of Object.entries(side()))if(o.at){const d=Math.hypot(o.at[0]-p[0],o.at[1]-p[1]);if(d<far){far=d;near=j}}
  if(near){joint=near;drag={joint:near,from:p,was:side()[near].at,hidden:side()[near].hidden,key:[who,beat(),mirrored]};show()}else{const j=joint;act({do:"set",joint:j,at:p}).then(ok=>{if(ok){if(joint==j)next();show()}})}};
 c.onpointermove=e=>{if(!drag)return;if(drag.pan){x0=e.clientX-drag.pan[0];y0=e.clientY-drag.pan[1]}else{const p=pixel(e);side()[drag.joint].at=[drag.was[0]+p[0]-drag.from[0],drag.was[1]+p[1]-drag.from[1]];drag.moved=true}draw()};
-c.onpointerup=()=>{const d=drag;drag=null;if(d?.moved)act({do:"set",joint:d.joint,at:side()[d.joint].at,hidden:!!d.hidden})};
+c.onpointerup=()=>{const d=drag;drag=null;if(d?.moved){const s=side(),j=d.joint;act({do:"set",joint:j,at:s[j].at,hidden:!!d.hidden}).then(ok=>{if(!ok){s[j].at=d.was;draw()}})}};
 const does={ArrowLeft:()=>go(at-1),ArrowRight:()=>go(at+1),m:()=>{mirrored=!mirrored;show()},0:whole,h:()=>act({do:"hide",joint,hidden:!side()[joint]?.hidden}),Delete:()=>act({do:"take back",joint}),Enter:()=>act({do:"seen"}),
  f:async()=>{word("Following\u2026");if(await act({do:"follow",joint}))go(at+1)}};
 onkeydown=e=>{if(e.target.tagName=="INPUT"||e.ctrlKey||e.altKey||drag)return;const k=e.key.length==1?e.key.toLowerCase():e.key,w=Object.keys(about.dancers)[k-1];if(k!="0"&&w){who=w;show()}else if(does[k]){e.preventDefault();does[k]()}};
