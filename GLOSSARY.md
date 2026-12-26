@@ -278,12 +278,12 @@ _Avoid_: Style, limits
 A pose that tells the story of a move and can be read as a still picture. A move has only the few it needs.
 _Avoid_: Keyframe, stored pose
 
-**Mark**:
+**Joint mark**:
 Where somebody sees a joint in a picture of the video, in pixels, on one beat. A joint that is hidden has none.
 _Avoid_: Keypoint, annotation, landmark
 
 **Reading**:
-The poses in space that come out of the marks of a phrase, with each limb named of which it is not sure whether it comes nearer to the camera or goes away.
+The poses in space that come out of the joint marks of a phrase, with each limb named of which it is not sure whether it comes nearer to the camera or goes away.
 _Avoid_: Reconstruction, estimate, detection
 
 **Across the view**:

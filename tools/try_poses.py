@@ -8,8 +8,9 @@ The movements are those of tools/trio_dance.py, C, L and R for who stands in the
 read in phrases of four bars of the song, with a mark for each joint on each beat, for bars 33 to 56: that is Kei's part, all of it. It prints a table and writes "poses read back.html" into OUT_FOLDER: the
 table and, for some beats, blocks in the poses that came out over those that went in. Page and studio are made of the video and of Kei's motion, and stay on this computer.
 
-What it takes for granted, and a person at the video has not: that it is always known which foot stands; that a joint is marked but for what is out of the picture or behind her own trunk, also in the mirror;
-and that a dancer is built as Sunna is, only larger.
+What it takes for granted, and a person at the video has not: that it is always known which foot stands; that nothing hides a joint but her own trunk and the edge of the picture, so no other dancer does, also
+not in the mirror; that a dancer is built as Sunna is, only larger, and bends as Sunna does in the game's clips; that the camera is known exactly, but where a line says otherwise; and that who is asked whether a
+limb comes nearer is right, but where a line says otherwise, and has nothing to say of one that does so by less than 15 degrees.
 """
 
 import concurrent.futures
@@ -30,7 +31,7 @@ import poses  # noqa: E402
 import trio_dance  # noqa: E402
 
 HIP = 0.83                    # metres: how high the hip of a dancer of 1.60 m is over the floor
-SPOTS = {"C": (0.0, 3.3), "R": (-0.85, 2.95), "L": (0.85, 2.95)}  # where in the studio they begin: to the right, and away from the camera
+SPOTS = {"C": (0.0, 3.3), "R": (-0.85, 2.95), "L": (0.85, 2.95)}  # roughly where in a studio three begin: to the right, and away from the camera
 BARS, PHRASE = (33, 56), 4
 DEEP, RIGHT = 15, 20          # degrees: a limb that goes nearer or away by less has no wrong way round; and so near to the truth an answer is right
 THICK = 0.10                  # metres: half as thick as her trunk is, for what it hides
@@ -45,37 +46,41 @@ class Case:
     off: float = 5
     floor: bool = True
     mirror: bool = True
-    hidden: tuple = ()
+    hidden: tuple = ()     # joints without a mark
     long: float = 1.0      # so many times as long as she is she is thought to be
     uneven: float = 0.0    # by such a share each of her lengths is thought to be another one
     lens: float = 1.0      # so many times as long as it is the lens is thought to be
-    clips: bool = True
+    tilt: float = 0.0      # so many degrees further down the camera is thought to look
+    clips: bool = True     # it is known how she can bend
     half: bool = False     # marks on half beats too
-    told: tuple = ()       # of which limbs somebody says whether they come nearer; or of all of which the reading is unsure
-    unsure: bool = False
+    told: tuple = ()       # limbs of which somebody says beforehand whether they come nearer
+    asks: bool = False     # somebody answers for each limb of which the reading asks that, and it is read again
+    wrong: float = 0.0     # such a share of these answers is wrong
 
 
-LEGS = ("L Thigh", "R Thigh", "L Calf", "R Calf")
-CASES = [Case("marks without a fault", 0), Case("marks off by 3 pixels", 3), Case("marks off by 5 pixels"), Case("marks off by 10 pixels", 10), Case("5 pixels, without the floor", floor=False),
-         Case("5 pixels, without the mirror", mirror=False), Case("5 pixels, without either", floor=False, mirror=False), Case("5 pixels, hips and knees hidden", hidden=LEGS),
-         Case("5 pixels, she is thought 5% too long", long=1.05), Case("5 pixels, she is thought 5% too short", long=0.95),
-         Case("5 pixels, each length off by some 8%", uneven=0.08), Case("5 pixels, the lens off by 10%", lens=1.1), Case("5 pixels, without what her clips say", clips=False),
-         Case("5 pixels, on half beats too", half=True), Case("5 pixels, told how hips and shoulders turn", told=("hips", "shoulders")), Case("5 pixels, told of all it is unsure of", unsure=True),
-         Case("3 pixels, told of all it is unsure of", 3, unsure=True)]
-USUAL, HELPED, BESIDE = CASES[2], CASES[-1], (CASES[2], *CASES[4:7])  # which one the others are held against, the best of them, and which are looked at once more where the mirror shows her
+USUAL, NO_FLOOR = Case("marks off by 5 pixels"), Case("5 pixels, without the floor", floor=False)
+NO_MIRROR, NEITHER = Case("5 pixels, without the mirror", mirror=False), Case("5 pixels, without either", floor=False, mirror=False)
+HIDDEN = Case("5 pixels, hips and knees hidden", hidden=("L Thigh", "R Thigh", "L Calf", "R Calf"))
+HELPED = Case("3 pixels, what it asks is answered", 3, asks=True)
+CASES = [Case("marks without a fault", 0), Case("marks off by 3 pixels", 3), USUAL, Case("marks off by 10 pixels", 10), NO_FLOOR, NO_MIRROR, NEITHER, HIDDEN,
+         Case("5 pixels, she is thought 5% too long", long=1.05), Case("5 pixels, she is thought 5% too short", long=0.95), Case("5 pixels, each length off by some 8%", uneven=0.08),
+         Case("5 pixels, the lens off by 10%", lens=1.1), Case("5 pixels, the camera tilted by 1 degree", tilt=1), Case("5 pixels, without what her clips say", clips=False),
+         Case("5 pixels, on half beats too", half=True), Case("5 pixels, told how hips and shoulders turn", told=("hips", "shoulders")), Case("5 pixels, what it asks is answered", asks=True),
+         HELPED, Case("3 pixels, answered, 1 in 10 wrong", 3, asks=True, wrong=0.1)]
+BESIDE = USUAL, NO_FLOOR, NO_MIRROR, NEITHER  # are looked at once more where the mirror shows her
 
 
 class Unbent(poses.Body):
     """Of whom nobody knows how she can bend."""
 
-    def likely(self, ways, frames):
+    def likely(self, ways):
         return np.zeros((*ways.shape[:-2], len(poses.PARTS))), np.zeros_like(ways), np.zeros(ways.shape[:-1])
 
 
 @dataclasses.dataclass
 class Found:
     """How far a reading is off, by beat and joint or limb. Joints: in metres; own: the same, if her hips were in the right place. Limbs: in degrees. Deep: it comes nearer or goes away by over DEEP. Swapped: near
-    and far are taken for one another. Asked: somebody has to look whether it comes nearer. Across: it lies across the view, so that this is hard to say, and matters less. Fits: one of the two answers is right.
+    and far are taken for one another. Asked: somebody has to look whether it comes nearer. Across: it lies across the view, so that this is hard to say, and matters less. Fits: one of its two answers is right.
     In_mirror: by beat how much of her is seen there."""
     joints: np.ndarray
     own: np.ndarray
@@ -102,7 +107,7 @@ def held_against(reading, there, studio, in_mirror=None):
     for doubt in reading.doubts:
         one = doubt.beat, poses.limb(doubt.limb)
         (across if doubt.across else asked)[one] = True
-        fits[one] = min(apart(way, was[one]) for way in (doubt.nearer, doubt.further, came[one])) < RIGHT
+        fits[one] = min(apart(way, was[one]) for way in (doubt.nearer, doubt.further)) < RIGHT
     hips = lambda places: places[:, :2].mean(1, keepdims=True)
     off = reading.places - there
     return Found(np.linalg.norm(off, axis=-1), np.linalg.norm(off - hips(off), axis=-1), limbs, deep, deep & (before * after < 0), asked, across, fits, np.zeros(len(there)) if in_mirror is None else in_mirror)
@@ -129,7 +134,7 @@ def hidden(there, eye):
 def marked(studio, there, mirrored, off, luck):
     """Where somebody would mark her joints in the picture, or in the mirror: each off by so many pixels, whichever way. Luck: a number for each."""
     marks = studio.see(there, mirrored)
-    eye = studio.stands if not mirrored else (studio.mirror @ [*studio.stands, 1])[:3]
+    eye = studio.eye if not mirrored else (studio.mirror @ [*studio.eye, 1])[:3]
     unseen = hidden(there, eye) | (marks < 0).any(-1) | (marks >= studio.size).any(-1)
     marks = marks + luck * off / np.sqrt(2)
     marks[unseen] = np.nan
@@ -147,48 +152,58 @@ def in_the_studio(joints, who, large):
     return joints * large * [-1, 1, -1] + [x, 0, z]
 
 
+def mistaken(her, large, case, uneven):
+    """Her body as it is thought to be. Uneven: a number for each limb and tie."""
+    body = (poses.Body if case.clips else Unbent)(her, large * case.long)
+    body.ball /= case.long
+    body.long, body.tied = (long * (1 + case.uneven * off) for long, off in zip((body.long, body.tied), np.split(uneven, [len(body.long)])))
+    for k, ends in enumerate(poses.LIMBS.values()):  # a limb and its tie are the same length
+        if ends in poses.TIES:
+            body.long[k] = body.tied[poses.TIES.index(ends)]
+    return body
+
+
+def answers(doubts, sides, wrong, luck):
+    """What somebody says who looks at each limb of which the reading asks. Sides: what there is to be seen. Wrong: such a share of it is said the other way round."""
+    told = np.zeros(sides.shape)
+    for doubt in doubts:
+        if not doubt.across:
+            one = doubt.beat, poses.limb(doubt.limb)
+            told[one] = sides[one] * (-1 if luck[one] < wrong else 1)
+    return told
+
+
 def one_phrase(given):
-    """Reads one phrase of one of them in all cases."""
-    studio_file, character, dance, frames, cases, luck = given
-    said = poses.Studio.read(studio_file)
-    her = movement.Figure(character)
+    """Reads one phrase of one of them in some cases. Last: the beat on which the next phrase begins is counted here too, as there is no next one."""
+    studio_file, character, dance, frames, cases, seed, last = given
+    studio, her = poses.Studio.read(studio_file), movement.Figure(character)
     large = HIP / her.built_place[her.at["L Thigh"]][1]
-    moving = movement.read(dance, her)
-    whole = in_the_studio(poses.joints(moving, slice(frames[0], frames[-1] + 1)), pathlib.Path(dance).stem, large)
-    luck = np.random.default_rng(luck)
+    whole = in_the_studio(poses.joints(movement.read(dance, her), slice(frames[0], frames[-1] + 1)), pathlib.Path(dance).stem, large)
+    balls = whole[:, [poses.AT["L Toe0"], poses.AT["R Toe0"]]]
+    luck = np.random.default_rng(seed)  # the same for all cases
     lucky, uneven = luck.normal(size=(2, len(frames), len(poses.JOINTS), 2)), luck.normal(size=len(poses.LIMBS) + len(poses.TIES))
-    known, out = {}, {}
+    slips, known, out = luck.random((len(frames), len(poses.LIMBS))), {}, {}
+    counted = slice(None) if last else slice(None, -1)
     for case in cases:
         key = case.long, case.uneven, case.clips
-        if key not in known:
-            body = known[key] = (poses.Body if case.clips else Unbent)(her, large * case.long)
-            body.ball /= case.long
-            body.long, body.tied = body.long * (1 + case.uneven * uneven[:len(body.long)]), body.tied * (1 + case.uneven * uneven[len(body.long):])
-            for k, ends in enumerate(poses.LIMBS.values()):  # a limb and its tie are the same length
-                if ends in poses.TIES:
-                    body.long[k] = body.tied[poses.TIES.index(ends)]
-        body, step = known[key], 1 if case.half else 2
+        body = known[key] = known.get(key) or mistaken(her, large, case, uneven)
+        step = 1 if case.half else 2
         rows = np.array(frames[::step]) - frames[0]
-        there, balls = whole[rows], whole[:, [poses.AT["L Toe0"], poses.AT["R Toe0"]]]
-        low = balls[..., 1] < body.ball + 0.015
+        there, low = whole[rows], balls[..., 1] < body.ball + 0.015
         stays = np.array([low[a:b + 1].all(0) & (np.linalg.norm(balls[a:b + 1] - balls[a], axis=-1).max(0) < STEPS) for a, b in zip(rows, rows[1:])])
-        marks, reflected = (marked(said, there, mirrored, case.off, lucky[int(mirrored), ::step]) for mirrored in (False, True))
+        marks, reflected = (marked(studio, there, mirrored, case.off, lucky[int(mirrored), ::step]) for mirrored in (False, True))
         for joint in case.hidden:
             marks[:, poses.AT[joint]] = reflected[:, poses.AT[joint]] = np.nan
-        deep = poses.deep_of(said, there)
-        sides = np.where(np.abs(deep) > np.sin(np.radians(DEEP)), np.sign(deep), 0)  # what can be seen of it
-        told = sides * [name in case.told for name in poses.LIMBS] if case.told else None
-        read = lambda: poses.read(said.larger(case.lens), body, marks, reflected if case.mirror else None, *((low[rows], stays) if case.floor else (None, None)), told, step / 2)
-        reading = read()
-        if case.unsure:
-            told = np.zeros(sides.shape)
-            for doubt in reading.doubts:
-                if not doubt.across:
-                    told[doubt.beat, poses.limb(doubt.limb)] = sides[doubt.beat, poses.limb(doubt.limb)]
-            reading = read()
-        found = held_against(reading, there, said, 1 - np.isnan(reflected[..., 0]).mean(1))
-        out[case.name] = (Found(*(getattr(found, field.name)[::2] for field in dataclasses.fields(Found))) if case.half else found), reading
-    return whole[np.array(frames[::2]) - frames[0]], out
+        thought = poses.Studio({**studio.said, "focal": studio.said["focal"] * case.lens, "pitch": studio.said["pitch"] + case.tilt})
+        deep = poses.deep_of(studio, there)
+        sides = np.where(np.abs(deep) > np.sin(np.radians(DEEP)), np.sign(deep), 0)
+        read = lambda told: poses.read(thought, body, marks, reflected if case.mirror else None, *((low[rows], stays) if case.floor else (None, None)), told, step / 2)
+        reading = read(sides * [name in case.told for name in poses.LIMBS] if case.told else None)
+        if case.asks:
+            reading = read(answers(reading.doubts, sides, case.wrong, slips))
+        found = held_against(reading, there, studio, 1 - np.isnan(reflected[..., 0]).mean(1))
+        out[case.name] = Found(*(getattr(found, field.name)[::2 if case.half else 1][counted] for field in dataclasses.fields(Found))), reading
+    return whole[np.array(frames[::2]) - frames[0]][counted], out
 
 
 def row_of(found):
@@ -203,8 +218,8 @@ def row_of(found):
 
 HEADS = [("joints, cm", "How far a joint is from where it was, on the mean"), ("own, cm", "The same, with her hips put in the right place: how far off the pose is by itself"), ("9 of 10", "Nine of ten joints are off by less"),
          ("limbs, deg", "By how many degrees a limb points elsewhere, on the mean"), ("9 of 10", "Nine of ten limbs are off by less"), ("swapped, %", f"Of the limbs that come nearer or go away by over {DEEP} degrees: near and far taken for one another"),
-         ("if sure, %", "The same, of those limbs only that the reading calls sure"), ("to ask, %", "Limbs it names as unsure, for somebody to look whether they come nearer"),
-         ("across, %", "Limbs it names as unsure since they lie across the view, where a few pixels are many degrees"), ("one fits, %", f"Of all limbs that it names: one of both answers is within {RIGHT} degrees of the truth")]
+         ("if sure, %", "The same, of those limbs only that the reading calls sure"), ("to ask, %", "Limbs it names as unsure, and asks somebody to look whether they come nearer"),
+         ("across, %", "Limbs it names as unsure since they lie across the view, where a few pixels are many degrees"), ("one fits, %", f"Of all limbs that it names: one of its two answers is within {RIGHT} degrees of the truth")]
 OF_LIMBS = HEADS[3:]
 
 
@@ -274,7 +289,8 @@ def view(there, came, swapped, named, seen, size, says):
     for name, corners in blocks(there):
         lines.append(f'<polygon class="in" points="{outline(seen(corners))}"/>')
     for name, corners in blocks(came):
-        kind = " ".join(["out", {"L": "left", "R": "right"}.get(name[:2].strip(), "middle"), *(["swapped"] if name in swapped else ["named"] if name in named else [])])
+        those = {"trunk": {"hips", "trunk", "shoulders"}, "head": {"neck", "head"}}.get(name, {name})
+        kind = " ".join(["out", {"L": "left", "R": "right"}.get(name[:2].strip(), "middle"), *(["swapped"] if those & swapped else ["named"] if those & named else [])])
         lines.append(f'<polygon class="{kind}" points="{outline(seen(corners))}"/>')
     return "".join(lines) + f"</svg><figcaption>{html.escape(says)}</figcaption></figure>"
 
@@ -308,7 +324,7 @@ def table_of(rows, first, heads):
 def pictures(studio, done, called):
     """For some cases some beats, from one of the best to the worst. Called: what each phrase is called, for each of its beats."""
     shown = []
-    for case, how in ((USUAL, (0.1, 0.5, 0.9, 1.0)), (HELPED, (0.5, 0.9)), (CASES[7], (0.5, 0.9)), (CASES[6], (0.5, 0.9))):
+    for case, how in ((USUAL, (0.1, 0.5, 0.9, 1.0)), (HELPED, (0.5, 0.9)), (HIDDEN, (0.5, 0.9)), (NEITHER, (0.5, 0.9))):
         order = sorted((float(out[case.name][0].limbs[f].mean()), j, f) for j, (there, out) in enumerate(done) for f in range(len(there)))
         shown.append(f"<h2>{html.escape(case.name[0].upper() + case.name[1:])}</h2>")
         for share in how:
@@ -338,10 +354,10 @@ def main():
                 raise movement.Wrong(f"There is no file {path}.")
         phrases = beats_of(bars[0], bars[1] - bars[0] + 1)
         read = [(dance, frames, 100 * d + p) for d, dance in enumerate(dances) for p, frames in enumerate(phrases)]
-        jobs = [(studio_file, character, dance, frames, CASES[c::SHARES], luck) for dance, frames, luck in read for c in range(SHARES)]
+        jobs = [(studio_file, character, dance, frames, CASES[c::SHARES], seed, frames is phrases[-1]) for dance, frames, seed in read for c in range(SHARES)]
         with concurrent.futures.ProcessPoolExecutor(min(AT_ONCE, len(jobs))) as pool:
             parts = list(pool.map(one_phrase, jobs))
-    except (poses.Wrong, movement.Wrong) as wrong:
+    except movement.Wrong as wrong:
         sys.exit(str(wrong))
     done = [(parts[i][0], {name: one for _, out in parts[i:i + SHARES] for name, one in out.items()}) for i in range(0, len(parts), SHARES)]
     says = f"{len(done)} phrases of bars {bars[0]} to {bars[1]}, {sum(len(there) for there, _ in done)} beats"

@@ -27,7 +27,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 import mmd_motion as mmd
-from movement import shortest
+from movement import Wrong, shortest
 
 JOINTS = [f"{x} {bone}" for bone in ("Thigh", "Calf", "Foot", "Toe0", "UpperArm", "Forearm", "Hand", "Finger2") for x in "LR"] + ["Neck", "Head", "Nose"]
 AT = {joint: i for i, joint in enumerate(JOINTS)}
@@ -45,13 +45,9 @@ STIFF = 0.004, 0.01   # metres, and of its length: by so much a bone is thought 
 ALIKE, FAR = 0.35, 4.0  # how far a pose may be from one in her clips (1 is 60 degrees for one limb), and how much is held against it at the most
 GOES = dict(zip(LIMBS, (0.6, 0.4, 0.6, 0.6, 0.8, *(0.6, 0.8, 0.8, 1.0, 1.2, 1.4) * 2)))  # how far a limb goes from one beat to the next, in the same measure
 SURE = 3.0            # by so much the other answer is worse: 20 to 1
-TOLD = 20.0           # so much is held against a pose that is not as somebody has seen it
-LEAST = 0.2           # of its length: so deep a limb is taken to go, when both answers are tried
+LEAST = 0.2           # of its length: so deep a limb is taken to go, when both answers are tried or somebody has seen which one it is,
+TOLD = 0.05           # and so exactly that is kept to
 EITHER = np.array([[(c >> k & 1) * 2 - 1 for k in range(3)] for c in range(8)], float)  # all ways that three limbs can come nearer (-1) or go away (1)
-
-
-class Wrong(Exception):
-    """Something asked for is not there, in words for whoever asked."""
 
 
 def limb(name):
@@ -90,27 +86,25 @@ class Studio:
     """The camera of a video and the mirror beside it. In the room x is to the right of the picture, y is up from the floor and z goes away from the camera, which is over 0, 0; all in metres."""
 
     def __init__(self, said):
+        if not isinstance(said, dict):
+            raise Wrong("There is nothing said of one.")
         self.said = said
         try:
             focal, middle, self.size, high = said["focal"], said["middle"], said["size"], said["height"]
             pitch, roll, along, left = *np.radians([said["pitch"], said["roll"], said["mirror"]["along"]]), said["mirror"]["left"]
-        except (KeyError, TypeError) as missing:
+        except KeyError as missing:
             raise Wrong(f"The studio has no {missing.args[0]}.") from None
-        self.stands = np.array([0, high, 0.0])
+        self.eye = np.array([0, high, 0.0])
         nod = np.array([[1, 0, 0], [0, np.cos(pitch), -np.sin(pitch)], [0, np.sin(pitch), np.cos(pitch)]])
         lean = np.array([[np.cos(roll), np.sin(roll), 0], [-np.sin(roll), np.cos(roll), 0], [0, 0, 1]])
         self.focal, self.turn = focal, lean @ nod @ np.diag([1, -1, 1])  # y of a picture goes down
         self.lens = np.array([[focal, 0, middle[0]], [0, focal, middle[1]], [0, 0, 1.0]])
-        self.itself = self.lens @ np.column_stack([self.turn, -self.turn @ self.stands])
+        self.itself = self.lens @ np.column_stack([self.turn, -self.turn @ self.eye])
         behind = np.array([-np.cos(along), 0, np.sin(along)])
         self.mirror = np.eye(4)
         self.mirror[:3, :3] -= 2 * np.outer(behind, behind)
         self.mirror[:3, 3] = 2 * left * behind
         self.reflected = self.itself @ self.mirror
-
-    def larger(self, times):
-        """The same studio with a lens that has everything so many times as large in the picture."""
-        return Studio({**self.said, "focal": self.said["focal"] * times})
 
     @classmethod
     def read(cls, path):
@@ -132,12 +126,12 @@ class Studio:
 
     def deep(self, places):
         """How many metres deep something is in the picture."""
-        return (places - self.stands) @ self.turn[2]
+        return (places - self.eye) @ self.turn[2]
 
     def on_the_floor(self, marks, high=0.0):
         """Where something is that is seen there and is so high over the floor."""
         ways = self.ways(marks)
-        return self.stands + ways * ((high - self.stands[1]) / ways[..., 1])[..., None]
+        return self.eye + ways * ((high - self.eye[1]) / ways[..., 1])[..., None]
 
 
 # The parts of the body of which her clips say how they go together: from which frame they are seen, the pelvis' (0) or the chest's (1), which limbs, how much each counts, and whether left is seen as right.
@@ -169,7 +163,7 @@ def _said_of(ways, frames):
 
 def rays_to(studio, places):
     """Which way from the camera the middle of each limb is seen."""
-    return mmd.unit(np.abs(SPANS) @ places / 2 - studio.stands)
+    return mmd.unit(np.abs(SPANS) @ places / 2 - studio.eye)
 
 
 def deep_of(studio, places):
@@ -196,8 +190,9 @@ class Body:
         pools = [np.concatenate(said[:2]), np.concatenate(said[2:4]), same(said[4], [-1, 1, 1] * 2), same(said[5], [1, -1, -1, -1, 1, 1])]
         self.examples = [cKDTree(pool[np.unique(np.round(pool / 0.15), axis=0, return_index=True)[1]]) for pool in pools]
 
-    def likely(self, ways, frames):
+    def likely(self, ways):
         """How much is held against each part of these poses, and which way her clips would rather have each limb, and how much that counts."""
+        frames = _seen_from(ways)
         against, rather, counts = [], np.zeros_like(ways), np.zeros(ways.shape[:-1])
         for (which, limbs, weights, left), kind, said in zip(PARTS, KINDS, _said_of(ways, frames)):
             far, i = self.examples[kind].query(said)
@@ -235,6 +230,11 @@ class Reading:
         return ways_of(self.places)
 
 
+def _square(matrix):
+    """The same matrix by joint and joint with three numbers each way, as rows and columns."""
+    return matrix.transpose(0, 1, 3, 2, 4).reshape(len(matrix), 3 * matrix.shape[1], -1)
+
+
 class _Phrase:
     """All that is known of a phrase, and how badly poses go with it."""
 
@@ -246,7 +246,7 @@ class _Phrase:
         self.outer = np.einsum("la,lb->lab", SPANS, SPANS)
 
     def terms(self, places, beats, rather, counts):
-        """For many poses, each of one beat: how badly they go with the marks, the lengths and the floor, with what would lessen that (the matrix and the right side of the least squares)."""
+        """For many poses, each of one beat: how badly they go with the marks, the lengths, the floor and what somebody has seen, with what would lessen that (the matrix and the right side of the least squares)."""
         many, n = len(places), len(JOINTS)
         matrix, side, bad = np.zeros((many, n, n, 3, 3)), np.zeros((many, n, 3)), np.zeros(many)
         each = np.arange(n)
@@ -281,6 +281,17 @@ class _Phrase:
             matrix[:, each, each, 1, 1] += holds / FLOOR ** 2
             side[..., 1] += under / FLOOR ** 2
             bad += np.sum((under / FLOOR) ** 2, 1) / 2
+        if self.told is not None:
+            told, rays = self.told[beats], rays_to(self.studio, places)
+            lacks = np.where(told != 0, np.maximum(LEAST - np.sum(SPANS @ places * rays, -1) / self.body.long * told, 0), 0) / TOLD
+            bad += np.sum(lacks ** 2, 1) / 2
+            for k in np.flatnonzero(lacks.any(0)):
+                slope = rays[:, k] * (told[:, k] * (lacks[:, k] > 0) / self.body.long[k] / TOLD)[:, None]
+                square, those = np.einsum("bi,bj->bij", slope, slope), np.flatnonzero(SPANS[k])
+                for i in those:
+                    side[:, i] += SPANS[k, i] * slope * lacks[:, k, None]
+                    for j in those:
+                        matrix[:, i, j] += SPANS[k, i] * SPANS[k, j] * square
         if rather is not None:
             counts = counts / self.body.long
             springs = np.einsum("bl,lac->bac", counts ** 2, self.outer)
@@ -293,13 +304,11 @@ class _Phrase:
         n = len(JOINTS)
         for step in range(rounds):
             if step % 2 == 0:
-                ways = ways_of(places)
-                _, rather, counts = self.body.likely(ways, _seen_from(ways))
+                _, rather, counts = self.body.likely(ways_of(places))
             matrix, side, _ = self.terms(places, beats, rather, counts)
-            whole = matrix.transpose(0, 1, 3, 2, 4).reshape(len(places), 3 * n, 3 * n) + np.eye(3 * n)
+            whole = _square(matrix) + np.eye(3 * n)
             places = places + np.clip(np.linalg.solve(whole, side.reshape(len(places), 3 * n, 1)).reshape(places.shape), -0.25, 0.25)
-        ways = ways_of(places)
-        return places, self.terms(places, beats, None, None)[2] + self.body.likely(ways, _seen_from(ways))[0].sum(-1)
+        return places, self.terms(places, beats, None, None)[2] + self.body.likely(ways_of(places))[0].sum(-1)
 
     def settled_together(self, places, rounds=12):
         """The whole phrase at once: with what goes from beat to beat."""
@@ -308,10 +317,9 @@ class _Phrase:
         links = np.kron(steps.T @ steps, np.eye(3))
         for step in range(rounds):
             if step % 3 == 0:
-                ways = ways_of(places)
-                _, rather, counts = self.body.likely(ways, _seen_from(ways))
+                _, rather, counts = self.body.likely(ways_of(places))
             matrix, side, _ = self.terms(places, beats, rather, counts)
-            matrix, side = matrix.transpose(0, 1, 3, 2, 4).reshape(len(places), 3 * n, 3 * n) + np.eye(3 * n) * 0.1, side.reshape(len(places), 3 * n)
+            matrix, side = _square(matrix) + np.eye(3 * n) * 0.1, side.reshape(len(places), 3 * n)
             between = []
             for f in beats[:-1]:
                 link = links.copy()
@@ -337,7 +345,7 @@ class _Phrase:
             places = places + np.clip(np.array(goes[::-1]).reshape(places.shape), -0.25, 0.25)
         return places
 
-    def flat(self):
+    def begun(self):
         """For each beat all joints as deep as she is, where they are marked; one that is not is put where it could be."""
         marks, there = self.seen[0][1:]
         out = []
@@ -353,7 +361,7 @@ class _Phrase:
                 (a, b), long = self.body.ties.T, self.body.tied
                 both = there[f, a] & there[f, b] & (long > 0.25 * self.body.long[TRUNK])
                 deep = np.min(self.studio.focal * long[both] / np.linalg.norm(marks[f, a[both]] - marks[f, b[both]], axis=-1)) if both.any() else 3.0
-            here = self.studio.stands + self.studio.ways(marks[f]) * deep
+            here = self.studio.eye + self.studio.ways(marks[f]) * deep
             out.append(self._filled(here, there[f].copy()))
         return np.array(out)
 
@@ -382,11 +390,10 @@ class _Phrase:
 
     def chained(self, base, signs):
         """These poses with each limb as long as it is, and its far end nearer (-1) or further away (1) as it is told."""
-        ways, middle = SPANS @ base, np.abs(SPANS) @ base / 2
-        ray = mmd.unit(middle - self.studio.stands)
-        flat = ways - np.sum(ways * ray, -1, keepdims=True) * ray
-        wide, long = np.linalg.norm(flat, axis=-1, keepdims=True), self.body.long[:, None]
-        ways = flat * np.minimum(1, long / np.maximum(wide, 1e-6)) + ray * signs[..., None] * np.sqrt(np.maximum(long ** 2 - wide ** 2, (LEAST * long) ** 2))
+        ways, ray = SPANS @ base, rays_to(self.studio, base)
+        across = ways - np.sum(ways * ray, -1, keepdims=True) * ray
+        wide, long = np.linalg.norm(across, axis=-1, keepdims=True), self.body.long[:, None]
+        ways = across * np.minimum(1, long / np.maximum(wide, 1e-6)) + ray * signs[..., None] * np.sqrt(np.maximum(long ** 2 - wide ** 2, (LEAST * long) ** 2))
         out = np.empty_like(base)
         hips = (base[..., AT["L Thigh"], :] + base[..., AT["R Thigh"], :]) / 2
         neck = hips + ways[..., TRUNK, :]
@@ -407,8 +414,7 @@ class _Phrase:
         for _, limbs, _, _ in PARTS[:5]:
             signs[..., limbs] = EITHER[:, :len(limbs)]
         there = self.chained(np.broadcast_to(base[:, None, None], (*signs.shape[:3], *base.shape[1:])), signs)
-        ways = ways_of(there)
-        against, _, _ = self.body.likely(ways, _seen_from(ways))
+        against, _, _ = self.body.likely(ways_of(there))
         if self.stands is not None:
             for k, ball in enumerate(self.balls):  # a leg that leads to the floor
                 off = there[..., ball, 1] - self.body.ball
@@ -433,8 +439,6 @@ class _Phrase:
         for f in range(beats):
             there[f], bad[f] = self.settled(those[f], np.full(many, f), rounds)
         ways = ways_of(there)
-        if self.told is not None:
-            bad += TOLD * np.sum(deep_of(self.studio, there) * self.told[:, None] < 0, -1)
         marks = (ways / self.goes[:, None] / np.sqrt(2)).reshape(beats, many, -1)
         steps = []
         for f in range(beats - 1):
@@ -460,7 +464,7 @@ class _Phrase:
         deep, rays, others = deep_of(self.studio, places), rays_to(self.studio, places), deep_of(self.studio, tried)
         # How well the marks, the lengths and the floor say how deep a limb goes. For one across the view its length says next to nothing: then it is as far as nobody would see it in the picture.
         matrix, n = self.terms(places, beats, None, None)[0], len(JOINTS)
-        known = np.linalg.inv(matrix.transpose(0, 1, 3, 2, 4).reshape(len(places), 3 * n, 3 * n) + np.eye(3 * n))
+        known = np.linalg.inv(_square(matrix) + np.eye(3 * n))
         along = (SPANS[..., None] * rays[:, :, None] / self.body.long[:, None, None]).reshape(len(places), len(LIMBS), 3 * n)
         spread = np.sqrt(np.einsum("fla,fab,flb->fl", along, known, along))
         unseen = np.sqrt(2) * PIXELS * self.studio.deep(places[:, AT["Neck"]])[:, None] / self.studio.focal / self.body.long
@@ -471,8 +475,8 @@ class _Phrase:
                 if self.told is not None and self.told[f, k] * deep[f, k] > 0:
                     continue
                 if abs(deep[f, k]) < spread[f, k]:
-                    flat, much = mmd.unit(taken[f, k] - deep[f, k] * rays[f, k]), min(spread[f, k], 1)
-                    found.append(Doubt(int(f), name, *(flat * np.sqrt(1 - much ** 2) + rays[f, k] * much * side for side in (-1, 1)), True, 0.0))
+                    across, much = mmd.unit(taken[f, k] - deep[f, k] * rays[f, k]), min(spread[f, k], 1)
+                    found.append(Doubt(int(f), name, *(across * np.sqrt(1 - much ** 2) + rays[f, k] * much * side for side in (-1, 1)), True, 0.0))
                     continue
                 other = others[f, :, k] * deep[f, k] <= 0
                 if other.any():
@@ -494,7 +498,7 @@ def read(studio, body, marks, reflected=None, stands=None, stays=None, told=None
     if told is not None and np.shape(told) != (len(marks), len(LIMBS)):
         raise Wrong(f"What is told is to be of {len(LIMBS)} limbs at each of the {len(marks)} beats, and is {np.shape(told)}.")
     phrase = _Phrase(studio, body, marks, None if reflected is None else np.array(reflected, float), stands, stays, told, every)
-    base, beats = phrase.flat(), np.arange(len(marks))
+    base, beats = phrase.begun(), np.arange(len(marks))
     for rounds in (3, 5):  # the second time around the best of the first
         there, ways, whole, path = phrase.best_way(base, phrase.tried(base), rounds)
         base = there[beats, path]

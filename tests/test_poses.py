@@ -52,9 +52,10 @@ class Studios(unittest.TestCase):
             path = pathlib.Path(folder) / "studio.json"
             path.write_text(json.dumps(STUDIO), encoding="utf-8")
             self.assertEqual(poses.Studio.read(path).see(np.array([1, 1, 5])).round(6).tolist(), [1160, 540])
-            path.write_text("{}", encoding="utf-8")
-            with self.assertRaisesRegex(poses.Wrong, "studio.json.*focal"):
-                poses.Studio.read(path)
+            for empty, says in (("{}", "studio.json.*focal"), ("[]", "studio.json.*nothing said"), ("no", "studio.json")):
+                path.write_text(empty, encoding="utf-8")
+                with self.subTest(empty), self.assertRaisesRegex(poses.Wrong, says):
+                    poses.Studio.read(path)
 
 
 def apart(a, b):

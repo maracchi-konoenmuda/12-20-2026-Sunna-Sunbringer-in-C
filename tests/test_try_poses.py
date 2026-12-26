@@ -15,6 +15,7 @@ from hidden_run import ROOT
 from test_poses import STUDIO
 
 sys.path.insert(0, str(ROOT / "tools"))
+import mmd_motion as mmd  # noqa: E402
 import movement  # noqa: E402
 import poses  # noqa: E402
 import try_poses  # noqa: E402
@@ -27,9 +28,12 @@ class Trials(unittest.TestCase):
         cls.addClassCleanup(folder.cleanup)
         cls.folder = pathlib.Path(folder.name)
         (cls.folder / "Sunna.character").write_bytes(made_up_dance.figure())
-        (cls.folder / "studio.json").write_text(json.dumps(STUDIO), encoding="utf-8")
+        near = {**STUDIO, "mirror": {"left": 1.6, "along": 0}}  # so that she is seen in it
+        (cls.folder / "studio.json").write_text(json.dumps(near), encoding="utf-8")
         cls.her = movement.Figure(cls.folder / "Sunna.character")
-        cls.her.clip("Dancing01_Loop").write(cls.folder / "R.motion")
+        dance = cls.her.clip("Dancing01_Loop")
+        dance.turns[cls.her.hips] = mmd.both(np.array(made_up_dance.about("y", 30)), dance.turns[cls.her.hips])  # she does not face the camera squarely, so there is something to be told of her hips
+        dance.write(cls.folder / "R.motion")
 
     def run_it(self, *given):
         return subprocess.run([sys.executable, ROOT / "tools" / "try_poses.py", *given], cwd=self.folder, capture_output=True, text=True, encoding="utf-8")
@@ -42,6 +46,10 @@ class Trials(unittest.TestCase):
             self.assertIn(case.name, rows)
         exact, off = (rows[next(case.name for case in try_poses.CASES if case.off == pixels)] for pixels in (0, 10))
         self.assertLess(exact[0], off[0], "joints are read better from better marks")
+        for case in try_poses.CASES:
+            if case != try_poses.USUAL and not case.told:  # she is read so well here that being told changes nothing
+                self.assertNotEqual(rows[case.name], rows[try_poses.USUAL.name], f"{case.name}: this makes no difference")
+        self.assertIn(", 5 beats", done.stdout)
         page = (self.folder / "out" / "poses read back.html").read_text(encoding="utf-8")
         self.assertGreaterEqual(page.count("<svg"), 6)
         self.assertNotIn("nan", page)
@@ -62,9 +70,40 @@ class Trials(unittest.TestCase):
         self.assertTrue(found.swapped[deep, k].all())
         self.assertFalse(np.delete(found.swapped, [k, poses.limb("L hand")], 1).any())
         self.assertEqual(found.asked[:, k].tolist(), [True, False, False])
-        self.assertEqual(found.fits[:, k].tolist(), [True, False, False], "one of both answers is right")
+        self.assertEqual(found.fits[:, k].tolist(), [True, False, False], "one of its two answers is right")
         self.assertFalse(found.across.any())
+        neither = poses.Doubt(0, "L forearm", -ways[0, k], -ways[0, k], True, 0.0)
+        self.assertFalse(try_poses.held_against(poses.Reading(there, [neither]), there, poses.Studio(STUDIO)).fits.any(), "though the pose itself is right")
         self.assertAlmostEqual(float(found.joints[0, tip]), float(np.linalg.norm(wrong[0, tip] - there[0, tip])), places=6)
+
+    def test_who_is_told_how_hips_and_shoulders_turn_has_them_right(self):
+        """From marks that are far off, and without knowing how she bends, some of them are swapped."""
+        guessed, told = try_poses.Case("guessed", 20, clips=False), try_poses.Case("told", 20, clips=False, told=("hips", "shoulders"))
+        frames = try_poses.beats_of(33, 2)[0]
+        there, out = try_poses.one_phrase((self.folder / "studio.json", self.folder / "Sunna.character", self.folder / "R.motion", frames, [guessed, told], 3, False))
+        self.assertEqual((len(there), len(out["told"][0].limbs)), (8, 8), "two bars; the beat after them belongs to the next phrase")
+        both = [poses.limb("hips"), poses.limb("shoulders")]
+        self.assertTrue(out["guessed"][0].swapped[:, both].any())
+        self.assertFalse(out["told"][0].swapped[:, both].any())
+
+    def test_the_numbers_of_a_line(self):
+        """Two beats with four limbs, counted by hand."""
+        yes, no = True, False
+        found = try_poses.Found(joints=np.array([[0.01, 0.03], [0.02, 0.02]]), own=np.array([[0.01, 0.01], [0.01, 0.05]]), limbs=np.array([[0, 10, 20, 30], [0, 0, 0, 20]]),
+                                deep=np.array([[yes, yes, yes, yes], [no, no, no, yes]]), swapped=np.array([[no, no, yes, yes], [no, no, no, no]]), asked=np.array([[no, no, yes, no], [no, no, no, no]]),
+                                across=np.array([[no, no, no, no], [yes, no, no, no]]), fits=np.array([[no, no, yes, no], [no, no, no, no]]), in_mirror=np.zeros(2))
+        said = dict(zip([name for name, _ in try_poses.HEADS if name != "9 of 10"], [value for value, (name, _) in zip(try_poses.row_of([found]), try_poses.HEADS) if name != "9 of 10"]))
+        expected = {"joints, cm": 2, "own, cm": 2, "limbs, deg": 10, "swapped, %": 40, "if sure, %": 25, "to ask, %": 12.5, "across, %": 12.5, "one fits, %": 50}
+        self.assertEqual({name: round(float(value), 6) for name, value in said.items()}, expected)
+
+    def test_an_answer_is_given_where_it_is_asked_for(self):
+        """Not for a limb across the view, and the other way round for so many of a hundred."""
+        ways, sides = np.zeros(3), np.ones((2, len(poses.LIMBS)))
+        doubts = [poses.Doubt(0, "trunk", ways, ways, False, 0), poses.Doubt(1, "head", ways, ways, False, 0), poses.Doubt(1, "hips", ways, ways, True, 0)]
+        luck = np.full(sides.shape, 0.5)
+        luck[1, poses.limb("head")] = 0.05
+        told = try_poses.answers(doubts, sides, 0.1, luck)
+        self.assertEqual({(int(beat), list(poses.LIMBS)[k]): told[beat, k] for beat, k in np.argwhere(told)}, {(0, "trunk"): 1, (1, "head"): -1})
 
     def test_what_her_own_body_hides_is_not_marked(self):
         there = poses.joints(self.her.clip("Dancing01_Loop"), slice(0, 1)) * [-1, 1, -1] + [0, 0, 4]
