@@ -24,7 +24,7 @@ import steps  # noqa: E402
 import stretches  # noqa: E402
 import trio_dance  # noqa: E402
 
-BEGINS = 48.111        # seconds: where in the song the first frame is
+BEGINS = 48.111        # seconds: where in the song the motion begins
 RATE = 60
 AGAIN = 56 * 4 * 60 / 156  # seconds: 56 bars of four beats, 156 a minute
 LATER = 5169           # frames: that many
@@ -125,6 +125,20 @@ class TheDance(unittest.TestCase):
             sideways = [way[:, 0] / np.linalg.norm(way, axis=1) for way in ways]
             self.assertLess((sideways[0] * sideways[1]).max(), 0)
 
+    def test_hands_come_to_one_another_and_leave_from_the_side_that_they_hold(self):
+        """So near that fingers meet, hers whose palm looks back is in front of the other, also on the way."""
+        first, last = self.held().start, self.held().stop
+        for (one, x), (other, y) in ((("C", "R"), ("R", "L")), (("C", "L"), ("L", "R"))):
+            for rows in slice(first - 30, first), slice(last, last + 30):
+                palms = []
+                for who, side in ((one, x), (other, y)):
+                    hand, finger = (self.on_the_stage(who, f"Bip001 {side} {bone}", rows) for bone in ("Hand", "Finger2"))
+                    palms.append(hand + 0.75 * (finger - hand))
+                between = palms[1] - palms[0]
+                near = np.linalg.norm(between[:, :2], axis=1) < 0.12
+                self.assertGreater(near.sum(), 5)
+                self.assertGreater(between[near, 2].min(), 0.02, f"{one} and {other}")
+
     def test_to_hold_hands_their_limbs_keep_their_lengths_and_their_elbows_bend_one_way(self):
         built = {called: np.linalg.norm(place) for called, _, place, _ in made_up_dance.bones()}
         for who, one in self.whole.items():
@@ -154,6 +168,18 @@ class TheDance(unittest.TestCase):
                              (lambda pose: pose.pop("R"), "The key pose is of C, L, and those who dance are C, L, R")):
             with self.assertRaisesRegex(movement.Wrong, said):
                 hand_in_hand.standing_so(changed(change), stands)
+        for change, said in ((lambda pose: pose["C"].pop("stands"), 'C needs "stands"'),
+                             (lambda pose: pose["C"]["arms"].pop("L"), 'and "arms" with L and R'),
+                             (lambda pose: pose["C"]["arms"]["L"].update(points=[1, 0]), 'The arm C L needs "points"'),
+                             (lambda pose: pose["C"]["arms"]["L"].pop("palm"), 'The arm C L holds a hand, so it needs "palm"'),
+                             (lambda pose: pose["C"]["arms"]["L"].update(holds="C L"), "C is to hold a hand of her own"),
+                             (lambda pose: pose["L"]["arms"]["L"].pop("bends"), 'The arm L L holds nobody, so it needs "bends"')):
+            (self.folder / "wrong.json").write_text(json.dumps({"Hand in hand": changed(change)}), encoding="utf-8")
+            with self.assertRaisesRegex(movement.Wrong, said):
+                hand_in_hand.read(self.folder / "wrong.json", "Hand in hand")
+        (self.folder / "wrong.json").write_text("{", encoding="utf-8")
+        with self.assertRaisesRegex(movement.Wrong, "is not written as JSON is"):
+            hand_in_hand.read(self.folder / "wrong.json", "Hand in hand")
         with self.assertRaisesRegex(movement.Wrong, "There is no .*none.json"):
             hand_in_hand.read(self.folder / "none.json", "Hand in hand")
         with self.assertRaisesRegex(movement.Wrong, 'has no key pose "A bow"'):

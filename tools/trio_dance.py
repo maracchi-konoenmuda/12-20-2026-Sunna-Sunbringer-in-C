@@ -278,20 +278,26 @@ def hand_in_hand_of(her, films, stands, folder, pose, follow):
         holds = Movement(her, places, {i: turns[i] if i in turns else np.tile(mmd.unit(her.bones[i][2][3:7]), (held, 1)) for i in film.turns},
                          {name: stand.shapes[name][rows] if name in stand.shapes else np.zeros(held) for name in film.shapes})
         # She goes there as if she came from there, backwards.
-        goes = stretches.standing(her, stand.backwards(), holds.backwards(), None, frame(bar(*HOLDS)), BAR / 4 * RATE, follow).backwards()
+        goes = stretches.standing(her, stand.backwards(), holds.backwards(), None, frame(bar(*HOLDS)), BAR / 4 * RATE, follow, aside(her, pose[called])).backwards()
         out[called] = movement.joined([goes, holds])
     return out
 
 
-def all_of_it(called, her, first, ours, stand, follow):
-    """The first 50 seconds, what is before them, what comes again of them, and how she stands in between."""
+def aside(her, pose):
+    """What the arms do beside a stretch in which they hold hands, from its edge on."""
+    return lambda turns: hand_in_hand.aside(her, pose["arms"], turns, np.arange(1, len(next(iter(turns.values()))) + 1))
+
+
+def all_of_it(called, her, first, ours, stand, follow, pose):
+    """The first 50 seconds, what is before them, what comes again of them, and how she stands in between. Ours: how she goes to the key pose and holds it."""
     those, films = score(), []
     for name, _, count, begins in those:
         forwards = FORWARDS.get(name, {}).get(called, 0) / LARGER[called]
         films.append(None if begins is None else ours if begins == OURS else first.part(begins, count, (0, 0, forwards)))
     for k, (_, _, count, begins) in enumerate(those):
         if begins is None:
-            films[k] = stretches.standing(her, stand, films[k - 1], films[k + 1] if k + 1 < len(films) else None, count, BAR / 4 * RATE, follow)
+            films[k] = stretches.standing(her, stand, films[k - 1], films[k + 1] if k + 1 < len(films) else None, count, BAR / 4 * RATE, follow,
+                                          aside(her, pose) if those[k - 1][3] == OURS else None)
     return movement.joined(films)
 
 
@@ -478,7 +484,7 @@ def main():
     except movement.Wrong as why:
         sys.exit(str(why))
     for called, first in firsts.items():
-        film = all_of_it(called, her, first, ours[called], stands[called], follow)
+        film = all_of_it(called, her, first, ours[called], stands[called], follow, pose[called])
         arms_out(called, her, film, out / OVER_THE_SKIRT)
         paths[called] = film.places[her.hips][:, [0, 2]] * LARGER[called] + STAGE[called]
         film.write(out / f"{called}{movement.ENDING}")

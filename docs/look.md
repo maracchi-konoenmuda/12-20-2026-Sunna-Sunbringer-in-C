@@ -76,7 +76,7 @@ brighter or clearer than the game has them: shadow on a face keeps some pink, or
   and so holds her to it. The ground's colour grows richer and leans to lilac in both.
 - **The cat below the ground** is not seen, nor its outline: it dives through it in her ultimate. That holds from 5 cm on (`kSinksIn` in `src/figure.hlsl`), both for the cat that comes and for the one in her own
   model. Nothing of herself is hidden so, or her skirt and wings would be cut off in a straight line where she lies or kneels: the ground is painted, and has no depth for her.
-  Only while one form leaves and the other comes out of the ground is all of both hidden that is under it ([when](forms.md)). In a shot there is no ground.
+  Only while one form leaves and the other comes out of the ground, and in the dance of three, is all of them hidden that is under it ([when](forms.md)). In a shot there is no ground.
 - **Glow.** The picture's alpha says how much of a pixel glows; 1 is none. Only the light cloth and hair on her, what shines on them, and the letters in the
   ultimate's background do. Skin, her face and the plain stage do not, and it only ever adds what is left to white, so nothing is washed out.
   `--without-glow` leaves it out.

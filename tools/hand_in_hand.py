@@ -24,12 +24,14 @@ from scipy.spatial.transform import Rotation
 
 import mmd_motion as mmd
 from movement import Wrong
+from stretches import eased
 
 UP, AHEAD = np.array([0, 1.0, 0]), np.array([0, 0, 1.0])
 PALM, DEEP = 0.75, 0.018        # where the middle of a palm is: at this share of the way from the wrist to the knuckle of the middle finger, and so many metres below that, a little less than their skin is (0.018 to 0.025)
 BENT, BENDS = 18.0, 4.0         # degrees that an elbow is bent, and at least
 TOO_SHORT = 2000.0              # an arm that is too short by a millimetre counts as much as twice what is allowed of anything else
 CURLED = (10, 70, 35)           # degrees that each joint of a finger is bent round the other's hand
+ASIDE, ASIDE_FOR = 14.0, (16, 48)  # degrees that an arm goes out of the way of the hand that it is about to hold, or has just let go: most so many frames from there, and nothing any more so many from there
 # How far each may be from what is asked before it counts as much as the others, in degrees; for "long" as a share of how long an arm is that is bent so, as that says it also of one that does not reach, and for
 # "high" in metres.
 MAY = {"points": 25.0, "long": 0.015, "wrist": 22.0, "about": 40.0, "clavicle": 4.0, "elbow": 45.0, "palm": 20.0, "high": 0.04}
@@ -244,11 +246,48 @@ def put(out, moving, arm, collar, upper, lower, hand):
             out[i] = (before.inv() * turn).as_quat()
 
 
+def aside(her, arms, turns, away):
+    """The turns, but with the arms that hold a hand going to it from the side that they hold it from, or the hands would go through one another: forwards if the palm looks back, and backwards if it looks
+    ahead. Arms: hers in the key pose; away: how many frames each is from where they hold hands."""
+    much = np.radians(ASIDE) * eased(away / ASIDE_FOR[0]) * (1 - eased((away - ASIDE_FOR[0]) / (ASIDE_FOR[1] - ASIDE_FOR[0])))
+    turns = dict(turns)
+    _, rounds = her.world({}, turns, len(away))
+    for side, says in arms.items():
+        if "holds" in says:
+            arm = Arm(her, side)
+            above = Rotation.from_quat(rounds[arm.clavicle])
+            goes = Rotation.from_rotvec(np.outer(much * arm.out * np.sign(says["palm"][2]), UP))
+            turns[arm.upper] = (above.inv() * goes * above * Rotation.from_quat(turns[arm.upper])).as_quat()
+    return turns
+
+
+def refused(pose):
+    """What is wrong with how a key pose is written, or None."""
+    three = lambda way: isinstance(way, list) and len(way) == 3 and all(isinstance(x, (int, float)) for x in way) and any(way)
+    for who, one in pose.items():
+        if len(one.get("stands", ())) != 2 or set(one.get("arms", ())) != {"L", "R"}:
+            return f'{who} needs "stands" with two numbers, and "arms" with L and R.'
+        for side, says in one["arms"].items():
+            if not three(says.get("points")):
+                return f'The arm {who} {side} needs "points" with three numbers.'
+            if "holds" in says and not three(says.get("palm")):
+                return f'The arm {who} {side} holds a hand, so it needs "palm" with three numbers.'
+            if "holds" in says and says["holds"].split()[:1] == [who]:
+                return f"{who} is to hold a hand of her own."
+            if "holds" not in says and not isinstance(says.get("bends"), (int, float)):
+                return f'The arm {who} {side} holds nobody, so it needs "bends" in degrees.'
+
+
 def read(path, name):
     """The key pose of that name."""
     if not path.exists():
         raise Wrong(f"There is no {path}, in which the key poses are (tools/hand_in_hand.py).")
-    poses = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        poses = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as why:
+        raise Wrong(f"{path} is not written as JSON is: {why}.") from why
     if name not in poses:
         raise Wrong(f"{path} has no key pose \"{name}\".")
+    if why := refused(poses[name]):
+        raise Wrong(f"{path}, {name}: {why}")
     return poses[name]

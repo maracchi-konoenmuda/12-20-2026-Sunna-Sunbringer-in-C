@@ -15,7 +15,7 @@ ends (#67). Where the choreography repeats itself, Kei's motion and the game's c
 Bar 1 begins at 0.1095 s, a bar is 1.5385 s, there are 124. Kei's motion begins at 48.111 s, 75 ms before beat 2 of bar 32, and is played as it was before. Times are kept in seconds and turned into frames
 last, or they would drift from the beat.
 
-**F6** begins with the song, though for its first 48 seconds they only stand, and for two of them hand in hand, until the pieces before that are there: the owner hears the whole, and **F7** begins at any part of it. Where the dance lies in the
+**F6** begins with the song, though for its first 48 seconds they only stand, and for a little over two of those hand in hand, until the pieces before that are there: the owner hears the whole, and **F7** begins at any part of it. Where the dance lies in the
 song is in the file beside theirs and not in the viewer, as it begins earlier with each piece that is put in front.
 
 ## Hand in hand
@@ -26,6 +26,7 @@ The first pose of our own (#73): in the video the three take one another's hands
 - **The key pose is in no repository**: who stands where, which way arms and palms point, and who holds whose hand is read from `key poses.json` beside the movement files.
 - **It is held until bar 25**, 37.0 s. In the video the hands go up after 0.35 s and all three bow; that comes with the piece it belongs to. The other two step forwards beside Campus Lead for it, and back after it.
 - **Below the neck but for their arms each stands as in her own clip in town**, and breathes. The video has their feet together and their knees a little bent.
+- **Ours, and not read from the video**: elbows bent by 18° or so and pointing back, fingers curled round the other's hand, and that each arm swings 14° out of the way as hands meet and part, or they would go through one another.
 
 ## What comes again
 

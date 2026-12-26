@@ -1,7 +1,7 @@
 """Joins the stretches of a dance into one movement (tools/trio_dance.py): some are finished, and between them she stands as she does in the game.
 
 What is finished is taken frame by frame. Only the standing gives way: it begins with the pose and the speed that the stretch before it ends with, and ends with those that the next one begins with. Her
-feet do not slide there: they go in steps, one after the other, each as long as a beat. If the next stretch begins somewhere else, she goes there as soon as the one before it is over, and stands there. After the last one she goes to where the viewer has her stand, and is in her clip as it begins there.
+feet do not slide there: they go in steps, one after the other, each as long as a beat, unless they stand within a centimetre of where they are to be. If the next stretch begins somewhere else, she goes there as soon as the one before it is over, and stands there. After the last one she goes to where the viewer has her stand, and is in her clip as it begins there.
 """
 
 import numpy as np
@@ -117,8 +117,8 @@ def fitted(her, hips, turns, ankles, feet, between=True):
     return hips, turns
 
 
-def standing(her, stand, before, after, frames, beat, follow):
-    """How she stands for so many frames between two stretches. Stand: a movement in which she does it, which goes round. Follow: what rounds her joints then. After is None behind the last stretch."""
+def standing(her, stand, before, after, frames, beat, follow, arms=None):
+    """How she stands for so many frames between two stretches. Stand: a movement in which she does it, which goes round. Follow: what rounds her joints then. After is None behind the last stretch. Arms: what else is done to her turns, if anything."""
     def feet_of(one, f, beside=None):
         (at, rounds), was = one.world([f]), one.world([beside])[0] if beside is not None else None
         return [Foot(at[foot][0], rounds[foot][0], None if was is None else was[foot][0]) for _, _, foot, _ in her.legs]
@@ -150,6 +150,8 @@ def standing(her, stand, before, after, frames, beat, follow):
     turns = {i: from_both(turn, lambda one, i=i: one.turns[i], [POSE_TAKES], turns_from) for i, turn in own.turns.items() if i in before.turns and i not in leg}
     for i in leg:  # their knees keep to the side that they are on
         turns[i] = from_both(own.turns[i], lambda one, i=i: one.turns[i], taken, turns_from)
+    if arms:
+        turns = arms(turns)
     hips, turns = fitted(her, hips, turns, ankles, feet)
     beside = follow(turns)
     places = {her.hips: hips}
