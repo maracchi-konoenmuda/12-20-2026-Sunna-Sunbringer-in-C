@@ -277,3 +277,5 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `hand_in_hand.py` | has them stand in a key pose in which they hold hands: finds where the hands meet for all of them at once, by the arms of each form |
 | `footwork.py`, `steps.py` | have their feet stand still where they are down, and Lindverne go across the stage in steps with a rhythm |
 | `trio_faces.py` | writes their faces into the finished files, and who stands where |
+| `dance_from_video/` | makes the dance of three from the rehearsal video, step by step ([in which order](docs/dance-from-video.md)) |
+| `dance_from_video/check.py` | looks over a piece of that dance before anybody is shown it: arms in clothes, feet that slide or sink, swaying, shoulders, room, hair that jumps |
