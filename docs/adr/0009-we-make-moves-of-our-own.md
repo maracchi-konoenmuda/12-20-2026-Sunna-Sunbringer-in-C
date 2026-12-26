@@ -1,5 +1,7 @@
 # For the rest of the dance we make moves of our own
 
+**Changed by 0010** (2026-12-26): the movement itself is read from the video now, and not only its key poses. What is said here holds for what the video does not show.
+
 Until now nothing was invented: how somebody moves came from the game. For some 115 seconds of the dance of three (0008) there is no motion, neither the game's nor Kei's. On 2026-12-25 the owner decided
 that we make it ourselves, for this dance only. The clips of the game are not altered for it.
 
@@ -25,8 +27,7 @@ What holds for every move of our own:
 
 **Each piece stops three times for the owner**: as key poses beside the video, as movement without hair and clothes, and whole. Before that they saw only the last, and a wrong pose was found when all was built on it.
 
-**Poses are read from the video by eye and by our own measurements first.** A pose detector is allowed now, which 0008 had ruled out, but only for a first guess, on the owner's own computer, and only when the
-owner says that our own way is not good enough.
+**Poses were to be read from the video by eye and by our own measurements first**, with a pose detector for a first guess only, once the owner says that our own way is not good enough. They said so on 2026-12-26: 0010.
 
 `tools/motion_profiles.py` learns the profiles from the game's clips, and holds a move against them before the owner sees it.
 

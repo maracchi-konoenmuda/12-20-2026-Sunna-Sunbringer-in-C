@@ -1,5 +1,7 @@
 # They dance the whole of ReDreaming Angel, in part after a video
 
+**Changed by 0011** (2026-12-26): it is no longer made backwards from Kei's beginning, piece by piece, but as a rough cut of the whole first, read from the video from its beginning on.
+
 The dance of three (0007) covers 50 of the 191 seconds of the song. On 2026-12-24 the owner asked for all of it: the choreography is whole in a rehearsal video of three dancers. For some 115 seconds there
 is no motion, neither Kei's nor the game's.
 
@@ -7,7 +9,7 @@ So those parts are to be read from the video and made anew, in pieces of about f
 ends (#67). Where the choreography repeats itself, Kei's motion and the game's clip are used again. **It is a chosen difference from the game**, which has 12 seconds of this dance, for Sunna alone.
 
 - **Much of it is inferred.** The video has one camera, and wide clothes: how far an arm reaches towards it, or what is hidden, cannot be seen for certain. With each piece the owner is told what was guessed.
-- **It is worked out in vectors and matrices.** No pose detector and no model from elsewhere: so the owner wished it, until 0009 allowed them for a first guess.
+- **It is worked out in vectors and matrices.** No pose detector and no model from elsewhere: so the owner wished it at first. Since 0010 AI models read the video, and vectors and matrices carry over what they read.
 - **Only the choreography is taken**, not how the dancers look. The video, its sound, the poses read from it and all that is made of them stay on the owner's computer, as Kei's motion does.
 
 ## Time goes by the song
