@@ -29,7 +29,7 @@ ReDreaming Angel as the three forms perform it together, to the whole song: they
 _Avoid_: Trio, group dance
 
 **Stretch of the dance**:
-Some of the dance of three that is joined to others and worked out by itself, such as Chorus 2: Kei's motion, the game's clip, either of them again, one that is made of our own key poses, or how they stand between two.
+Some of the dance of three that is joined to others and worked out by itself, such as Chorus 2: Kei's motion, the game's clip, either of them again, a read movement, one that is made of our own key poses, or how they stand between two.
 
 **Part of the song**:
 A stretch of the song with a name, such as Build 1, that begins on a bar. The performance can be begun at each.
@@ -257,11 +257,27 @@ For making and judging movement. Where Disney's twelve principles of animation n
 ### Whose movement it is
 
 **Movement**:
-How somebody's body and eyes go, frame by frame, wherever that comes from: a clip of the game, Kei's motion or a move of our own. Hair and clothes that swing are no part of it, nor is the face.
+How somebody's body and eyes go, frame by frame, wherever that comes from: a clip of the game, Kei's motion, a dancer in the video or a move of our own. Hair and clothes that swing are no part of it, nor is the face.
 _Avoid_: Film, animation; motion, which is Kei's
 
+**Read movement**:
+The movement of a dancer in the video, taken from every picture of it and carried over onto one of the forms. The way between two poses is the dancer's too, and not ours.
+_Avoid_: Motion capture, generated motion, our own move
+
+**Rough cut**:
+The whole dance of three from the first bar to the last as it was read from the video, before anything in it is refined. It is to be judged as a whole: arms may go into clothes, and faces are plain.
+_Avoid_: Draft, blockout, prototype
+
+**Refine**:
+To mend a piece of the rough cut where the owner points at something, until they accept it.
+_Avoid_: Polish, finalize
+
+**Carry over**:
+To put a movement onto somebody who is built otherwise than whoever did it: each limb keeps its direction, steps get as large as her legs are, and feet and hands are placed anew.
+_Avoid_: Retarget, copy, transfer
+
 **Our own move**:
-Movement that we made, for the dance of three only, where neither Kei's motion nor the game's clip has it or the owner wants it otherwise. It is held against a motion profile. Clips of the game are never altered for it.
+Movement that we made, for the dance of three only, where neither Kei's motion nor the game's clip nor the video has it, or the owner wants it otherwise. It is held against a motion profile. Clips of the game are never altered for it.
 _Avoid_: Custom animation, generated motion
 
 **Situation**:
@@ -282,9 +298,17 @@ _Avoid_: Keyframe, stored pose
 Where somebody sees a joint in a picture of the video, in pixels, on one beat. A joint that is hidden has none.
 _Avoid_: Keypoint, annotation, landmark
 
+**AI model**:
+A trained network from elsewhere that reads the video on the owner's computer: which dancer is where, how the body is posed, how far away it is.
+_Avoid_: "Model" alone, which is what a form is drawn from; pose detector
+
 **Reading**:
-The poses in space that come out of the joint marks of a phrase, with each limb named of which it is not sure whether it comes nearer to the camera or goes away.
+What was found out about how a dancer moves in space: by AI models from every picture of the video, or from the joint marks of a phrase, beat by beat. It says where it is not sure, as with a limb that may come nearer to the camera or go away.
 _Avoid_: Reconstruction, estimate, detection
+
+**Bridge**:
+What a reading has in place of the moment in which a dancer is hidden: from how they went before it to how they go after it. It is a guess, and the owner is told of it.
+_Avoid_: Passage, gap, interpolation
 
 **Across the view**:
 How a limb lies that neither comes nearer to the camera nor goes away. A few pixels are many degrees there, so a reading keeps both answers for it.
@@ -437,6 +461,7 @@ A named thing wrong in a move.
 - **Underwater**: every move eases out of one key pose and into the next, so that nothing has weight.
 - **Skating**: a planted foot slides.
 - **Pop**: a part jumps in a single frame, as a knee snapping straight.
+- **Clipping**: an arm, a hand or a foot goes into her clothes or her body.
 - **Statue**: a moving hold with nothing moving in it.
 
 _Avoid_: Unnatural, weird, stiff
