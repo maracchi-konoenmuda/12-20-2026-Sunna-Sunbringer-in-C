@@ -11,6 +11,7 @@ from movement import Movement
 
 STEP = 0.35            # metres of hers that a step of these is long at most
 BOTH = 0.2             # metres: no further, and one step with each foot is enough
+NO_STEP = 0.01         # and no further than that, and none is needed
 LIFTS = 0.05           # metres that a foot is lifted in it
 POSE_TAKES = 36        # frames until arms and body have gone from one pose into the other
 SPEED_LASTS = 18       # and until nothing is left of how fast they were
@@ -64,6 +65,11 @@ class Foot:
 
 def steps_there(feet, goals, beat):
     """The way of both feet from where they are to where they are to stand, frame by frame: first the one that is in the air or on its way."""
+    if all(np.linalg.norm(foot.place - goal.place) < NO_STEP and np.linalg.norm(foot.fast) < NO_STEP / 10 for foot, goal in zip(feet, goals)):
+        frames = int(np.ceil(2 * beat))  # she stands there already
+        goes = eased(np.arange(1, frames + 1) / frames)
+        return ([foot.place + (goal.place - foot.place) * goes[:, None] for foot, goal in zip(feet, goals)],
+                [mmd.between(np.tile(foot.turn, (frames, 1)), np.tile(goal.turn, (frames, 1)), goes[:, None]) for foot, goal in zip(feet, goals)])
     middle = [np.mean([foot.place for foot in those], 0) * [1, 0, 1] for those in (feet, goals)]
     far = np.linalg.norm(middle[1] - middle[0])
     count = 2 if far < BOTH else 1 + int(np.ceil(far / STEP)) + 1
@@ -95,14 +101,14 @@ def steps_there(feet, goals, beat):
     return ways, turns
 
 
-def fitted(her, hips, turns, ankles, feet):
-    """Has her legs reach where the ankles are to be, with the feet turned as they are to be. Gives where her hips are then, and all the turns."""
+def fitted(her, hips, turns, ankles, feet, between=True):
+    """Has her legs reach where the ankles are to be, with the feet turned as they are to be. Gives where her hips are then, and all the turns. Between: whether something else is before and after it."""
     count, turns = len(hips), dict(turns)
     _, rounds = her.world({}, turns, count)
     pelvis = rounds[her.at["Pelvis"]]
     offs = [mmd.turned(pelvis, np.tile(np.array(her.bones[leg[0]][2][:3]), (count, 1))) for leg in her.legs]
     # At both ends her hips are where the dance has them.
-    ends = eased(np.minimum(np.arange(1, count + 1), np.arange(count, 0, -1)) / 12)[:, None]
+    ends = eased(np.minimum(np.arange(1, count + 1), np.arange(count, 0, -1)) / 12)[:, None] if between else 1
     hips = hips + (her.within_reach(hips, lambda hips: [ankle - hips - off for off, ankle in zip(offs, ankles)]) - hips) * ends
     for leg, off, ankle, kept in zip(her.legs, offs, ankles, feet):
         thigh, calf, foot, _ = leg

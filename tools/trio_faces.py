@@ -98,8 +98,9 @@ def faces_of(called, faces, motion):
     score = trio_dance.score()
     if sum(count for _, _, count, _ in score) != dance["frames"]:
         sys.exit("The dance in the file is not of the stretches that tools/trio_dance.py joins now.")
-    first = first_faces(called, faces, motion, own[:score[0][2]], dance["rate"])
-    whole = np.concatenate([stand[np.arange(count) % len(stand)] if begins is None else first[begins:begins + count] for _, _, count, begins in score])
+    kei, frames = next((at, count) for _, at, count, begins in score if begins == 0)
+    first = first_faces(called, faces, motion, own[kei:kei + frames], dance["rate"])
+    whole = np.concatenate([stand[np.arange(count) % len(stand)] if begins in (None, trio_dance.OURS) else first[begins:begins + count] for _, _, count, begins in score])
     for (_, at, count, begins) in score:
         if begins is None:  # from the face before into that one, and into the next one's
             goes = ways(count, COMES, dance["rate"])[:, None]

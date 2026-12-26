@@ -10,6 +10,7 @@ hers does that lies there. What is ours:
   - From 38.13 s on the game's own clip is played, as that is what Kei's dance goes over into, and at 48 s Kei's last pose is taken.
   - What rounds knees, elbows and shoulders goes along as in her own clips.
   - Two parts of it come again 56 bars later (AGAIN), and between what is danced they stand (tools/stretches.py).
+  - Before it they stand hand in hand, in a key pose (tools/hand_in_hand.py). That is read from "key poses.json" in OUT_FOLDER, which is not in this repository either.
 
 Each file it writes is a movement file (tools/movement.py), whose first frame is where the dance begins in the song. "stretches.txt" beside them says of what they are joined, in frames, so that each can be
 worked out by itself, and in seconds from when to when the game's own clip comes and from when to when it goes again. At the end it says how many faults tools/motion_faults.py finds in each stretch.
@@ -22,6 +23,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
 import footwork
+import hand_in_hand
 import mmd_motion as mmd
 import motion_faults
 import movement
@@ -49,7 +51,7 @@ CALM = 0.035          # seconds over which a hand is calmed on its way
 LAST = 50.1
 # The song, as the rehearsal video has it, in seconds. Kei begins 75 ms before beat 2 of bar 32, and not on a beat.
 BAR_ONE, BAR, BARS = 0.1095, 4 * 60 / 156, 124
-BEGINS = 48.111
+KEI_BEGINS = 48.111
 # The parts of the song from which the performance can be begun, by the bar with which each begins.
 PARTS = {"Intro": 1, "Verse 1": 9, "Verse 1, second half": 17, "Pre-chorus 1": 25, "Build 1": 29, "Chorus 1": 33, "Post-chorus 1": 49, "Drop 1": 57, "Verse 2": 65, "Verse 2, second half": 73,
          "Pre-chorus 2": 81, "Build 2": 85, "Break": 88, "Chorus 2": 93, "Post-chorus 2": 105, "Drop 2": 113, "Ending": 121}
@@ -60,6 +62,12 @@ AGAIN = [("Chorus 2", (94, 3), (104, 1)), ("Drop 2", (113, 1), None)]
 # can be measured there, some 10 cm. Found from the foot on which each of them stands at 62.0 and 148.15 s, and at 88.0 and 174.15.
 FORWARDS = {"Drop 2": {"C": -0.73, "L": -0.41, "R": -0.70}}
 GOES_BACK = 2  # bars after that until they are again where the viewer has them stand
+# Hand in hand: from which bar and beat they go there, when their hands meet, and until when they hold them. In the video the hands go up 0.35 s after they have met, and then all three bow; until that is made too they
+# stand so until the next part of the song.
+HAND_IN_HAND = "Hand in hand"
+SETS_OFF, HOLDS, LETS_GO = (22, 1), (23, 3), (25, 1)
+KEY_POSES = "key poses.json"
+OURS = "ours"          # what a stretch begins with that is not taken from the first 50 seconds
 # Between the two they stand as each does in the game.
 STANDS_BY = {"C": ("Sunbringer.Campus-Lead.form", "MC_Idle_Loop"), "L": ("Sunbringer.Lindverne.form", "MC_Idle_Loop"), "R": ("Sunbringer.character", "MC_Idle_Loop")}
 DANCE = "MainCity_Stand_Dancing01_Loop"
@@ -87,21 +95,26 @@ def bar(number, beat=1):
     return BAR_ONE + BAR * (number - 1) + BAR / 4 * (beat - 1)
 
 
+EARLIER = round((KEI_BEGINS - bar(*SETS_OFF)) * RATE)  # frames that are before Kei's
+BEGINS = KEI_BEGINS - EARLIER / RATE  # where in the song the first frame is
+
+
 def frame(seconds):
     """Which one is nearest to that moment of the song."""
     return round((seconds - BEGINS) * RATE)
 
 
 def score():
-    """Of each stretch what it is called, its first frame, how many it has, and which one of the first 50 seconds it begins with; None for one in which they stand."""
+    """Of each stretch what it is called, its first frame, how many it has, and which one of the first 50 seconds it begins with; None for one in which they stand, and OURS for one that is made of key poses."""
     finished = round(LAST * RATE) + 1
     later = round(AGAIN_AFTER * BAR * RATE)
-    those = [("Chorus 1 to drop 1", 0, finished, 0)]
+    ours = frame(bar(*LETS_GO))
+    those = [(HAND_IN_HAND, 0, ours, OURS), ("Before chorus 1", ours, EARLIER - ours, None), ("Chorus 1 to drop 1", EARLIER, finished, 0)]
     for name, begins, ends in AGAIN:
         first = frame(bar(*begins))
-        last = frame(bar(*ends)) if ends else finished - 1 + later
+        last = frame(bar(*ends)) if ends else EARLIER + finished - 1 + later
         over = those[-1][1] + those[-1][2]
-        those += [(f"Before {name.lower()}", over, first - over, None), (name, first, last - first + 1, first - later)]
+        those += [(f"Before {name.lower()}", over, first - over, None), (name, first, last - first + 1, first - later - EARLIER)]
     return those + [("After the last", those[-1][1] + those[-1][2], round(GOES_BACK * BAR * RATE), None)]
 
 
@@ -109,7 +122,7 @@ def said_of(those):
     """What tools/extract_character is told of the stretches (Together.cs)."""
     lines = [f"{'stands' if begins is None else 'dances'} {first} {count} {name}" for name, first, count, begins in those]
     for _, first, count, begins in those:
-        if begins is not None:
+        if begins not in (None, OURS):
             moments = [moment + (first - begins) / RATE for moment in (OWN_FROM - GOES_OVER / 2, OWN_FROM + GOES_OVER / 2, OWN_UNTIL, OWN_UNTIL + GOES_OVER)]
             if moments[0] * RATE < first + count and moments[3] * RATE > first:
                 lines.append("game " + " ".join(f"{moment:.6f}" for moment in moments))
@@ -243,12 +256,39 @@ def stand_of(called, her, stand, folder):
     return Movement(her, {her.hips: hips + [0, high, 0]}, on_her, theirs.shapes)
 
 
-def all_of_it(called, her, first, stand, follow):
-    """The first 50 seconds, what comes again of them, and how she stands in between."""
+def hand_in_hand_of(her, films, stands, folder, pose, follow):
+    """How each goes to where they hold hands, and stands there so: worked out for all of them at once, on their own bones. Films: of each her first 50 seconds; stands: how each stands, on her."""
+    held = frame(bar(*LETS_GO)) - frame(bar(*HOLDS))
+    own, out = {}, {}
+    for called, (file, clip) in STANDS_BY.items():
+        theirs = Figure(folder / file).clip(clip)
+        rows = np.arange(-held, 0) % (len(theirs) - 1)  # so that it goes on from here as she stands afterwards
+        own[called] = Movement(theirs.her, {i: way[rows] for i, way in theirs.places.items()}, {i: turn[rows] for i, turn in theirs.turns.items()}, {}, theirs.rate)
+    print(f"{HAND_IN_HAND}:")
+    for called, arms in hand_in_hand.standing_so(pose, own).items():
+        film, stand, there = films[called], stands[called], own[called].her
+        rows = np.arange(-held, 0) % (len(stand) - 1)
+        turns = {i: turn[rows] for i, turn in stand.turns.items()} | {her.at[there.bones[i][0]]: turn for i, turn in arms.items()}
+        moved = np.subtract(pose[called]["stands"], STAGE[called]) / LARGER[called]
+        still, feet = stand.world([0])
+        hips, turns = stretches.fitted(her, stand.places[her.hips][rows], turns, *([np.tile(those[foot][0], (held, 1)) for _, _, foot, _ in her.legs] for those in (still, feet)), between=False)
+        beside = follow(turns)
+        places = {i: np.tile(np.array(her.bones[i][2][:3]), (held, 1)) for i in film.places} | {i: place for i, (place, _) in beside.items()} | {her.hips: hips + [moved[0], 0, moved[1]]}
+        turns |= {i: turn for i, (_, turn) in beside.items()}
+        holds = Movement(her, places, {i: turns[i] if i in turns else np.tile(mmd.unit(her.bones[i][2][3:7]), (held, 1)) for i in film.turns},
+                         {name: stand.shapes[name][rows] if name in stand.shapes else np.zeros(held) for name in film.shapes})
+        # She goes there as if she came from there, backwards.
+        goes = stretches.standing(her, stand.backwards(), holds.backwards(), None, frame(bar(*HOLDS)), BAR / 4 * RATE, follow).backwards()
+        out[called] = movement.joined([goes, holds])
+    return out
+
+
+def all_of_it(called, her, first, ours, stand, follow):
+    """The first 50 seconds, what is before them, what comes again of them, and how she stands in between."""
     those, films = score(), []
     for name, _, count, begins in those:
         forwards = FORWARDS.get(name, {}).get(called, 0) / LARGER[called]
-        films.append(None if begins is None else first.part(begins, count, (0, 0, forwards)))
+        films.append(None if begins is None else ours if begins == OURS else first.part(begins, count, (0, 0, forwards)))
     for k, (_, _, count, begins) in enumerate(those):
         if begins is None:
             films[k] = stretches.standing(her, stand, films[k - 1], films[k + 1] if k + 1 < len(films) else None, count, BAR / 4 * RATE, follow)
@@ -368,8 +408,11 @@ def main():
     places, turns, shapes = own.places, own.turns, own.shapes
     stand = her.clip("MainCity_Idle_Loop")
     lift = np.mean([stand.world()[0][foot][0, 1] - her.built_place[foot][1] for _, _, foot, _ in her.legs])
-    films = [her.clip(name) for name in (DANCE, "MainCity_Stand_Dancing02_Loop")] + [stand]
-    follow = alongside(her, films)
+    follow = alongside(her, [her.clip(name) for name in (DANCE, "MainCity_Stand_Dancing02_Loop")] + [stand])
+    try:
+        pose = hand_in_hand.read(out / KEY_POSES, HAND_IN_HAND)
+    except movement.Wrong as why:
+        sys.exit(str(why))
     seconds = np.arange(round(LAST * RATE) + 1) / RATE
     frames = np.clip((seconds - OWN_FROM) * own.rate, 0, len(own) - 1)
     whole, part = np.minimum(frames.astype(int), len(own) - 2), (frames - np.minimum(frames.astype(int), len(own) - 2))[:, None]
@@ -404,7 +447,7 @@ def main():
         hips = hips - [STANDS[called][0], 0, STANDS[called][1]]
         made[called] = hips, short, kei, final, into, share, motion
     shifts = room({who: one[0][:, [0, 2]] * LARGER[who] for who, one in made.items()})
-    paths, danced = {}, {}
+    firsts, stands, paths, danced = {}, {}, {}, {}
     for called, (hips, short, kei, final, into, share, motion) in made.items():
         shift = np.insert(shifts[called] / LARGER[called], 1, 0, axis=1)
         hips = on_their_feet(called, her, final, hips, shift, stand, by_the_game, walk_of(called, character.parent))
@@ -424,15 +467,22 @@ def main():
             if shape.startswith(("Fac_Eye", "Fac_Ebr")):
                 face[shape] = np.clip(face.get(shape, 0) + (much[whole] * (1 - part[:, 0]) + much[whole + 1] * part[:, 0]) * by_the_game, 0, 1)
         moved = [i for i in range(len(her.bones)) if i in kei or i in beside or i == her.hips]
-        film = all_of_it(called, her, Movement(her, {i: spots[i] for i in moved}, {i: final[i] for i in moved}, face, RATE), stand_of(called, her, stand, character.parent), follow)
+        firsts[called] = Movement(her, {i: spots[i] for i in moved}, {i: final[i] for i in moved}, face, RATE)
+        stands[called] = stand_of(called, her, stand, character.parent)
+        at, _ = her.world(spots, final, len(seconds), only=[leg[2] for leg in her.legs])
+        ankles = [at[leg[2]][:, 1] for leg in her.legs]
+        print(f"{called}: {len(seconds)} frames, {len(moved)} bones, {len(face)} shapes; hips {hips[:, 1].min():.3f} to {hips[:, 1].max():.3f} m high, lowest ankle {np.min(ankles):.3f} m (built {her.built_place[her.at['L Foot']][1] + lift:.3f}), a leg too short by {short.max() * 100:.1f} cm at most, "
+              f"over 1 cm in {np.mean(short > .01):.1%} of the frames; goes from {hips[:, [0, 2]].min(0).round(2)} to {hips[:, [0, 2]].max(0).round(2)}")
+    try:
+        ours = hand_in_hand_of(her, firsts, stands, character.parent, pose, follow)
+    except movement.Wrong as why:
+        sys.exit(str(why))
+    for called, first in firsts.items():
+        film = all_of_it(called, her, first, ours[called], stands[called], follow)
         arms_out(called, her, film, out / OVER_THE_SKIRT)
         paths[called] = film.places[her.hips][:, [0, 2]] * LARGER[called] + STAGE[called]
         film.write(out / f"{called}{movement.ENDING}")
         danced[called] = film
-        at, _ = her.world(spots, final, len(seconds), only=[leg[2] for leg in her.legs])
-        ankles = [at[leg[2]][:, 1] for leg in her.legs]
-        print(f"{called}: {len(film)} frames, {len(moved)} bones, {len(face)} shapes; hips {hips[:, 1].min():.3f} to {hips[:, 1].max():.3f} m high, lowest ankle {np.min(ankles):.3f} m (built {her.built_place[her.at['L Foot']][1] + lift:.3f}), a leg too short by {short.max() * 100:.1f} cm at most, "
-              f"over 1 cm in {np.mean(short > .01):.1%} of the frames; goes from {hips[:, [0, 2]].min(0).round(2)} to {hips[:, [0, 2]].max(0).round(2)}")
 
     (out / "stretches.txt").write_text(said_of(score()), encoding="utf-8", newline="\n")
     far = {a + b: np.linalg.norm(paths[a] - paths[b], axis=1) for a, b in ("CL", "CR", "LR")}

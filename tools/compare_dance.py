@@ -25,7 +25,7 @@ def begins(folder, who):
     """When in the song F6 begins, and when they begin to dance. Before the song was whole (#69) both were as Kei's motion begins."""
     said = (folder / "assets/characters" / f"{who}.together").read_text(encoding="utf-8")
     song = re.search(r"^song (\S+) ", said, re.MULTILINE)
-    return (0, float(song[1])) if song else (trio_dance.BEGINS, trio_dance.BEGINS)
+    return (0, float(song[1])) if song else (trio_dance.KEI_BEGINS, trio_dance.KEI_BEGINS)
 
 
 def reports(folder, who, script, count):

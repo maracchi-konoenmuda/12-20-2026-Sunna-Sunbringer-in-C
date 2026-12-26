@@ -1,5 +1,6 @@
 """The dance of three as the files say that tools/trio_dance.py writes: made of a made-up figure and a made-up motion."""
 
+import json
 import os
 import pathlib
 import re
@@ -15,8 +16,10 @@ import made_up_dance
 from hidden_run import ROOT
 
 sys.path.insert(0, str(ROOT / "tools"))
+import hand_in_hand  # noqa: E402
 import mmd_motion as mmd  # noqa: E402
 import motion_faults  # noqa: E402
+import movement  # noqa: E402
 import steps  # noqa: E402
 import stretches  # noqa: E402
 import trio_dance  # noqa: E402
@@ -29,6 +32,15 @@ CHORUS_2 = 143.96, 158.57  # from the third beat of bar 94 to the first of bar 1
 DROP_2 = 172.417, 184.36    # from the first beat of bar 113 until its last pose
 LARGER = {"C": 1.0, "L": 1.146, "R": 1.246}  # than the figure: metres on the stage are so many times those in the file
 SIDES = "LR"
+STAGE = {"C": (0, 0), "L": (-1.0, -0.85), "R": (1.0, -0.85)}
+# Before the motion they stand hand in hand, from the third beat of bar 23 until bar 25; the files begin with bar 22, when they set off for it.
+SETS_OFF, HOLDS, LETS_GO = 32.4172, 34.7250, 37.0326
+EARLIER = 942          # frames: from there until the motion begins
+APART = 0.70           # metres from one to the next, of those made up
+KEY_POSES = {"Hand in hand": {
+    "C": {"stands": [0, 0], "arms": {"L": {"holds": "L R", "points": [0.7, -0.7, 0], "palm": [0, 0, 1]}, "R": {"holds": "R L", "points": [0.7, -0.7, 0], "palm": [0, 0, 1]}}},
+    "L": {"stands": [-APART, 0], "arms": {"R": {"holds": "C L", "points": [0.5, -0.8, 0], "palm": [0, 0, -1]}, "L": {"points": [0.6, -0.8, 0], "bends": 12}}},
+    "R": {"stands": [APART, 0], "arms": {"L": {"holds": "C R", "points": [0.5, -0.8, 0], "palm": [0, 0, -1]}, "R": {"points": [0.6, -0.8, 0], "bends": 12}}}}}
 
 
 def frame(seconds):
@@ -36,9 +48,9 @@ def frame(seconds):
 
 
 class Movement:
-    """What one of the files says, and where each bone is in the world by that."""
+    """What one of the files says from some frame on, and where each bone is in the world by that."""
 
-    def __init__(self, path):
+    def __init__(self, path, first=0):
         data = path.read_bytes()
         assert data[:8] == b"MOTION01"
         self.frames, self.rate, bones, shapes = struct.unpack_from("<IfII", data, 8)
@@ -52,6 +64,8 @@ class Movement:
             self.shapes[data[at:at + 64].rstrip(b"\0").decode()] = np.frombuffer(data, "<f4", self.frames, at + 64)
             at += 64 + 4 * self.frames
         assert at == len(data)
+        self.frames -= first
+        self.place, self.turn, self.shapes = ({called: keys[first:] for called, keys in those.items()} for those in (self.place, self.turn, self.shapes))
         self.at, self.round = {}, {}
         for called, parent, place, turn in made_up_dance.bones():
             place, turn = self.place.get(called, np.array([place])).astype(float), self.turn.get(called, np.array([turn])).astype(float)
@@ -77,12 +91,118 @@ class TheDance(unittest.TestCase):
         for who, file, bip in (("C", "Sunbringer.Campus-Lead.form", "Bip003"), ("L", "Sunbringer.Lindverne.form", "Bip002"), ("R", "Sunbringer.character", "Bip001")):
             (folder / file).write_bytes(made_up_dance.figure(LARGER[who], bip, {"C": 80, "L": 60, "R": 45}[who], ("Her_MC_Idle_Loop", "Her_MC_Walk_Loop"), {"C": "Cpl_", "L": "Wis_", "R": ""}[who]))
             (folder / f"{who}.vmd").write_bytes(made_up_dance.motion({"C": 0, "L": 0.05, "R": -0.05}[who], who == "L", who == "C"))
+        (folder / "made").mkdir()
+        (folder / "made/key poses.json").write_text(json.dumps(KEY_POSES), encoding="utf-8")
         done = subprocess.run([sys.executable, ROOT / "tools/trio_dance.py", *(folder / f"{who}.vmd" for who in "CLR"), folder / "Sunna.character", folder / "made"],
                               capture_output=True, text=True, encoding="utf-8", env=dict(os.environ, PYTHONIOENCODING="utf-8"))
         if done.returncode:
             raise AssertionError(done.stderr)
         cls.said = done.stdout
-        cls.dance = {who: Movement(folder / f"made/{who}.motion") for who in "CLR"}
+        cls.whole = {who: Movement(folder / f"made/{who}.motion") for who in "CLR"}
+        cls.dance = {who: Movement(folder / f"made/{who}.motion", EARLIER) for who in "CLR"}  # from the motion on
+
+    def on_the_stage(self, who, bone, rows):
+        """Where it is in the world there, by the whole file."""
+        return self.whole[who].at[bone][rows] * LARGER[who] + np.insert(np.array(STAGE[who], float), 1, 0)
+
+    def held(self):
+        return slice(round((HOLDS - SETS_OFF) * RATE), round((LETS_GO - SETS_OFF) * RATE))
+
+    def test_hands_that_are_to_touch_do_and_stay_together(self):
+        """Palm on palm: the middle of one is where that of the other is, and they come from both sides."""
+        for (one, x), (other, y) in ((("C", "R"), ("R", "L")), (("C", "L"), ("L", "R"))):
+            palms, ways = [], []
+            for who, side in ((one, x), (other, y)):
+                hand, finger = (self.on_the_stage(who, f"Bip001 {side} {bone}", self.held()) for bone in ("Hand", "Finger2"))
+                palms.append(hand + 0.75 * (finger - hand))
+                ways.append(finger - hand)
+            between = palms[1] - palms[0]
+            far = np.linalg.norm(between, axis=1)
+            self.assertLess(far.max(), 0.045)
+            self.assertLess(np.ptp(between, axis=0).max(), 0.002, "and they do not slip")
+            self.assertGreater(between[:, 2].min(), 0.025, "hers, whose palm looks back, is in front of the other, and not in it")
+            self.assertLess(np.abs(between[:, :2]).max(), 0.02)
+            sideways = [way[:, 0] / np.linalg.norm(way, axis=1) for way in ways]
+            self.assertLess((sideways[0] * sideways[1]).max(), 0)
+
+    def test_to_hold_hands_their_limbs_keep_their_lengths_and_their_elbows_bend_one_way(self):
+        built = {called: np.linalg.norm(place) for called, _, place, _ in made_up_dance.bones()}
+        for who, one in self.whole.items():
+            for x, side in (("L", -1), ("R", 1)):
+                for bone in ("UpperArm", "Forearm", "Hand", "Calf", "Foot"):
+                    called = f"Bip001 {x} {bone}"
+                    self.assertLess(np.abs(np.linalg.norm(one.place.get(called, np.array([[built[called], 0, 0]])), axis=1) - built[called]).max(), 1e-6, called)
+                shoulder, elbow, wrist = (one.at[f"Bip001 {x} {bone}"][self.held()] for bone in ("UpperArm", "Forearm", "Hand"))
+                bent = np.degrees(np.arccos(np.clip(np.sum((elbow - shoulder) * (wrist - elbow), 1) / 0.2 / 0.17, -1, 1)))
+                self.assertGreater(bent.min(), 4, "not as straight as a rod")
+                self.assertLess(bent.max(), 60)
+                self.assertLess((elbow - (shoulder * 0.17 + wrist * 0.2) / 0.37)[:, 2].max(), -0.002, "her elbow is behind her arm")
+                turn = one.turn[f"Bip001 {x} Forearm"][self.held()]
+                self.assertLess(np.abs(turn[:, [0, 2]]).max(), 1e-6)
+                self.assertGreater((turn[:, 1] * turn[:, 3] * -side).min(), 0, "so that the hand comes forwards")
+
+    def test_a_key_pose_that_cannot_be_is_refused_in_words(self):
+        """Too far from one another; a hand that is held by one side only; one of the three without a pose; and a file that is not there."""
+        stands = {who: movement.Figure(self.folder / file).clip(clip).part(0, 5) for who, (file, clip) in trio_dance.STANDS_BY.items()}
+
+        def changed(change):
+            pose = json.loads(json.dumps(KEY_POSES["Hand in hand"]))
+            change(pose)
+            return pose
+        for change, said in ((lambda pose: pose["R"].update(stands=[1.6, 0]), "too short by .* cm to hold the hand of .: they are to stand nearer"),
+                             (lambda pose: pose["R"]["arms"]["L"].pop("holds"), "C R holds R L, but not the other way round"),
+                             (lambda pose: pose.pop("R"), "The key pose is of C, L, and those who dance are C, L, R")):
+            with self.assertRaisesRegex(movement.Wrong, said):
+                hand_in_hand.standing_so(changed(change), stands)
+        with self.assertRaisesRegex(movement.Wrong, "There is no .*none.json"):
+            hand_in_hand.read(self.folder / "none.json", "Hand in hand")
+        with self.assertRaisesRegex(movement.Wrong, 'has no key pose "A bow"'):
+            hand_in_hand.read(self.folder / "made/key poses.json", "A bow")
+
+    def test_their_shoulders_help_little_and_their_backs_not_at_all(self):
+        for one in self.whole.values():
+            for x in SIDES:
+                self.assertLess(apart(one.turn[f"Bip001 {x} Clavicle"][self.held()], np.array([[0, 0, 0, 1.0]])), 12)
+            for bone in ("Spine", "Spine1", "Spine2"):
+                self.assertLess(apart(one.turn[f"Bip001 {bone}"][self.held()], np.array([[0, 0, 0, 1.0]])), 0.1)
+
+    def test_they_stand_there_side_by_side_on_feet_that_stay(self):
+        for who, where in (("C", 0), ("L", -APART), ("R", APART)):
+            hips = self.on_the_stage(who, "Bip001", self.held())
+            self.assertLess(np.abs(hips[:, [0, 2]] - [where, 0]).max(), 0.01)
+            self.assertGreater(np.ptp(hips[:, 1]), 0.001, "she breathes")
+            for x in SIDES:
+                for bone in ("Foot", "Toe0"):
+                    self.assertLess(np.ptp(self.on_the_stage(who, f"Bip001 {x} {bone}", self.held()), axis=0).max(), 0.002)
+                self.assertAlmostEqual(float(self.on_the_stage(who, f"Bip001 {x} Toe0", self.held())[0, 1]), 0.01 * LARGER[who], delta=0.02)
+
+    def test_the_arm_that_holds_nobody_points_where_the_key_pose_says(self):
+        for who, x, side in (("L", "L", -1), ("R", "R", 1)):
+            shoulder, hand = (self.on_the_stage(who, f"Bip001 {x} {bone}", self.held()) for bone in ("UpperArm", "Hand"))
+            way = (hand - shoulder) / np.linalg.norm(hand - shoulder, axis=1, keepdims=True)
+            self.assertGreater((way @ [0.6 * side, -0.8, 0]).min(), np.cos(np.radians(3)))
+
+    def test_they_come_from_where_the_viewer_has_them_and_go_back_in_steps(self):
+        for who, one in self.whole.items():
+            self.assertEqual(one.frames, self.dance[who].frames + EARLIER)
+            self.assertLess(np.abs(one.at["Bip001"][0, [0, 2]]).max(), 0.001)
+            self.assertLess(apart(one.turn["Bip001 L UpperArm"][:1], np.array([made_up_dance.about("z", {"C": 80, "L": 60, "R": 45}[who])])), 1)
+            ways = []
+            for x in SIDES:
+                ball, ankle = one.at[f"Bip001 {x} Toe0"][:EARLIER], one.at[f"Bip001 {x} Foot"][:EARLIER]
+                self.assertGreater(ball[:, 1].min(), -0.005)
+                ways.append(np.maximum(*(np.linalg.norm(np.diff(it, axis=0), axis=1) for it in (ball, ankle))) * RATE)
+            self.assertLess(np.minimum(*ways)[:EARLIER - 30].max(), 0.02, "both feet go at once")
+            self.assertLess(np.max(ways), 2.5)
+
+    def test_nothing_leaps_on_the_way_there_and_back(self):
+        for one in self.whole.values():
+            for called, turn in one.turn.items():
+                by_a_frame = np.linalg.norm(np.diff(turn * np.where(np.sum(turn * turn[0], 1) < 0, -1, 1)[:, None], 2, axis=0), axis=1)
+                most = max(1.25 * by_a_frame[EARLIER:EARLIER + 3000].max(), 0.006)
+                for join in self.held().start, self.held().stop, EARLIER:
+                    self.assertLess(by_a_frame[join - 5:join + 4].max(), most, f"{called} at frame {join}")
+                self.assertLess(by_a_frame[:EARLIER].max(), max(most, 0.035), called)  # that is 4 degrees, as a knee does that bends for a step
 
     def test_what_comes_again_is_the_same_56_bars_later_but_for_where_they_stand(self):
         self.assertAlmostEqual(LATER / RATE, AGAIN, delta=0.5 / RATE)
@@ -385,16 +505,15 @@ class TheDance(unittest.TestCase):
                 self.assertLess(np.max(ways), 2.5)
 
     def test_they_do_not_run_into_one_another(self):
-        stage = {"C": (0, 0), "L": (-1.0, -0.85), "R": (1.0, -0.85)}
-        there = {who: one.at["Bip001"][:, [0, 2]] * LARGER[who] + stage[who] for who, one in self.dance.items()}
+        there = {who: one.at["Bip001"][:, [0, 2]] * LARGER[who] + STAGE[who] for who, one in self.dance.items()}
         for a, b in ("CL", "CR", "LR"):
             far = np.linalg.norm(there[a] - there[b], axis=1)
             self.assertGreater(far[frame(98.3):].min(), 0.8)
 
     def test_at_the_end_it_says_how_many_faults_each_has_in_each_stretch(self):
         """All together as many as tools/motion_faults.py names of the file; but for the eyes, which are to move in each stretch."""
-        names = "Chorus 1 to drop 1", "Before chorus 2", "Chorus 2", "Before drop 2", "Drop 2", "After the last"
-        lines = self.said.splitlines()[-18:]
+        names = "Hand in hand", "Before chorus 1", "Chorus 1 to drop 1", "Before chorus 2", "Chorus 2", "Before drop 2", "Drop 2", "After the last"
+        lines = self.said.splitlines()[-24:]
         self.assertEqual([line.split(" (")[0] for line in lines], [f"{who}, {name}" for who in "CLR" for name in names])
         for who in "CLR":
             theirs = [line.split(" s): ")[1] for line in lines if line.startswith(who)]
@@ -408,9 +527,9 @@ class TheDance(unittest.TestCase):
         lines = [line.split(" ", 3) for line in (self.folder / "made/stretches.txt").read_text(encoding="utf-8").splitlines()]
         there = [(what, int(first), int(count), name) for what, first, count, name in lines if what != "game"]
         self.assertEqual([(what, name) for what, _, _, name in there],
-                         [("dances", "Chorus 1 to drop 1"), ("stands", "Before chorus 2"), ("dances", "Chorus 2"), ("stands", "Before drop 2"), ("dances", "Drop 2"), ("stands", "After the last")])
-        self.assertEqual([first for _, first, _, _ in there], [0, 3007, frame(CHORUS_2[0]), frame(CHORUS_2[1]) + 1, frame(DROP_2[0]), frame(DROP_2[1]) + 1])
-        self.assertEqual(sum(there[-1][1:3]), self.dance["C"].frames)
+                         [("dances", "Hand in hand"), ("stands", "Before chorus 1"), ("dances", "Chorus 1 to drop 1"), ("stands", "Before chorus 2"), ("dances", "Chorus 2"), ("stands", "Before drop 2"), ("dances", "Drop 2"), ("stands", "After the last")])
+        self.assertEqual([first for _, first, _, _ in there], [0, 277] + [EARLIER + first for first in (0, 3007, frame(CHORUS_2[0]), frame(CHORUS_2[1]) + 1, frame(DROP_2[0]), frame(DROP_2[1]) + 1)])
+        self.assertEqual(sum(there[-1][1:3]), self.whole["C"].frames)
 
 
 if __name__ == "__main__":
