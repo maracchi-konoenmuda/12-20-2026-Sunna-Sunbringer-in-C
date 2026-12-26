@@ -18,6 +18,7 @@ All beats are solved at once: for each many poses are settled by least squares, 
 almost as well, the limb is named with both (Doubt): somebody has to look at the picture, and what they say goes in with the next reading. No model from elsewhere is used, only the lengths and the clips of the figure (docs/adr/0009-we-make-moves-of-our-own.md).
 """
 
+import copy
 import dataclasses
 import json
 import pathlib
@@ -106,6 +107,33 @@ class Studio:
         self.mirror[:3, 3] = 2 * left * behind
         self.reflected = self.itself @ self.mirror
 
+    def moved(self, way):
+        """The same studio with its camera pushed so far, in metres to the right, up and away; it looks the same way."""
+        return self._from(self.eye + way)
+
+    def _from(self, eye):
+        other = copy.copy(self)
+        other.eye = eye
+        other.itself = self.lens @ np.concatenate([np.broadcast_to(self.turn, (*eye.shape[:-1], 3, 3)), -(eye @ self.turn.T)[..., None]], -1)
+        other.reflected = other.itself @ self.mirror
+        return other
+
+    @classmethod
+    def by_beat(cls, studios):
+        """One for many beats, each with a camera of its own. They differ by where the camera is alone."""
+        first = studios[0]
+        if any(np.abs(one.lens - first.lens).max() > 1e-9 or np.abs(one.turn - first.turn).max() > 1e-9 or np.abs(one.mirror - first.mirror).max() > 1e-9 for one in studios):
+            raise Wrong("The cameras of a phrase are to have the same lens, look the same way and have the same mirror.")
+        return first._from(np.array([one.eye for one in studios]))
+
+    def at(self, beats):
+        """What it is at these beats, if each has a camera of its own."""
+        return self if self.eye.ndim == 1 else self._from(self.eye[beats])
+
+    def eyes(self, places):
+        """Where the camera is, for places that are given by beat first."""
+        return self.eye if self.eye.ndim == 1 else self.eye.reshape(len(places), *[1] * (places.ndim - 2), 3)
+
     @classmethod
     def read(cls, path):
         """Its file: focal, middle [x, y] and size [width, height] in pixels; height over the floor; pitch, less than 0 as it looks up, and roll in degrees; mirror {left: how far, along: how many degrees it goes to the right}."""
@@ -126,12 +154,13 @@ class Studio:
 
     def deep(self, places):
         """How many metres deep something is in the picture."""
-        return (places - self.eye) @ self.turn[2]
+        return (places - self.eyes(places)) @ self.turn[2]
 
     def on_the_floor(self, marks, high=0.0):
         """Where something is that is seen there and is so high over the floor."""
         ways = self.ways(marks)
-        return self.eye + ways * ((high - self.eye[1]) / ways[..., 1])[..., None]
+        eyes = self.eyes(ways)
+        return eyes + ways * ((high - eyes[..., 1]) / ways[..., 1])[..., None]
 
 
 # The parts of the body of which her clips say how they go together: from which frame they are seen, the pelvis' (0) or the chest's (1), which limbs, how much each counts, and whether left is seen as right.
@@ -163,7 +192,7 @@ def _said_of(ways, frames):
 
 def rays_to(studio, places):
     """Which way from the camera the middle of each limb is seen."""
-    return mmd.unit(np.abs(SPANS) @ places / 2 - studio.eye)
+    return mmd.unit(np.abs(SPANS) @ places / 2 - studio.eyes(places))
 
 
 def deep_of(studio, places):
@@ -189,6 +218,24 @@ class Body:
         same = lambda one, turned: np.concatenate([one, one * turned])  # she can do to the other side what she does to one
         pools = [np.concatenate(said[:2]), np.concatenate(said[2:4]), same(said[4], [-1, 1, 1] * 2), same(said[5], [1, -1, -1, -1, 1, 1])]
         self.examples = [cKDTree(pool[np.unique(np.round(pool / 0.15), axis=0, return_index=True)[1]]) for pool in pools]
+
+    def measured(self, long):
+        """The same with other lengths, in metres, by the names of LIMBS or without L and R for both sides: she bends as she does, and is built like a dancer who was measured."""
+        other = copy.copy(self)
+        other.long, other.tied, other.gives = self.long.copy(), self.tied.copy(), self.gives.copy()
+        for name, metres in long.items():
+            those = [k for k, limb in enumerate(LIMBS) if name in (limb, limb[2:])]
+            if not those:
+                raise Wrong(f"There is no limb {name} that could be measured.")
+            other.long[those] = metres
+        for k, (a, b) in enumerate(TIES):
+            if (a, b) in LIMBS.values():
+                other.tied[k] = other.long[list(LIMBS.values()).index((a, b))]
+            else:  # from the neck to a hip or a shoulder
+                wide, was = (HIPS, self.long[TRUNK]) if "Thigh" in b else (SHOULDERS, 0)
+                along = np.sqrt(max(self.tied[k] ** 2 - (self.long[wide] / 2) ** 2, 0))
+                other.tied[k] = np.hypot(along * (other.long[TRUNK] / was if was else 1), other.long[wide] / 2)
+        return other
 
     def likely(self, ways):
         """How much is held against each part of these poses, and which way her clips would rather have each limb, and how much that counts."""
@@ -251,10 +298,11 @@ class _Phrase:
         matrix, side, bad = np.zeros((many, n, n, 3, 3)), np.zeros((many, n, 3)), np.zeros(many)
         each = np.arange(n)
         for camera, marks, there in self.seen:
-            seen = places @ camera[:, :3].T + camera[:, 3]
+            camera = camera if camera.ndim == 2 else camera[beats]
+            seen = places @ np.swapaxes(camera[..., :3], -1, -2) + camera[..., None, :, 3]
             deep = np.maximum(seen[..., 2:], 0.1)
             at = seen[..., :2] / deep
-            slope = (camera[:2, :3] - at[..., None] * camera[2, :3]) / deep[..., None] / PIXELS * there[beats][..., None, None]
+            slope = (camera[..., None, :2, :3] - at[..., None] * camera[..., None, 2:, :3]) / deep[..., None] / PIXELS * there[beats][..., None, None]
             off = (marks[beats] - at) / PIXELS * there[beats][..., None]
             matrix[:, each, each] += np.einsum("bjka,bjkc->bjac", slope, slope)
             side += np.einsum("bjka,bjk->bja", slope, off)
@@ -282,7 +330,7 @@ class _Phrase:
             side[..., 1] += under / FLOOR ** 2
             bad += np.sum((under / FLOOR) ** 2, 1) / 2
         if self.told is not None:
-            told, rays = self.told[beats], rays_to(self.studio, places)
+            told, rays = self.told[beats], rays_to(self.studio.at(beats), places)
             lacks = np.where(told != 0, np.maximum(LEAST - np.sum(SPANS @ places * rays, -1) / self.body.long * told, 0), 0) / TOLD
             bad += np.sum(lacks ** 2, 1) / 2
             for k in np.flatnonzero(lacks.any(0)):
@@ -356,12 +404,13 @@ class _Phrase:
             if self.stands is not None:
                 down = [ball for k, ball in enumerate(self.balls) if self.stands[f, k] and there[f, ball]]
                 if down:
-                    deep = np.mean(self.studio.deep(self.studio.on_the_floor(marks[f, down], self.body.ball)))
+                    here = self.studio.at(f)
+                    deep = np.mean(here.deep(here.on_the_floor(marks[f, down], self.body.ball)))
             if deep is None:  # no limb looks longer than it is
                 (a, b), long = self.body.ties.T, self.body.tied
                 both = there[f, a] & there[f, b] & (long > 0.25 * self.body.long[TRUNK])
                 deep = np.min(self.studio.focal * long[both] / np.linalg.norm(marks[f, a[both]] - marks[f, b[both]], axis=-1)) if both.any() else 3.0
-            here = self.studio.eye + self.studio.ways(marks[f]) * deep
+            here = self.studio.at(f).eye + self.studio.ways(marks[f]) * deep
             out.append(self._filled(here, there[f].copy()))
         return np.array(out)
 
@@ -491,12 +540,16 @@ class _Phrase:
 def read(studio, body, marks, reflected=None, stands=None, stays=None, told=None, every=1.0):
     """How she stands at each beat of a phrase. Marks: pixels, by beat and joint, nan where there is none. Reflected: the same as seen in the mirror, each under the name of her own joint. Stands: by beat whether the
     balls of her left and right foot are on the floor. Stays: whether each is still in that place at the next beat. Without stands nothing is known of a floor. Told: by beat and limb what somebody has seen
-    in the picture: -1 that its far end comes nearer to the camera, 1 that it goes away, 0 nothing. Every: how many beats it is from one of the marks to the next, 0.5 for half a beat."""
+    in the picture: -1 that its far end comes nearer to the camera, 1 that it goes away, 0 nothing. Every: how many beats it is from one of the marks to the next, 0.5 for half a beat. Studio: one, or a list with one for each beat, where the camera was pushed."""
     marks = np.array(marks, float)
     if marks.ndim != 3 or marks.shape[1:] != (len(JOINTS), 2):
         raise Wrong(f"The marks are to be of {len(JOINTS)} joints at each beat, and are {marks.shape}.")
     if told is not None and np.shape(told) != (len(marks), len(LIMBS)):
         raise Wrong(f"What is told is to be of {len(LIMBS)} limbs at each of the {len(marks)} beats, and is {np.shape(told)}.")
+    if not isinstance(studio, Studio):
+        if len(studio) != len(marks):
+            raise Wrong(f"There are {len(studio)} cameras for {len(marks)} beats.")
+        studio = Studio.by_beat(studio)
     phrase = _Phrase(studio, body, marks, None if reflected is None else np.array(reflected, float), stands, stays, told, every)
     base, beats = phrase.begun(), np.arange(len(marks))
     for rounds in (3, 5):  # the second time around the best of the first
