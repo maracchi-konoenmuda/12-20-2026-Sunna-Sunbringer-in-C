@@ -60,9 +60,9 @@ class Ranges(unittest.TestCase):
         self.assertEqual(self.ranges["clips"], 2)
         self.assertEqual(self.ranges["joints"]["Forearm"]["y"]["ever"], [0, 0])
 
-    def test_a_form_is_not_learnt_from_clips_of_another_one(self):
+    def test_a_form_is_not_learnt_from_clips_of_another_one_nor_from_broken_ones(self):
         clip = lambda name: {"name": name, "frames": 1}
-        her = type("Her", (), {"data": type("Data", (), {"clips": [clip("Size03_Sunbringer_Ani_Attack"), clip("Size01_CampusLead_Ani_Attack"), clip("Size01_CampusLead_Ani_Gal_Facial_Shy")]})})
+        her = type("Her", (), {"data": type("Data", (), {"clips": [clip("Size03_Sunbringer_Ani_Attack"), clip("Size01_CampusLead_Ani_Attack"), clip("Size01_CampusLead_Ani_Gal_Facial_Shy"), clip("Size01_CampusLead_Ani_Attack_ExSp_01_Sw_02")]})})
         self.assertEqual(joint_ranges.hers(her, "Campus-Lead"), ["Size01_CampusLead_Ani_Attack"])
 
     def test_both_sides_do_the_same(self):
