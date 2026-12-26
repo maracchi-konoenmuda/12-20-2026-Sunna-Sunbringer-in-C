@@ -47,6 +47,15 @@ class Studios(unittest.TestCase):
         studio, there = poses.Studio({**STUDIO, "pitch": -4, "roll": 1.2}), np.array([[0.4, 1.3, 3.1], [-0.9, 0.1, 2.7]])
         self.assertLess(np.abs(studio.on_the_floor(studio.see(there), there[:, 1]) - there).max(), 1e-9)
 
+    def test_a_camera_that_was_pushed_sees_the_same_room_from_elsewhere(self):
+        """Half a metre to the right, 0.2 lower and one ahead: the room, its floor and its mirror stay where they are."""
+        studio, there = poses.Studio(STUDIO), np.array([[0.5, 0.8, 5], [-1, 0, 4], [0.7, 1.4, 3]])
+        pushed = studio.moved([0.5, -0.2, 1])
+        self.assertEqual(pushed.see(there[0]).round(6).tolist(), [960, 540])
+        self.assertLess(np.abs(pushed.on_the_floor(pushed.see(there[1:]), there[1:, 1]) - there[1:]).max(), 1e-9)
+        # The mirror is three metres to the left of where the camera was: who is a metre to the left of that is seen behind it at -5.
+        self.assertEqual(pushed.see(there[1], mirrored=True).round(6).tolist(), pushed.see(np.array([-5, 0, 4])).round(6).tolist())
+
     def test_it_comes_out_of_a_file(self):
         with tempfile.TemporaryDirectory(prefix="sunna studio ") as folder:
             path = pathlib.Path(folder) / "studio.json"
@@ -157,6 +166,37 @@ class Readings(unittest.TestCase):
             reading = self.read(there, reflected=self.studio.see(there, mirrored=True))
             self.assertNotIn("L forearm", self.doubted(reading, 1))
             self.assertLess(apart(reading.ways(), poses.ways_of(there))[1, poses.limb("L forearm")], 6)
+
+    def test_each_beat_can_have_a_camera_of_its_own(self):
+        """It is pushed after the first beat, by as much as in the video and more; who takes it for one that stands still has her move instead."""
+        there = self.standing(4, L_UpperArm=("z", 60), R_UpperArm=("z", -60))
+        cameras = [self.studio.moved(way) for way in ([0, 0, 0], [0.15, -0.1, 0], [0.15, -0.1, 0.1], [-0.1, -0.2, 0.1])]
+        marks, reflected = (np.array([camera.see(those, mirrored) for camera, those in zip(cameras, there)]) for mirrored in (False, True))
+        known = {"stands": np.full((4, 2), True), "stays": np.full((3, 2), True)}
+        for more in ({}, {"reflected": reflected}):
+            reading = poses.read(cameras, self.body, marks, **known, **more)
+            self.assertLess(np.linalg.norm(reading.places - there, axis=-1).max(), 0.06)
+        self.assertGreater(np.linalg.norm(poses.read(self.studio, self.body, marks, **known).places - there, axis=-1).max(), 0.10)
+        with self.assertRaisesRegex(poses.Wrong, "3 cameras.*4 beats"):
+            poses.read(cameras[:3], self.body, marks)
+
+    def test_a_dancer_has_the_lengths_that_were_measured(self):
+        """Her shins and upper arms are longer than the figure's. With the lengths given she is read as she is, and the other lengths stay."""
+        longer = {"shin": 0.42, "upper arm": 0.26}
+        body = self.body.measured(longer)
+        for x in "LR":
+            for name, long in longer.items():
+                self.assertAlmostEqual(body.long[poses.limb(f"{x} {name}")], long)
+                self.assertAlmostEqual(body.tied[poses.TIES.index(poses.LIMBS[f"{x} {name}"])], long)
+        self.assertEqual(body.long[poses.limb("L thigh")], self.body.long[poses.limb("L thigh")])
+        self.assertNotEqual(self.body.long[poses.limb("L shin")], 0.42, "the figure itself stays as it is")
+        for name, hips in (("trunk", 0.5), ("hips", 0.2)):  # the ties across the trunk go with it
+            other = self.body.measured({name: hips})
+            self.assertAlmostEqual(other.long[poses.limb(name)], hips)
+            trunk, half = other.long[poses.TRUNK], other.long[poses.HIPS] / 2
+            self.assertAlmostEqual(other.tied[poses.TIES.index(("Neck", "L Thigh"))], np.hypot(trunk, half), places=2)
+        with self.assertRaisesRegex(poses.Wrong, "tail"):
+            self.body.measured({"tail": 1})
 
     def test_a_limb_that_lies_across_the_view_is_named(self):
         """A pixel more or less has it lie some degrees to or fro."""

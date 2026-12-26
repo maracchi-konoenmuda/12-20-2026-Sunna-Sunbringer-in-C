@@ -19,8 +19,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Fetch what the dance of three is calculated with
-        run: python -m pip install --disable-pip-version-check numpy scipy
+      - name: Fetch what the dance of three is calculated and seen with
+        run: python -m pip install --disable-pip-version-check numpy scipy opencv-python-headless
       - name: Check for game data
         run: python tools/check_commit.py --all
       - uses: actions/cache@v6

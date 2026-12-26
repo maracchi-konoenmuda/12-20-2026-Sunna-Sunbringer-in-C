@@ -262,6 +262,11 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `motion_profiles.py` | learns from the game's clips how each form moves in each situation, and holds a movement of our own against that: too fast, too still, a shoulder alone, off balance; the learnt file stays in `assets` |
 | `poses.py` | reads poses in space from joints that are marked in the picture of one camera, by the lengths of the limbs, the floor, the mirror and how she can bend, and names the limbs of which it is not sure |
 | `try_poses.py` | tries that on Kei's motion, where the answer is known: a table, and a page with pictures of what went in and what came out |
+| `studio_camera.py` | takes the picture of each beat out of the video and lines them all up on the wall behind the dancers, and says for each beat where the camera was |
+| `mark_joints.py`, `marks.py` | a page on which joints are set by hand on these pictures: which dancer, which joint, on which beat, and whether it is hidden; and the file they are kept in, from which `poses.py` reads |
+| `dancer_lengths.py` | measures from joints that are marked in the picture and in the mirror how long each limb of the dancers is, and how sure that is |
+| `joint_ranges.py` | learns from the clips of each form how far each joint goes about each axis, and warns where a movement goes further |
+| `blocks_over_video.py` | lays blocks in the poses that were read over the dancers in the video, to be looked at |
 | `over_the_skirt.py` | finds in finished files of the dance of three where a forearm or hand is in a skirt, and how far that arm is to go outwards; `trio_dance.py` takes it in, and the files are made once more |
 | `check_commit.py` | keeps game data out of commits, and has changed limits of tests told |
 | `extract_character.cmd`, `extract_character/` | take a character out of the game, into a data file; print a controller |
