@@ -218,7 +218,7 @@ def row_of(found):
 
 HEADS = [("joints, cm", "How far a joint is from where it was, on the mean"), ("own, cm", "The same, with her hips put in the right place: how far off the pose is by itself"), ("9 of 10", "Nine of ten joints are off by less"),
          ("limbs, deg", "By how many degrees a limb points elsewhere, on the mean"), ("9 of 10", "Nine of ten limbs are off by less"), ("swapped, %", f"Of the limbs that come nearer or go away by over {DEEP} degrees: near and far taken for one another"),
-         ("if sure, %", "The same, of those limbs only that the reading calls sure"), ("to ask, %", "Limbs it names as unsure, and asks somebody to look whether they come nearer"),
+         ("if sure, %", "The same, of those limbs only that the reading calls sure"), ("to ask, %", "Limbs it names as unsure, and asks somebody to look whether they come nearer. Where it was answered: what it asks after that"),
          ("across, %", "Limbs it names as unsure since they lie across the view, where a few pixels are many degrees"), ("one fits, %", f"Of all limbs that it names: one of its two answers is within {RIGHT} degrees of the truth")]
 OF_LIMBS = HEADS[3:]
 
