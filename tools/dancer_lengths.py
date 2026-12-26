@@ -7,7 +7,7 @@ A joint that is marked in the picture and in the mirror (tools/mark_joints.py) i
 length at each such beat, on both sides; what is taken is the middle one of them all. Where only one side is seen of a joint nothing is measured, as the depth would be a guess.
 
 PROFILES.json gets for each dancer and limb: "long" in metres; "sure", by how much that may be off; "times", how often it was measured; and "each". With the file of the form who dances after her, also "steps": how much longer
-her steps are than the dancer's, by how high both have their hips. All of it is made of the video and stays on this computer.
+her steps are than the dancer's, by thigh and shin of both. All of it is made of the video and stays on this computer.
 """
 
 import json

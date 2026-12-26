@@ -95,6 +95,8 @@ def main():
             if who not in profiles:
                 raise Wrong(f"{given[2]} has no profile of {who}.")
             body = body_of(movement.Figure(path), profiles[who]["limbs"])
+            for beat in sorted(set(wanted) - set(there.beats(who))):
+                print(f"{who} is not marked at {beat}")
             for beat in [one for one in there.beats(who) if not wanted or one in wanted]:
                 camera = studio_camera.studios(studio, cameras, [beat])[0]
                 reading = there.read(camera, body, who, [beat])
