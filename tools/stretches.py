@@ -1,7 +1,7 @@
 """Joins the stretches of a dance into one movement (tools/trio_dance.py): some are finished, and between them she stands as she does in the game.
 
 What is finished is taken frame by frame. Only the standing gives way: it begins with the pose and the speed that the stretch before it ends with, and ends with those that the next one begins with. Her
-feet do not slide there: they go in steps, one after the other, each as long as a beat. If the next stretch begins somewhere else, she goes there as soon as the one before it is over, and stands there. After the last one she goes to where the viewer has her stand, and is in her clip as it begins there.
+feet do not slide there: they go in steps, one after the other, each as long as a beat, unless they stand within a centimetre of where they are to be. If the next stretch begins somewhere else, she goes there as soon as the one before it is over, and stands there. After the last one she goes to where the viewer has her stand, and is in her clip as it begins there.
 """
 
 import numpy as np
@@ -11,6 +11,7 @@ from movement import Movement
 
 STEP = 0.35            # metres of hers that a step of these is long at most
 BOTH = 0.2             # metres: no further, and one step with each foot is enough
+NO_STEP = 0.01         # and no further than that, and none is needed
 LIFTS = 0.05           # metres that a foot is lifted in it
 POSE_TAKES = 36        # frames until arms and body have gone from one pose into the other
 SPEED_LASTS = 18       # and until nothing is left of how fast they were
@@ -64,6 +65,11 @@ class Foot:
 
 def steps_there(feet, goals, beat):
     """The way of both feet from where they are to where they are to stand, frame by frame: first the one that is in the air or on its way."""
+    if all(np.linalg.norm(foot.place - goal.place) < NO_STEP and np.linalg.norm(foot.fast) < NO_STEP / 10 for foot, goal in zip(feet, goals)):
+        frames = int(np.ceil(2 * beat))  # she stands there already
+        goes = eased(np.arange(1, frames + 1) / frames)
+        return ([foot.place + (goal.place - foot.place) * goes[:, None] for foot, goal in zip(feet, goals)],
+                [mmd.between(np.tile(foot.turn, (frames, 1)), np.tile(goal.turn, (frames, 1)), goes[:, None]) for foot, goal in zip(feet, goals)])
     middle = [np.mean([foot.place for foot in those], 0) * [1, 0, 1] for those in (feet, goals)]
     far = np.linalg.norm(middle[1] - middle[0])
     count = 2 if far < BOTH else 1 + int(np.ceil(far / STEP)) + 1
@@ -95,14 +101,14 @@ def steps_there(feet, goals, beat):
     return ways, turns
 
 
-def fitted(her, hips, turns, ankles, feet):
-    """Has her legs reach where the ankles are to be, with the feet turned as they are to be. Gives where her hips are then, and all the turns."""
+def fitted(her, hips, turns, ankles, feet, between=True):
+    """Has her legs reach where the ankles are to be, with the feet turned as they are to be. Gives where her hips are then, and all the turns. Between: whether something else is before and after it."""
     count, turns = len(hips), dict(turns)
     _, rounds = her.world({}, turns, count)
     pelvis = rounds[her.at["Pelvis"]]
     offs = [mmd.turned(pelvis, np.tile(np.array(her.bones[leg[0]][2][:3]), (count, 1))) for leg in her.legs]
     # At both ends her hips are where the dance has them.
-    ends = eased(np.minimum(np.arange(1, count + 1), np.arange(count, 0, -1)) / 12)[:, None]
+    ends = eased(np.minimum(np.arange(1, count + 1), np.arange(count, 0, -1)) / 12)[:, None] if between else 1
     hips = hips + (her.within_reach(hips, lambda hips: [ankle - hips - off for off, ankle in zip(offs, ankles)]) - hips) * ends
     for leg, off, ankle, kept in zip(her.legs, offs, ankles, feet):
         thigh, calf, foot, _ = leg
@@ -111,8 +117,8 @@ def fitted(her, hips, turns, ankles, feet):
     return hips, turns
 
 
-def standing(her, stand, before, after, frames, beat, follow):
-    """How she stands for so many frames between two stretches. Stand: a movement in which she does it, which goes round. Follow: what rounds her joints then. After is None behind the last stretch."""
+def standing(her, stand, before, after, frames, beat, follow, arms=None):
+    """How she stands for so many frames between two stretches. Stand: a movement in which she does it, which goes round. Follow: what rounds her joints then. After is None behind the last stretch. Arms: what else is done to her turns, if anything."""
     def feet_of(one, f, beside=None):
         (at, rounds), was = one.world([f]), one.world([beside])[0] if beside is not None else None
         return [Foot(at[foot][0], rounds[foot][0], None if was is None else was[foot][0]) for _, _, foot, _ in her.legs]
@@ -144,6 +150,8 @@ def standing(her, stand, before, after, frames, beat, follow):
     turns = {i: from_both(turn, lambda one, i=i: one.turns[i], [POSE_TAKES], turns_from) for i, turn in own.turns.items() if i in before.turns and i not in leg}
     for i in leg:  # their knees keep to the side that they are on
         turns[i] = from_both(own.turns[i], lambda one, i=i: one.turns[i], taken, turns_from)
+    if arms:
+        turns = arms(turns)
     hips, turns = fitted(her, hips, turns, ankles, feet)
     beside = follow(turns)
     places = {her.hips: hips}

@@ -159,6 +159,9 @@ class Movement:
         places[hips] = self.own(hips)[0][rows] + moved
         return dataclasses.replace(self, places=places, turns={i: turn[rows] for i, turn in self.turns.items()}, shapes={name: much[rows] for name, much in self.shapes.items()})
 
+    def backwards(self):
+        return dataclasses.replace(self, **{what: {key: rows[::-1] for key, rows in getattr(self, what).items()} for what in ("places", "turns", "shapes")})
+
     def world(self, rows=slice(None), only=None):
         """Where the bones are in the world in these frames, and how they are turned."""
         return self.her.world({i: way[rows] for i, way in self.places.items()}, {i: turn[rows] for i, turn in self.turns.items()}, len(np.arange(len(self))[rows]), only)

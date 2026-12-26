@@ -29,7 +29,7 @@ ReDreaming Angel as the three forms perform it together, to the whole song: they
 _Avoid_: Trio, group dance
 
 **Stretch of the dance**:
-Some of the dance of three that is joined to others and worked out by itself, such as Chorus 2: Kei's motion, the game's clip, either of them again, or how they stand between two.
+Some of the dance of three that is joined to others and worked out by itself, such as Chorus 2: Kei's motion, the game's clip, either of them again, one that is made of our own key poses, or how they stand between two.
 
 **Part of the song**:
 A stretch of the song with a name, such as Build 1, that begins on a bar. The performance can be begun at each.
