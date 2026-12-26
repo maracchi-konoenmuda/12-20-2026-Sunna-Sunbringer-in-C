@@ -62,6 +62,8 @@ class Desk:
         except OSError:
             raise Wrong(f"There are no beats in {beats}; tools/studio_camera.py makes them.") from None
         self.names = list(self.cameras)
+        if video is not None and not pathlib.Path(video).is_file():
+            raise Wrong(f"There is no video {video}.")
 
     def about(self):
         return {"beats": [{"name": name, "second": one["second"], "part": part_of(name)} for name, one in self.cameras.items()], "dancers": DANCERS, "joints": poses.JOINTS, "follows": self.video is not None,
@@ -104,12 +106,15 @@ class Desk:
         if self.video is None or k + 1 == len(self.names) or "at" not in one:
             raise Wrong("There is nothing to follow, or nowhere to.")
         after = self.names[k + 1]
-        if "at" in self.marks.of(who, after).get("mirror" if mirrored else "joints", {}).get(joint, {}):
-            raise Wrong(f"{joint} is marked at {after} already.")
+        if joint in self.marks.of(who, after).get("mirror" if mirrored else "joints", {}):
+            raise Wrong(f"{joint} is marked at {after} already, or hidden there.")
         film = cv2.VideoCapture(str(self.video))
         first, last = (round(self.cameras[name]["second"] * film.get(cv2.CAP_PROP_FPS)) for name in (beat, after))
         film.set(cv2.CAP_PROP_POS_FRAMES, first)
-        pictures = [cv2.cvtColor(film.read()[1], cv2.COLOR_BGR2GRAY) for _ in range(last - first + 1)]
+        pictures = [picture for done, picture in (film.read() for _ in range(last - first + 1)) if done]
+        if len(pictures) < last - first + 1:
+            raise Wrong(f"{self.video} cannot be read from {beat} to {after}.")
+        pictures = [cv2.cvtColor(picture, cv2.COLOR_BGR2GRAY) for picture in pictures]
         studio = self.studio()
         there = self.through(np.linalg.inv(self.back(studio, beat)), one["at"])
         gone = followed(pictures, there)
@@ -210,10 +215,10 @@ const called=j=>{const[a,b]=j.split(" ");return b?a+" "+NAMES[b]:j};
 let about,marks,at=0,who,joint,mirrored=false,scale=1,x0=0,y0=0,drag=null;
 const beat=()=>about.beats[at].name,there=(w=who)=>(marks[w]||{})[beat()]||{},side=(w=who,m=mirrored)=>there(w)[m?"mirror":"joints"]||{};
 const word=t=>{$("word").textContent=t||""};
-async function act(more){const b=more.beat||beat(),w=who;let r,a;
+async function act(more){const b=more.beat||beat(),w=who,to=more.do=="follow"?about.beats[at+1]?.name:b;let r,a;
  try{r=await fetch("/do",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({who:w,beat:b,mirrored,...more})});a=await r.json()}
  catch{word("NOT kept: the program behind this page does not answer. Start it again and load the page anew.");return false}
- if(!r.ok){word(a);return false}word("");const to=more.do=="follow"?about.beats[at+1].name:b;(marks[w]=marks[w]||{})[to]=a;show();return true}
+ if(!r.ok){word(a);return false}word("");(marks[w]=marks[w]||{})[to]=a;show();return true}
 function show(){const one=about.beats[at];$("when").textContent=`Bar ${+one.name.slice(0,3)}, beat ${one.name[4]} \u00b7 ${one.second.toFixed(2)} s \u00b7 ${one.part}`;
  for(const b of $("dancers").children)b.className=b.value==who?"on":"";$("mirror").className=mirrored?"on":"";
  for(const b of $("joints").children){const m=side()[b.value];b.className=(b.value==joint?"on ":"")+(m?m.hidden?"hidden":m.followed?"ask":"set":"")}
@@ -233,11 +238,11 @@ c.onwheel=e=>{e.preventDefault();const[x,y]=pixel(e),s=Math.min(12,Math.max(.2,s
 c.oncontextmenu=e=>e.preventDefault();
 c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);if(e.button){drag={pan:[e.clientX-x0,e.clientY-y0]};return}const p=pixel(e);let near=null,far=9/scale;
  for(const[j,o]of Object.entries(side()))if(o.at){const d=Math.hypot(o.at[0]-p[0],o.at[1]-p[1]);if(d<far){far=d;near=j}}
- if(near){joint=near;drag={joint:near,from:p,was:side()[near].at,hidden:side()[near].hidden,key:[who,beat(),mirrored]};show()}else{const j=joint;act({do:"set",joint:j,at:p}).then(ok=>{if(ok){if(joint==j)next();show()}})}};
+ if(near){joint=near;drag={joint:near,from:p,was:side()[near].at,hidden:side()[near].hidden};show()}else{const j=joint;act({do:"set",joint:j,at:p}).then(ok=>{if(ok){if(joint==j)next();show()}})}};
 c.onpointermove=e=>{if(!drag)return;if(drag.pan){x0=e.clientX-drag.pan[0];y0=e.clientY-drag.pan[1]}else{const p=pixel(e);side()[drag.joint].at=[drag.was[0]+p[0]-drag.from[0],drag.was[1]+p[1]-drag.from[1]];drag.moved=true}draw()};
 c.onpointerup=()=>{const d=drag;drag=null;if(d?.moved){const s=side(),j=d.joint;act({do:"set",joint:j,at:s[j].at,hidden:!!d.hidden}).then(ok=>{if(!ok){s[j].at=d.was;draw()}})}};
 const does={ArrowLeft:()=>go(at-1),ArrowRight:()=>go(at+1),m:()=>{mirrored=!mirrored;show()},0:whole,h:()=>act({do:"hide",joint,hidden:!side()[joint]?.hidden}),Delete:()=>act({do:"take back",joint}),Enter:()=>act({do:"seen"}),
- f:async()=>{word("Following\u2026");if(await act({do:"follow",joint}))go(at+1)}};
+ f:async()=>{word("Following\u2026");const k=at;if(await act({do:"follow",joint})&&at==k&&!drag)go(k+1)}};
 onkeydown=e=>{if(e.target.tagName=="INPUT"||e.ctrlKey||e.altKey||drag)return;const k=e.key.length==1?e.key.toLowerCase():e.key,w=Object.keys(about.dancers)[k-1];if(k!="0"&&w){who=w;show()}else if(does[k]){e.preventDefault();does[k]()}};
 const button=(text,value,does,into)=>{const b=document.createElement("button");b.textContent=text;b.value=value;b.onclick=()=>{does(b);b.blur()};into.append(b);return b};
 (async()=>{about=await(await fetch("/about")).json();marks=await(await fetch("/marks")).json();who=Object.keys(about.dancers)[0];joint=about.joints[0];

@@ -20,6 +20,7 @@ import mark_joints  # noqa: E402
 import marks  # noqa: E402
 import movement  # noqa: E402
 import poses  # noqa: E402
+import studio_camera  # noqa: E402
 
 try:
     import cv2
@@ -181,6 +182,8 @@ class Pages(InAFolder):
             status, answer = self.ask("/do", {"who": HER, "beat": BEAT, "do": "set", "joint": "L Hand", "at": [1, 2]})
         self.assertEqual(status, 500)
         self.assertIn(b"NOT kept", answer)
+        self.ask("/do", {"who": HER, "beat": BEAT, "do": "set", "joint": "R Hand", "at": [3, 4]})
+        self.assertEqual(self.again().of(HER, BEAT), {"joints": {"R Hand": {"at": [3, 4]}}})  # and the refused one does not come along
 
     def test_it_refuses_what_it_cannot_do(self):
         about = {"who": HER, "beat": BEAT, "do": "set", "at": [1, 2]}
@@ -211,6 +214,33 @@ class Following(unittest.TestCase):
 
     def test_a_shoe_that_goes_out_of_sight_is_not(self):
         self.assertIsNone(mark_joints.followed(self.frames(60, 12), [80, 120]))
+
+    def test_it_goes_from_one_lined_up_picture_to_the_next(self):
+        """The film shows the shoe go 60 pixels to the right from the first beat to the second, for which the camera was turned: in the picture that is lined up it went elsewhere, by the turning too."""
+        with tempfile.TemporaryDirectory(prefix="sunna follow ") as folder:
+            folder = pathlib.Path(folder)
+            film = cv2.VideoWriter(str(folder / "film.avi"), cv2.VideoWriter_fourcc(*"MJPG"), 60, (400, 200))
+            for picture in [self.frames(0)[0]] * 6 + self.frames(60):
+                film.write(cv2.cvtColor(picture, cv2.COLOR_GRAY2BGR))
+            film.release()
+            turned = [0.5, -1.0, 0.3]
+            (folder / "cameras.json").write_text(json.dumps({"001.1": {"second": 0.1, "turned": [0, 0, 0]}, "001.2": {"second": 29 / 60, "turned": turned}, "001.3": {"second": 9, "turned": turned}}))
+            (folder / "studio.json").write_text(json.dumps(STUDIO))
+            with self.assertRaisesRegex(movement.Wrong, "no video"):
+                mark_joints.Desk(folder, folder / "marks.json", folder / "another.avi")
+            desk = mark_joints.Desk(folder, folder / "marks.json", folder / "film.avi")
+            follow = {"do": "follow", "who": HER, "beat": "001.1", "joint": "L Toe0"}
+            desk.do(follow | {"do": "set", "at": [80, 120]})
+            found = desk.do(follow)["joints"]["L Toe0"]
+            x, y, z = studio_camera.back_to_the_first(poses.Studio(STUDIO), np.radians(turned)) @ [140, 120, 1]
+            self.assertLess(np.abs(np.array(found["at"]) - [x / z, y / z]).max(), 1.5)
+            self.assertTrue(found["followed"])
+            with self.assertRaisesRegex(movement.Wrong, "cannot be read"):  # the film has ended by then
+                desk.do(follow | {"beat": "001.2"})
+            desk.do(follow | {"do": "take back", "beat": "001.2"})
+            desk.do(follow | {"do": "hide", "beat": "001.2", "hidden": True})
+            with self.assertRaisesRegex(movement.Wrong, "hidden there"):
+                desk.do(follow)
 
 
 if __name__ == "__main__":

@@ -62,7 +62,11 @@ class Marks:
             del self.all[who][beat]
         if not self.all[who]:
             del self.all[who]
-        self.save()
+        try:
+            self.save()
+        except OSError:
+            self.all = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}  # what was not kept is not to come back with the next mark
+            raise
 
     def set(self, who, beat, joint, at, mirrored=False, hidden=False, followed=False):
         at = [round(float(x), 1) for x in at]

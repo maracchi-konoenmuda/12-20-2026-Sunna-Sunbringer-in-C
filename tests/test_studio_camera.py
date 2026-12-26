@@ -126,6 +126,12 @@ class Films(unittest.TestCase):
             self.assertEqual(json.loads((folder / "beats/cameras.json").read_text()), cameras)
             for k, one in enumerate(cameras.values()):
                 self.assertLess(np.abs(np.array(one["pushed"]) - pushed * (k > 7)).max(), 0.015, k)
+            # In the lined-up picture the turning is taken back, and what is left is by how much the push has each point go aside.
+            first, last = (studio_camera.picture_at(folder / "beats" / f"{list(beats)[k]}.jpg", cv2.IMREAD_GRAYSCALE) for k in (0, -1))
+            for (x, y), goes in zip(there.seen(np.zeros(3), np.zeros(3)), there.seen(np.zeros(3), pushed)):
+                i, j = int(x) - 12, int(y) - 12
+                at = cv2.minMaxLoc(cv2.matchTemplate(last[j - 60:j + 85, i - 60:i + 85], first[j:j + 25, i:i + 25], cv2.TM_CCOEFF_NORMED))[3]
+                self.assertLess(np.abs(np.array(at) - 60 - (goes - [x, y])).max(), 4)
 
 
 if __name__ == "__main__":
