@@ -20,10 +20,6 @@ The reviewer is a fresh agent that did not write the change. It reviews against 
 Repair what breaks something or can be seen, and have those repairs checked once. List the rest for the owner, and ask before another round.
 Tell the owner of each limit changed and each difference from the game in it.
 
-## The Robin projects are read only
-
-`12-05-2026 Robin Rebuild`, `12-10-2026 Robin Rebuild` and the public Robin in C are references. Read them; change nothing in them.
-
 ## Building and writing files on this machine
 
 Keep this machine free. Check by reading, and by the fresh reviewer; run little.
