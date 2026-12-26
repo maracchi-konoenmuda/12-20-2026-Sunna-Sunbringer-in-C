@@ -147,11 +147,13 @@ class MotionFaults(unittest.TestCase):
     def test_from_a_command_line_it_takes_a_movement_file(self):
         with tempfile.TemporaryDirectory(prefix="sunna faults ") as folder:
             file, made = self.written(folder, snaps=True)
-            done, wrong = tool("motion_faults.py", made, file), tool("motion_faults.py", file, made)
+            done, *wrong = (tool("motion_faults.py", *asked) for asked in ((made, file), (file, made), (made, "Her_Walk"), (made.with_name("Nobody.motion"), file)))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertRegex(done.stdout, r"snaps: \d")
-        self.assertEqual(wrong.returncode, 1, "the other way round")
-        self.assertNotIn("Traceback", wrong.stderr)
+        for one, said in zip(wrong, ("no clip whose name ends with", "no file Her_Walk of a character on whose figure", "Nobody.motion of a movement")):
+            self.assertEqual(one.returncode, 1)
+            self.assertIn(said, one.stderr)
+            self.assertNotIn("Traceback", one.stderr)
 
     def test_from_a_command_line_it_is_for_a_part_of_the_clip(self):
         with tempfile.TemporaryDirectory(prefix="sunna faults ") as folder:

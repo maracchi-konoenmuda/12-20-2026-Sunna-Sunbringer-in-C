@@ -123,6 +123,20 @@ class Movements(unittest.TestCase):
         whole = self.folder / "C.motion", self.folder / "again.motion"
         self.assertEqual(len(whole[0].read_bytes()), len(whole[1].read_bytes()))
 
+    def test_a_bone_that_only_goes_and_does_not_turn_is_written_too(self):
+        away = np.linspace([0, 0, 0], [0, 0, 0.1], 20)
+        i, spine = self.her.at["L Hand"], self.her.at["Spine"]
+        movement.Movement(self.her, {i: away}, {spine: self.dance.turns[spine][:20]}, {}).write(self.folder / "goes.motion")
+        movement.Movement(self.her, {i: away}, {}, {}).write(self.folder / "only goes.motion")
+        for file, bones in (("goes.motion", {i, spine}), ("only goes.motion", {i})):
+            again = movement.read(self.folder / file, self.her)
+            self.assertEqual((len(again), set(again.turns)), (20, bones))
+            self.assertLess(np.abs(again.places[i] - away).max(), 1e-6)
+            self.assertLess(np.abs(again.turns[i] - self.her.bones[i][2][3:7]).max(), 1e-6)
+            hips = again.part(5, 10, (0, 0, 1)).places[self.her.hips]
+            self.assertLess(np.abs(hips - self.her.bones[self.her.hips][2][:3] - [0, 0, 1]).max(), 1e-6, "her hips stay as they were built, and are moved with her")
+            self.assertEqual(len(hips), 10)
+
     def test_a_file_of_another_figure_is_refused_but_for_the_bones_that_are_wanted(self):
         self.dance.write(self.folder / "all.motion")
         bones = [bone for bone in made_up_dance.bones() if "Eye" not in bone[0]]

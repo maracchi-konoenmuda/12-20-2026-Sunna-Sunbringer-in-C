@@ -150,13 +150,13 @@ class Movement:
     rate: float = 60
 
     def __len__(self):
-        return len(next(iter(self.turns.values())))
+        return len(next(iter((self.turns or self.places).values())))
 
     def part(self, first, count, moved=(0, 0, 0)):
         """So many frames of it, and all of her so far from where she was."""
         rows, hips = slice(first, first + count), self.her.hips
         places = {i: way[rows] for i, way in self.places.items()}
-        places[hips] = places[hips] + moved
+        places[hips] = self.own(hips)[0][rows] + moved
         return dataclasses.replace(self, places=places, turns={i: turn[rows] for i, turn in self.turns.items()}, shapes={name: much[rows] for name, much in self.shapes.items()})
 
     def world(self, rows=slice(None), only=None):
@@ -169,9 +169,10 @@ class Movement:
         return tuple(those[bone] if bone in those else np.tile(still, (len(self), 1)) for those, still in ((self.places, built[:3]), (self.turns, mmd.unit(built[3:7]))))
 
     def write(self, path):
+        moves = sorted({*self.places, *self.turns})
         with open(path, "wb") as file:
-            file.write(b"MOTION01" + struct.pack("<IfII", len(self), self.rate, len(self.turns), len(self.shapes)))
-            for i in sorted(self.turns):
+            file.write(b"MOTION01" + struct.pack("<IfII", len(self), self.rate, len(moves), len(self.shapes)))
+            for i in moves:
                 file.write(self.her.data.bones[i][0].encode().ljust(64, b"\0") + np.concatenate(self.own(i), 1).astype("<f4").tobytes())
             for shape, much in self.shapes.items():
                 file.write(shape.encode().ljust(64, b"\0") + np.asarray(much, "<f4").tobytes())
@@ -204,6 +205,9 @@ def read(path, her, only=""):
 def given(file, what):
     """The movement that a tool was asked about, and how she stands: of a character's file and the end of a clip's name, or of a movement file and the file of the character on whose figure it is."""
     made = pathlib.Path(file).suffix == ENDING
+    for path, whose in ((file, "movement" if made else "character"), *([(what, "character on whose figure the movement is")] if made else [])):
+        if not pathlib.Path(path).is_file():
+            raise Wrong(f"There is no file {path} of a {whose}.")
     her = Figure(what if made else file)
     stands = her.stands()
     return (read(file, her) if made else her.clip(what)), stands
