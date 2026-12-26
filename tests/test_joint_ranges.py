@@ -79,8 +79,8 @@ class Ranges(unittest.TestCase):
         ranges = {"joints": {joint.removeprefix("L "): {axis: {"usual": [-20, 20], "ever": [-50, 50]} for axis in "xyz"} for joint in joint_ranges.JOINTS if joint[:2] != "R "}}
         turns = lambda *those: moving(self.her, "Head", *(about("y", degrees) for degrees in those))
         self.assertEqual(joint_ranges.beyond(ranges, turns(*[22] * 9)), [])
-        self.assertEqual(joint_ranges.beyond(ranges, turns(0, 0, 40, 40, 0, 0)), [])
-        self.assertEqual([(*one[:4], round(one[4]), one[6]) for one in joint_ranges.beyond(ranges, turns(0, 30, 40, 30, 0, 0))], [("Head", "y", 1, 3, 40, False)])
+        self.assertEqual(joint_ranges.beyond(ranges, turns(0, 0, *[40] * 7, 0)), [])
+        self.assertEqual([(*one[:4], round(one[4]), one[6]) for one in joint_ranges.beyond(ranges, turns(0, *[30] * 4, 40, *[30] * 4, 0))], [("Head", "y", 1, 9, 40, False)])
 
     def test_the_tool_warns_and_goes_on(self):
         ranges, tool = pathlib.Path(self.held.name) / "ranges.json", [sys.executable, str(ROOT / "tools/joint_ranges.py")]

@@ -8,7 +8,7 @@
 RANGES is made of the game's clips, so it stays on this computer. WHO is as for motion_profiles.py: the beginning of a file's name, or Lindverne or Campus-Lead. FILE and CLIP are as for motion_faults.py. FROM and UNTIL are seconds.
 
 An angle is counted from how she is built, as the bone sees itself: "x" is how it is turned about its own length, "z" and "y" are how it leans, and z is the axis about which a knee bends. What she does with one side she can do
-with the other, so both have one range, given as the left one has it. "usual" holds 95 of 100 frames, where no clip counts for more than four seconds; "ever" is as far as any of these frames goes.
+with the other, so both have one range, given as the left one has it. "usual" holds 98 of 100 frames, where no clip counts for more than four seconds; "ever" is as far as any of these frames goes.
 Not learnt from: dances (they are Sunna's, or made by us), clips of the face alone, clips that a form only has from another one, and those in which the game itself has a body broken.
 """
 
@@ -27,11 +27,11 @@ from movement import Wrong
 
 JOINTS = ["Spine", "Spine1", "Spine2", "Neck", "Head", *(f"{x} {bone}" for x in "LR" for bone in ("Clavicle", "UpperArm", "Forearm", "Hand", "Thigh", "Calf", "Foot", "Toe0"))]
 AXES = "xyz"
-USUAL = 0.95                 # such a share of the frames is usual
+USUAL = 0.98                 # such a share of the frames is usual
 NOT_HERS = r"Danc|Together|Facial"
 BROKEN = r"SL_Attack_Execute|ExSp_01_Sw_02"  # there Lindverne's knees go to the side by 160 degrees, and Sunbringer's spine folds by 120
-ALMOST = 3.0                 # degrees: who goes no further than that beyond what is usual is not named
-FRAMES = 3                   # and so many frames in a row it has to be
+ALMOST = 5.0                 # degrees: who goes no further than that beyond what is usual is not named
+FRAMES = 8                   # and so many frames in a row it has to be: what is shorter nobody sees
 SKEW = 0.1                   # how far a left bone may be from the mirror image of the right one
 
 
