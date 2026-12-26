@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import mmd_motion as mmd  # noqa: E402
 import movement  # noqa: E402
 import poses  # noqa: E402
+import trio_dance  # noqa: E402
 import try_poses  # noqa: E402
 
 
@@ -33,7 +34,7 @@ class Trials(unittest.TestCase):
         cls.her = movement.Figure(cls.folder / "Sunna.character")
         dance = cls.her.clip("Dancing01_Loop")
         dance.turns[cls.her.hips] = mmd.both(np.array(made_up_dance.about("y", 30)), dance.turns[cls.her.hips])  # she does not face the camera squarely, so there is something to be told of her hips
-        dance.write(cls.folder / "R.motion")
+        movement.joined([dance.part(0, 1)] * trio_dance.EARLIER + [dance]).write(cls.folder / "R.motion")  # until the motion begins she waits
 
     def run_it(self, *given):
         return subprocess.run([sys.executable, ROOT / "tools" / "try_poses.py", *given], cwd=self.folder, capture_output=True, text=True, encoding="utf-8")
