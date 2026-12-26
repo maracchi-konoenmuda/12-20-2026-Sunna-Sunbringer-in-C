@@ -16,6 +16,7 @@ If the game's data contradicts a ticket or the spec, tell the owner before build
 
 ## A pull request leaves draft after one review
 
+The reviewer is a fresh agent that did not write the change. It reviews against the ticket and `CODING_STANDARDS.md`.
 Repair what breaks something or can be seen, and have those repairs checked once. List the rest for the owner, and ask before another round.
 Tell the owner of each limit changed and each difference from the game in it.
 
@@ -25,8 +26,11 @@ Tell the owner of each limit changed and each difference from the game in it.
 
 ## Building and writing files on this machine
 
-Build and test from Git Bash: `cmd //c ".\\build.cmd test"`; only what a change touches: `cmd //c ".\\build.cmd test NAME"`.
-While the owner plays a game, start builds and tests through `python tools/gently.py build.cmd test NAME`, one heavy job at a time.
+Keep this machine free. Check by reading, and by the fresh reviewer; run little.
+Build and test from Git Bash, and only what the change touches: `cmd //c ".\\build.cmd test NAME"`.
+GitHub runs every test for a pull request, but skips those of the real characters, as it has no game data. Of those, run here the ones that the change touches.
+They need a checkout that has `assets\`. A new worktree has none: link it with `cp -rl "<main checkout>/assets" assets`.
+Run every test here only when the owner asks. Before a pull request leaves draft, tell the owner which tests of the real characters were not run.
 Create source files with the Write tool, one call per file: a long shell command is refused whole.
 
 ## Agent skills
