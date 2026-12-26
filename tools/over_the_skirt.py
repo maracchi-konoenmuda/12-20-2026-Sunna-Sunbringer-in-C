@@ -20,7 +20,8 @@ import numpy as np
 
 import measure_driving as measured
 import mmd_motion as mmd
-import trio_dance
+import movement
+from stretches import turn_of
 
 CLOTH, ARM = r"Skirt|Dress", r"^Bip\d+ [LR] (Forearm|Hand|Finger)|_[LR]_(ForeArm|Forearm)|_(ForeArm|Forearm)_"
 LEFT_IN = 0.03        # metres that an arm may be in it: as in the clips that the game has for the three
@@ -37,10 +38,7 @@ class Skin:
     """The points of somebody's skirt and arms, as they are drawn."""
 
     def __init__(self, path, outfit=None):
-        self.figure = trio_dance.Figure(pathlib.Path(path))
-        if outfit:
-            self.figure.data = measured.Data(outfit, self.figure.data)
-            self.figure.bones = [(name.replace("Bip001 ", ""), parent, np.array(built)) for name, parent, built in self.figure.data.bones]
+        self.figure = movement.Figure(path, outfit)
         data, arms, cloth, self.taken = self.figure.data, [], [], {}
         names = np.array([bone[0] for bone in data.bones])
         for shown, count, joints, at in data.parts:
@@ -58,45 +56,22 @@ class Skin:
                     those = those[np.unique(np.round(place[those], 3), axis=0, return_index=True)[1]][::each]
                     out.append((seen[those], bones[joint][those], weight[those].astype(float), mostly[those]))
         self.arms, self.cloth = ([np.concatenate([one[k] for one in those]) for k in range(4)] if those else None for those in (arms, cloth))
-        self.pelvis = next(i for i, name in enumerate(names) if re.match(r"Bip\d+ Pelvis$", name))
-        self.shoulders, self.hands = ([next(i for i, name in enumerate(names) if re.match(rf"Bip\d+ {x} {bone}$", name)) for x in "LR"] for bone in ("UpperArm", "Hand"))
+        self.pelvis = self.figure.at["Pelvis"]
+        self.shoulders, self.hands = ([self.figure.at[f"{x} {bone}"] for x in "LR"] for bone in ("UpperArm", "Hand"))
         self.left = np.array([re.search("[ _]L[ _]", name) is not None for name in self.arms[3]])
 
     def take(self, path):
         """Has the arms of a movement that trio_dance.py wrote."""
-        raw = pathlib.Path(path).read_bytes()
-        count, _, bones, _ = struct.unpack_from("<IfII", raw, 8)
-        own = {re.sub(r"^Bip\d+ ", "", bone[0]): i for i, bone in enumerate(self.figure.data.bones) if bone[0].startswith("Bip")}
-        for k in range(bones):
-            at = 24 + k * (64 + 28 * count)
-            name = re.sub(r"^Bip\d+ ", "", raw[at:at + 64].split(b"\0")[0].decode())
-            if re.match("[LR] (Clavicle|UpperArm|Forearm|Hand|Finger)", name) and name in own:
-                self.taken[own[name]] = np.frombuffer(raw, "<f4", 7 * count, at + 64).reshape(count, 7)[:, 3:].astype(float)
-
-    def keys(self, clip, moves, bone, numbers, still):
-        """What a clip has for a bone, in each frame or once for all. What an outfit does not have otherwise is with the default one."""
-        if moves == 1 and bone in self.taken:
-            return self.taken[bone]
-        data, own = self.figure.data, clip
-        at, keys = own["tracks"].get((moves, bone), (0, 0))
-        if not keys and clip.get("default"):
-            data, own, bones, _ = clip["default"]
-            at, keys = own["tracks"].get((moves, bones[bone]), (0, 0))
-        return np.frombuffer(data.data, "<f4", keys * numbers, at).reshape(keys, numbers).astype(float) if keys else np.array(still, float)[None]
+        self.taken = movement.read(path, self.figure, "[LR] (Clavicle|UpperArm|Forearm|Hand|Finger)").turns
 
     def moved(self, name):
         """Of each bone that is needed the matrix in each frame, with its size."""
-        clip = next(c for c in self.figure.data.clips if c["name"].endswith(name) and c["frames"])
-        wanted, out = set(np.unique(np.r_[self.arms[1].ravel(), self.cloth[1].ravel(), self.shoulders, self.hands, self.pelvis])), {}
-        for i in list(wanted):
-            while i >= 0:
-                wanted.add(i)
-                i = self.figure.bones[i][1]
+        clip, out = self.figure.called(name), {}
         count = clip["frames"]
-        for i in sorted(wanted):
+        for i in self.figure.and_above(np.unique(np.r_[self.arms[1].ravel(), self.cloth[1].ravel(), self.shoulders, self.hands, self.pelvis]).tolist()):
             built = self.figure.bones[i][2]
-            place, turn, size = (np.broadcast_to(self.keys(clip, moves, i, last - first, built[first:last]), (count, last - first)) for moves, first, last in ((0, 0, 3), (1, 3, 7), (2, 7, 10)))
-            turn = mmd.unit(turn)
+            place, turn, size = (np.broadcast_to(self.figure.keys(clip, moves, i, last - first, built[first:last]), (count, last - first)) for moves, first, last in ((0, 0, 3), (1, 3, 7), (2, 7, 10)))
+            turn = mmd.unit(self.taken.get(i, turn))
             own = np.concatenate([np.stack([mmd.turned(turn, np.tile(axis, (count, 1))) for axis in np.eye(3)], 2) * size[:, None], place[:, :, None]], 2)
             above = out.get(self.figure.bones[i][1])
             out[i] = own if above is None else np.concatenate([above[:, :, :3] @ own[:, :, :3], above[:, :, :3] @ own[:, :, 3:] + above[:, :, 3:]], 2)
@@ -137,7 +112,7 @@ class Skirt:
 
 def about(lines):
     """The matrices that turn by those: an axis times radians."""
-    q = trio_dance.stretches.turn_of(lines)
+    q = turn_of(lines)
     return np.stack([mmd.turned(q, np.tile(axis, (len(q), 1))) for axis in np.eye(3)], 2)
 
 

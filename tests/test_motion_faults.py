@@ -15,6 +15,7 @@ from test_dance_tools import tool
 
 sys.path.insert(0, str(ROOT / "tools"))
 import motion_faults  # noqa: E402
+import movement  # noqa: E402
 
 RATE, BEAT, STRIDE = 60, 30, 0.45  # frames a second; frames and metres from one landing to the next
 FRAMES = 12 * BEAT + 1
@@ -103,6 +104,54 @@ class MotionFaults(unittest.TestCase):
         self.assertEqual(part, "L Foot")
         self.assertGreater(float(much), 2.3)
         self.assertEqual({part for _, part, _ in self.found(slides=0.06)["slides"]}, {"R foot"})
+
+    def written(self, folder, without=(), **fault):
+        """Her file, and the same walk as a movement file, but for some of her bones."""
+        file = pathlib.Path(folder) / "Her.character"
+        file.write_bytes(walker(**fault))
+        walk = movement.Figure(file).clip("Her_Walk")
+        for bone in without:
+            del walk.turns[walk.her.at[bone]]
+        walk.write(file.with_suffix(".motion"))
+        return file, file.with_suffix(".motion")
+
+    def test_a_movement_file_is_judged_as_a_clip_is(self):
+        for fault in ({}, dict(snaps=True), dict(slides=0.06), dict(aside=-0.05), dict(leaps=25.0), dict(eyes=0.0)):
+            with self.subTest(fault), tempfile.TemporaryDirectory(prefix="sunna faults ") as folder:
+                file, made = self.written(folder, **fault)
+                self.assertEqual(motion_faults.said_of(made, file), motion_faults.said_of(file, "Her_Walk"))
+                self.assertEqual(motion_faults.said_of(made, file, 2, 3), motion_faults.said_of(file, "Her_Walk", 2, 3))
+
+    def test_eyes_that_a_movement_file_has_not_are_dead(self):
+        with tempfile.TemporaryDirectory(prefix="sunna faults ") as folder:
+            file, made = self.written(folder, without=["Skn_L_Eye"])
+            self.assertEqual([line.split()[2:4] for line in self.under(motion_faults.said_of(made, file), "dead eyes").splitlines()], [["L", "eye"]])
+
+    def test_of_each_stretch_it_is_counted_what_is_in_it(self):
+        """Her knee snaps at 2.5 s. Her eyes turn within the first second, and then never again."""
+        with tempfile.TemporaryDirectory(prefix="sunna faults ") as folder:
+            file, _ = self.written(folder, snaps=True)
+            her = movement.Figure(file)
+            walk, stands = her.clip("Her_Walk"), her.stands()
+        for border in (140, 150, 160):  # before it, at it, and behind it
+            with self.subTest(border):
+                begins, ends = motion_faults.counted("L", walk, stands, [("The beginning", 0, border), ("The end", border, FRAMES - border)])
+                snaps = [int((re.search(r"snaps (\d+)", line) or [0, 0])[1]) for line in (begins, ends)]
+                self.assertEqual(sum(snaps), len(self.found(snaps=True)["snaps"]))
+                self.assertEqual(max(snaps), snaps[border < 155])
+                self.assertTrue(begins.startswith(f"L, The beginning (0.0 to {border / RATE:.1f} s): "))
+                self.assertNotIn("dead eyes", begins)
+                self.assertIn("dead eyes 2", ends)
+        self.assertEqual(motion_faults.counted("L", walk, stands, [("A moment", 0, 30)]), ["L, A moment (0.0 to 0.5 s): none"])
+
+    def test_from_a_command_line_it_takes_a_movement_file(self):
+        with tempfile.TemporaryDirectory(prefix="sunna faults ") as folder:
+            file, made = self.written(folder, snaps=True)
+            done, wrong = tool("motion_faults.py", made, file), tool("motion_faults.py", file, made)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertRegex(done.stdout, r"snaps: \d")
+        self.assertEqual(wrong.returncode, 1, "the other way round")
+        self.assertNotIn("Traceback", wrong.stderr)
 
     def test_from_a_command_line_it_is_for_a_part_of_the_clip(self):
         with tempfile.TemporaryDirectory(prefix="sunna faults ") as folder:

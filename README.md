@@ -257,7 +257,8 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `gently.py` | runs a command at low priority on six processors, for while you play |
 | `try_faults.py` | puts faults into copies of the project, and says which of them no test notices |
 | `compare_dance.py` | holds the dance of three of one checkout against that of another, bone by bone |
-| `motion_faults.py` | looks for faults in how somebody moves in a clip, such as crossed legs, a snapping knee or eyes that never turn, and says at which second |
+| `movement.py` | knows for all tools of the dance what a movement is: the bones by one name for every form, where they are, legs that reach a place, and movement files |
+| `motion_faults.py` | looks for faults in how somebody moves in a clip or a movement file, such as crossed legs, a snapping knee or eyes that never turn, and says at which second |
 | `motion_profiles.py` | learns from the game's clips how each form moves in each situation, and holds a movement of our own against that: too fast, too still, a shoulder alone, off balance; the learnt file stays in `assets` |
 | `over_the_skirt.py` | finds in finished files of the dance of three where a forearm or hand is in a skirt, and how far that arm is to go outwards; `trio_dance.py` takes it in, and the files are made once more |
 | `check_commit.py` | keeps game data out of commits, and has changed limits of tests told |
@@ -265,6 +266,6 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `compare_with_blender.py` | holds how a character moves against Blender |
 | `measure_driving.py` | holds the feet of a character who is driven against their own clips; `Sunbringer.Lindverne` names a form |
 | `search_driving.py` | finds the numbers of driving that no clip gives |
-| `trio_dance.py` | makes the parts of three dancers from Kei's motion; `mmd_motion.py` reads such a motion, `stretches.py` joins what is danced again and has them stand in between |
+| `trio_dance.py` | makes the parts of three dancers from Kei's motion, and says how many faults are in each stretch; `mmd_motion.py` reads such a motion, `stretches.py` joins what is danced again and has them stand in between |
 | `footwork.py`, `steps.py` | have their feet stand still where they are down, and Lindverne go across the stage in steps with a rhythm |
 | `trio_faces.py` | writes their faces into the finished files, and who stands where |
