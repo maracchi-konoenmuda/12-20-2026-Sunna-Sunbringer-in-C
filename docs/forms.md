@@ -22,7 +22,7 @@ is in that of the fight alone.
 
 **F6** has three forms dance together: whoever is there turns into the one in the middle, and the other two are beside her until something else is asked for. `NAME.together` says who they are and where they stand, a line
 each: metres to the right, metres forwards, her name, the one in the middle first.
-After them comes the song, in seconds from its beginning: `song 48.111 190.878731` is where their dance begins in it and how long it is, and `part 43.186423 Build 1` each part from which **F7** can begin it, in their order.
+After them comes the song, in seconds from its beginning: `song 32.411 190.878731` is where their dance begins in it and how long it is, and `part 43.186423 Build 1` each part from which **F7** can begin it, in their order.
 Before the dance and after it they stand, and go over into it within the last third of a second before it begins. Without a line for the song it is as long as the dance. The dance is in the file of each as a clip whose name ends in `_Together_ReDreamingAngel`
 Where it has gaps they stand in it, too: for the viewer it is one clip from its first movement to its last
 ([why, and whose it is](adr/0007-three-forms-dance-together-by-keis-motion.md); [the whole song](adr/0008-they-dance-the-whole-song-after-a-video.md)).
@@ -47,7 +47,7 @@ ground in them, and so she comes: out of the ground, whirling. The other goes to
 2 m away: that can be seen to happen. What the game's camera does meanwhile is not known here.
 
 In the file the clip by which she leaves says into whom, and when she is gone (`becomes` and `gone_at` in `src/character.h`). Both parts are at the same moment always; whoever leaves passes into it from what she
-did, for some 0.3 s, and the other waits under the ground for it. While somebody is leaving, the ground hides all that is under it; at other times it hides the cat alone (`docs/look.md`).
+did, for some 0.3 s, and the other waits under the ground for it. While somebody is leaving, and in the dance of three, the ground hides all that is under it, so that it cuts off the ends of Sunbringer's cape; at other times it hides the cat alone (`docs/look.md`).
 
 | The next form is asked for | What happens |
 |---|---|
