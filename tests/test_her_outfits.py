@@ -157,15 +157,18 @@ class HerOutfits(HiddenRun):
     BY_ITS_CLOTHES = dict.fromkeys(("MainCity_Stand_Dancing01_Loop", "Together_ReDreamingAngel"), "_Chest$|_Chest_Cj_0[1-4]$| (UpperArm|Forearm|Hand)$|_(UpArm|ForeArm)_Twist0[1-3]$|_Elbow0[12]$|_Forearm$")
     OF_ITS_OWN = "UI_Skill", "UI_StoD", "UI_DtoS", "UI_EtoS", "Idle_AFK"  # some in which Tea Break moves her body in its own way
 
+    def outfits(self):
+        """What her other outfits are called, in the order in which the key that changes brings them."""
+        return [file.name.split(".")[-2].replace("-", " ") for file in sorted(FOLDER.glob(f"{self.WHO}.*.outfit"))]
+
     def each(self, script, folder="."):
         """Runs the script for each outfit, with {change} for the keys that change from the default one into it, and {back} for those that change back. What it reports is in
-        that folder."""
-        for file in FOLDER.glob(f"{self.WHO}.character"):
-            outfits = sorted(FOLDER.glob(f"{file.stem}.*.outfit"))
-            for number, outfit in enumerate(outfits, 1):
-                keys = script.replace("{change}", "press V\n" * number).replace("{back}", "press V\n" * (len(outfits) + 1 - number))
-                self.run_her(file.stem, keys, folder)
-                yield outfit.name.split(".")[-2].replace("-", " ")
+        that folder. A script without either is the same for all of them, and is played once."""
+        outfits = self.outfits()
+        for number, outfit in enumerate(outfits, 1):
+            if number == 1 or "{change}" in script or "{back}" in script:
+                self.run_her(self.WHO, script.replace("{change}", "press V\n" * number).replace("{back}", "press V\n" * (len(outfits) + 1 - number)), folder)
+            yield outfit
 
     def run_her(self, character, script, folder="."):
         for key, dance in enumerate(self.DANCES, 1):
@@ -343,12 +346,12 @@ class HerOutfits(HiddenRun):
         looks = [f"report {name}\nwait 0.04\n" for name in film]
         keys = "hold S\nwait 0.3\n{0}\nwait %s\nlet go S\nwait %s\n{1}\nhold W\nwait 0.03\n{2}\n" % self.CUT_SHORT + "".join(looks[:8]) + \
             "wait 0.5\nhold Ctrl\nwait 0.35\n{3}\n" + "".join(looks[8:])
-        list(self.each(keys.format("", "", "watch 0.01 cut.txt", "")))
+        self.run_her(self.WHO, keys.format("", "", "watch 0.01 cut.txt", ""))
         self.assertTrue((self.folder / "cut.txt").read_text(encoding="utf-8").strip().endswith(" 1"), "no mixing is cut short there")
+        self.run_her(self.WHO, keys.format("", "", "", ""))
+        without = [self.places(self.report(name)) for name in film]  # in the default outfit all the while
         for at in range(4):
             changes = ["", "", "", ""]
-            list(self.each(keys.format(*changes)))
-            without = [self.places(self.report(name)) for name in film]
             changes[at] = "{change}"
             for outfit in self.each(keys.format(*changes)):
                 self.assertEqual(self.report(film[-1])["outfit"], outfit)

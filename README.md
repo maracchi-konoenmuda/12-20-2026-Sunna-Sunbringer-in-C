@@ -11,7 +11,7 @@ dances for her. There she can change into her forms Lindverne and Campus Lead, w
 ## Build
 
 You need 64-bit Windows 10 (1903 or later) or 11, and for the tests and the check of commits
-[Python](https://www.python.org/) 3.12 or newer. Fetch the compiler once (a git worktree uses that of the main checkout); it is Clang, goes into `tools\llvm-mingw` (740 MB)
+[Python](https://www.python.org/) 3.12 or newer with numpy (`python -m pip install numpy`), by which the tests and the tools measure. Fetch the compiler once (a git worktree uses that of the main checkout); it is Clang, goes into `tools\llvm-mingw` (740 MB)
 and installs nothing. In PowerShell or a Command Prompt, in the project's folder:
 
 ```

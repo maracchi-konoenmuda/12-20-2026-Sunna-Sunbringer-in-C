@@ -20,6 +20,8 @@ import subprocess
 import sys
 import tempfile
 
+import numpy
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 import made_up  # noqa: E402
@@ -378,33 +380,32 @@ class Arms:
                 times += 1 if u + v + w > 0 else -1
         return times
 
-    def goes_round(self, place, flat):
-        """How often her torso goes round a place: once inside of her, not at all outside, and something between where she is open."""
-        whole, (px, py, pz) = 0, place
-        seen = {i: (x - px, y - py, z - pz, math.dist(place, (x, y, z))) for i, (x, y, z) in flat.items()}
-        for i, j, k in self.faces:
-            (ax, ay, az, a), (bx, by, bz, b), (cx, cy, cz, c) = seen[i], seen[j], seen[k]
-            whole += math.atan2(ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx),
-                                a * b * c + (ax * bx + ay * by + az * bz) * c + (bx * cx + by * cy + bz * cz) * a + (cx * ax + cy * ay + cz * az) * b)
-        return whole / math.tau
-
     def deepest(self, clip, pose):
         """How deep an arm is in her at that pose, by whether it is the upper arm and whether that is in her chest; and which arm."""
         arms = self.places(clip, pose, self.arms)
         flat, near = self.net(clip, pose, self.places(clip, pose, self.used))
         (mx, my, mz), turn = stands(self.data, clip, pose, [self.spine])[self.spine]
         axes = [turned(turn, axis) for axis in self.axes]
-        found, outer = [], [(one, flat[one[0][0]]) for one in self.outer]
+        inside = []  # the points of an arm, and where each is as she sees it
         for i, (x, y, z) in arms.items():
             place = tuple(a * (x - mx) + b * (y - my) + c * (z - mz) for a, b, c in axes)
             if self.comes_out(place, flat, near) > 0:
-                x, y, z = place
-                close = [one for one, (a, b, c) in outer if -0.12 < a - x < 0.12 and -0.12 < b - y < 0.12 and -0.12 < c - z < 0.12]
-                far, chest = min(((from_triangle(place, *(flat[i] for i in face)), chest) for face, chest in close), default=(0, 0))
-                found.append((far, place, self.arms[i][1], chest > 0.3, self.arms[i][0]))
+                inside.append((i, place))
+        if not inside:
+            return {}
+        # How far each is from the nearest of the triangles that begin within 12 cm of it, each way; and how much of that one is of her chest: the least, where two are as near.
+        outer = corners_of([face for face, _ in self.outer], flat)
+        _, nearest = nearest_of_many(numpy.array([place for _, place in inside]), outer, lambda places: (numpy.abs(outer[0][None] - places[:, None]) < 0.12).all(2))
+        least = {}
+        for which, number in nearest.tolist():
+            face, chest = self.outer[number]
+            least[which] = min(least.get(which, (9, 0)), (from_triangle(inside[which][1], *(flat[i] for i in face)), chest))
+        found = [(*least.get(which, (0, 0)), place, i) for which, (i, place) in enumerate(inside)]
+        found = [(far, place, self.arms[i][1], chest > 0.3, self.arms[i][0]) for far, chest, place, i in found]
+        every = corners_of(self.faces, flat)
         deepest = {}
         for far, place, is_upper, in_chest, side in sorted(found, reverse=True):
-            if (is_upper, in_chest) not in deepest and self.goes_round(place, flat) > 0.5:
+            if (is_upper, in_chest) not in deepest and goes_round(place, every) > 0.5:
                 deepest[is_upper, in_chest] = far, side
         return deepest
 
@@ -462,28 +463,26 @@ class BehindCape:
         """How far through it is at that pose, at the point that is furthest."""
         bones = drawn(self.data, clip, pose, self.bones)
         at = {i: place_of(self.points[i], bones) for i in [*self.hair, *self.used]}
-        near, out = {}, {}
+        out = {}
         for face in self.faces:
-            corners = [at[i] for i in face]
-            flat = across(*corners)
+            flat = across(*(at[i] for i in face))
             for i in face:
                 out[self.same[i]] = [a + b for a, b in zip(out.get(self.same[i], (0, 0, 0)), flat)]
-            low, high = ([which(each) for each in zip(*corners)] for which in (min, max))
-            ranges = [range(math.floor((a - self.REACH) * 10), math.floor((b + self.REACH) * 10) + 1) for a, b in zip(low, high)]
-            for cell in ((x, y, z) for x in ranges[0] for y in ranges[1] for z in ranges[2]):
-                near.setdefault(cell, []).append((*low, *high, face, corners))
+        if not self.faces:
+            return 0
+        # Of each point of the hair the nearest triangle of the cape, of those that it is within reach of each way; the one that comes first, where two are as near.
+        corners = corners_of(self.faces, at)
+        low, high = numpy.minimum.reduce(corners) - self.REACH, numpy.maximum.reduce(corners) + self.REACH
+        _, nearest = nearest_of_many(numpy.array([at[i] for i in self.hair]), corners, lambda places: ((low[None] < places[:, None]) & (places[:, None] < high[None])).all(2))
+        least = {}
+        for point, number in nearest.tolist():
+            far, shares = nearest_on(at[self.hair[point]], *(at[i] for i in self.faces[number]))
+            if far < least.get(point, (self.REACH,))[0]:
+                least[point] = far, number, shares
         found = 0
-        for i in self.hair:
-            x, y, z = place = at[i]
-            nearest = self.REACH, None, None
-            reach = self.REACH
-            for ax, ay, az, bx, by, bz, face, corners in near.get((math.floor(x * 10), math.floor(y * 10), math.floor(z * 10)), ()):
-                if ax - reach < x < bx + reach and ay - reach < y < by + reach and az - reach < z < bz + reach:
-                    far, shares = nearest_on(place, *corners)
-                    if far < reach:
-                        nearest, reach = (far, face, shares), far
-            far, face, shares = nearest
-            if face and far > found:
+        for point, (far, number, shares) in least.items():
+            place, face = at[self.hair[point]], self.faces[number]
+            if far > found:
                 those = [(self.same[k], share, at[k]) for k, share in zip(face, shares) if share > 1e-6]
                 if not all(k in self.border for k, _, _ in those):
                     way = [place[k] - sum(share * spot[k] for _, share, spot in those) for k in (0, 1, 2)]
@@ -502,6 +501,57 @@ def across(a, b, c):
 def from_triangle(p, a, b, c):
     """How far a place is from a triangle."""
     return nearest_on(p, a, b, c)[0]
+
+
+def far_from_each(p, a, b, c):
+    """How far a place is from each of many triangles, whose corners are the rows of a, b and c; or each of many places from a triangle of its own. What nearest_on tells of one, for all
+    at once: that is some hundred times quicker, and the checks of a dance ask it a quarter of a million times a frame."""
+    ab, ac, ap = b - a, c - a, p - a
+    aa, bb, cc, d, e = (ab * ab).sum(1), (ab * ac).sum(1), (ac * ac).sum(1), (ab * ap).sum(1), (ac * ap).sum(1)
+    whole = aa * cc - bb * bb
+    has_size = whole > 1e-18  # it is not squashed to a line or a spot
+    v, w = (cc * d - bb * e) / numpy.where(has_size, whole, 1), (aa * e - bb * d) / numpy.where(has_size, whole, 1)
+    over = has_size & (v >= 0) & (w >= 0) & (v + w <= 1)  # the nearest spot is inside it
+    far = numpy.full(len(aa), 9.0)
+    for start, end in ((a, b), (b, c), (c, a)):
+        side, to = end - start, p - start
+        long = (side * side).sum(1)
+        share = numpy.clip((side * to).sum(1) / numpy.where(long == 0, 1, long), 0, 1)
+        far = numpy.minimum(far, numpy.sqrt(((to - share[:, None] * side) ** 2).sum(1)))
+    return numpy.where(over, numpy.sqrt(((ap - v[:, None] * ab - w[:, None] * ac) ** 2).sum(1)), far)
+
+
+def corners_of(faces, at):
+    """The first, the second and the third corner of each triangle, as three lists of places with a row for each."""
+    return [numpy.array([at[face[k]] for face in faces], float).reshape(-1, 3) for k in (0, 1, 2)]
+
+
+AT_A_TIME = 64  # places: each is held against every triangle to see which are near, and that is as much as fits in memory with ease
+AS_NEAR = 1e-9  # metres: two triangles with a side between them are as near to a place beside it, but for how the sum was rounded
+
+
+def nearest_of_many(places, corners, is_near):
+    """Of each place how far it is from the nearest of the triangles near it, and a row for each triangle that is as near as that, to a millionth of a millimetre: the number of the place,
+    and that of the triangle, in their order. Which of those few is the nearest is for nearest_on to say, one by one: so the answer is what it was when nearest_on was asked of them all.
+    Where none is near a place it is endlessly far, and has no row. Which are near is told for some places at a time, with a row for each place and a column for each triangle."""
+    far, rows = numpy.full(len(places), numpy.inf), [numpy.empty((0, 2), int)]
+    for start in range(0, len(places), AT_A_TIME):
+        some = places[start:start + AT_A_TIME]
+        which, face = numpy.nonzero(is_near(some))
+        if len(which):
+            each = far_from_each(some[which], *(corner[face] for corner in corners))
+            least = far[start:start + AT_A_TIME]
+            numpy.minimum.at(least, which, each)
+            as_near = each <= least[which] + AS_NEAR
+            rows.append(numpy.stack((which[as_near] + start, face[as_near]), 1))
+    return far, numpy.concatenate(rows)
+
+
+def goes_round(place, corners):
+    """How often a shape of triangles goes round a place: once inside of it, not at all outside, and something between where it is open. Its corners are the rows of three lists."""
+    a, b, c = (corner - place for corner in corners)
+    la, lb, lc = (numpy.sqrt((one * one).sum(1)) for one in (a, b, c))
+    return float(numpy.arctan2((a * numpy.cross(b, c)).sum(1), la * lb * lc + (a * b).sum(1) * lc + (b * c).sum(1) * la + (c * a).sum(1) * lb).sum() / math.tau)
 
 
 def nearest_on(p, a, b, c):
