@@ -260,6 +260,8 @@ An export can hang a part on the wrong bones, as Sunbringer's cape is; it is put
 | `movement.py` | knows for all tools of the dance what a movement is: the bones by one name for every form, where they are, legs that reach a place, and movement files |
 | `motion_faults.py` | looks for faults in how somebody moves in a clip or a movement file, such as crossed legs, a snapping knee or eyes that never turn, and says at which second |
 | `motion_profiles.py` | learns from the game's clips how each form moves in each situation, and holds a movement of our own against that: too fast, too still, a shoulder alone, off balance; the learnt file stays in `assets` |
+| `poses.py` | reads poses in space from joints that are marked in the picture of one camera, by the lengths of the limbs, the floor, the mirror and how she can bend, and names the limbs of which it is not sure |
+| `try_poses.py` | tries that on Kei's motion, where the answer is known: a table, and a page with pictures of what went in and what came out |
 | `over_the_skirt.py` | finds in finished files of the dance of three where a forearm or hand is in a skirt, and how far that arm is to go outwards; `trio_dance.py` takes it in, and the files are made once more |
 | `check_commit.py` | keeps game data out of commits, and has changed limits of tests told |
 | `extract_character.cmd`, `extract_character/` | take a character out of the game, into a data file; print a controller |

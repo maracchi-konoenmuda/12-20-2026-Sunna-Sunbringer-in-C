@@ -278,6 +278,18 @@ _Avoid_: Style, limits
 A pose that tells the story of a move and can be read as a still picture. A move has only the few it needs.
 _Avoid_: Keyframe, stored pose
 
+**Mark**:
+Where somebody sees a joint in a picture of the video, in pixels, on one beat. A joint that is hidden has none.
+_Avoid_: Keypoint, annotation, landmark
+
+**Reading**:
+The poses in space that come out of the marks of a phrase, with each limb named of which it is not sure whether it comes nearer to the camera or goes away.
+_Avoid_: Reconstruction, estimate, detection
+
+**Across the view**:
+How a limb lies that neither comes nearer to the camera nor goes away. A few pixels are many degrees there, so a reading keeps both answers for it.
+_Avoid_: Fronto-parallel, flat
+
 **Breakdown**:
 The pose between two key poses that decides which way the move travels.
 _Avoid_: Midpoint, average
