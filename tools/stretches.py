@@ -4,11 +4,10 @@ What is finished is taken frame by frame. Only the standing gives way: it begins
 feet do not slide there: they go in steps, one after the other, each as long as a beat. If the next stretch begins somewhere else, she goes there as soon as the one before it is over, and stands there. After the last one she goes to where the viewer has her stand, and is in her clip as it begins there.
 """
 
-import dataclasses
-
 import numpy as np
 
 import mmd_motion as mmd
+from movement import Movement
 
 STEP = 0.35            # metres of hers that a step of these is long at most
 BOTH = 0.2             # metres: no further, and one step with each foot is enough
@@ -16,27 +15,6 @@ LIFTS = 0.05           # metres that a foot is lifted in it
 POSE_TAKES = 36        # frames until arms and body have gone from one pose into the other
 SPEED_LASTS = 18       # and until nothing is left of how fast they were
 FACE_TAKES = 21
-
-
-@dataclasses.dataclass
-class Film:
-    """Of each bone, by its number, where it is and how it is turned at each frame, as its parent sees it; and of each shape of the face how much there is of it."""
-    places: dict
-    turns: dict
-    shapes: dict
-
-    def __len__(self):
-        return len(self.places[1])
-
-    def part(self, first, count, moved=(0, 0, 0)):
-        rows = slice(first, first + count)
-        places = {i: way[rows] for i, way in self.places.items()}
-        places[1] = places[1] + moved
-        return Film(places, {i: turn[rows] for i, turn in self.turns.items()}, {name: much[rows] for name, much in self.shapes.items()})
-
-
-def joined(films):
-    return Film(*({key: np.concatenate([getattr(film, what)[key] for film in films]) for key in getattr(films[0], what)} for what in ("places", "turns", "shapes")))
 
 
 def turn_of(line):
@@ -49,6 +27,12 @@ def line_of(q):
     q = q * np.where(q[..., 3:] < 0, -1, 1)
     sine = np.linalg.norm(q[..., :3], axis=-1, keepdims=True)
     return q[..., :3] * np.where(sine < 1e-7, 2, 2 * np.arctan2(sine, q[..., 3:]) / np.maximum(sine, 1e-7))
+
+
+def eased(x):
+    """From 0 to 1, and as slow at both ends."""
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
 
 
 def fading(count, takes):
@@ -111,23 +95,34 @@ def steps_there(feet, goals, beat):
     return ways, turns
 
 
-def standing(her, stand, before, after, frames, beat, legs, follow, fitted):
-    """How she stands for so many frames between two stretches. Stand: a film of how she does it, which goes round. Follow: what rounds her joints then. Fitted: the turns of her legs and where her
-    hips are, for ankles that are to be at a place. After is None behind the last stretch."""
-    names = her.at
-    pose_of = lambda film, f: her.world([film.places[i][[f]] if i in film.places else np.array(b[2][:3])[None] for i, b in enumerate(her.bones)],
-                                        [film.turns[i][[f]] if i in film.turns else mmd.unit(np.array(b[2][3:7]))[None] for i, b in enumerate(her.bones)])
+def fitted(her, hips, turns, ankles, feet):
+    """Has her legs reach where the ankles are to be, with the feet turned as they are to be. Gives where her hips are then, and all the turns."""
+    count, turns = len(hips), dict(turns)
+    _, rounds = her.world({}, turns, count)
+    pelvis = rounds[her.at["Pelvis"]]
+    offs = [mmd.turned(pelvis, np.tile(np.array(her.bones[leg[0]][2][:3]), (count, 1))) for leg in her.legs]
+    # At both ends her hips are where the dance has them.
+    ends = eased(np.minimum(np.arange(1, count + 1), np.arange(count, 0, -1)) / 12)[:, None]
+    hips = hips + (her.within_reach(hips, lambda hips: [ankle - hips - off for off, ankle in zip(offs, ankles)]) - hips) * ends
+    for leg, off, ankle, kept in zip(her.legs, offs, ankles, feet):
+        thigh, calf, foot, _ = leg
+        upper, lower = her.bent_leg(leg, rounds[thigh], hips + off, ankle)
+        turns[thigh], turns[calf], turns[foot] = (mmd.unit(mmd.both(mmd.back(above), below)) for above, below in ((pelvis, upper), (upper, lower), (lower, kept)))
+    return hips, turns
 
-    def feet_of(film, f, beside=None):
-        (at, rounds), was = pose_of(film, f), pose_of(film, beside)[0] if beside is not None else None
-        return [Foot(at[names[f"{x} Foot"]][0], rounds[names[f"{x} Foot"]][0], None if was is None else was[names[f"{x} Foot"]][0]) for x in "LR"]
+
+def standing(her, stand, before, after, frames, beat, follow):
+    """How she stands for so many frames between two stretches. Stand: a movement in which she does it, which goes round. Follow: what rounds her joints then. After is None behind the last stretch."""
+    def feet_of(one, f, beside=None):
+        (at, rounds), was = one.world([f]), one.world([beside])[0] if beside is not None else None
+        return [Foot(at[foot][0], rounds[foot][0], None if was is None else was[foot][0]) for _, _, foot, _ in her.legs]
     leaves, comes, still = feet_of(before, -1, -2), feet_of(after, 0, 1) if after else None, feet_of(stand, 0)
     # She stands where the next stretch begins.
     there = (np.mean([foot.place for foot in comes], 0) - np.mean([foot.place for foot in still], 0)) * [1, 0, 1] if after else np.zeros(3)
     goals = [Foot(foot.place + there, foot.turn) for foot in still]
     round_and_round = (np.arange(frames) - (0 if after else frames)) % (len(stand) - 1)
-    film = Film({i: way[round_and_round] for i, way in stand.places.items()}, {i: turn[round_and_round] for i, turn in stand.turns.items()}, {name: much[round_and_round] for name, much in stand.shapes.items()})
-    film.places[1] = film.places[1] + there
+    own = Movement(her, *({key: rows[round_and_round] for key, rows in those.items()} for those in (stand.places, stand.turns, stand.shapes)))
+    own.places[her.hips] = own.places[her.hips] + there
 
     ankles, feet = [np.tile(goal.place, (frames, 1)) for goal in goals], [np.tile(goal.turn, (frames, 1)) for goal in goals]
     taken = []
@@ -144,14 +139,14 @@ def standing(her, stand, before, after, frames, beat, legs, follow, fitted):
         """Has it begin as the stretch before it ends, and end as the next one begins. Edge: what a stretch has of it."""
         way = how(edge(before)[-1], edge(before)[-2], way, takes[0])
         return how(edge(after)[0], edge(after)[1], way[::-1], takes[-1])[::-1] if after else way
-    hips = from_both(film.places[1], lambda one: one.places[1], taken, places_from)
-    leg = {i for those in legs for i in those[:3]}
-    turns = {i: from_both(turn, lambda one, i=i: one.turns[i], [POSE_TAKES], turns_from) for i, turn in film.turns.items() if i in before.turns and i not in leg}
+    hips = from_both(own.places[her.hips], lambda one: one.places[her.hips], taken, places_from)
+    leg = {i for those in her.legs for i in those[:3]}
+    turns = {i: from_both(turn, lambda one, i=i: one.turns[i], [POSE_TAKES], turns_from) for i, turn in own.turns.items() if i in before.turns and i not in leg}
     for i in leg:  # their knees keep to the side that they are on
-        turns[i] = from_both(film.turns[i], lambda one, i=i: one.turns[i], taken, turns_from)
-    hips, turns = fitted(hips, turns, ankles, feet)
+        turns[i] = from_both(own.turns[i], lambda one, i=i: one.turns[i], taken, turns_from)
+    hips, turns = fitted(her, hips, turns, ankles, feet)
     beside = follow(turns)
-    places = {1: hips}
+    places = {her.hips: hips}
     for i, (place, turn) in beside.items():
         places[i] = from_both(place, lambda one, i=i: one.places[i], [FACE_TAKES], places_from)
         turns[i] = from_both(turn, lambda one, i=i: one.turns[i], [FACE_TAKES], turns_from)
@@ -160,6 +155,6 @@ def standing(her, stand, before, after, frames, beat, legs, follow, fitted):
     left = fading(frames, FACE_TAKES)[0][:, 0]
     shapes = {}
     for name, much in before.shapes.items():
-        own = film.shapes.get(name, np.zeros(frames))
-        shapes[name] = np.clip(own + (much[-1] - own[0]) * left + ((after.shapes[name][0] - own[-1]) * left[::-1] if after else 0), 0, 1)
-    return Film(places, {i: turns[i] for i in before.turns}, shapes)
+        still = own.shapes.get(name, np.zeros(frames))
+        shapes[name] = np.clip(still + (much[-1] - still[0]) * left + ((after.shapes[name][0] - still[-1]) * left[::-1] if after else 0), 0, 1)
+    return Movement(her, places, {i: turns[i] for i in before.turns}, shapes)

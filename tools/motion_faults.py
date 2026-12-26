@@ -2,8 +2,11 @@
 
     python tools/motion_faults.py FILE CLIP [FROM UNTIL]
     python tools/motion_faults.py assets/characters/Sunbringer.Lindverne.form Together_ReDreamingAngel 0 50
+    python tools/motion_faults.py build/trio/L.motion assets/characters/Sunna.character 0 50
 
 FILE is a character or a form in its default outfit, CLIP the end of the clip's name, FROM and UNTIL seconds in it. The clip is taken as it is in the file; what the viewer lets swing on top of it is not looked at.
+FILE can also be a movement file, as tools/trio_dance.py writes it; then the character on whose figure it is comes in place of the CLIP. So a movement is judged as soon as it is made. Of the places that are
+found in the finished files of the three most are found there already, but of the feet that slide only few: those come of carrying it over onto each of them. So the finished file is looked at as well.
 
     legs cross       going somewhere with her toes ahead, she sets a foot down on the wrong side of the other one
     toes elsewhere   going somewhere, she stands on a foot that points away from there
@@ -19,15 +22,15 @@ like it, and then look at the film. That none is found does not make a movement 
 """
 
 import collections
-import pathlib
 import re
 import sys
 
 import numpy as np
 
 import mmd_motion as mmd
-import trio_dance
+import movement
 from footwork import runs
+from movement import to_the_left
 
 LEG = 0.70            # metres: how long Sunna's is. All lengths are said of somebody as large as her
 DOWN = 0.005          # metres: no higher over where it is as she stands is the ball of a foot that is down
@@ -43,35 +46,21 @@ EYES = 1.0            # degrees
 # How much of the weight each part has, and how far along it that lies (after Dempster).
 PARTS = [("Pelvis", "Spine", .142, .5), ("Spine", "Spine2", .139, .5), ("Spine2", "Neck", .216, .5), ("Neck", "Head", .081, 1.0)]
 PARTS += [(f"{x} {a}", f"{x} {b}", share, at) for x in "LR" for a, b, share, at in (("UpperArm", "Forearm", .028, .44), ("Forearm", "Hand", .022, .6), ("Thigh", "Calf", .1, .43), ("Calf", "Foot", .0465, .43), ("Foot", "Toe0", .0145, .5))]
+KINDS = "legs cross", "toes elsewhere", "dead eyes", "snaps", "arm leaps", "slides", "turns on a foot", "weight is late"
 JOINTS = ["Pelvis", "Spine2", "Head"] + [f"{x} {bone}" for x in "LR" for bone in ("Forearm", "Hand", "Calf", "Foot")]
 
 
-def plain(name):
-    """What a bone is called whoever has it."""
-    return re.sub("^Skn_(?:Cpl|Wis)_", "Skn_", re.sub("^Bip[0-9]+ ?", "", name))
-
-
 class Moves:
-    """Where the bones of the body are in a clip, and how they are turned, as if she were as large as Sunna."""
+    """Where the bones of the body are in a movement, and how they are turned, as if she were as large as Sunna."""
 
-    def __init__(self, figure, clip, first=0.0, last=None):
-        head, places, turns, _ = figure.clip(clip)
-        self.rate, wanted = round(head["rate"]), {i for i, b in enumerate(figure.data.bones) if b[0].startswith("Bip") or re.search("_[LR]_Eye$", b[0])}
+    def __init__(self, moving, first=0.0, last=None):
+        her, self.rate, self.first = moving.her, round(moving.rate), first
         rows = slice(round(first * self.rate), None if last is None else round(last * self.rate) + 1)
-        for i in list(wanted):
-            while i >= 0:
-                wanted.add(i)
-                i = figure.bones[i][1]
-        at, rounds, self.first = {}, {}, first
-        for i in sorted(wanted):
-            parent = figure.bones[i][1]
-            at[i] = places[i][rows] if parent < 0 else at[parent] + mmd.turned(rounds[parent], places[i][rows])
-            rounds[i] = turns[i][rows] if parent < 0 else mmd.unit(mmd.both(rounds[parent], turns[i][rows]))
-        names = {plain(figure.data.bones[i][0]): i for i in sorted(wanted)}
-        leg = sum(np.linalg.norm(figure.bones[names[bone]][2][:3]) for bone in ("L Calf", "L Foot"))
-        self.at = {name: at[i] / leg * LEG for name, i in names.items()}
+        at, rounds = moving.world(rows, [i for i, bone in enumerate(her.data.bones) if bone[0].startswith("Bip") or re.search("_[LR]_Eye$", bone[0])])
+        names = {her.bones[i][0]: i for i in at}
+        self.at = {name: at[i] / her.long[0] * LEG for name, i in names.items()}
         self.round = {name: rounds[i] for name, i in names.items()}
-        self.own = {name: turns[i][rows] for name, i in names.items()}
+        self.own = {name: moving.own(i)[1][rows] for name, i in names.items()}
 
     def second(self, frame):
         return self.first + frame / self.rate
@@ -105,7 +94,7 @@ def faults(moves, stands):
             continue
         way = hips[b - 1] - hips[a]
         way /= max(np.linalg.norm(way), 1e-6)
-        left = np.array([-way[1], way[0]])  # x is to the right of whoever looks along z
+        left = to_the_left(way)
         lands = {x: [max(p, a) for p, q in stood[x] if a <= p < b or p < a < q and q - a > 0.15 * rate] for x in "LR"}
         for x in "LR":
             for f in lands[x]:
@@ -163,34 +152,51 @@ def faults(moves, stands):
             if comes < TOWARDS and there < CARRIED:
                 add("weight is late", f"{x} foot", a, there * 100, "% of it there")
 
+    return found + dead_eyes(moves), looked
+
+
+def dead_eyes(moves):
+    found = []
     for x in "LR":
         eye = moves.own.get(f"Skn_{x}_Eye")
-        if eye is not None and len(eye) > rate:
+        if eye is not None and len(eye) > moves.rate:
             far = mmd.far_apart(eye, eye[:1]).max()
             if far < EYES:
-                add("dead eyes", f"{x} eye", 0, far, "degrees at most")
-    return found, looked
+                found.append(("dead eyes", f"{x} eye", moves.second(0), far, "degrees at most"))
+    return found
 
 
-def said_of(path, clip, *part):
-    figure = trio_dance.Figure(pathlib.Path(path))
-    names = [c["name"] for c in figure.data.clips if c["frames"]]
-    stand = next((n for ending in ("MainCity_Idle_Loop", "MC_Idle_Loop") for n in names if n.endswith(ending)), None)
-    if not stand or not any(n.endswith(clip) for n in names):
-        sys.exit(f"{path} has no clip whose name ends with {clip if stand else 'Idle_Loop'}.")
-    found, looked = faults(Moves(figure, clip, *part), Moves(figure, stand))
+def said_of(file, what, *part):
+    moving, stands = movement.given(file, what)
+    found, looked = faults(Moves(moving, *part), Moves(stands))
     lines = []
-    for kind in ("legs cross", "toes elsewhere", "dead eyes", "snaps", "arm leaps", "slides", "turns on a foot", "weight is late"):
+    for kind in KINDS:
         those = sorted((one for one in found if one[0] == kind), key=lambda one: one[2])
         lines.append(f"{kind}: {len(those) or 'none'}" + (f" of {looked[kind]}" if looked[kind] else ""))
         lines += [f"    {second:7.2f} s  {part_of_her:10}  {much:.{0 if much >= 10 else 1}f} {measure}" for _, part_of_her, second, much, measure in those]
     return "\n".join(lines)
 
 
+def counted(called, moving, stands, stretches):
+    """Of each stretch (its name, its first frame, and how many it has) a line that says how many of each are in it. The movement is looked at as a whole, so that what is wrong where two meet is found too;
+    but eyes are to move in each."""
+    found = [one for one in faults(Moves(moving), Moves(stands))[0] if one[0] != "dead eyes"]
+    lines = []
+    for name, first, count in stretches:
+        begins, ends = first / moving.rate, (first + count) / moving.rate
+        here = collections.Counter(one[0] for one in found if begins <= one[2] < ends)
+        here["dead eyes"] = len(dead_eyes(Moves(moving.part(first, count))))
+        lines.append(f"{called}, {name} ({begins:.1f} to {ends:.1f} s): " + (", ".join(f"{kind} {here[kind]}" for kind in KINDS if here[kind]) or "none"))
+    return lines
+
+
 def main():
     if len(sys.argv) not in (3, 5):
         sys.exit(__doc__)
-    print(said_of(sys.argv[1], sys.argv[2], *map(float, sys.argv[3:])))
+    try:
+        print(said_of(sys.argv[1], sys.argv[2], *map(float, sys.argv[3:])))
+    except movement.Wrong as wrong:
+        sys.exit(str(wrong))
 
 
 if __name__ == "__main__":

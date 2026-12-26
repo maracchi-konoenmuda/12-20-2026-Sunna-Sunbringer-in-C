@@ -15,7 +15,8 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
 import mmd_motion as mmd
-from stretches import line_of, turn_of
+from movement import ROOT, to_the_left
+from stretches import eased, line_of, turn_of
 
 # Who; from when until when, in seconds; which way the pelvis looks meanwhile, and which way the feet point, in degrees from the audience towards the left of whoever watches; which foot goes first; and when
 # they land, the first, the third, and the last two of them on the beat or halfway to the next: an even number, so that the other foot is the last. The first is the one on the side she goes to. At the end both are on the ground in the dance, and stand there.
@@ -34,7 +35,7 @@ WALKS = {"L": ("Sunbringer.Lindverne.form", "MC_Walk_Loop")}
 TAME = 0.25        # how much longer the slow part before the fast one is; at 0 it is as fast on both sides of the middle
 ARRIVES = 0.02     # seconds before the last foot lands that her hips are there
 ONTO = 0.04        # metres that they go over towards the foot that stays, before the first one is lifted
-RECOVERS = {"Bip001": 0.7, "Spine": 0.72, "Spine1": 0.76, "Spine2": 0.8, "Neck": 0.84, "Head": 0.88, "Clavicle": 0.84, "UpperArm": 0.88, "Forearm": 0.94, "Hand": 1.0, "Finger": 1.04}  # seconds until each is at rest
+RECOVERS = {ROOT: 0.7, "Spine": 0.72, "Spine1": 0.76, "Spine2": 0.8, "Neck": 0.84, "Head": 0.88, "Clavicle": 0.84, "UpperArm": 0.88, "Forearm": 0.94, "Hand": 1.0, "Finger": 1.04}  # seconds until each is at rest
 ASIDE, ONTO_LEFT, SINKS, LEADS = 0.03, 0.03, 0.03, 0.035  # metres that her hips go away from that shoulder, then onto the other leg, down, and to the front
 HIPS_FIRST = 0.35  # seconds before the shoulder that the hips begin
 STAYS = 0.3        # of its way the shoulder does not come back at once
@@ -61,11 +62,6 @@ CLEARS = 0.9       # of that it is up at least on its way, or it would brush ove
 OVER_IT = 0.84     # of its time in the air after which a foot is over its spot, and only comes down
 ROLLS = 0.55       # of how far a foot rolls in the walk, with its longer steps
 FOOT_TURNS = 62.0  # degrees that a foot turns in one step at most
-
-
-def eased(x):
-    x = np.clip(x, 0, 1)
-    return x * x * (3 - 2 * x)
 
 
 def clock(u):
@@ -101,10 +97,10 @@ def look_there(called, rounds, seconds, built):
     for one in CROSSINGS.get(called, []):
         far = one["looks"] - heading(rounds["Pelvis"], built("Pelvis"))
         for bone, turn in rounds.items():
-            much = 1 if bone in ("Bip001", "Pelvis") else 0.8 if bone == "Spine" else 0.6 if bone == "Spine1" else 0 if bone == "Head" or "Eye" in bone else 0 if any(w in bone for w in ("Thigh", "Calf", "Foot", "Toe")) else CHEST
+            much = 1 if bone in (ROOT, "Pelvis") else 0.8 if bone == "Spine" else 0.6 if bone == "Spine1" else 0 if bone == "Head" or "Eye" in bone else 0 if any(w in bone for w in ("Thigh", "Calf", "Foot", "Toe")) else CHEST
             if bone == "Neck":
                 much = CHEST / 2
-            after = seconds - (0 if bone in ("Bip001", "Pelvis") else AFTER.get(bone, SHOULDERS_AFTER))
+            after = seconds - (0 if bone in (ROOT, "Pelvis") else AFTER.get(bone, SHOULDERS_AFTER))
             share = eased(clock((after - one["begins"]) / TURNS_IN)) * (1 - eased((after - one["ends"] + TURNS_OUT + SHOULDERS_AFTER) / TURNS_OUT))
             those = share > 0
             if much:
@@ -282,7 +278,8 @@ def arms_answer(called, seconds, at, turns, rounds, names, parents):
 def landings(one, begins, ends, points, ending):
     """Which foot comes down when, where its ball is then, and which way it points. Begins, ends: where the ball of each foot is before and after; points, ending: which way they point then, in degrees."""
     way = np.radians(one["looks"])  # on which side of her a foot is goes by her pelvis
-    ahead, left = np.array([np.sin(way), 0, np.cos(way)]), np.array([-np.cos(way), 0, np.sin(way)])  # x is to the right of whoever looks along z
+    ahead = np.array([np.sin(way), 0, np.cos(way)])
+    left = np.insert(to_the_left(ahead[[0, 2]]), 1, 0)
     middle = (begins["L"] + begins["R"]) / 2
     goes = (ends["L"] + ends["R"]) / 2 - middle
     count, out = len(one["lands"]), []

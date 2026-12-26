@@ -17,6 +17,7 @@ from test_dance_tools import tool
 
 sys.path.insert(0, str(ROOT / "tools"))
 import mmd_motion as mmd  # noqa: E402
+import movement  # noqa: E402
 import stretches  # noqa: E402
 import trio_dance  # noqa: E402
 
@@ -109,14 +110,14 @@ class OverTheSkirt(unittest.TestCase):
     def test_the_movement_takes_that_in(self):
         file = self.folder / "Sunbringer.Lindverne.form"
         file.write_bytes(skirted())
-        her = trio_dance.Figure(file)
+        her = movement.Figure(file)
         arm, chest = her.at["L UpperArm"], her.at["Spine2"]
         line = np.zeros((5, 3))
         line[2] = np.radians([0, 0, -10])
         np.savez(self.folder / "arms.npz", **{"L L": line, "C L": line * 9})
 
         def film():
-            return stretches.Film({1: np.zeros((5, 3))}, {arm: np.tile(np.array(about("z", 60)), (5, 1)), chest: np.tile(np.array(about("y", 40)), (5, 1))}, {})
+            return movement.Movement(her, {1: np.zeros((5, 3))}, {arm: np.tile(np.array(about("z", 60)), (5, 1)), chest: np.tile(np.array(about("y", 40)), (5, 1))}, {})
         moved, as_it_was = film(), film()
         trio_dance.arms_out("L", her, moved, self.folder / "arms.npz")
         world = [mmd.both(one.turns[chest], one.turns[arm]) for one in (as_it_was, moved)]
@@ -129,10 +130,10 @@ class OverTheSkirt(unittest.TestCase):
     def test_arms_of_another_dance_are_not_taken(self):
         file = self.folder / "Sunbringer.Lindverne.form"
         file.write_bytes(skirted())
-        her = trio_dance.Figure(file)
+        her = movement.Figure(file)
         np.savez(self.folder / "arms.npz", **{"L L": np.zeros((7, 3))})
         with self.assertRaises(SystemExit) as said:
-            trio_dance.arms_out("L", her, stretches.Film({1: np.zeros((5, 3))}, {her.at["L UpperArm"]: np.tile([0, 0, 0, 1.0], (5, 1))}, {}), self.folder / "arms.npz")
+            trio_dance.arms_out("L", her, movement.Movement(her, {1: np.zeros((5, 3))}, {her.at["L UpperArm"]: np.tile([0, 0, 0, 1.0], (5, 1))}, {}), self.folder / "arms.npz")
         self.assertIn("7", str(said.exception))
 
 

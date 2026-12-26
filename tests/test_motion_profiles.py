@@ -16,6 +16,7 @@ from test_dance_tools import tool
 
 sys.path.insert(0, str(ROOT / "tools"))
 import motion_profiles  # noqa: E402
+import movement  # noqa: E402
 
 RATE, FRAMES = 60, 241
 
@@ -60,8 +61,8 @@ class MotionProfiles(unittest.TestCase):
     def found(self, **fault):
         file = self.folder / "Ours.character"
         file.write_bytes(dancer(**fault))
-        figure = motion_profiles.trio_dance.Figure(file)
-        return motion_profiles.check(self.known["Sunna"]["dance"], motion_profiles.read(figure, "Her_Ours"), motion_profiles.stand_of(figure))
+        figure = movement.Figure(file)
+        return motion_profiles.check(self.known["Sunna"]["dance"], motion_profiles.read(figure.clip("Her_Ours")), motion_profiles.read(figure.stands()))
 
     def test_it_learns_each_situation_from_the_games_clips_and_not_from_ours(self):
         self.assertEqual({situation: cell["clips"] for situation, cell in self.known["Sunna"].items()}, {"stands": 1, "dance": 1})
@@ -95,6 +96,14 @@ class MotionProfiles(unittest.TestCase):
         self.assertEqual(good.stdout.strip(), "nothing found", good.stderr)
         self.assertEqual(wrong.returncode, 1)
         self.assertIn("swims", wrong.stderr)
+
+    def test_a_movement_file_is_held_against_a_profile_as_a_clip_is(self):
+        file, made = self.folder / "Quick.character", self.folder / "Quick.motion"
+        file.write_bytes(dancer(quicker=2.0))
+        movement.Figure(file).clip("Her_Ours").write(made)
+        by_clip, by_file = (tool("motion_profiles.py", "check", self.folder / "profiles.json", *which, "0", "3", "Sunna", "dance") for which in ((file, "Her_Ours"), (made, file)))
+        self.assertIn("too fast", by_clip.stdout, by_clip.stderr)
+        self.assertEqual(by_file.stdout, by_clip.stdout, by_file.stderr)
 
     def test_a_dance_that_a_form_borrows_is_not_the_games_for_her(self):
         self.assertIsNone(motion_profiles.situation_of("Her_MainCity_Stand_Dancing01_Loop", True))

@@ -4,8 +4,9 @@
     python tools/motion_profiles.py check PROFILES FILE CLIP FROM UNTIL WHO SITUATION
     python tools/motion_profiles.py learn "assets/motion profiles.json" assets/characters/Sunna.character assets/characters/Sunbringer.Lindverne.form
     python tools/motion_profiles.py check "assets/motion profiles.json" assets/characters/Sunbringer.Lindverne.form Together_ReDreamingAngel 28.8 30.4 Sunna dance
+    python tools/motion_profiles.py check "assets/motion profiles.json" build/trio/L.motion assets/characters/Sunna.character 28.8 30.4 Sunna dance
 
-PROFILES is made of the game's clips, so it stays where they are. WHO is the beginning of a file's name, or Lindverne or Campus-Lead; SITUATION one of those below. What is said of a stretch of our own:
+PROFILES is made of the game's clips, so it stays where they are. WHO is the beginning of a file's name, or Lindverne or Campus-Lead; SITUATION one of those below. FILE and CLIP are as for motion_faults.py: a movement file will do, with the character on whose figure it is. What is said of a stretch of our own:
 
     too fast          of a hundred frames one is faster than in any clip of that situation, or speeds up harder
     too still         a part hardly moves, where theirs go on: even its fastest is below half of what one frame in ten of theirs has
@@ -25,9 +26,10 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 
 import mmd_motion as mmd
-import trio_dance
+import movement
 from footwork import runs
 from motion_faults import DOWN, Moves, weight_of
+from movement import to_the_left
 
 # By the names that the game gives its clips; the first that fits. None: not the game's own, or a still picture.
 SITUATIONS = [(r"Together_", None), (r"Pose|LieDown|Revive|S3CH04", None), (r"Dancing", "dance"), (r"(MC|MainCity)_Idle_Loop|Gal(game)?_Idle", "stands"),
@@ -99,7 +101,7 @@ def off_balance(moves, stands):
         ball, ankle = at[f"{x} Toe0"], at[f"{x} Foot"]
         way = (ball - ankle)[:, flat]
         way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-6)
-        aside = np.stack([-way[:, 1], way[:, 0]], 1) * WIDE
+        aside = to_the_left(way) * WIDE
         toes, heel = (at[f"{x} {bone}"][:, 1] < np.median(stands.at[f"{x} {bone}"][:, 1]) + 2 * DOWN for bone in ("Toe0", "Foot"))
         for down, spot in ((toes, ball[:, flat] + way * TIP), (toes, ball[:, flat]), (heel, ankle[:, flat]), (heel, ankle[:, flat] - way * HEEL)):
             for side in (aside, -aside):
@@ -123,18 +125,12 @@ def measured(moves):
     return out
 
 
-def read(figure, clip, *part):
-    """How she moves in a clip, and which way lies across her chest as the chest sees it."""
-    moves = Moves(figure, clip, *part)
-    bones = [i for x in "LR" for i, b in enumerate(figure.data.bones) if b[0].endswith(f"{x} UpperArm") and b[0].startswith("Bip")]
-    chest = next(i for i, b in enumerate(figure.data.bones) if b[0].startswith("Bip") and b[0].endswith("Spine2"))
-    across = figure.built_place[bones[1]] - figure.built_place[bones[0]]
-    moves.across = mmd.turned(mmd.back(mmd.unit(figure.built_turn[chest]))[None], (across / np.linalg.norm(across))[None])[0]
+def read(moving, *part):
+    """How she moves, and which way lies across her chest as the chest sees it."""
+    moves, her = Moves(moving, *part), moving.her
+    across = her.built_place[her.at["R UpperArm"]] - her.built_place[her.at["L UpperArm"]]
+    moves.across = mmd.turned(mmd.back(mmd.unit(her.built_turn[her.at["Spine2"]]))[None], (across / np.linalg.norm(across))[None])[0]
     return moves
-
-
-def stand_of(figure):
-    return read(figure, next(c["name"] for c in figure.data.clips if c["frames"] and re.search("(MainCity|MC)_Idle_Loop$", c["name"])))
 
 
 def swings(moves):
@@ -159,13 +155,13 @@ def swings(moves):
 
 def learnt(path):
     """Of one of them in each situation what the clips of the game have."""
-    figure, borrows, cells = trio_dance.Figure(pathlib.Path(path)), not pathlib.Path(path).name.startswith("Sunna"), {}
-    stands = stand_of(figure)
+    figure, borrows, cells = movement.Figure(path), not pathlib.Path(path).name.startswith("Sunna"), {}
+    stands = read(figure.stands())
     for clip in dict.fromkeys(c["name"] for c in figure.data.clips if c["frames"] > 12):
         situation = situation_of(clip, borrows)
         if situation is None:
             continue
-        moves = read(figure, clip)
+        moves = read(figure.clip(clip))
         if np.linalg.norm(np.diff(moves.at["Pelvis"], axis=0), axis=1).max() < 0.35:  # else she is put somewhere else within it
             cells.setdefault(situation, []).append((moves, off_balance(moves, stands)))
     return {situation: profile_of(those) for situation, those in sorted(cells.items())}
@@ -233,8 +229,11 @@ def main():
         known = json.loads(pathlib.Path(profiles).read_text(encoding="utf-8"))
         if situation not in known.get(who, {}):
             sys.exit(f"No profile of {who} for {situation}. There are: " + "; ".join(f"{name}: {', '.join(cells)}" for name, cells in known.items()))
-        figure = trio_dance.Figure(pathlib.Path(path))
-        found = check(known[who][situation], read(figure, clip, float(first), float(last)), stand_of(figure))
+        try:
+            moving, stands = movement.given(path, clip)
+        except movement.Wrong as wrong:
+            sys.exit(str(wrong))
+        found = check(known[who][situation], read(moving, float(first), float(last)), read(stands))
         print("\n".join(f"{second:7.2f} s  {what:15} {said}" for what, second, said in found) or "nothing found")
     else:
         sys.exit(__doc__)

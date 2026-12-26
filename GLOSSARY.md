@@ -256,6 +256,10 @@ For making and judging movement. Where Disney's twelve principles of animation n
 
 ### Whose movement it is
 
+**Movement**:
+How somebody's body and eyes go, frame by frame, wherever that comes from: a clip of the game, Kei's motion or a move of our own. Hair and clothes that swing are no part of it, nor is the face.
+_Avoid_: Film, animation; motion, which is Kei's
+
 **Our own move**:
 Movement that we made, for the dance of three only, where neither Kei's motion nor the game's clip has it or the owner wants it otherwise. It is held against a motion profile. Clips of the game are never altered for it.
 _Avoid_: Custom animation, generated motion

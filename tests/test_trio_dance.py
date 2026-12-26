@@ -2,6 +2,7 @@
 
 import os
 import pathlib
+import re
 import struct
 import subprocess
 import sys
@@ -15,6 +16,7 @@ from hidden_run import ROOT
 
 sys.path.insert(0, str(ROOT / "tools"))
 import mmd_motion as mmd  # noqa: E402
+import motion_faults  # noqa: E402
 import steps  # noqa: E402
 import stretches  # noqa: E402
 import trio_dance  # noqa: E402
@@ -79,6 +81,7 @@ class TheDance(unittest.TestCase):
                               capture_output=True, text=True, encoding="utf-8", env=dict(os.environ, PYTHONIOENCODING="utf-8"))
         if done.returncode:
             raise AssertionError(done.stderr)
+        cls.said = done.stdout
         cls.dance = {who: Movement(folder / f"made/{who}.motion") for who in "CLR"}
 
     def test_what_comes_again_is_the_same_56_bars_later_but_for_where_they_stand(self):
@@ -387,6 +390,18 @@ class TheDance(unittest.TestCase):
         for a, b in ("CL", "CR", "LR"):
             far = np.linalg.norm(there[a] - there[b], axis=1)
             self.assertGreater(far[frame(98.3):].min(), 0.8)
+
+    def test_at_the_end_it_says_how_many_faults_each_has_in_each_stretch(self):
+        """All together as many as tools/motion_faults.py names of the file; but for the eyes, which are to move in each stretch."""
+        names = "Chorus 1 to drop 1", "Before chorus 2", "Chorus 2", "Before drop 2", "Drop 2", "After the last"
+        lines = self.said.splitlines()[-18:]
+        self.assertEqual([line.split(" (")[0] for line in lines], [f"{who}, {name}" for who in "CLR" for name in names])
+        for who in "CLR":
+            theirs = [line.split(" s): ")[1] for line in lines if line.startswith(who)]
+            named = dict(re.findall(r"^([a-z ]+): (\d+)", motion_faults.said_of(self.folder / f"made/{who}.motion", self.folder / "Sunna.character"), re.MULTILINE))
+            self.assertGreater(len(named), 2, "the made-up ones are not without fault")
+            for kind in set(motion_faults.KINDS) - {"dead eyes"}:
+                self.assertEqual(sum(int(much) for line in theirs for much in re.findall(rf"{kind} (\d+)", line)), int(named.get(kind, 0)), f"{who}: {kind}")
 
     def test_it_says_of_what_stretches_it_is_joined(self):
         """tools/extract_character works out each by itself."""
