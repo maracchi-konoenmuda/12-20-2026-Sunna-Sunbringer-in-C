@@ -94,6 +94,8 @@ class Tool(unittest.TestCase):
             self.assertIn("Lindverne at 001.2: L Calf is not in the same place", run.stdout)
             limbs = json.loads((folder / "profiles.json").read_text(encoding="utf-8"))["Lindverne"]["limbs"]
         self.assertEqual({name: (one["long"], one["times"]) for name, one in limbs.items()}, {"thigh": (0.36, 5), "shin": (0.35, 5), "trunk": (0.5, 3), "hips": (0.16, 3)})
+        for name, one in limbs.items():  # also at the beat for which the camera was pushed, which the middle one of them would not show
+            self.assertLess(max(one["each"]) - min(one["each"]), 0.003, name)
 
 
 if __name__ == "__main__":
